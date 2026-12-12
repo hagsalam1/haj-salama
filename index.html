@@ -112,6 +112,47 @@ tr[data-k]{cursor:pointer}tr[data-k]:hover{background:var(--bg)}tr[data-k]:activ
 .notice label{display:block;margin:0 0 6px;font-size:13px;color:var(--mut)}
 textarea{width:100%;font:inherit;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);resize:vertical}
 textarea:focus{border-color:var(--gold);box-shadow:0 0 0 3px rgba(201,162,39,.22);outline:none}
+/* ===== polish ===== */
+.nav{display:flex;gap:4px;padding:8px 10px 10px;max-width:680px;margin:0 auto;overflow:visible}
+.ntab{position:relative;flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:0;border-radius:12px;padding:7px 4px;color:var(--mut);font:inherit;font-size:11px;font-weight:700;min-height:56px;cursor:pointer;transition:background .15s,color .15s}
+.ic{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.ntab .ic{width:20px;height:20px}
+.ntab .lb{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ntab[aria-current="true"]{background:var(--acc);color:#fff}
+.ntab:hover{background:rgba(11,42,74,.06)}
+.ntab[aria-current="true"]:hover{background:var(--acc)}
+.nb{position:absolute;top:3px;left:8px;background:var(--gold);color:#20180a;font-size:10px;font-weight:800;line-height:1;padding:3px 5px;border-radius:99px;min-width:16px;text-align:center}
+.sheetwrap{max-width:680px;margin:0 auto;padding:2px 14px 8px}
+.sheet{background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:var(--sh);overflow:hidden}
+.srow{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;border-bottom:1px solid var(--line);padding:0 14px;min-height:52px;font:inherit;font-size:15px;font-weight:700;color:var(--ink);text-align:right;cursor:pointer}
+.srow:last-child{border-bottom:0}
+.srow[aria-current="true"]{background:var(--bg)}
+.srow .ic{width:20px;height:20px;color:var(--mut);flex:0 0 auto}
+.srow[aria-current="true"] .ic{color:var(--acc)}
+.notice{background:var(--card);border:1px solid var(--line);border-right:4px solid var(--gold);border-radius:14px;padding:10px 14px 6px;margin:0 0 10px;box-shadow:var(--sh)}
+.ntag{font-size:10.5px;font-weight:800;color:var(--gold);margin-bottom:1px}
+.ntx{font-size:13.5px;font-weight:700;line-height:1.65;color:var(--ink)}
+.ntx.clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.nrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.nlink{background:none;border:0;color:var(--acc);font:inherit;font-size:12.5px;font-weight:800;padding:11px 0;cursor:pointer}
+.nrow .chip{min-height:36px;font-size:12px;padding:4px 12px}
+main{padding:14px 14px 56px}
+.sec{font-size:13px;font-weight:800;color:var(--ink);margin:22px 0 8px}
+.row{min-height:58px;padding:13px 14px;font-size:15px}
+.row>span:first-child{font-weight:700}
+.row .amt{font-size:16.5px}
+.item{padding:12px 14px}
+.card{padding:14px 16px}
+.card b{font-size:23px}
+.chip{min-height:40px;padding:7px 14px;font-size:13px}
+.btn{min-height:48px}
+input,textarea{min-height:48px}
+.tbl{font-size:13.5px}
+.tbl th,.tbl td{padding:11px 8px}
+.tbl thead th{background:var(--bg);font-size:12px}
+.tbl td.n{font-weight:600}
+.tbl tfoot td{background:var(--bg)}
+.mut{font-size:12.5px}
 [hidden]{display:none!important}
 
 </style>
@@ -372,11 +413,13 @@ async function commit(kind,res,fileName){
 }
 
 /* ---------- الحالة والعرض ---------- */
-const st={user:null,rows:null,rep:null,led:undefined,al:{tab:"all",days:30},asort:"desc",meta:{},q:"",sort:"name",debtOnly:false,g:"",tab:"list",logs:null,me:null,pending:0,signingUp:false,unsub:null,settings:null,notes:null,unread:0,visits:null,vuser:""};
+const st={user:null,rows:null,rep:null,led:undefined,al:{tab:"all",days:30},asort:"desc",meta:{},q:"",sort:"name",debtOnly:false,g:"",tab:"list",logs:null,me:null,pending:0,signingUp:false,unsub:null,settings:null,notes:null,unread:0,visits:null,vuser:"",more:false,nopen:false};
 const pending={};
 const app=document.getElementById("app");
-const isRoot=()=>!!st.user&&st.user.uid===ADMIN_UID;
-const isAdmin=()=>!!st.user&&(st.user.uid===ADMIN_UID||(!!st.me&&st.me.role==="admin"&&st.me.status==="approved"));
+const isOwner=()=>!!st.user&&st.user.uid===ADMIN_UID;
+const isRoot=isOwner;
+const isManager=()=>!!st.me&&st.me.status==="approved"&&(st.me.role==="manager"||st.me.role==="admin");
+const isAdmin=()=>isOwner()||isManager();
 const authMsg=c=>({"auth/invalid-credential":"البريد أو كلمة السر غير صحيحة","auth/invalid-email":"البريد الإلكتروني غير صحيح","auth/user-disabled":"الحساب ده موقوف","auth/too-many-requests":"محاولات كتير، جرّب بعد شوية","auth/network-request-failed":"مفيش اتصال بالإنترنت","auth/email-already-in-use":"البريد ده مسجّل قبل كده، جرّب تسجّل دخول","auth/weak-password":"كلمة السر ضعيفة (6 حروف على الأقل)","auth/admin-restricted-operation":"التسجيل الجديد مقفول حالياً","auth/operation-not-allowed":"التسجيل الجديد مقفول حالياً"}[c]||"تعذّر تسجيل الدخول");
 const errBox=e=>`<div class="err">${e&&e.code==="permission-denied"?"ليس لديك صلاحية لعرض هذه البيانات":"تعذّر تحميل البيانات. تأكد من الإنترنت وجرّب تاني"}</div>`;
 
@@ -406,7 +449,7 @@ async function boot(){
     setDoc(doc(db,"users",st.user.uid),{lastSeen:Date.now(),visits:(st.me.visits||0)+1},{merge:true}).catch(()=>{});
     logVisit();
     if(!ld)await loadData();
-    if(isAdmin())watchPending();
+    if(isAdmin()){watchPending();await loadNotes()}
     show("home");
   }catch(e){drawShell(errBox(e))}
 }
@@ -446,18 +489,34 @@ function showLogin(mode="in"){
     }
   };
 }
+const IC={
+home:'<path d="M3 10.6 12 3.4l9 7.2"/><path d="M5.5 9.6V20.6h13V9.6"/>',
+msgs:'<path d="M20.5 11.8a8 8 0 0 1-11.7 7.1L4 20.5l1.6-4.7a8 8 0 1 1 14.9-4Z"/>',
+visits:'<path d="M14.5 3.5H19a1.5 1.5 0 0 1 1.5 1.5v14A1.5 1.5 0 0 1 19 20.5h-4.5"/><path d="M9.5 16.5 14 12 9.5 7.5"/><path d="M14 12H3.5"/>',
+rep:'<path d="M4 20.5V13"/><path d="M10 20.5V4.5"/><path d="M16 20.5v-5"/><path d="M2.5 20.5h19"/>',
+alert:'<path d="M18 9a6 6 0 1 0-12 0c0 5.5-2.5 6.5-2.5 8h17c0-1.5-2.5-2.5-2.5-8Z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/>',
+idle:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+users:'<circle cx="9.5" cy="8" r="3.4"/><path d="M3 20c0-3.5 2.9-5.9 6.5-5.9S16 16.5 16 20"/><path d="M16.5 5.2a3 3 0 0 1 0 5.6"/><path d="M18 14.4c2 .7 3 2.4 3 5.1"/>',
+admin:'<path d="M12 16.5V4.5"/><path d="M7.5 9 12 4.5 16.5 9"/><path d="M4 16.5v2.5a1.5 1.5 0 0 0 1.5 1.5h13a1.5 1.5 0 0 0 1.5-1.5v-2.5"/>',
+more:'<circle cx="5.5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18.5" cy="12" r="1.5"/>'};
+const icon=k=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${IC[k]||""}</svg>`;
 function drawShell(inner){
-  const tabs=[["home","الرئيسية"]];
-  if(isAdmin())tabs.push(["msgs","الرسائل"+(st.unread?` (${st.unread})`:"")],["visits","الدخول"]);
-  tabs.push(["rep","التقارير"],["alert","التنبيهات"],["idle","الأقل نشاطاً"]);
-  if(isAdmin())tabs.push(["users","المستخدمين"+(st.pending?` (${st.pending})`:"")],["admin","رفع الملفات"]);
-  app.innerHTML=`<header><b>الحاج سلامة للمجمدات</b><span><button class="hb" data-act="reload">تحديث</button> <button class="hb" data-act="logout">خروج</button></span></header><nav>${tabs.map(([k,l])=>`<button data-tab="${k}" ${st.tab===k?'aria-current="true"':""}>${l}</button>`).join("")}</nav><div id="pb" style="max-width:680px;margin:0 auto;padding:0 14px"></div><main id="main">${inner||""}</main>`;
+  const all=[["home","الرئيسية"]];
+  if(isAdmin())all.push(["msgs","الرسائل"],["visits","الدخول"]);
+  all.push(["rep","التقارير"],["alert","التنبيهات"],["idle","الأقل نشاطاً"]);
+  if(isAdmin())all.push(["users","المستخدمين"],["admin","رفع الملفات"]);
+  const lab=(k,l)=>l+(k==="msgs"&&st.unread?` (${st.unread})`:"")+(k==="users"&&st.pending?` (${st.pending})`:"");
+  const primary=all.slice(0,4),rest=all.slice(4);
+  const tab=(k,l)=>`<button class="ntab" data-tab="${k}" ${st.tab===k?'aria-current="true"':""}>${icon(k)}<span class="lb">${l}</span>${k==="msgs"&&st.unread?`<span class="nb">${hnum(st.unread)}</span>`:""}</button>`;
+  const moreBtn=rest.length?`<button class="ntab more" data-more="1" aria-expanded="${st.more?"true":"false"}" ${rest.some(([k])=>k===st.tab)?'aria-current="true"':""}>${icon("more")}<span class="lb">المزيد</span></button>`:"";
+  const sheet=rest.length?`<div id="sheet" class="sheetwrap" ${st.more?"":"hidden"}><div class="sheet">${rest.map(([k,l])=>`<button class="srow" data-tab="${k}" ${st.tab===k?'aria-current="true"':""}>${icon(k)}<span class="lb">${lab(k,l)}</span></button>`).join("")}</div></div>`:"";
+  app.innerHTML=`<header><b>الحاج سلامة للمجمدات</b><span><button class="hb" data-act="reload">تحديث</button> <button class="hb" data-act="logout">خروج</button></span></header><nav class="nav">${primary.map(([k,l])=>tab(k,l)).join("")}${moreBtn}</nav>${sheet}<div id="pb" style="max-width:680px;margin:0 auto;padding:0 14px"></div><main id="main">${inner||""}</main>`;
   updBanner();
 }
 function updBanner(){
   const pb=$("#pb");if(!pb)return;
-  pb.innerHTML=isAdmin()&&st.pending&&st.tab!=="users"?`<div class="warn" style="margin-top:10px">فيه ${st.pending} طلب تسجيل جديد بانتظار موافقتك. <button class="chip" data-tab="users">افتح الطلبات</button></div>`:"";
-  const b=document.querySelector('[data-tab="users"]');if(b&&b.closest("nav"))b.textContent="المستخدمين"+(st.pending?` (${st.pending})`:"");
+  pb.innerHTML=isAdmin()&&st.pending&&st.tab!=="users"?`<div class="warn" style="margin-top:10px">فيه ${st.pending} طلب تسجيل جديد ${isOwner()?"بانتظار موافقتك":"بانتظار موافقة المدير الأساسي"}. <button class="chip" data-tab="users">افتح الطلبات</button></div>`:"";
+  const b=document.querySelector('[data-tab="users"] .lb');if(b)b.textContent="المستخدمين"+(st.pending?` (${st.pending})`:"");
 }
 function watchPending(){
   const run=async()=>{
@@ -471,7 +530,7 @@ function watchPending(){
   run();const id=setInterval(run,60000);st.unsub=()=>clearInterval(id);
 }
 function show(tab){
-  st.tab=tab;
+  st.tab=tab;st.more=false;
   if(tab==="home"||tab==="list"){st.tab="home";drawShell(listHtml());drawList()}
   else if(tab==="idle")drawShell(idleHtml());
   else if(tab==="rep")repShow();
@@ -514,8 +573,10 @@ function idleHtml(){
 const NOTICE_DEF="بعد إذنكم، عايزين نخلّص الحسابات القديمة، لأن بعد كده مش هينفع نعدّل حاجة في السيستم. جوّه كل عميل فيه زرار ملاحظة: اللي حسابه خلص أو فيه غلط يكتب الصح فيه.";
 const noticeText=()=>(st.settings&&st.settings.notice)||NOTICE_DEF;
 function noticeHtml(){
-  return `<div class="notice" id="ntc"><div id="ntx">${esc(noticeText())}</div>${isAdmin()?'<button class="chip" data-act="nedit">تعديل التنبيه</button>':""}</div>`;
+  const t=noticeText(),long=t.length>90;
+  return `<div class="notice" id="ntc"><div class="ntag">تنبيه</div><div id="ntx" class="ntx${long&&!st.nopen?" clamp":""}">${esc(t)}</div><div class="nrow">${long?`<button class="nlink" data-act="ntoggle">${st.nopen?"إخفاء":"اقرأ المزيد"}</button>`:""}${isAdmin()?'<button class="chip" data-act="nedit">تعديل التنبيه</button>':""}</div></div>`;
 }
+function noticeToggle(){st.nopen=!st.nopen;const el=$("#ntc");if(el)el.outerHTML=noticeHtml()}
 function noticeEdit(){
   const n=$("#ntc");if(!n)return;
   n.innerHTML=`<label for="nti">نص التنبيه</label><textarea id="nti" rows="3">${esc(noticeText())}</textarea><div class="chips"><button class="chip" data-act="nsave">حفظ</button><button class="chip" data-act="ncancel">إلغاء</button></div>`;
@@ -545,7 +606,14 @@ async function loadNotes(){
     if(st.tab==="msgs")drawShell(msgsHtml());
   }catch(e){if(st.tab==="msgs")drawShell(errBox(e))}
 }
-function updMsgs(){const b=document.querySelector('[data-tab="msgs"]');if(b&&b.closest("nav"))b.textContent="الرسائل"+(st.unread?` (${st.unread})`:"")}
+function updMsgs(){
+  const t=document.querySelector('nav [data-tab="msgs"]');if(!t)return;
+  const lb=t.querySelector(".lb");if(lb)lb.textContent="الرسائل";
+  let b=t.querySelector(".nb");
+  if(st.unread){if(!b){b=document.createElement("span");b.className="nb";t.appendChild(b)}b.textContent=String(st.unread)}
+  else if(b)b.remove();
+  const s2=document.querySelector('#sheet [data-tab="msgs"] .lb');if(s2)s2.textContent="الرسائل"+(st.unread?` (${st.unread})`:"");
+}
 function msgsHtml(){
   if(!st.notes)return '<div class="empty">جاري التحميل…</div>';
   const L=MSGS.f==="unread"?st.notes.filter(n=>!n.read):st.notes;
@@ -961,28 +1029,41 @@ async function usersInit(){
     const s=await getDocs(collection(db,"users")),u=[];
     s.forEach(d=>u.push({id:d.id,...d.data()}));
     u.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
-    const by=x=>u.filter(r=>r.status===x),card=(r,btns)=>`<div class="item"><span>${esc(r.name)}${r.role==="admin"?' <span class="badge">مدير</span>':""}<br><span class="mut" dir="ltr">${esc(r.email)}${r.phone?" · "+esc(r.phone):""}</span>${r.status==="approved"?`<br><span class="mut">آخر استخدام: ${r.lastSeen?new Date(r.lastSeen).toLocaleString("ar-EG",{dateStyle:"medium",timeStyle:"short"}):"لم يدخل بعد"} · عدد مرات الفتح: ${r.visits||0}</span>`:""}</span><span>${btns}</span></div>`;
+    const own=isOwner(),isMgr=r=>r.role==="manager"||r.role==="admin";
+    const by=x=>u.filter(r=>r.status===x);
+    const badge=r=>r.id===ADMIN_UID?' <span class="badge">المدير</span>':isMgr(r)?' <span class="badge">مدير</span>':"";
+    const card=(r,btns)=>`<div class="item"><span>${esc(r.name)}${badge(r)}<br><span class="mut" dir="ltr">${esc(r.email)}${r.phone?" · "+esc(r.phone):""}</span>${r.status==="approved"?`<br><span class="mut">آخر استخدام: ${r.lastSeen?new Date(r.lastSeen).toLocaleString("ar-EG",{dateStyle:"medium",timeStyle:"short"}):"لم يدخل بعد"} · عدد مرات الفتح: ${r.visits||0}</span>`:""}</span><span>${btns||""}</span></div>`;
     const bt=(id,s2,l,alt)=>`<button class="btn sm${alt?" alt":""}" data-act="ustat" data-uid="${esc(id)}" data-s="${s2}">${l}</button>`;
-    const roleBtn=r=>isRoot()?`<button class="btn sm alt" data-act="urole" data-uid="${esc(r.id)}" data-r="${r.role==="admin"?"user":"admin"}">${r.role==="admin"?"إلغاء المدير":"ترقية لمدير"}</button>`:"";
+    const roleBtn=r=>(!own||r.id===ADMIN_UID)?"":`<button class="btn sm alt" data-act="urole" data-uid="${esc(r.id)}" data-r="${isMgr(r)?"user":"manager"}">${isMgr(r)?"إرجاع كمستخدم":"ترقية لمدير"}</button>`;
     const dl=id=>`<button class="btn sm alt del" data-act="udel" data-uid="${esc(id)}">حذف</button>`;
     const sec=(t,arr,f)=>`<h2 class="sec">${t} (${arr.length})</h2>${arr.length?`<div>${arr.map(f).join("")}</div>`:'<div class="mut">لا يوجد</div>'}`;
+    const can=r=>own&&r.id!==ADMIN_UID;
     box.className="";
-    box.innerHTML=sec("طلبات جديدة",by("pending"),r=>card(r,bt(r.id,"approved","اعتماد")+" "+bt(r.id,"rejected","رفض",1)))+sec("بائعين معتمدين",by("approved"),r=>card(r,(r.role==="admin"&&!isRoot()?"":bt(r.id,"disabled","إيقاف",1)+" "+dl(r.id))+" "+roleBtn(r)))+sec("موقوفين أو مرفوضين",[...by("disabled"),...by("rejected")],r=>card(r,bt(r.id,"approved","إعادة تفعيل")+" "+dl(r.id)));
+    box.innerHTML=(own?"":'<div class="warn">تقدر تشوف المستخدمين بس. الترقية والاعتماد والإيقاف والحذف للمدير الأساسي.</div>')+
+      sec("طلبات جديدة",by("pending"),r=>card(r,can(r)?bt(r.id,"approved","اعتماد")+" "+bt(r.id,"rejected","رفض",1):""))+
+      sec("بائعين معتمدين",by("approved"),r=>card(r,can(r)?bt(r.id,"disabled","إيقاف",1)+" "+dl(r.id)+" "+roleBtn(r):""))+
+      sec("موقوفين أو مرفوضين",[...by("disabled"),...by("rejected")],r=>card(r,can(r)?bt(r.id,"approved","إعادة تفعيل")+" "+dl(r.id):""));
   }catch(e){box.className="";box.innerHTML=errBox(e)}
 }
 async function setStatus(uid,s,btn){
+  if(!isOwner())return alert("اعتماد المستخدمين وتغيير حالتهم للمدير الأساسي بس");
+  if(uid===ADMIN_UID)return alert("مينفعش تغيّر حالة حساب المدير الأساسي");
   btn.disabled=true;
   try{await setDoc(doc(db,"users",uid),{status:s,decidedAt:Date.now()},{merge:true})}catch(e){btn.disabled=false;alert("تعذّر التنفيذ");return}
   usersInit();
 }
 
 async function setRole(uid,role,btn){
-  if(!confirm(role==="admin"?"تخلّي البائع ده مدير؟ هيقدر يرفع الملفات ويدير المستخدمين.":"تشيل صلاحية المدير من المستخدم ده؟"))return;
+  if(!isOwner())return alert("تغيير الصلاحيات للمدير الأساسي بس");
+  if(uid===ADMIN_UID)return alert("مينفعش تغيّر صلاحية حساب المدير الأساسي");
+  if(!confirm(role==="manager"?"تخلّي المستخدم ده مدير؟ هيشوف كل التبويبات ويعدّل البيانات، بس مش هيقدر يغيّر صلاحيات أو يعتمد أو يحذف مستخدمين.":"ترجّعه مستخدم عادي؟"))return;
   btn.disabled=true;
   try{await setDoc(doc(db,"users",uid),{role},{merge:true})}catch(e){btn.disabled=false;alert("تعذّر التنفيذ. اتأكد إن قواعد Firestore الجديدة اتنشرت");return}
   usersInit();
 }
 async function delUser(uid,btn){
+  if(!isOwner())return alert("حذف المستخدمين للمدير الأساسي بس");
+  if(uid===ADMIN_UID)return alert("مينفعش تحذف حساب المدير الأساسي");
   if(!confirm("تحذف البائع ده من التطبيق؟"))return;
   btn.disabled=true;
   try{await deleteDoc(doc(db,"users",uid))}catch(e){btn.disabled=false;alert("تعذّر الحذف");return}
@@ -991,7 +1072,8 @@ async function delUser(uid,btn){
 
 /* ---------- الأحداث ---------- */
 app.addEventListener("click",async e=>{
-  const t=e.target.closest("[data-act],[data-k],[data-tab],[data-sort],[data-asort],[data-rp],[data-al],[data-g],[data-nread],[data-msgs],[data-visit]");if(!t)return;
+  const t=e.target.closest("[data-act],[data-k],[data-tab],[data-sort],[data-asort],[data-rp],[data-al],[data-g],[data-nread],[data-msgs],[data-visit],[data-more]");if(!t)return;
+  if(t.hasAttribute("data-more")){st.more=!st.more;const sh=$("#sheet");if(sh)sh.hidden=!st.more;t.setAttribute("aria-expanded",st.more?"true":"false");return}
   if(t.hasAttribute("data-g")){st.g=t.dataset.g;return drawList()}
   if(t.hasAttribute("data-nread"))return markNote(t.dataset.nread);
   if(t.hasAttribute("data-msgs")){MSGS.f=t.dataset.msgs;return drawShell(msgsHtml())}
@@ -1018,6 +1100,7 @@ app.addEventListener("click",async e=>{
   if(a==="xalert")return xalert(t);
   if(a==="recheck")return boot();
   if(a==="nedit")return noticeEdit();
+  if(a==="ntoggle")return noticeToggle();
   if(a==="nsave")return noticeSave(t);
   if(a==="ncancel")return show("home");
 });
