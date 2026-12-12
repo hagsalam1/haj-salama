@@ -372,7 +372,7 @@ async function commit(kind,res,fileName){
 }
 
 /* ---------- الحالة والعرض ---------- */
-const st={user:null,rows:null,rep:null,led:undefined,al:{tab:"all",days:30},asort:"desc",meta:{},q:"",sort:"name",debtOnly:false,g:"",tab:"list",logs:null,me:null,pending:0,signingUp:false,unsub:null,settings:null,notes:null,unread:0};
+const st={user:null,rows:null,rep:null,led:undefined,al:{tab:"all",days:30},asort:"desc",meta:{},q:"",sort:"name",debtOnly:false,g:"",tab:"list",logs:null,me:null,pending:0,signingUp:false,unsub:null,settings:null,notes:null,unread:0,visits:null,vuser:""};
 const pending={};
 const app=document.getElementById("app");
 const isRoot=()=>!!st.user&&st.user.uid===ADMIN_UID;
@@ -391,7 +391,11 @@ onAuthStateChanged(auth,async u=>{
 async function boot(){
   drawShell('<div class="empty">جاري التحميل…</div>');
   try{
-    if(isAdmin()){watchPending();await loadData();await loadNotes();show("home");return}
+    if(isAdmin()){
+      watchPending();await loadData();await loadNotes();
+      if(!st.me){try{const mm=await getDoc(doc(db,"users",st.user.uid));if(mm.exists())st.me=mm.data()}catch(e){}}
+      logVisit();show("home");return
+    }
     const [me,ld]=await Promise.all([getDoc(doc(db,"users",st.user.uid)),loadData().then(()=>true,()=>false)]);
     if(me.exists())st.me=me.data();
     else{
@@ -400,6 +404,7 @@ async function boot(){
     }
     if(st.me.status!=="approved"){showGate();return}
     setDoc(doc(db,"users",st.user.uid),{lastSeen:Date.now(),visits:(st.me.visits||0)+1},{merge:true}).catch(()=>{});
+    logVisit();
     if(!ld)await loadData();
     if(isAdmin())watchPending();
     show("home");
@@ -443,7 +448,7 @@ function showLogin(mode="in"){
 }
 function drawShell(inner){
   const tabs=[["home","الرئيسية"]];
-  if(isAdmin())tabs.push(["msgs","الرسائل"+(st.unread?` (${st.unread})`:"")]);
+  if(isAdmin())tabs.push(["msgs","الرسائل"+(st.unread?` (${st.unread})`:"")],["visits","الدخول"]);
   tabs.push(["rep","التقارير"],["alert","التنبيهات"],["idle","الأقل نشاطاً"]);
   if(isAdmin())tabs.push(["users","المستخدمين"+(st.pending?` (${st.pending})`:"")],["admin","رفع الملفات"]);
   app.innerHTML=`<header><b>الحاج سلامة للمجمدات</b><span><button class="hb" data-act="reload">تحديث</button> <button class="hb" data-act="logout">خروج</button></span></header><nav>${tabs.map(([k,l])=>`<button data-tab="${k}" ${st.tab===k?'aria-current="true"':""}>${l}</button>`).join("")}</nav><div id="pb" style="max-width:680px;margin:0 auto;padding:0 14px"></div><main id="main">${inner||""}</main>`;
@@ -471,6 +476,7 @@ function show(tab){
   else if(tab==="idle")drawShell(idleHtml());
   else if(tab==="rep")repShow();
   else if(tab==="msgs"){drawShell(msgsHtml());loadNotes()}
+  else if(tab==="visits"){if(!isAdmin())return show("home");st.vuser="";drawShell(visitsHtml());loadVisits()}
   else if(tab==="alert")alShow();
   else if(tab==="users"){drawShell('<div id="ulist" class="empty">جاري التحميل…</div>');usersInit()}
   else{drawShell("");adminInit()}
@@ -579,6 +585,49 @@ async function sendNote(c){
     const box=$("#nbox");
     if(box)box.insertAdjacentHTML("afterbegin",'<div class="okbox">اترسلت الملاحظة. المدير هيشوفها في «الرسائل».</div>');
   }catch(e){if(b)b.disabled=false;alert("تعذّر إرسال الملاحظة. اتأكد إن قواعد Firestore بتسمح بالكتابة")}
+}
+
+/* ---------- سجل الدخول ---------- */
+const deviceOf=ua=>{
+  const t=[];
+  if(/Android/i.test(ua))t.push("Android");else if(/iPhone|iPad|iPod/i.test(ua))t.push("iPhone");else if(/Windows/i.test(ua))t.push("Windows");else if(/Mac OS X/i.test(ua))t.push("Mac");else if(/Linux/i.test(ua))t.push("Linux");else t.push("جهاز");
+  const b=/EdgA?\//.test(ua)?"Edge":/OPR\/|Opera/i.test(ua)?"Opera":/Firefox\//.test(ua)?"Firefox":/Chrome\//.test(ua)?"Chrome":/Safari\//.test(ua)?"Safari":"";
+  if(b)t.push(b);
+  const m=ua.match(/Android[^;]*;\s*([^;)]+?)(?:\s+Build|\))/i);
+  if(m&&m[1])t.push(m[1].trim());
+  return t.join(" · ").slice(0,60);
+};
+function logVisit(){
+  try{
+    const rec={uid:st.user.uid,name:(st.me&&st.me.name)||st.user.email||"",role:isAdmin()?"admin":"user",at:Date.now(),dev:deviceOf(String(navigator.userAgent||""))};
+    addDoc(collection(db,"company","data","visits"),rec).catch(()=>{});
+  }catch(e){}
+}
+async function loadVisits(){
+  try{
+    const s=await getDocs(query(collection(db,"company","data","visits"),orderBy("at","desc"),limit(1000)));
+    const l=[];s.forEach(d=>l.push(d.data()));
+    st.visits=l;
+    if(st.tab==="visits"){st.vuser?drawShell(visitHistHtml(st.vuser)):drawShell(visitsHtml())}
+  }catch(e){if(st.tab==="visits")drawShell(errBox(e))}
+}
+function visitsHtml(){
+  if(!st.visits)return '<div class="empty">جاري التحميل…</div>';
+  const m=new Map();
+  for(const v of st.visits){
+    const e=m.get(v.uid)||{uid:v.uid,name:"",role:"",c:0,last:0};
+    e.c++;if((v.at||0)>e.last)e.last=v.at||0;
+    if(v.name)e.name=v.name;if(v.role)e.role=v.role;
+    m.set(v.uid,e);
+  }
+  const L=[...m.values()].sort((a,b)=>b.last-a.last);
+  if(!L.length)return '<div class="empty">لسه مفيش تسجيل دخول</div>';
+  return `<h2 class="sec">آخر دخول لكل مستخدم (${hnum(L.length)})</h2>${L.map(u=>`<button class="row" data-visit="${esc(u.uid)}"><span>${esc(u.name||"بدون اسم")}${u.role==="admin"?' <span class="badge">مدير</span>':""}<br><span class="mut">${hnum(u.c)} مرة · آخر دخول ${fmtAt(u.last)}</span></span><span class="mut">‹</span></button>`).join("")}${st.visits.length>=1000?'<div class="mut" style="margin-top:10px">معروض آخر 1000 تسجيل.</div>':""}`;
+}
+function visitHistHtml(uid){
+  const L=(st.visits||[]).filter(v=>v.uid===uid).sort((a,b)=>(b.at||0)-(a.at||0));
+  const u=L[0]||{name:"",role:""};
+  return `<button class="back" data-act="back">‹ رجوع</button><div class="panel"><div class="mut">سجل الدخول</div><div style="font-size:22px;font-weight:800">${esc(u.name||"بدون اسم")}${u.role==="admin"?' <span class="badge">مدير</span>':""}</div><div class="mut">${hnum(L.length)} تسجيل</div></div>${L.length?L.map(v=>`<div class="item"><span>${fmtAt(v.at)}<br><span class="mut">${esc(v.dev||"جهاز غير معروف")}</span></span></div>`).join(""):'<div class="empty">لا توجد تسجيلات</div>'}`;
 }
 
 /* ---------- كشف الحساب ---------- */
@@ -942,10 +991,11 @@ async function delUser(uid,btn){
 
 /* ---------- الأحداث ---------- */
 app.addEventListener("click",async e=>{
-  const t=e.target.closest("[data-act],[data-k],[data-tab],[data-sort],[data-asort],[data-rp],[data-al],[data-g],[data-nread],[data-msgs]");if(!t)return;
+  const t=e.target.closest("[data-act],[data-k],[data-tab],[data-sort],[data-asort],[data-rp],[data-al],[data-g],[data-nread],[data-msgs],[data-visit]");if(!t)return;
   if(t.hasAttribute("data-g")){st.g=t.dataset.g;return drawList()}
   if(t.hasAttribute("data-nread"))return markNote(t.dataset.nread);
   if(t.hasAttribute("data-msgs")){MSGS.f=t.dataset.msgs;return drawShell(msgsHtml())}
+  if(t.hasAttribute("data-visit")){st.vuser=t.dataset.visit;return drawShell(visitHistHtml(st.vuser))}
   if(t.dataset.rp)return rpClick(t.dataset.rp);
   if(t.dataset.al)return alClick(t.dataset.al);
   if(t.dataset.asort){const y=scrollY;st.asort=t.dataset.asort;alShow();return scrollTo(0,y)}
