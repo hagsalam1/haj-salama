@@ -107,6 +107,11 @@ tr[data-k]{cursor:pointer}tr[data-k]:hover{background:var(--bg)}tr[data-k]:activ
 .ctl{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0}
 .ctl label{font-size:12px;color:var(--mut);font-weight:700}
 .okbox{background:rgba(26,127,55,.12);border:1px solid rgba(26,127,55,.35);color:var(--ok);padding:10px 14px;border-radius:12px;margin-top:10px;font-weight:700}
+.notice{background:var(--card);border:1px solid var(--line);border-right:5px solid var(--gold);border-radius:14px;padding:14px 16px;margin:0 0 12px;box-shadow:var(--sh);font-weight:700;font-size:15px;line-height:1.9}
+.notice .chip{margin-top:10px}
+.notice label{display:block;margin:0 0 6px;font-size:13px;color:var(--mut)}
+textarea{width:100%;font:inherit;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);resize:vertical}
+textarea:focus{border-color:var(--gold);box-shadow:0 0 0 3px rgba(201,162,39,.22);outline:none}
 [hidden]{display:none!important}
 
 </style>
@@ -367,7 +372,7 @@ async function commit(kind,res,fileName){
 }
 
 /* ---------- الحالة والعرض ---------- */
-const st={user:null,rows:null,rep:null,led:undefined,al:{tab:"all",days:30},asort:"desc",meta:{},q:"",sort:"name",debtOnly:false,tab:"list",logs:null,me:null,pending:0,signingUp:false,unsub:null};
+const st={user:null,rows:null,rep:null,led:undefined,al:{tab:"all",days:30},asort:"desc",meta:{},q:"",sort:"name",debtOnly:false,g:"",tab:"list",logs:null,me:null,pending:0,signingUp:false,unsub:null,settings:null,notes:null,unread:0};
 const pending={};
 const app=document.getElementById("app");
 const isRoot=()=>!!st.user&&st.user.uid===ADMIN_UID;
@@ -386,7 +391,7 @@ onAuthStateChanged(auth,async u=>{
 async function boot(){
   drawShell('<div class="empty">جاري التحميل…</div>');
   try{
-    if(isAdmin()){watchPending();await loadData();show("home");return}
+    if(isAdmin()){watchPending();await loadData();await loadNotes();show("home");return}
     const [me,ld]=await Promise.all([getDoc(doc(db,"users",st.user.uid)),loadData().then(()=>true,()=>false)]);
     if(me.exists())st.me=me.data();
     else{
@@ -401,8 +406,8 @@ async function boot(){
   }catch(e){drawShell(errBox(e))}
 }
 async function loadData(){
-  const [c,m,rp]=await Promise.all([getDoc(doc(db,"company","customers")),getDoc(doc(db,"company","meta")),getDoc(doc(db,"company","reports")).catch(()=>null)]);
-  st.rows=c.exists()?(c.data().rows||[]):[];st.meta=m.exists()?m.data():{};st.rep=rp&&rp.exists()?rp.data():null;
+  const [c,m,rp,se]=await Promise.all([getDoc(doc(db,"company","customers")),getDoc(doc(db,"company","meta")),getDoc(doc(db,"company","reports")).catch(()=>null),getDoc(doc(db,"company","settings")).catch(()=>null)]);
+  st.rows=c.exists()?(c.data().rows||[]):[];st.meta=m.exists()?m.data():{};st.rep=rp&&rp.exists()?rp.data():null;st.settings=se&&se.exists()?se.data():{};
 }
 function showGate(){
   const s=st.me&&st.me.status;
@@ -437,7 +442,9 @@ function showLogin(mode="in"){
   };
 }
 function drawShell(inner){
-  const tabs=[["home","الرئيسية"],["list","العملاء"],["rep","التقارير"],["alert","التنبيهات"],["idle","الأقل نشاطاً"]];
+  const tabs=[["home","الرئيسية"]];
+  if(isAdmin())tabs.push(["msgs","الرسائل"+(st.unread?` (${st.unread})`:"")]);
+  tabs.push(["rep","التقارير"],["alert","التنبيهات"],["idle","الأقل نشاطاً"]);
   if(isAdmin())tabs.push(["users","المستخدمين"+(st.pending?` (${st.pending})`:"")],["admin","رفع الملفات"]);
   app.innerHTML=`<header><b>الحاج سلامة للمجمدات</b><span><button class="hb" data-act="reload">تحديث</button> <button class="hb" data-act="logout">خروج</button></span></header><nav>${tabs.map(([k,l])=>`<button data-tab="${k}" ${st.tab===k?'aria-current="true"':""}>${l}</button>`).join("")}</nav><div id="pb" style="max-width:680px;margin:0 auto;padding:0 14px"></div><main id="main">${inner||""}</main>`;
   updBanner();
@@ -460,32 +467,120 @@ function watchPending(){
 }
 function show(tab){
   st.tab=tab;
-  if(tab==="list"){drawShell(listHtml());drawList()}
+  if(tab==="home"||tab==="list"){st.tab="home";drawShell(listHtml());drawList()}
   else if(tab==="idle")drawShell(idleHtml());
-  else if(tab==="home")drawShell(homeHtml());
   else if(tab==="rep")repShow();
+  else if(tab==="msgs"){drawShell(msgsHtml());loadNotes()}
   else if(tab==="alert")alShow();
   else if(tab==="users"){drawShell('<div id="ulist" class="empty">جاري التحميل…</div>');usersInit()}
   else{drawShell("");adminInit()}
   scrollTo(0,0);
 }
 function updated(){const t=Math.max(0,...["balances","sales","payments"].map(k=>st.meta?.[k]?.at||0));return t?new Date(t).toLocaleString("ar-EG",{dateStyle:"medium",timeStyle:"short"}):"—"}
+/* ---------- تجميع العملاء حسب الاسم ---------- */
+const CG=[["سقارة",["سقار"]],["أبو صير",["ابوصير","ابو صير"]],["ميت رهينة",["ميت رهين","ميترهين"]],["شنباب",["شنباب"]],["بدرشين",["بدرشين"]],["منشية",["منشي"]],["مرازيق",["مرازيق"]],["حوامدية",["حوامدي"]],["عجزية",["عجزي","عجيز"]],["طرفاية",["طرفاي"]]];
+const CGO="أخرى",CGN=[...CG.map(g=>g[0]),CGO];
+const custGroup=n=>{const s=normAr(n).replace(/\u0671/g,"ا");for(const [g,kw] of CG)if(kw.some(k=>s.includes(k)))return g;return CGO};
 function listHtml(){
-  return `${st.rows.length?"":'<div class="warn">لا توجد بيانات بعد. المدير لازم يرفع الملفات.</div>'}<img class="logo sm" src="${LOGO}" alt=""><div class="mut">آخر تحديث: ${esc(updated())}</div><input id="q" type="search" placeholder="ابحث بالاسم أو رقم التليفون" value="${esc(st.q)}" aria-label="بحث" style="margin-top:8px"><div class="chips" id="chips"></div><div id="l"></div>`;
+  return `${noticeHtml()}${st.rows.length?"":'<div class="warn">لا توجد بيانات بعد. المدير لازم يرفع الملفات.</div>'}<img class="logo sm" src="${LOGO}" alt=""><div class="mut">آخر تحديث: ${esc(updated())}</div><input id="q" type="search" placeholder="ابحث بالاسم أو رقم التليفون" value="${esc(st.q)}" aria-label="بحث" style="margin-top:8px"><h2 class="sec">العملاء حسب الاسم</h2><div class="chips" id="gchips"></div><div class="chips" id="chips"></div><div id="l"></div>`;
 }
 function drawList(){
   const q=normAr(st.q),raw=st.q.trim();
   let r=st.rows.filter(x=>!q||normAr(x.n).includes(q)||(raw&&(String(x.ph||"").includes(raw)||String(x.mb||"").includes(raw))));
   if(st.debtOnly)r=r.filter(x=>x.bal>0&&!x.st);
+  if(st.g)r=r.filter(x=>custGroup(x.n)===st.g);
   const cu=st.rep?.cust||{};
   r=[...r].sort(st.sort==="bal"?(a,b)=>(b.bal??-1e15)-(a.bal??-1e15):st.sort==="last"?(a,b)=>(b.li||"").localeCompare(a.li||""):st.sort==="buy"?(a,b)=>(cu[b.k]?.t||0)-(cu[a.k]?.t||0):(a,b)=>a.n.localeCompare(b.n,"ar"));
-  $("#chips").innerHTML=`<button class="chip" data-sort="name" aria-pressed="${st.sort==="name"}">بالاسم</button><button class="chip" data-sort="bal" aria-pressed="${st.sort==="bal"}">الأعلى رصيداً</button><button class="chip" data-sort="last" aria-pressed="${st.sort==="last"}">آخر شراء</button>${st.rep?`<button class="chip" data-sort="buy" aria-pressed="${st.sort==="buy"}">الأعلى مشتريات (90 يوم)</button>`:""}<button class="chip" data-sort="debt" aria-pressed="${st.debtOnly}">المدينون فقط</button>`;
+  const gs=new Map();
+  for(const x of st.rows){const g=custGroup(x.n),e=gs.get(g)||{c:0,bal:0};e.c++;if(x.bal>0)e.bal+=x.bal;gs.set(g,e)}
+  const all={c:0,bal:0};for(const e of gs.values()){all.c+=e.c;all.bal+=e.bal}
+  const gc=$("#gchips");
+  if(gc){const cur=gs.has(st.g)?st.g:"";if(cur!==st.g)st.g=cur;
+    gc.innerHTML=`<button class="chip" data-g="" aria-pressed="${!cur}">كل العملاء (${hnum(all.c)})</button>`+CGN.filter(g=>gs.has(g)).map(g=>`<button class="chip" data-g="${esc(g)}" aria-pressed="${cur===g}">${esc(g)} (${hnum(gs.get(g).c)})</button>`).join("")}
+  $("#chips").innerHTML=`<button class="chip" data-sort="name" aria-pressed="${st.sort==="name"}">بالاسم</button><button class="chip" data-sort="bal" aria-pressed="${st.sort==="bal"}">الأعلى رصيداً</button><button class="chip" data-sort="last" aria-pressed="${st.sort==="last"}">آخر شراء</button>${st.rep&&isAdmin()?`<button class="chip" data-sort="buy" aria-pressed="${st.sort==="buy"}">الأعلى مشتريات (90 يوم)</button>`:""}<button class="chip" data-sort="debt" aria-pressed="${st.debtOnly}">المدينون فقط</button>`;
   $("#l").innerHTML=r.length?r.map(x=>`<button class="row" data-k="${esc(x.k)}"><span>${esc(x.n)}${x.st?' <span class="badge">مش في آخر ملف</span>':""}</span><span class="amt ${x.bal>0?"debt":"ok"}">${x.bal==null?"—":fm(x.bal)}</span></button>`).join(""):'<div class="empty">لا توجد نتائج</div>';
 }
 function idleHtml(){
   const r=st.rows.filter(x=>!x.st).sort((a,b)=>{if(!a.li&&!b.li)return a.n.localeCompare(b.n,"ar");if(!a.li)return -1;if(!b.li)return 1;return a.li.localeCompare(b.li)});
   return `<h2 class="sec">العملاء من الأقل نشاطاً للأكثر</h2><div class="mut">بحسب تاريخ آخر فاتورة في الفواتير المحفوظة فقط.</div><div style="margin-top:8px">${r.length?r.map(x=>`<button class="row" data-k="${esc(x.k)}"><span>${esc(x.n)}<br><span class="mut">${x.li?`آخر فاتورة ${fd(x.li)} (من ${daysSince(x.li)} يوم)`:"لم يشتر خلال الفترة المحفوظة"}</span></span><span class="amt ${x.bal>0?"debt":"ok"}">${x.bal==null?"—":fm(x.bal)}</span></button>`).join(""):'<div class="empty">لا توجد بيانات</div>'}</div>`;
 }
+/* ---------- تنبيه الصفحة الرئيسية ---------- */
+const NOTICE_DEF="بعد إذنكم، عايزين نخلّص الحسابات القديمة، لأن بعد كده مش هينفع نعدّل حاجة في السيستم. جوّه كل عميل فيه زرار ملاحظة: اللي حسابه خلص أو فيه غلط يكتب الصح فيه.";
+const noticeText=()=>(st.settings&&st.settings.notice)||NOTICE_DEF;
+function noticeHtml(){
+  return `<div class="notice" id="ntc"><div id="ntx">${esc(noticeText())}</div>${isAdmin()?'<button class="chip" data-act="nedit">تعديل التنبيه</button>':""}</div>`;
+}
+function noticeEdit(){
+  const n=$("#ntc");if(!n)return;
+  n.innerHTML=`<label for="nti">نص التنبيه</label><textarea id="nti" rows="3">${esc(noticeText())}</textarea><div class="chips"><button class="chip" data-act="nsave">حفظ</button><button class="chip" data-act="ncancel">إلغاء</button></div>`;
+  const e=$("#nti");if(e)e.focus();
+}
+async function noticeSave(btn){
+  const el=$("#nti"),v=el?el.value.trim():"";
+  if(!v){alert("اكتب نص التنبيه");return}
+  btn.disabled=true;
+  try{
+    await setDoc(doc(db,"company","settings"),{notice:v},{merge:true});
+    st.settings={...(st.settings||{}),notice:v};show("home");
+  }catch(e){btn.disabled=false;alert("تعذّر الحفظ. اتأكد إن قواعد Firestore بتسمح بالكتابة")}
+}
+
+/* ---------- ملاحظات المندوبين والرسائل ---------- */
+const MSGS={f:"all"};
+const notesCol=()=>collection(db,"company","data","notes");
+const meName=()=>(st.me&&st.me.name)||(st.user&&st.user.email)||"";
+const fmtAt=a=>a?new Date(a).toLocaleString("ar-EG",{dateStyle:"medium",timeStyle:"short"}):"—";
+async function loadNotes(){
+  try{
+    const s=await getDocs(query(notesCol(),orderBy("at","desc"),limit(200)));
+    const l=[];s.forEach(d=>l.push({id:d.id,...d.data()}));
+    st.notes=l;st.unread=l.filter(n=>!n.read).length;
+    updMsgs();
+    if(st.tab==="msgs")drawShell(msgsHtml());
+  }catch(e){if(st.tab==="msgs")drawShell(errBox(e))}
+}
+function updMsgs(){const b=document.querySelector('[data-tab="msgs"]');if(b&&b.closest("nav"))b.textContent="الرسائل"+(st.unread?` (${st.unread})`:"")}
+function msgsHtml(){
+  if(!st.notes)return '<div class="empty">جاري التحميل…</div>';
+  const L=MSGS.f==="unread"?st.notes.filter(n=>!n.read):st.notes;
+  const rows=L.slice(0,200).map(n=>`<div class="item"><span><b>${esc(n.n||"")}</b><br><span class="mut">${esc(n.byName||"")} · ${fmtAt(n.at)}</span><div style="margin-top:6px">${esc(n.text||"")}</div></span><span>${n.read?'<span class="mut">تم</span>':`<button class="chip" data-nread="${esc(n.id)}">تم</button>`}</span></div>`).join("");
+  return `<div class="chips"><button class="chip" data-msgs="all" aria-pressed="${MSGS.f==="all"}">الكل (${hnum(st.notes.length)})</button><button class="chip" data-msgs="unread" aria-pressed="${MSGS.f==="unread"}">غير مقروءة (${hnum(st.unread)})</button></div>${rows||'<div class="empty">لا توجد رسائل</div>'}`;
+}
+async function markNote(id){
+  try{await setDoc(doc(db,"company","data","notes",id),{read:true,readAt:Date.now()},{merge:true})}
+  catch(e){alert("تعذّر التحديث. جرّب تاني");return}
+  const n=(st.notes||[]).find(x=>x.id===id);if(n)n.read=true;
+  st.unread=(st.notes||[]).filter(x=>!x.read).length;
+  drawShell(msgsHtml());updMsgs();
+}
+async function showNotes(c){
+  const box=$("#nbox");if(!box)return;
+  try{
+    const s=await getDocs(query(notesCol(),where("k","==",c.k),limit(50)));
+    const l=[];s.forEach(d=>l.push({id:d.id,...d.data()}));
+    const vis=(isAdmin()?l:l.filter(n=>n.by===st.user.uid)).sort((a,b)=>(b.at||0)-(a.at||0));
+    box.innerHTML=vis.length?`<h2 class="sec">ملاحظات (${hnum(vis.length)})</h2>`+vis.map(n=>`<div class="item"><span>${esc(n.text||"")}<br><span class="mut">${esc(n.byName||"")} · ${fmtAt(n.at)}</span></span>${n.read?'<span class="mut">تم</span>':""}</div>`).join(""):"";
+  }catch(e){box.innerHTML=""}
+}
+function notePanel(c){
+  const box=$("#nbox");if(!box)return;
+  if($("#nti2")){$("#nti2").focus();return}
+  box.insertAdjacentHTML("afterbegin",`<div class="panel" id="npan"><label for="nti2">ملاحظة على حساب ${esc(c.n)}</label><textarea id="nti2" rows="3" placeholder="مثال: الرصيد الصح ٢٠٠٠ مش ٢٢٠٢"></textarea><div class="chips"><button class="chip" id="ntb">إرسال الملاحظة</button></div></div>`);
+  const b=$("#ntb");if(b)b.onclick=()=>sendNote(c);
+  const t=$("#nti2");if(t)t.focus();
+}
+async function sendNote(c){
+  const el=$("#nti2"),v=el?el.value.trim():"";
+  if(!v){alert("اكتب الملاحظة الأول");return}
+  const b=$("#ntb");if(b)b.disabled=true;
+  try{
+    await addDoc(notesCol(),{k:c.k,n:c.n,text:v,by:st.user.uid,byName:meName(),at:Date.now(),read:false});
+    showNotes(c);
+    const box=$("#nbox");
+    if(box)box.insertAdjacentHTML("afterbegin",'<div class="okbox">اترسلت الملاحظة. المدير هيشوفها في «الرسائل».</div>');
+  }catch(e){if(b)b.disabled=false;alert("تعذّر إرسال الملاحظة. اتأكد إن قواعد Firestore بتسمح بالكتابة")}
+}
+
 /* ---------- كشف الحساب ---------- */
 function stmtCalc(bal,inv,pay,from,to){
   const mv=[];
@@ -554,9 +649,11 @@ async function openCustomer(k){
   const last=inv[0];let tab="s";
   const draw=()=>{
     $("#dd").className="";
-    $("#dd").innerHTML=`${last?`<div class="mut" style="margin:4px 0">آخر فاتورة: ${fd(last.d)} بقيمة ${fm(last.t)}</div>`:""}<div class="chips"><button class="chip" id="stb">كشف حساب</button></div><div class="tabs" role="tablist"><button role="tab" data-t="s" aria-selected="${tab==="s"}">الفواتير (${hnum(inv.length)})</button><button role="tab" data-t="p" aria-selected="${tab==="p"}">الدفعات (${hnum(pay.length)})</button></div><div>${tab==="s"?invDays(c,inv,pay):payList(c,inv,pay)}</div>`;
+    $("#dd").innerHTML=`${last?`<div class="mut" style="margin:4px 0">آخر فاتورة: ${fd(last.d)} بقيمة ${fm(last.t)}</div>`:""}<div class="chips"><button class="chip" id="stb">كشف حساب</button><button class="chip" id="ntbtn">ملاحظة</button></div><div id="nbox"></div><div class="tabs" role="tablist"><button role="tab" data-t="s" aria-selected="${tab==="s"}">الفواتير (${hnum(inv.length)})</button><button role="tab" data-t="p" aria-selected="${tab==="p"}">الدفعات (${hnum(pay.length)})</button></div><div>${tab==="s"?invDays(c,inv,pay):payList(c,inv,pay)}</div>`;
     $("#dd").querySelector(".tabs").onclick=e=>{const b=e.target.closest("[data-t]");if(b){tab=b.dataset.t;draw()}};
     $("#stb").onclick=()=>stmtView(c,inv,pay);
+    $("#ntbtn").onclick=()=>notePanel(c);
+    showNotes(c);
   };
   draw();scrollTo(0,0);
 }
@@ -581,46 +678,42 @@ function mkLedger(invs,pays){
   const at=Date.now();
   return {inv:{at,ck,cn,sn,v:iv},pay:{at,ck,cn,v:pv}};
 }
-function repTables(tab,a,b,L,rows){
-  const I=L.inv,iv=I.v,pv=L.pay.v,A=dn(a),B=dn(b);
-  const pick=(v,w)=>{const o=[];for(let i=0;i<v.length;i+=w)if(v[i+1]>=A&&v[i+1]<=B)o.push(i);return o};
-  const ii=pick(iv,4),pi=pick(pv,3);
-  const S=r2(ii.reduce((s,i)=>s+iv[i+2],0)),C=r2(pi.reduce((s,i)=>s+pv[i+2],0));
-  const grp=(idx,v,key)=>{const m=new Map();for(const i of idx){const k=key(v,i),e=m.get(k)||[0,0];e[0]++;e[1]+=v[i+2];m.set(k,e)}return m};
-  const cust=(idx,v)=>[...grp(idx,v,(v,i)=>v[i])].map(([ci,e])=>({k:I.ck[ci],c:[I.cn[ci],e[0],r2(e[1])]}));
-  const days=(idx,v)=>[...grp(idx,v,(v,i)=>v[i+1])].map(([d,e])=>({o:d,c:[fd(dIso(d)),e[0],r2(e[1])]}));
-  const mons=(idx,v)=>[...grp(idx,v,(v,i)=>dIso(v[i+1]).slice(0,7))].map(([m,e])=>({o:+m.replace("-",""),c:[m,e[0],r2(e[1])]}));
-  const act=rows.filter(r=>!r.st),dbt=r2(act.reduce((s,r)=>s+(r.bal>0?r.bal:0),0));
-  const stop=act.filter(r=>isD(r.li)&&daysSince(r.li)>=30);
-  const nI=ii.length;
-  if(tab==="gen")return {cards:[["إجمالي المبيعات",fm(S)],["إجمالي التحصيلات",fm(C),"ok"],["عدد الفواتير",hnum(nI)],["إجمالي المديونيات الحالية",fm(dbt),"debt"],["عدد العملاء",act.length],["نشطين (آخر 30 يوم)",act.filter(r=>isD(r.li)&&daysSince(r.li)<30).length],["غير نشطين (30 يوم+)",stop.length]],
-    tables:[{title:"مقارنة المبيعات والتحصيلات",head:["البند","المبلغ"],data:[{c:["المبيعات",S]},{c:["التحصيلات",C]},{c:["الفرق (مبيعات - تحصيلات)",r2(S-C)]}],sort:1,noTot:1,keep:1}]};
-  if(tab==="sales")return {cards:[["إجمالي المبيعات",fm(S)],["عدد الفواتير",hnum(nI)],["متوسط الفاتورة",nI?fm(S/nI):"—"]],tables:[
-    {title:"المبيعات اليومية",head:["اليوم","الفواتير","المبيعات"],data:days(ii,iv),byO:1},
-    {title:"المبيعات الشهرية",head:["الشهر","الفواتير","المبيعات"],data:mons(ii,iv),byO:1},
-    {title:"أكثر العملاء شراءً",head:["العميل","الفواتير","المشتريات"],data:cust(ii,iv)}]};
-  if(tab==="coll")return {cards:[["إجمالي التحصيلات",fm(C),"ok"],["عدد الدفعات",hnum(pi.length)]],tables:[
-    {title:"التحصيلات اليومية",head:["اليوم","الدفعات","المبلغ"],data:days(pi,pv),byO:1},
-    {title:"التحصيل حسب العميل (الأكثر سداداً)",head:["العميل","الدفعات","المبلغ"],data:cust(pi,pv)}]};
-  if(tab==="sell"){
-    const m=new Map();for(const i of ii){const s=iv[i+3],e=m.get(s)||[0,0];e[0]++;e[1]+=iv[i+2];m.set(s,e)}
-    return {cards:[["عدد البائعين",m.size],["إجمالي المبيعات",fm(S)]],tables:[{title:"أداء البائعين",head:["البائع","الفواتير","المبيعات","متوسط الفاتورة"],data:[...m].map(([s,e])=>({c:[I.sn[s],e[0],r2(e[1]),r2(e[1]/e[0])]})),sort:2}]};
+const RTABS=[["late","متأخرين في الدفع"],["stop","وقفوا الشراء"],["never","ما اشتروش خالص"],["top","أعلى 20 مديونية"]];
+function repTables(tab){
+  const L=st.led||{},act=st.rows.filter(r=>!r.st);
+  const pk=L.pay?.ck||[],pv=L.pay?.v||[],ik=L.inv?.ck||[],iv=L.inv?.v||[];
+  const lastPay=new Map(),invN=new Map();
+  for(let i=0;i<pv.length;i+=3){const k=pk[pv[i]],d=pv[i+1];if(!(lastPay.get(k)>=d))lastPay.set(k,d)}
+  for(let i=0;i<iv.length;i+=4){const k=ik[iv[i]];invN.set(k,(invN.get(k)||0)+1)}
+  const ago=d=>Math.floor((Date.now()-d*864e5)/864e5);
+  if(tab==="stop"){
+    const stop=act.filter(r=>isD(r.li)&&daysSince(r.li)>=30&&(invN.get(r.k)||0)>=2)
+      .map(r=>({k:r.k,c:[r.n,r.bal,invN.get(r.k)||0,fd(r.li),daysSince(r.li)]}))
+      .sort((a,b)=>b.c[4]-a.c[4]);
+    return {cards:[["وقفوا الشراء",hnum(stop.length)]],tables:[{title:"وقفوا الشراء (آخر فاتورة من 30 يوم أو أكتر)",head:["العميل","الرصيد","عدد الفواتير","آخر فاتورة","عدد الأيام"],data:stop,sort:4,noTot:1}]};
   }
-  if(tab==="cust"){
-    const len=B-A+1,pm=new Map(),cm=new Map();
-    for(let i=0;i<iv.length;i+=4){const d=iv[i+1];if(d>=A-len&&d<A)pm.set(iv[i],(pm.get(iv[i])||0)+iv[i+2]);else if(d>=A&&d<=B)cm.set(iv[i],(cm.get(iv[i])||0)+iv[i+2])}
-    const drop=[];for(const [ci,p] of pm){const c=cm.get(ci)||0;if(c<p)drop.push({k:I.ck[ci],c:[I.cn[ci],r2(p),r2(c),r2(p-c)]})}
-    return {cards:[["عملاء اشتروا في الفترة",hnum(new Set(ii.map(i=>iv[i])).size)],["عملاء انخفضت مشترياتهم",hnum(drop.length),"debt"]],tables:[
-      {title:"أعلى العملاء شراءً",head:["العميل","الفواتير","المشتريات"],data:cust(ii,iv)},
-      {title:"العملاء الأعلى مديونية (الرصيد الحالي)",head:["العميل","الرصيد"],data:act.filter(r=>r.bal>0).map(r=>({k:r.k,c:[r.n,r.bal]})),sort:1,keep:1},
-      {title:"العملاء غير النشطين (30 يوم+ بدون شراء)",head:["العميل","أيام بدون شراء","الرصيد"],data:stop.map(r=>({k:r.k,c:[r.n,daysSince(r.li),r.bal??0]})),sort:1,noTot:1,keep:1},
-      {title:"انخفضت مشترياتهم عن الفترة السابقة (بنفس الطول)",head:["العميل","الفترة السابقة","الفترة الحالية","الانخفاض"],data:drop,sort:3}]};
+  if(tab==="never"){
+    const never=act.filter(r=>!(invN.get(r.k)>0)).map(r=>({k:r.k,c:[r.n,r.bal]})).sort((a,b)=>(b.c[1]||0)-(a.c[1]||0));
+    return {cards:[["ما اشتروش خالص",hnum(never.length)]],tables:[{title:"عملاء مسجلين بدون أي فواتير",head:["العميل","الرصيد"],data:never,sort:1}]};
   }
-  return {cards:[],tables:[]};
+  if(tab==="top"){
+    const top=act.filter(r=>r.bal>0).sort((a,b)=>b.bal-a.bal).slice(0,20).map(r=>({k:r.k,c:[r.n,r.bal]}));
+    return {cards:[["أعلى مديونية",hnum(top.length?top[0].c[1]:0),"debt"]],tables:[{title:"أعلى 20 مديونية",head:["العميل","الرصيد"],data:top,sort:1}]};
+  }
+  const late=[],noPay=[];
+  for(const r of act){
+    if(!(r.bal>0))continue;
+    const d=lastPay.get(r.k);
+    if(d==null){if(isD(r.li)&&daysSince(r.li)>=30)noPay.push({k:r.k,c:[r.n,r.bal,fd(r.li),daysSince(r.li)]})}
+    else{const n=ago(d);if(n>=30)late.push({k:r.k,c:[r.n,r.bal,fd(dIso(d)),n]})}
+  }
+  late.sort((a,b)=>b.c[3]-a.c[3]);noPay.sort((a,b)=>b.c[3]-a.c[3]);
+  return {cards:[["متأخرين في الدفع",hnum(late.length)],["بدون أي دفعات مسجلة",hnum(noPay.length),"debt"]],
+    tables:[{title:"متأخرين في الدفع (30 يوم+)",head:["العميل","الرصيد","آخر دفعة","عدد الأيام"],data:late,sort:3,noTot:1},
+            {title:"عليهم فلوس بدون أي دفعات مسجلة",head:["العميل","الرصيد","آخر فاتورة","عدد الأيام"],data:noPay,sort:3,noTot:1}]};
 }
-
 /* ---------- واجهة التقارير ---------- */
-const RP={tab:"gen",p:"month",from:"",to:"",sort:"desc",q:""};
+const RP={tab:"late",p:"month",from:"",to:"",sort:"desc",q:""};
 function rpRange(){
   const t=iso(new Date());
   if(RP.p==="today")return [t,t];
@@ -644,26 +737,21 @@ function tblHtml(T){
   const sh=d.slice(0,100);
   return `<h2 class="sec">${esc(T.title)} (${d.length})</h2>${d.length?`<div style="overflow-x:auto"><table class="tbl"><thead><tr>${T.head.map((h,i)=>`<th${i?' class="n"':""}>${esc(h)}</th>`).join("")}</tr></thead><tbody>${sh.map(r=>`<tr${r.k?` data-k="${esc(r.k)}"`:""}>${r.c.map(cell).join("")}</tr>`).join("")}</tbody>${T.noTot?"":`<tfoot><tr>${tot.map(cell).join("")}</tr></tfoot>`}</table></div>${d.length>100?`<div class="mut">معروض أول 100 من ${d.length} (الإجمالي والتصدير لكل النتائج)</div>`:""}`:'<div class="empty">لا توجد بيانات في الفترة دي</div>'}`;
 }
-function repBody(){MASK=true;try{return repBody0()}finally{MASK=false}}
+function repBody(){return repBody0()}
 function repBody0(){
   const L=st.led;
   if(L===false)return repEmpty();
   if(!L)return '<div class="empty">جاري التحميل…</div>';
-  if(RP.tab==="ret")return '<div class="warn">المرتجعات اللي بتتسجل في حساباتي كدفعة داخلة في التحصيلات. مفيش تقرير مرتجعات منفصل لأن مفيش ملف مرتجعات.</div>';
-  const [a,b]=rpRange(),R=repTables(RP.tab,a,b,L,st.rows);st.sheets=[];
-  return `<div class="cards">${R.cards.map(([l,v,c])=>`<div class="card"><small>${l}</small><b class="${c||""}">${v}</b></div>`).join("")}</div>${R.tables.map(tblHtml).join("")}<div class="mut" style="margin-top:10px">آخر تحديث للتقارير: ${new Date(L.inv.at).toLocaleString("ar-EG",{dateStyle:"medium",timeStyle:"short"})}</div>`;
+  const R=repTables(RP.tab);st.sheets=[];
+  return `${R.cards.length?`<div class="cards">${R.cards.map(([l,v,c])=>`<div class="card"><small>${l}</small><b class="${c||""}">${v}</b></div>`).join("")}</div>`:""}${R.tables.map(tblHtml).join("")}<div class="mut" style="margin-top:10px">آخر تحديث للبيانات: ${new Date(L.inv.at).toLocaleString("ar-EG",{dateStyle:"medium",timeStyle:"short"})}</div>`;
 }
 function repHtml(){
   if(st.led===undefined)ledgerLoad();
-  const [a,b]=rpRange(),T=[["gen","العام"],["sales","المبيعات"],["coll","التحصيلات"],["cust","العملاء"],["sell","البائعين"],["ret","المرتجعات"]];
-  const P=[["today","اليوم"],["month","الشهر ده"],["prev","الشهر اللي فات"],["all","كل الفترة"]];
-  return `<div class="noprint"><div class="sub">${T.map(([k,l])=>`<button class="chip" data-rp="tab:${k}" aria-pressed="${RP.tab===k}">${l}</button>`).join("")}</div><div class="sub">${P.map(([k,l])=>`<button class="chip" data-rp="p:${k}" aria-pressed="${RP.p===k}">${l}</button>`).join("")}</div><div class="ctl"><div><label for="rpf">من</label><input type="date" id="rpf" value="${a}"></div><div><label for="rpt">إلى</label><input type="date" id="rpt" value="${b}"></div></div><div class="ctl"><input id="rpq" placeholder="بحث بالاسم" value="${esc(RP.q)}"><button class="chip" data-rp="sort">الترتيب: ${RP.sort==="desc"?"من الأعلى":"من الأقل"}</button></div><div class="chips"><button class="chip" data-rp="print">طباعة</button><button class="chip" data-rp="x">تصدير Excel</button>${isAdmin()?'<button class="chip" data-act="rebuild">تحديث التقارير</button>':""}</div></div><h2 class="sec">${fd(a)} إلى ${fd(b)}</h2><div id="rt">${repBody()}</div>`;
+  return `<div class="noprint"><div class="chips">${RTABS.map(([k,l])=>`<button class="chip" data-rp="tab:${k}" aria-pressed="${RP.tab===k}">${l}</button>`).join("")}</div><div class="ctl" style="grid-template-columns:1fr"><div><label for="rpq">بحث</label><input id="rpq" placeholder="بحث بالاسم" value="${esc(RP.q)}"></div></div><div class="chips"><button class="chip" data-rp="print">طباعة</button><button class="chip" data-rp="x">تصدير Excel</button>${isAdmin()?'<button class="chip" data-act="rebuild">تحديث البيانات</button>':""}</div></div><div id="rt">${repBody()}</div>`;
 }
-function repShow(){drawShell(repHtml());repBind()}
+function repShow(){if(!RTABS.some(([k])=>k===RP.tab))RP.tab="late";drawShell(repHtml());repBind()}
 function repBind(){
-  const f=$("#rpf"),t=$("#rpt"),q=$("#rpq");if(!f)return;
-  f.onchange=()=>{if(f.value){RP.from=f.value;RP.to=t.value;RP.p="custom";repShow()}};
-  t.onchange=()=>{if(t.value){RP.from=f.value;RP.to=t.value;RP.p="custom";repShow()}};
+  const q=$("#rpq");if(!q)return;
   q.oninput=()=>{RP.q=q.value.trim();$("#rt").innerHTML=repBody()};
 }
 function rpClick(v){
@@ -725,16 +813,6 @@ function alertHtml(){
 }
 function alShow(){drawShell(alertHtml());const e=$("#ald");if(e)e.onchange=()=>{const n=parseInt(e.value);if(n>0){st.al.days=n;alShow()}}}
 function alClick(v){const [k,x]=v.split(":");if(k==="tab")st.al.tab=x;else if(k==="d")st.al.days=+x;alShow()}
-function homeHtml(){MASK=true;try{return homeHtml0()}finally{MASK=false}}
-function homeHtml0(){
-  const F=fileStatus(),bad=F.filter(f=>f.d===null||f.d>=2),M=st.rep?.months?.[curYM()],{stop,late,lateNo}=alerts();
-  const act=st.rows.filter(r=>!r.st),dbt=r2(act.reduce((s,r)=>s+(r.bal>0?r.bal:0),0));
-  const last=Math.max(0,...F.map(f=>f.a||0));
-  const stat=F.map(f=>`<div class="item"><span>${f.l}</span><span class="${f.d===null||f.d>=2?"debt":"ok"}">${f.a?`${new Date(f.a).toLocaleString("ar-EG",{dateStyle:"medium",timeStyle:"short"})}`:"لم يتم رفعه"}</span></div>`).join("");
-  return `<h2 class="sec">حالة البيانات</h2>${bad.length?`<div class="warn">${bad.map(f=>f.l).join("، ")}: ${bad.some(f=>f.d===null)?"مفيش تحديث مسجل":"آخر تحديث قديم (يومين أو أكتر)"}. ارفع الملفات الجديدة.</div>`:`<div class="okbox">الملفات الثلاثة اتحدّثت خلال آخر يومين. آخر تحديث: ${new Date(last).toLocaleString("ar-EG",{dateStyle:"medium",timeStyle:"short"})}</div>`}<div style="margin-top:8px">${stat}</div>
-<h2 class="sec">ملخص الشهر ده</h2><div class="cards"><div class="card"><small>المبيعات</small><b>${M?fm(M.t):"—"}</b></div><div class="card"><small>التحصيلات</small><b class="ok">${M&&M.co!=null?fm(M.co):"—"}</b></div><div class="card"><small>إجمالي المديونيات</small><b class="debt">${fm(dbt)}</b></div><div class="card"><small>عدد العملاء</small><b>${act.length}</b></div></div>${M?"":'<div class="mut">أرقام الشهر هتظهر بعد ما المدير يدوس "تحديث التقارير" من تبويب التقارير.</div>'}
-<h2 class="sec">تنبيهات سريعة</h2><button class="row" data-tab="alert"><span>متأخرين في الدفع (30 يوم+)</span><span class="amt debt">${late?hnum(late.length+lateNo.length):"—"}</span></button><button class="row" data-tab="alert"><span>وقفوا عن الشراء (${st.al.days} يوم+)</span><span class="amt">${hnum(stop.length)}</span></button>`;
-}
 async function xport(name,sheets){
   await loadXLSX();const wb=XLSX.utils.book_new();
   sheets.forEach(([t,rows])=>XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),t));
@@ -864,7 +942,10 @@ async function delUser(uid,btn){
 
 /* ---------- الأحداث ---------- */
 app.addEventListener("click",async e=>{
-  const t=e.target.closest("[data-act],[data-k],[data-tab],[data-sort],[data-asort],[data-rp],[data-al]");if(!t)return;
+  const t=e.target.closest("[data-act],[data-k],[data-tab],[data-sort],[data-asort],[data-rp],[data-al],[data-g],[data-nread],[data-msgs]");if(!t)return;
+  if(t.hasAttribute("data-g")){st.g=t.dataset.g;return drawList()}
+  if(t.hasAttribute("data-nread"))return markNote(t.dataset.nread);
+  if(t.hasAttribute("data-msgs")){MSGS.f=t.dataset.msgs;return drawShell(msgsHtml())}
   if(t.dataset.rp)return rpClick(t.dataset.rp);
   if(t.dataset.al)return alClick(t.dataset.al);
   if(t.dataset.asort){const y=scrollY;st.asort=t.dataset.asort;alShow();return scrollTo(0,y)}
@@ -886,6 +967,9 @@ app.addEventListener("click",async e=>{
   if(a==="xrep")return xrep(t);
   if(a==="xalert")return xalert(t);
   if(a==="recheck")return boot();
+  if(a==="nedit")return noticeEdit();
+  if(a==="nsave")return noticeSave(t);
+  if(a==="ncancel")return show("home");
 });
 app.addEventListener("input",e=>{if(e.target.id==="q"){st.q=e.target.value;drawList()}});
 app.addEventListener("change",e=>{const i=e.target;if(i.type==="file"&&i.files[0])onFile(i.dataset.kind,i.files[0])});
