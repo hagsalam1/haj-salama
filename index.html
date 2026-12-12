@@ -153,6 +153,9 @@ input,textarea{min-height:48px}
 .tbl td.n{font-weight:600}
 .tbl tfoot td{background:var(--bg)}
 .mut{font-size:12.5px}
+.ucard{flex-wrap:wrap;gap:8px}
+.ucard>span:first-child{flex:1 1 100%;min-width:0}
+.ucard>span:last-child{display:flex;gap:6px;flex-wrap:wrap}
 [hidden]{display:none!important}
 
 </style>
@@ -515,7 +518,7 @@ function drawShell(inner){
 }
 function updBanner(){
   const pb=$("#pb");if(!pb)return;
-  pb.innerHTML=isAdmin()&&st.pending&&st.tab!=="users"?`<div class="warn" style="margin-top:10px">فيه ${st.pending} طلب تسجيل جديد ${isOwner()?"بانتظار موافقتك":"بانتظار موافقة المدير الأساسي"}. <button class="chip" data-tab="users">افتح الطلبات</button></div>`:"";
+  pb.innerHTML=isAdmin()&&st.pending&&st.tab!=="users"?`<div class="warn" style="margin-top:10px">فيه ${st.pending} طلب تسجيل جديد بانتظار موافقتك. <button class="chip" data-tab="users">افتح الطلبات</button></div>`:"";
   const b=document.querySelector('[data-tab="users"] .lb');if(b)b.textContent="المستخدمين"+(st.pending?` (${st.pending})`:"");
 }
 function watchPending(){
@@ -1032,21 +1035,21 @@ async function usersInit(){
     const own=isOwner(),isMgr=r=>r.role==="manager"||r.role==="admin";
     const by=x=>u.filter(r=>r.status===x);
     const badge=r=>r.id===ADMIN_UID?' <span class="badge">المدير</span>':isMgr(r)?' <span class="badge">مدير</span>':"";
-    const card=(r,btns)=>`<div class="item"><span>${esc(r.name)}${badge(r)}<br><span class="mut" dir="ltr">${esc(r.email)}${r.phone?" · "+esc(r.phone):""}</span>${r.status==="approved"?`<br><span class="mut">آخر استخدام: ${r.lastSeen?new Date(r.lastSeen).toLocaleString("ar-EG",{dateStyle:"medium",timeStyle:"short"}):"لم يدخل بعد"} · عدد مرات الفتح: ${r.visits||0}</span>`:""}</span><span>${btns||""}</span></div>`;
+    const card=(r,btns)=>`<div class="item ucard"><span>${esc(r.name)}${badge(r)}<br><span class="mut" dir="ltr">${esc(r.email)}${r.phone?" · "+esc(r.phone):""}</span>${r.status==="approved"?`<br><span class="mut">آخر استخدام: ${r.lastSeen?new Date(r.lastSeen).toLocaleString("ar-EG",{dateStyle:"medium",timeStyle:"short"}):"لم يدخل بعد"} · عدد مرات الفتح: ${r.visits||0}</span>`:""}</span><span>${btns||""}</span></div>`;
     const bt=(id,s2,l,alt)=>`<button class="btn sm${alt?" alt":""}" data-act="ustat" data-uid="${esc(id)}" data-s="${s2}">${l}</button>`;
     const roleBtn=r=>(!own||r.id===ADMIN_UID)?"":`<button class="btn sm alt" data-act="urole" data-uid="${esc(r.id)}" data-r="${isMgr(r)?"user":"manager"}">${isMgr(r)?"إرجاع كمستخدم":"ترقية لمدير"}</button>`;
     const dl=id=>`<button class="btn sm alt del" data-act="udel" data-uid="${esc(id)}">حذف</button>`;
     const sec=(t,arr,f)=>`<h2 class="sec">${t} (${arr.length})</h2>${arr.length?`<div>${arr.map(f).join("")}</div>`:'<div class="mut">لا يوجد</div>'}`;
-    const can=r=>own&&r.id!==ADMIN_UID;
+    const can=r=>r.id!==ADMIN_UID&&r.id!==st.user.uid;
     box.className="";
-    box.innerHTML=(own?"":'<div class="warn">تقدر تشوف المستخدمين بس. الترقية والاعتماد والإيقاف والحذف للمدير الأساسي.</div>')+
+    box.innerHTML=(own?"":'<div class="warn">تقدر تعتمد وترفض وتوقف وتحذف أي مستخدم ما عدا حساب المدير الأساسي. ترقية مستخدم لمدير أو إرجاعه لمستخدم للمدير الأساسي بس.</div>')+
       sec("طلبات جديدة",by("pending"),r=>card(r,can(r)?bt(r.id,"approved","اعتماد")+" "+bt(r.id,"rejected","رفض",1):""))+
       sec("بائعين معتمدين",by("approved"),r=>card(r,can(r)?bt(r.id,"disabled","إيقاف",1)+" "+dl(r.id)+" "+roleBtn(r):""))+
       sec("موقوفين أو مرفوضين",[...by("disabled"),...by("rejected")],r=>card(r,can(r)?bt(r.id,"approved","إعادة تفعيل")+" "+dl(r.id):""));
   }catch(e){box.className="";box.innerHTML=errBox(e)}
 }
 async function setStatus(uid,s,btn){
-  if(!isOwner())return alert("اعتماد المستخدمين وتغيير حالتهم للمدير الأساسي بس");
+  if(!isAdmin())return alert("مش مسموح");
   if(uid===ADMIN_UID)return alert("مينفعش تغيّر حالة حساب المدير الأساسي");
   btn.disabled=true;
   try{await setDoc(doc(db,"users",uid),{status:s,decidedAt:Date.now()},{merge:true})}catch(e){btn.disabled=false;alert("تعذّر التنفيذ");return}
@@ -1056,13 +1059,13 @@ async function setStatus(uid,s,btn){
 async function setRole(uid,role,btn){
   if(!isOwner())return alert("تغيير الصلاحيات للمدير الأساسي بس");
   if(uid===ADMIN_UID)return alert("مينفعش تغيّر صلاحية حساب المدير الأساسي");
-  if(!confirm(role==="manager"?"تخلّي المستخدم ده مدير؟ هيشوف كل التبويبات ويعدّل البيانات، بس مش هيقدر يغيّر صلاحيات أو يعتمد أو يحذف مستخدمين.":"ترجّعه مستخدم عادي؟"))return;
+  if(!confirm(role==="manager"?"تخلّي المستخدم ده مدير؟ هيشوف كل التبويبات ويعدّل البيانات ويعتمد ويوقف ويحذف المستخدمين، بس مش هيقدر يغيّر صلاحيات حد.":"ترجّعه مستخدم عادي؟"))return;
   btn.disabled=true;
   try{await setDoc(doc(db,"users",uid),{role},{merge:true})}catch(e){btn.disabled=false;alert("تعذّر التنفيذ. اتأكد إن قواعد Firestore الجديدة اتنشرت");return}
   usersInit();
 }
 async function delUser(uid,btn){
-  if(!isOwner())return alert("حذف المستخدمين للمدير الأساسي بس");
+  if(!isAdmin())return alert("مش مسموح");
   if(uid===ADMIN_UID)return alert("مينفعش تحذف حساب المدير الأساسي");
   if(!confirm("تحذف البائع ده من التطبيق؟"))return;
   btn.disabled=true;
