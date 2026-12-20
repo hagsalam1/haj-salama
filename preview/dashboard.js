@@ -25,7 +25,7 @@ function sourceLabel(src){
   return "";
 }
 const SETTLEMENT_REASON='السداد بيتسجل مع الفاتورة نفسها في عمود Creditor، والسداد النقدي المستقل صف منفصل.';
-const SECTIONS=["home","search","sales","profit","invoices","invoice","customers","customer","ageing","reports","inventory","item","extra","loginlog","upload"];
+const SECTIONS=["home","search","sales","profit","invoices","invoice","customers","customer","ageing","reports","inventory","item","extra","loginlog","notes","upload"];
 /* المندوب بيشوف حسابات العملاء بس: القائمة والملف والكشف. الباقي للمالك والمدير،
    والقراءة من ملف على الجهاز (بدون جلسة) بتفتح كل حاجة لأنها على موبايله هو. */
 /* قرار المالك: المندوب بيشوف كل الشاشات، والرفع والقراءة من ملف للمالك والمدير بس. */
@@ -73,7 +73,7 @@ function showSection(name){
     const active=x.dataset.t===navTarget;x.classList.toggle('on',active);
     if(active)x.setAttribute('aria-current','page');else x.removeAttribute('aria-current');
   });
-  const T={search:"البحث",home:"الرئيسية",sales:"المبيعات",profit:"الربحية",invoices:"الفواتير",invoice:"فاتورة",customers:"العملاء",customer:"حساب العميل",ageing:"أعمار الديون",reports:"التقارير",inventory:"المخزون",item:"صنف",extra:"مراكز التحليل",loginlog:"سجل الدخول",upload:"ارفع نسخة"};
+  const T={search:"البحث",home:"الرئيسية",sales:"المبيعات",profit:"الربحية",invoices:"الفواتير",invoice:"فاتورة",customers:"العملاء",customer:"حساب العميل",ageing:"أعمار الديون",reports:"التقارير",inventory:"المخزون",item:"صنف",extra:"مراكز التحليل",loginlog:"سجل الدخول",notes:"الملاحظات",upload:"ارفع نسخة"};
   const pt=document.getElementById("pageTitle");if(pt)pt.textContent=T[name]||"الرئيسية";
   const menu=document.getElementById('classicMore'), more=document.getElementById('navToggle');
   if(more&&menu){menu.hidden=true;more.setAttribute('aria-expanded','false');more.classList.toggle('on',name==='extra'||!!menu.querySelector('[data-t].on'));}
@@ -348,7 +348,9 @@ function openCustomer(code,from,to){
       (lastSale?'<div class="hint" style="margin:8px 0 0">آخر فاتورة: '+esc(arDate(lastSale.date))+' بقيمة <bdi dir="ltr">'+money(lastSale.debit)+'</bdi></div>':'')+
       '<div class="cust-actions"><button class="btn primary" type="button" id="custStmtBtn">كشف حساب</button>'+
       '<button class="btn ghost" type="button" id="custPrintBtn">طباعة</button>'+
-      '<button class="btn ghost" type="button" id="custExcelBtn">تصدير Excel</button></div>'+
+      '<button class="btn ghost" type="button" id="custExcelBtn">تصدير Excel</button>'+
+      '<button class="btn ghost" type="button" id="custNoteBtn">ملاحظة</button></div>'+
+      '<div id="custNoteBox" class="hide" style="margin-top:10px"></div>'+
     '</div>'+
     '<div id="custMini" class="mini" style="margin-bottom:10px">'+
       '<div class="box"><div class="l">إجمالي المبيعات</div><div class="v"><bdi dir="ltr">'+money(acc.debit)+'</bdi></div><div class="hint" style="font-size:11px;margin:2px 0 0">مجموع مدين الفواتير</div></div>'+
@@ -365,6 +367,26 @@ function openCustomer(code,from,to){
     document.getElementById('custTabInvoices').classList.toggle('hide',b.dataset.ctab!=='invoices');
     document.getElementById('custTabPayments').classList.toggle('hide',b.dataset.ctab!=='payments');
   });
+  const nbtn=document.getElementById('custNoteBtn');
+  if(nbtn)nbtn.onclick=function(){
+    const nb=document.getElementById('custNoteBox');
+    if(!nb)return;
+    if(!nb.classList.contains('hide')){nb.classList.add('hide');nb.innerHTML='';return;}
+    nb.classList.remove('hide');
+    nb.innerHTML='<label class="hint" for="custNoteText">ملاحظة على حساب '+esc(c.name||code)+' (بتتحفظ على الجهاز بس)</label>'+
+      '<textarea id="custNoteText" rows="3" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;font:inherit;background:var(--card);color:var(--ink)" placeholder="مثال: الرصيد الصح 94,735 بعد مطابقة كشفه"></textarea>'+
+      '<div class="toolbar" style="margin:8px 0 0"><button class="btn primary" type="button" id="custNoteSave">حفظ الملاحظة</button></div>'+
+      '<div id="custNoteList"></div>';
+    const save=document.getElementById('custNoteSave');
+    if(save)save.onclick=function(){
+      const t=document.getElementById('custNoteText');
+      const r=window.HSBI_LOCAL_NOTES.add(code,c.name,t?t.value:'');
+      if(!r.ok){alert(r.reason);return;}
+      if(t)t.value='';
+      drawCustomerNotes(code);
+    };
+    drawCustomerNotes(code);
+  };
   const sbtn=document.getElementById('custStmtBtn');
   if(sbtn)sbtn.onclick=function(){renderStatement(code,'','');};
   const pbtn=document.getElementById('custPrintBtn');
@@ -381,6 +403,38 @@ function reportsPeriodLabel(){
   if(!out)return;
   const a=f&&f.value, b=t&&t.value;
   out.textContent=(a&&b)?('الفترة المختارة: من '+arDate(a)+' إلى '+arDate(b)):(a?('من '+arDate(a)+' — اختار النهاية'):(b?('إلى '+arDate(b)+' — اختار البداية'):'اختار الفترة اللي عايزها.'));
+}
+function drawCustomerNotes(code){
+  const box=document.getElementById('custNoteList');
+  if(!box||!window.HSBI_LOCAL_NOTES)return;
+  const list=window.HSBI_LOCAL_NOTES.forCustomer(code);
+  if(!list.length){box.innerHTML='<p class="hint" style="margin:8px 0 0">مفيش ملاحظات على العميل ده على الجهاز.</p>';return;}
+  box.innerHTML='<div style="margin-top:10px">'+list.map(function(n){
+    return '<div class="item"><span>'+esc(n.text)+'<br><span class="mut">'+esc(n.by)+' · '+esc(window.HSBI_LOCAL_NOTES.fmt(n.at))+' · على الجهاز</span></span>'+
+      '<button class="btn ghost" type="button" style="padding:6px 10px;font-size:12px" data-delnote="'+esc(n.id)+'">حذف</button></div>';
+  }).join('')+'</div>';
+  box.querySelectorAll('[data-delnote]').forEach(function(b){
+    b.onclick=function(){window.HSBI_LOCAL_NOTES.remove(b.dataset.delnote);drawCustomerNotes(code);};
+  });
+}
+function renderLocalNotes(){
+  const box=document.getElementById('notesBox');
+  if(!box)return;
+  if(!window.HSBI_LOCAL_NOTES){box.innerHTML='<div class="note warn">موديول الملاحظات مش محمّل.</div>';return;}
+  const list=window.HSBI_LOCAL_NOTES.all();
+  if(!list.length){box.innerHTML='<div class="note warn">مفيش ملاحظات محفوظة على الجهاز. افتح حساب عميل واضغط «ملاحظة».</div>';return;}
+  const byCustomer=new Map();
+  list.forEach(function(n){if(!byCustomer.has(n.code))byCustomer.set(n.code,{code:n.code,name:n.name,items:[]});byCustomer.get(n.code).items.push(n);});
+  box.innerHTML=Array.from(byCustomer.values()).map(function(g){
+    return '<div class="day-card"><div class="day-head"><b>'+esc(g.name||('كود '+g.code))+'</b><span>'+g.items.length+' ملاحظة</span></div>'+
+      g.items.map(function(n){
+        return '<div class="item"><span>'+esc(n.text)+'<br><span class="mut">'+esc(n.by)+' · '+esc(window.HSBI_LOCAL_NOTES.fmt(n.at))+'</span></span>'+
+          '<span style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn ghost" type="button" style="padding:6px 10px;font-size:12px" data-open-cust="'+esc(n.code)+'">الحساب</button>'+
+          '<button class="btn ghost" type="button" style="padding:6px 10px;font-size:12px" data-delnote="'+esc(n.id)+'">حذف</button></span></div>';
+      }).join('')+'</div>';
+  }).join('')+'<p class="hint">الملاحظات دي محفوظة في المتصفح على الجهاز ده بس. مسح بيانات المتصفح بيمسحها، ومفيش نسخة على أي سيرفر.</p>';
+  box.querySelectorAll('[data-open-cust]').forEach(function(b){b.onclick=function(){openCustomer(b.dataset.openCust);};});
+  box.querySelectorAll('[data-delnote]').forEach(function(b){b.onclick=function(){window.HSBI_LOCAL_NOTES.remove(b.dataset.delnote);renderLocalNotes();};});
 }
 function renderStatement(code,from,to){
   const box=$("#custPage"), A=window.HSBI_ACCOUNTS, meta=D.meta||{};
@@ -440,8 +494,40 @@ function renderStatement(code,from,to){
 }
 /* ---------- inventory ---------- */
 let IGROUP="balances";
+function renderInvSummary(){
+  const box=document.getElementById('invSummary');
+  if(!box)return;
+  const items=(D.items||[]).filter(i=>i&&i.code!=null);
+  if(!items.length){box.innerHTML='';return;}
+  const num=v=>Number(v)||0;
+  const qty=i=>num(i.qty), cost=i=>num(i.cost);
+  const totalQty=items.reduce((a,i)=>a+qty(i),0);
+  const value=items.reduce((a,i)=>a+qty(i)*cost(i),0);
+  const zero=items.filter(i=>qty(i)===0).length;
+  const neg=items.filter(i=>qty(i)<0).length;
+  const stale=(D.inventory&&D.inventory.stale&&D.inventory.stale.rows)?D.inventory.stale.rows.length:null;
+  const best=items.slice().sort((a,b)=>num(b.sold_qty)-num(a.sold_qty)).slice(0,10);
+  const profit=i=>num(i.sold_amount)-num(i.sold_qty)*cost(i);
+  const top=items.slice().sort((a,b)=>profit(b)-profit(a)).slice(0,10);
+  const card=(l,v,s)=>'<div class="kpi"><div class="lab">'+l+'</div><div class="val"><bdi dir="ltr">'+v+'</bdi></div>'+(s?'<div class="sub">'+s+'</div>':'')+'</div>';
+  const list=(title,rows,fmt)=>{
+    return '<div class="panel" style="margin:10px 0 0"><h3 style="margin:0 0 6px">'+title+'</h3><div style="overflow:auto"><table><tbody>'+
+      rows.map((r,i)=>'<tr><td style="width:26px;color:var(--mut)">'+(i+1)+'</td><td style="white-space:normal">'+esc(r.name||'')+'</td><td class="num"><bdi dir="ltr">'+fmt(r)+'</bdi></td></tr>').join('')+
+      '</tbody></table></div></div>';
+  };
+  box.innerHTML='<div class="grid" style="margin-bottom:10px">'+
+    card('قيمة المخزون (تقديرية)',money(value),'الكمية × التكلفة — للمقارنة مش للجرد')+
+    card('إجمالي الكميات',totalQty.toLocaleString('en-US',{maximumFractionDigits:2}),items.length+' صنف')+
+    card('أصناف رصيدها صفر',String(zero),neg?neg+' صنف رصيده سالب':'مفيش رصيد سالب')+
+    (stale==null?'':card('أصناف راكدة',String(stale),'من غير بيع في آخر 60 يوم'))+
+  '</div>'+
+  '<p class="hint" style="margin:0 0 6px">قيمة المخزون = الكمية × التكلفة. الوحدات مختلفة بين الأصناف (كيس/قطعة/كيلو)، فالقيمة دي للمقارنة النسبية بين الأصناف، ومش بديل عن الجرد الفعلي.</p>'+
+  list('أكثر 10 أصناف مبيعًا (كمية)',best,i=>num(i.sold_qty).toLocaleString('en-US',{maximumFractionDigits:2}))+
+  list('أكثر 10 أصناف ربحًا (قيمة)',top,i=>money(profit(i)));
+}
 function loadInventory(group){
   if(schemaBlocked('inventory'))return blockSection('inventory','#invBox');
+  renderInvSummary();
   if(group)IGROUP=group;
   showSection("inventory");
   const q=$("#invSearch").value.trim();
@@ -683,6 +769,70 @@ function sumKnown(rows,pick){return rows.length&&rows.every(r=>hasAmount(pick(r)
 function signedSale(v){return hasAmount(v.total)?(v.kind==='saleback'?-1:1)*Number(v.total):null;}
 function monthLabel(key){return key?(AR_MONTHS[Number(key.slice(5,7))-1]||'')+' '+key.slice(0,4):'غير متاح';}
 function periodLabel(meta){return meta.period_from&&meta.period_to?'من '+arDate(meta.period_from)+' إلى '+arDate(meta.period_to):'الفترة غير متاحة';}
+let REPS_PAYLOAD=null;
+function repAggregate(payload){
+  const sold=(D.invoices||[]).filter(v=>v.kind==='sale');
+  const byCode=new Map();
+  let noSeller=0, withSeller=0, missing=0;
+  for(const v of sold){
+    const num=String(v.number||'');
+    const has=(payload&&payload.numbers&&(num in payload.numbers));
+    let code=has?payload.numbers[num]:null;
+    if(has)withSeller++;else missing++;
+    if(code==null){noSeller++;code=1;/* القاعدة: الفواتير اللي بلا مندوب تتحسب «الشيخ رمضان» */}
+    const e=byCode.get(code)||{code:code,count:0,total:0,last:''};
+    e.count++;e.total+=Number(v.total)||0;
+    if(v.date&&v.date>e.last)e.last=v.date;
+    byCode.set(code,e);
+  }
+  const rows=Array.from(byCode.values()).sort((a,b)=>b.total-a.total);
+  const total=rows.reduce((x,r)=>x+r.total,0);
+  return {rows:rows,total:total,noSeller:noSeller,withSeller:withSeller,missing:missing};
+}
+function renderReps(){
+  const box=document.getElementById('salesReps');
+  if(!box)return;
+  if(!window.HSBI_REPS){box.innerHTML='<div class="note warn">موديول أسماء البائعين مش محمّل.</div>';return;}
+  const draw=function(payload){
+    REPS_PAYLOAD=payload;
+    const agg=repAggregate(payload);
+    if(!agg.rows.length){box.innerHTML='<div class="note warn">مفيش فواتير بيع في النسخة.</div>';return;}
+    const ramadan=payload?window.HSBI_REPS.nameOf(payload,1):'الشيخ رمضان';
+    const body=agg.rows.map(function(r){
+      const name=r.code===1?ramadan+' <span class="pill">يشمل بلا مندوب</span>':(payload?esc(window.HSBI_REPS.nameOf(payload,r.code)):('مندوب '+r.code));
+      const share=agg.total?((r.total/agg.total)*100):0;
+      return '<div class="day-card"><div class="day-head"><b>'+name+'</b><span>'+share.toFixed(1)+'% من المبيعات</span></div>'+
+        '<div class="inv-3"><div><small>فواتير</small><b>'+r.count+'</b></div>'+
+        '<div><small>صافي البيع</small><b><bdi dir="ltr">'+money(r.total)+'</bdi></b></div>'+
+        '<div><small>متوسط الفاتورة</small><b><bdi dir="ltr">'+money(r.count?r.total/r.count:0)+'</bdi></b></div></div>'+
+        '<div class="day-foot">آخر بيع '+(r.last?esc(arDate(r.last)):'—')+'</div></div>';
+    }).join('');
+    box.innerHTML='<div class="mini" style="margin-bottom:10px"><div class="box"><div class="l">إجمالي المبيعات</div><div class="v"><bdi dir="ltr">'+money(agg.total)+'</bdi></div></div>'+
+      '<div class="box"><div class="l">فواتير بلا مندوب</div><div class="v">'+agg.noSeller+'</div><div class="hint" style="font-size:11px;margin:2px 0 0">اتحسبت على «'+esc(ramadan)+'»</div></div></div>'+
+      body+
+      '<p class="hint">فواتير من غير مندوب مسجّل: <b>'+agg.noSeller+'</b> — اتحسبت على «'+esc(ramadan)+'» صراحةً. '+
+      (payload?('فواتير ليها اسم بائع في سطور الفواتير: '+agg.withSeller+(agg.missing?' · '+agg.missing+' فاتورة مش موجودة في جدول السطور':'')):'')+'</p>';
+  };
+  window.HSBI_REPS.cached().then(function(cached){
+    const file=window.HSBI_LAST_FILE;
+    if(cached&&(!file||cached.key===window.HSBI_REPS.key(file))){draw(cached);return;}
+    box.innerHTML='<div class="note warn">أسماء البائعين لسه ما اتقروش من النسخة دي. الاستخراج بيقرأ سطور الفواتير مرة واحدة وبيتحفظ على الجهاز.</div>'+
+      (file?'<div class="toolbar"><button class="btn primary" type="button" id="repsBuild">استخرج أسماء البائعين</button></div><div id="repsMsg" class="hint"></div>'
+           :'<div class="hint">افتح النسخة من جديد من قسم «ارفع نسخة» عشان نقدر نقرأ الأسماء.</div>');
+    const b=document.getElementById('repsBuild');
+    if(b)b.onclick=async function(){
+      const msg=document.getElementById('repsMsg');
+      b.disabled=true;b.textContent='بنقرأ…';
+      try{
+        const payload=await window.HSBI_REPS.build(file,function(t){if(msg)msg.textContent=t;});
+        draw(payload);
+      }catch(e){
+        if(msg)msg.textContent='تعذر استخراج الأسماء: '+(e&&e.message||'خطأ');
+        b.disabled=false;b.textContent='جرّب تاني';
+      }
+    };
+  });
+}
 function renderSales(){
   if(schemaBlocked('sales'))return blockSection('sales','#salesTable');
   var days=(D.days||[]).slice(), inv=(D.invoices||[]).filter(v=>v.kind==='sale'||v.kind==='saleback'), meta=D.meta||{};
@@ -754,6 +904,7 @@ function renderSales(){
       '<div class="hint">من تاريخ الفاتورة وقيمتها ونوعها · صافي البيع = البيع ناقص المرتجعات.</div>';
   }
 
+  renderReps();
   var cv=document.getElementById("salesMChart");
   if(cv&&window.Chart){
     if(SCHART)SCHART.destroy();
@@ -1010,5 +1161,6 @@ $$("nav [data-t]").forEach(b=>b.onclick=()=>{
   if(b.dataset.t==="invoices"){loadInvoices();showSection("invoices");}
   if(b.dataset.t==="customers"){loadCustomers();showSection("customers");}
   if(b.dataset.t==="inventory"){loadInventory(IGROUP);}
+  if(b.dataset.t==="notes"){renderLocalNotes();showSection("notes");}
   if(b.dataset.t==="upload"){showSection("upload");}
 });

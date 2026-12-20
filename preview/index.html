@@ -437,6 +437,7 @@ body:not([data-mode="owner"]) .owner-online-only{display:none!important}
     <button class="srow" type="button" data-t="profit"><svg class="nav-icon" aria-hidden="true"><use href="#hsbi-i-profit"></use></svg><span>الربحية</span></button>
     <button class="srow" type="button" data-t="ageing"><svg class="nav-icon" aria-hidden="true"><use href="#hsbi-i-ageing"></use></svg><span>أعمار الديون</span></button>
     <button class="srow" type="button" data-t="inventory"><svg class="nav-icon" aria-hidden="true"><use href="#hsbi-i-inventory"></use></svg><span>المخزون</span></button>
+    <button class="srow" type="button" data-t="notes"><svg class="nav-icon" aria-hidden="true"><use href="#hsbi-i-invoices"></use></svg><span>الملاحظات</span></button>
     <button class="srow" type="button" data-t="upload"><svg class="nav-icon" aria-hidden="true"><use href="#hsbi-i-upload"></use></svg><span>اقرأ نسخة</span></button>
     <button class="srow hide" type="button" data-t="loginlog" id="ownerLoginNav"><svg class="nav-icon" aria-hidden="true"><use href="#hsbi-i-loginlog"></use></svg><span>سجل الدخول</span></button>
     <details id="moreAnalytics" open><summary>الأقسام الرئيسية (المبيعات / المشتريات / المخزون / الرقابة)</summary><div id="moreAnalyticsNav"></div></details>
@@ -497,6 +498,7 @@ body:not([data-mode="owner"]) .owner-online-only{display:none!important}
       <div class="panel"><h3>مقارنة آخر 30 يوم</h3><div id="salesCmp"></div></div>
     </div>
     <div class="panel"><h3>الشهور</h3><div id="salesExcel" class="toolbar"></div><div id="salesTable"></div></div>
+    <div class="panel"><h3>تحليل المندوبين</h3><div class="hint">مين باع كام: عدد الفواتير وقيمتها ومتوسطها وآخر بيع، من عمود البائع في سطور الفواتير.</div><div id="salesReps"></div></div>
   </section>
   <section id="t-invoices">
     <div class="card">
@@ -523,12 +525,21 @@ body:not([data-mode="owner"]) .owner-online-only{display:none!important}
 
   <section id="t-customer" class="hide"><div class="card" id="custPage"></div></section>
 
+  <section id="t-notes" class="hide">
+    <div class="card">
+      <h2 style="margin:0 0 2px">الملاحظات</h2>
+      <div class="hint" style="margin:0 0 10px">ملاحظات حساب العملاء. محفوظة على الجهاز اللي بتكتب منه بس — مفيش حاجة بتتبعت لأي سيرفر، ومش بتأثر على أي رقم في الحساب.</div>
+      <div id="notesBox"></div>
+    </div>
+  </section>
+
   <section id="t-inventory" class="hide">
     <div class="card">
       <div class="invhead">
         <div><h2 style="margin:0">المخزون</h2><div class="hint" id="invBoardMeta">—</div></div>
         <input type="search" id="invSearch" placeholder="اسم الصنف" style="max-width:200px">
       </div>
+      <div id="invSummary"></div>
       <div class="segs" id="invSegs">
         <button class="seg on" data-g="balances">الأرصدة</button>
         <button class="seg" data-g="shortages">النواقص</button>
@@ -688,6 +699,8 @@ body:not([data-mode="owner"]) .owner-online-only{display:none!important}
 <script src="pwa.js"></script>
 <script src="hs-bak.js"></script>
 <script src="schema-guard.js"></script>
+<script src="notes-local.js"></script>
+<script src="reps-local.js"></script>
 <script src="dataset-cache.js"></script>
 <script src="home-v2.js"></script>
 </body></html>

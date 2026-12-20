@@ -123,6 +123,7 @@
         next.schema={ok:false,error:(schemaErr&&schemaErr.message)||'',messages:['تعذر فحص فهرس النسخة: '+((schemaErr&&schemaErr.message)||'فشل غير معروف')]};
       }
       if(next.schema){el('schemaReport').innerHTML=schemaHtml(next.schema);show('schemaReport',true);}
+      try{window.HSBI_LAST_FILE=file;}catch(e){}
       RESULT=next;fileInfo={name:file.name,size:file.size};
       el('bakSummary').innerHTML=summaryHtml(next.summary||{});
       show('bakSummary',true);bar.style.width='100%';stage.textContent='تمّت القراءة في المتصفح. مفيش حاجة اتحفظت لسه.';

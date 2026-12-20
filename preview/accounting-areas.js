@@ -47,6 +47,71 @@
 
       const b = A.block(target, 'حالة بيانات القسم', item.note);
 
+      if (item.id === 'purchases') {
+        /* أسعار الشراء لكل صنف من سطور فواتير البيع (price_buy) مقابل سعر البيع */
+        const priceMap = new Map();
+        for (const v of (D.invoices || [])) {
+          const date = String(v.date || '');
+          for (const l of (v.lines || [])) {
+            const code = String(l.item_code == null ? '' : l.item_code);
+            if (!code) continue;
+            const buy = Number(l.price_buy);
+            const q = Number(l.qty) || 0;
+            const sale = Number(l.price);
+            if (!(buy > 0)) continue;
+            const e = priceMap.get(code) || { code, name: l.item_name || '', lastDate: '', lastBuy: null, qty: 0, buyValue: 0, saleValue: 0, saleQty: 0 };
+            if (date && date >= e.lastDate) { e.lastDate = date; e.lastBuy = buy; }
+            e.qty += q; e.buyValue += buy * q;
+            if (sale > 0) { e.saleValue += sale * q; e.saleQty += q; }
+            priceMap.set(code, e);
+          }
+        }
+        const priceRows = Array.from(priceMap.values())
+          .filter(e => e.qty > 0 && e.saleQty > 0)
+          .map(e => {
+            const avgBuy = e.buyValue / e.qty;
+            const avgSale = e.saleValue / e.saleQty;
+            const margin = avgSale - avgBuy;
+            return [e.name || ('صنف ' + e.code), e.lastBuy == null ? null : e.lastBuy, Math.round(avgBuy * 100) / 100, Math.round(avgSale * 100) / 100, Math.round(margin * 100) / 100, avgSale > 0 ? Math.round((margin / avgSale) * 1000) / 10 : null, Math.round(e.buyValue)];
+          })
+          .sort((a, b) => b[6] - a[6]);
+        if (priceRows.length) {
+          const pb = A.block(target, 'أسعار الشراء مقابل سعر البيع لكل صنف', 'المصدر: price_buy و price من سطور الفواتير، متوسط مرجّح بالكمية.');
+          let losses = 0, odd = 0;
+          priceRows.slice(0, 40).forEach(function (r) {
+            const pct = r[5];
+            const extreme = pct != null && Math.abs(pct) > 60;
+            if (pct != null && pct < 0 && !extreme) losses++;
+            if (extreme) odd++;
+            const row = A.node('div', null, 'item');
+            row.style.padding = '8px 10px';
+            const left = A.node('span');
+            const nm = A.node('b', r[0]);
+            left.append(nm);
+            if (extreme) {
+              const tag = A.node('span', ' وحدة مختلفة؟', 'pill warn');
+              tag.style.marginInlineStart = '6px';
+              left.append(tag);
+            }
+            const sub = A.node('span', 'شراء ' + (r[2] == null ? '—' : Number(r[2]).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })) + ' · بيع ' + (r[3] == null ? '—' : Number(r[3]).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })), 'mut');
+            sub.style.display = 'block';
+            sub.style.fontSize = '12px';
+            left.append(sub);
+            const badge = A.node('b', pct == null ? '—' : Number(pct).toFixed(1) + '%');
+            badge.style.whiteSpace = 'nowrap';
+            badge.setAttribute('dir', 'ltr');
+            badge.style.fontSize = '14px';
+            badge.style.color = pct == null ? 'var(--mut)' : (pct < 0 ? 'var(--debt)' : 'var(--ok)');
+            row.append(left, badge);
+            pb.append(row);
+          });
+          pb.append(A.node('p',
+            'الهامش = متوسط سعر البيع − متوسط سعر الشراء من نفس سطور الفواتير. ' +
+            (losses ? losses + ' صنف بيتباع بأقل من متوسط شرائه.' : 'مفيش صنف بيتباع بأقل من متوسط شرائه.') +
+            (odd ? ' و' + odd + ' صنف الفرق فيه كبير جدًا (أكتر من 60%) وده غالبًا وحدة مختلفة (كرتونة مقابل قطعة) — راجعهم قبل أي قرار سعر.' : ''),
+            'hint'));
+        }
+      }
       if (item.id === 'purchases' && buyInvoices.length) {
         if (buySummary) {
           b.append(A.node('p',
