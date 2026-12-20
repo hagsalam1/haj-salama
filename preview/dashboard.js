@@ -214,7 +214,7 @@ function openInvoiceRecord(v){
     <thead><tr><th scope="col">الكود</th><th scope="col">الصنف</th><th scope="col">الكمية</th><th scope="col">السعر</th><th scope="col">القيمة</th></tr></thead>
     <tbody>${lines.map(l=>`<tr><td>${l.item_code?`<button class="link report-row-link" type="button" data-action="item" data-code="${esc(l.item_code)}">${esc(l.item_code)}</button>`:'—'}</td>
       <td>${esc(l.item_name||'—')}</td><td><bdi>${qty(l.qty)}</bdi></td><td><bdi>${field(l.price)}</bdi></td><td><bdi>${field(l.line_total)}</bdi></td></tr>`).join('')}</tbody></table></section>`
-    :'<p class="note warn">تفاصيل الأصناف غير متاحة لهذه الفاتورة.</p>';
+    :'<p class="note warn">سطور الأصناف مش موجودة في النسخة المحمّلة، فمش هنعرض أصناف مش عندنا. اضغط «اقرأ نسخة» واختار الملف تاني، والفاتورة هتظهر بأصنافها كاملة. <button class="btn primary" type="button" data-t="upload">اقرأ نسخة</button></p>';
   box.classList.add('invoice-paper');
   box.innerHTML=`<div class="invoice-head"><div><div class="hint">الحاج سلامة للمجمدات</div><h2>${title} رقم <bdi>${esc(v.number)}</bdi></h2></div><img src="logo.jpg" width="63" alt="الحاج سلامة للمجمدات"></div>
     <div class="invoice-sheet-body">${back}<div class="invoice-party"><span>${party}</span><time>${esc(arDate(v.date))}</time></div>

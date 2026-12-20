@@ -28,7 +28,9 @@
     if (!raw) return { ok: false, reason: 'الجداول الخام مش متاحة للحفظ' };
     let json = '';
     try { json = JSON.stringify(raw); } catch (e) { return { ok: false, reason: 'الحفظ فشل: ' + (e && e.name || 'Error') + ' — ' + (e && e.message || '') }; }
-    const payload = { at: new Date().toISOString(), meta: meta || {}, json };
+    const withLines = (raw.invoices || []).filter(v => v && Array.isArray(v.lines) && v.lines.length).length;
+    if (!withLines) return { ok: false, reason: 'النسخة من غير سطور فواتير، مش هتتحفظ' };
+    const payload = { at: new Date().toISOString(), schema: 2, meta: meta || {}, json };
     try {
       await new Promise((ok, no) => { const s = tx(db, 'readwrite'); const q = s.put(payload, KEY); q.onsuccess = ok; q.onerror = () => no(q.error); });
       return { ok: true, at: payload.at };
@@ -47,8 +49,13 @@
       const payload = await new Promise((ok, no) => { const q = tx(db, 'readonly').get(KEY); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
       try { db.close(); } catch (e) { }
       if (!payload || !payload.json) return null;
+      /* النسخة القديمة اللي اتحفظت قبل ما سطور الفواتير تتحفظ مش بنستخدمها:
+         كانت بتخلي الفاتورة تفتح من غير أصناف. بنرجّع المستخدم لشاشة الرفع بدل كده. */
+      if (payload.schema !== 2) return null;
       let raw = null; try { raw = JSON.parse(payload.json); } catch (e) { return null; }
       if (!raw || !raw.meta) return null;
+      const withLines = (raw.invoices || []).filter(v => v && Array.isArray(v.lines) && v.lines.length).length;
+      if (!withLines) return null;
       let data = raw;
       try { if (root.HSBI_DATASET && root.HSBI_DATASET.shape) data = root.HSBI_DATASET.shape(raw, { filename: (payload.meta && payload.meta.filename) || 'نسخة محفوظة' }); } catch (e) { return null; }
       if (!data || !data.meta || data.meta.ok !== true) return null;
