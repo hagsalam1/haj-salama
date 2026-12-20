@@ -185,6 +185,25 @@
       if (!typeNames.size) out.notes.push('أسماء بنود المصروفات مش مقروءة في النسخة دي، فالبنود معروضة بأرقامها.');
     }
 
+    /* ---------- التحويل بين الخزن ---------- */
+    var tw = readTable(db, ['kz_tahweel', 'kazna_transfer', 'vault_transfer']);
+    if (!tw) out.blocks.transfers = empty('جدول التحويل بين الخزن (kz_tahweel) مش موجود في النسخة دي.');
+    else {
+      var titems = (tw.rows || []).map(function (r) {
+        return {
+          amount: num(pick(r, ['mplg', 'amount', 'value'])),
+          from: String(pick(r, ['men', 'from', 'from_vault']) || ''),
+          to: String(pick(r, ['ela', 'to', 'to_vault']) || ''),
+          date: String(pick(r, ['date', 'kz_date']) || ''),
+          note: String(pick(r, ['byan', 'note']) || '')
+        };
+      });
+      out.blocks.transfers = {
+        ok: true, table: tw.name, rows: titems.length,
+        total: titems.reduce(function (a, x) { return a + x.amount; }, 0), items: titems
+      };
+    }
+
     /* ---------- السلف ---------- */
     var sf = readTable(db, ['solf', 'salaf', 'advances']);
     if (!sf) out.blocks.solf = empty('جدول السلف (solf) مش موجود في النسخة دي.');
@@ -352,6 +371,28 @@
       c2.append(note('الرصيد المسجل لكل خزنة صفر في النسخة دي، فأرصدة الخزن مش معروضة كأرقام.'));
       target.append(c2);
     }
+
+    /* التحويل بين الخزن */
+    var tw2 = T.blocks.transfers || {};
+    var ct = card('التحويل بين الخزن');
+    if (!tw2.ok) ct.append(note(tw2.reason || 'جدول التحويل بين الخزن مش متاح.'));
+    else if (!tw2.rows) ct.append(note('مفيش تحويلات بين الخزن مسجلة في النسخة.', 'ok'));
+    else {
+      var gt = statsWrap();
+      gt.append(stat('عدد التحويلات', count(tw2.rows)), stat('إجمالي المحوّل', money(tw2.total)));
+      ct.append(gt);
+      var tl2 = el('div', 'loglist');
+      tw2.items.forEach(function (x) {
+        var r = el('div', 'logrow'), top = el('div', 'logtop');
+        top.append(el('span', 'logname', (x.from || '—') + ' ← ' + (x.to || '—')), el('span', 'logcount', money(x.amount)));
+        r.append(top);
+        r.append(metaLine([x.date || '—', x.note ? ' · ' + x.note : '']));
+        tl2.append(r);
+      });
+      ct.append(tl2);
+      ct.append(note('التحويل بين الخزن بيحرك فلوس من خزنة لخزنة، فمش وارد جديد للشركة ولا صادر: بيظهر هنا للتفسير بس.', 'ok'));
+    }
+    target.append(ct);
 
     /* البنوك */
     var bk = T.blocks.banks || {};
