@@ -114,7 +114,7 @@
         else{if(!Array.isArray(raw[d.c]))raw[d.c]=[];raw[d.c].push(Object.assign({},d.body,{id:d.id}));}
       }
     }
-    const D=window.HSBI_DATASET.shape(raw);
+    window.HSBI_LAST_RAW=raw;const D=window.HSBI_DATASET.shape(raw);
     if(opened.ext){
       D.ext=opened.ext;
       if(opened.ext.tables){
