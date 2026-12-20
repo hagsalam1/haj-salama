@@ -22,7 +22,7 @@
   function r2(v) { return Math.round(n0(v) * 100) / 100; }
 
   // Dot for thousands, comma for decimals (e.g. 1.235.569,00)
-  /* الأرقام كلها بتنسيق واحد (numfmt.js): صحيح من غير كسور، وكسر بقرشين. */
+  /* الأرقام كلها بتنسيق واحد من numfmt.js: صحيح من غير كسور، وكسر بقرشين. */
   function fmtEuro(v, dec = 2) {
     const x = num(v);
     if (!Number.isFinite(x)) return 'غير متاح';
@@ -30,6 +30,380 @@
     return x.toFixed(dec);
   }
 
+  function parseDateStr(d) {
+    if (!d) return null;
+    const m = String(d).trim().match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+    if (!m) return null;
+    return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  }
+  function toMs(d) {
+    const s = parseDateStr(d);
+    return s ? Date.parse(s + 'T00:00:00Z') : NaN;
+  }
+
+  function detectRefDate(D) {
+    const src = (D && D.meta && D.meta.source) ? String(D.meta.source) : '';
+    const m = src.match(/(\d{4}-\d{2}-\d{2})/);
+    if (m) return m[1];
+    let maxD = '0000-00-00';
+    for (const inv of (D && D.invoices) || []) {
+      const ds = parseDateStr(inv.date);
+      if (ds && ds > maxD) maxD = ds;
+    }
+    return maxD !== '0000-00-00' ? maxD : new Date().toISOString().slice(0, 10);
+  }
+
+  function downloadCsv(filename, headers, rows) {
+    const esc = (c) => {
+      const s = String(c ?? '');
+      return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    };
+    const csv = '\uFEFF' + [headers.map(esc).join(',')].concat(rows.map(r => r.map(esc).join(','))).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function assignQuintile(arr, valFn, invert) {
+    const map = new Map();
+    if (!arr.length) return map;
+    const sorted = arr.slice().sort((a, b) => invert ? (valFn(b) - valFn(a)) : (valFn(a) - valFn(b)));
+    const len = sorted.length;
+    for (let i = 0; i < len; i++) {
+      const q = Math.min(5, Math.max(1, Math.floor((i / len) * 5) + 1));
+      map.set(sorted[i].code, q);
+    }
+    return map;
+  }
+
+  function analyze(D, opts) {
+    const options = opts || {};
+    const leadTimeDays = Math.max(1, Math.min(180, Math.round(n0(options.leadTimeDays) || 7)));
+    const serviceZ = n0(options.serviceZ) > 0 ? n0(options.serviceZ) : 1.65;
+    const dormantDays = Math.max(1, Math.round(n0(options.dormantDays) || 90));
+
+    const refDate = detectRefDate(D);
+    const refMs = toMs(refDate);
+    const invoices = (D && Array.isArray(D.invoices)) ? D.invoices : [];
+    const customers = (D && Array.isArray(D.customers)) ? D.customers : [];
+    const items = (D && Array.isArray(D.items)) ? D.items : [];
+
+    // 1. Separate valid vs future invoices
+    const validSales = [];
+    const validReturns = [];
+    const futureInvoices = [];
+    let minDate = '9999-99-99';
+    let maxValidDate = '0000-00-00';
+
+    for (const inv of invoices) {
+      const ds = parseDateStr(inv.date);
+      const isRet = inv.kind === 'saleback' || inv.kind === 'return';
+      if (ds && ds > refDate) {
+        futureInvoices.push(inv);
+        continue;
+      }
+      if (ds && !isRet) {
+        if (ds < minDate) minDate = ds;
+        if (ds > maxValidDate) maxValidDate = ds;
+      }
+      if (isRet) validReturns.push(inv);
+      else validSales.push(inv);
+    }
+    const period = minDate === '9999-99-99' ? 'غير متاح' : (minDate + ' إلى ' + (maxValidDate !== '0000-00-00' ? maxValidDate : refDate));
+    const totalDaysSpan = (minDate !== '9999-99-99' && !Number.isNaN(refMs))
+      ? Math.max(1, Math.round((refMs - toMs(minDate)) / DAY_MS) + 1)
+      : 1;
+
+    // 2. Customer RFM
+    const custMap = new Map();
+    for (const c of customers) {
+      const code = String(c.code ?? '');
+      custMap.set(code, {
+        code,
+        name: String(c.name || code),
+        balance: num(c.balance),
+        salesCount: 0,
+        salesTotal: 0,
+        returnsTotal: 0,
+        lastSaleDate: null,
+      });
+    }
+    for (const inv of validSales) {
+      const code = String(inv.customer_code ?? '');
+      if (!custMap.has(code)) {
+        custMap.set(code, {
+          code, name: String(inv.customer_name || code), balance: NaN,
+          salesCount: 0, salesTotal: 0, returnsTotal: 0, lastSaleDate: null,
+        });
+      }
+      const c = custMap.get(code);
+      c.salesCount += 1;
+      c.salesTotal += n0(inv.total);
+      const ds = parseDateStr(inv.date);
+      if (ds && (!c.lastSaleDate || ds > c.lastSaleDate)) c.lastSaleDate = ds;
+    }
+    for (const ret of validReturns) {
+      const code = String(ret.customer_code ?? '');
+      if (custMap.has(code)) custMap.get(code).returnsTotal += n0(ret.total);
+    }
+
+    const rfmRows = [];
+    for (const c of custMap.values()) {
+      const recencyDays = (c.lastSaleDate && !Number.isNaN(refMs))
+        ? Math.max(0, Math.round((refMs - toMs(c.lastSaleDate)) / DAY_MS))
+        : null;
+      rfmRows.push({
+        code: c.code,
+        name: c.name,
+        balance: Number.isFinite(c.balance) ? r2(c.balance) : null,
+        salesCount: c.salesCount,
+        netSales: r2(c.salesTotal - c.returnsTotal),
+        lastSaleDate: c.lastSaleDate,
+        recencyDays,
+        r: null, f: null, m: null, score: 0,
+        segment: 'بلا مشتريات في النسخة',
+      });
+    }
+    const activeRfm = rfmRows.filter(x => x.salesCount > 0 && x.recencyDays !== null);
+    const rMap = assignQuintile(activeRfm, x => x.recencyDays, true);
+    const fMap = assignQuintile(activeRfm, x => x.salesCount, false);
+    const mMap = assignQuintile(activeRfm, x => x.netSales, false);
+    const rfmCounts = { 'بطل (الأعلى قيمة)': 0, 'عميل منتظم': 0, 'قابل للنمو': 0, 'معرّض للفقدان': 0, 'خامل': 0, 'بلا مشتريات في النسخة': 0 };
+
+    for (const x of rfmRows) {
+      if (rMap.has(x.code)) {
+        x.r = rMap.get(x.code);
+        x.f = fMap.get(x.code);
+        x.m = mMap.get(x.code);
+        x.score = x.r + x.f + x.m;
+        if (x.r >= 4 && x.f >= 4 && x.m >= 4) x.segment = 'بطل (الأعلى قيمة)';
+        else if (x.r >= 3 && x.f >= 3) x.segment = 'عميل منتظم';
+        else if (x.r <= 2 && x.m >= 3) x.segment = 'معرّض للفقدان';
+        else if (x.r <= 2 && x.f <= 2) x.segment = 'خامل';
+        else x.segment = 'قابل للنمو';
+      }
+      rfmCounts[x.segment] = (rfmCounts[x.segment] || 0) + 1;
+    }
+    rfmRows.sort((a, b) => b.score - a.score || b.netSales - a.netSales);
+
+    // 3. Item ABC + Safety Stock + Reorder Point
+    const itemSales = new Map();
+    const itemDaily = new Map();
+    for (const inv of validSales) {
+      const ds = parseDateStr(inv.date);
+      for (const ln of (inv.lines || [])) {
+        const key = String(ln.item_code || ln.code || ln.item_name || '');
+        if (!key) continue;
+        const q = n0(ln.qty);
+        const lv = num(ln.line_total ?? ln.total ?? ln.value);
+        const rev = Number.isFinite(lv) ? lv : (q * n0(ln.price));
+        if (!itemSales.has(key)) itemSales.set(key, { qty: 0, rev: 0, lastDate: null, name: ln.item_name || key });
+        const st = itemSales.get(key);
+        st.qty += q; st.rev += rev;
+        if (ds && (!st.lastDate || ds > st.lastDate)) st.lastDate = ds;
+        if (ds) {
+          if (!itemDaily.has(key)) itemDaily.set(key, new Map());
+          const dm = itemDaily.get(key);
+          dm.set(ds, (dm.get(ds) || 0) + q);
+        }
+      }
+    }
+
+    const abcRows = items.map(it => {
+      const code = String(it.code ?? '');
+      const st = itemSales.get(code) || { qty: 0, rev: 0, lastDate: null };
+      const lm = parseDateStr(it.last_movement) || st.lastDate;
+      const idleDays = (lm && !Number.isNaN(refMs)) ? Math.max(0, Math.round((refMs - toMs(lm)) / DAY_MS)) : null;
+      const qty = num(it.qty);
+      const cost = num(it.cost);
+      const stockVal = (Number.isFinite(qty) && Number.isFinite(cost)) ? r2(Math.max(0, qty) * Math.max(0, cost)) : null;
+      return {
+        code,
+        name: String(it.name || code),
+        unit: String(it.unit || ''),
+        qty: Number.isFinite(qty) ? qty : null,
+        cost: Number.isFinite(cost) ? cost : null,
+        stockVal,
+        soldQty: r2(st.qty),
+        soldRevenue: r2(st.rev),
+        lastMovement: lm,
+        idleDays,
+        abc: 'واقف',
+        sharePct: 0,
+        avgDaily: null,
+        safetyStock: null,
+        reorderPoint: null,
+        needsReorder: false,
+        ropReason: null,
+      };
+    });
+
+    abcRows.sort((a, b) => b.soldRevenue - a.soldRevenue);
+    const totalItemRev = abcRows.reduce((s, x) => s + x.soldRevenue, 0);
+    let cumRev = 0;
+    const abcCounts = { A: 0, B: 0, C: 0, 'واقف': 0 };
+    const demandWindowDays = Math.min(totalDaysSpan, 365);
+
+    for (const x of abcRows) {
+      if (x.soldRevenue <= 0) {
+        x.abc = 'واقف';
+      } else {
+        const prev = totalItemRev > 0 ? cumRev / totalItemRev : 0;
+        cumRev += x.soldRevenue;
+        x.sharePct = totalItemRev > 0 ? (x.soldRevenue / totalItemRev) * 100 : 0;
+        x.abc = prev < 0.8 ? 'A' : prev < 0.95 ? 'B' : 'C';
+      }
+      abcCounts[x.abc]++;
+
+      const dm = itemDaily.get(x.code);
+      if (dm && dm.size >= 2) {
+        const avgDaily = x.soldQty / demandWindowDays;
+        const vals = Array.from(dm.values());
+        const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
+        const variance = vals.reduce((a, b) => a + (b - mean) * (b - mean), 0) / Math.max(1, vals.length - 1);
+        const sdDaily = Math.sqrt(variance);
+        const safetyStock = serviceZ * sdDaily * Math.sqrt(leadTimeDays);
+        const reorderPoint = avgDaily * leadTimeDays + safetyStock;
+        x.avgDaily = r2(avgDaily);
+        x.safetyStock = r2(safetyStock);
+        x.reorderPoint = r2(reorderPoint);
+        x.needsReorder = x.qty !== null && x.qty <= reorderPoint;
+      } else {
+        x.ropReason = dm && dm.size === 1 ? 'يوم بيع واحد فقط (لا يكفي لحساب التباين)' : 'لا توجد حركات بيع مسجلة';
+      }
+    }
+
+    // 4. Monthly Series & Forecast RANGE (low / mid / high)
+    const monthMap = new Map();
+    for (const inv of validSales) {
+      const ds = parseDateStr(inv.date); if (!ds) continue;
+      const m = ds.slice(0, 7);
+      if (!monthMap.has(m)) monthMap.set(m, { month: m, sale: 0, ret: 0, net: 0, count: 0 });
+      const o = monthMap.get(m);
+      o.sale += n0(inv.total); o.count += 1; o.net = o.sale - o.ret;
+    }
+    for (const ret of validReturns) {
+      const ds = parseDateStr(ret.date); if (!ds) continue;
+      const m = ds.slice(0, 7);
+      if (!monthMap.has(m)) monthMap.set(m, { month: m, sale: 0, ret: 0, net: 0, count: 0 });
+      const o = monthMap.get(m);
+      o.ret += n0(ret.total); o.net = o.sale - o.ret;
+    }
+    const monthlySeries = Array.from(monthMap.values()).sort((a, b) => a.month.localeCompare(b.month));
+    const refMonth = refDate.slice(0, 7);
+    const refDay = Number(refDate.slice(8, 10));
+    const completeMonths = monthlySeries.filter(x => x.month < refMonth || refDay >= 25);
+    const fBase = completeMonths.length >= 3 ? completeMonths.slice(-12) : monthlySeries.slice(-12);
+
+    let forecast = { available: false, reason: 'تحتاج 3 أشهر مبيعات على الأقل لحساب مدى التوقع.' };
+    if (fBase.length >= 3) {
+      const n = fBase.length;
+      const meanX = (n - 1) / 2;
+      const meanY = fBase.reduce((s, x) => s + x.net, 0) / n;
+      let sxy = 0, sxx = 0;
+      for (let i = 0; i < n; i++) {
+        sxy += (i - meanX) * (fBase[i].net - meanY);
+        sxx += (i - meanX) * (i - meanX);
+      }
+      const slope = sxx > 0 ? sxy / sxx : 0;
+      const intercept = meanY - slope * meanX;
+      const mid = Math.max(0, intercept + slope * n);
+      let sqErr = 0;
+      for (let i = 0; i < n; i++) {
+        const err = fBase[i].net - (intercept + slope * i);
+        sqErr += err * err;
+      }
+      const sd = Math.sqrt(sqErr / Math.max(1, n - 2));
+      const low = Math.max(0, mid - 1.28 * sd);
+      const high = Math.max(low, mid + 1.28 * sd);
+      const lastM = fBase[n - 1].month;
+      const [fy, fm] = lastM.split('-').map(Number);
+      const nextMonth = fm === 12 ? (fy + 1) + '-01' : fy + '-' + String(fm + 1).padStart(2, '0');
+      const trend = slope > meanY * 0.02 ? 'اتجاه صاعد' : slope < -meanY * 0.02 ? 'اتجاه هابط' : 'اتجاه مستقر';
+      forecast = {
+        available: true,
+        nextMonth,
+        low: r2(low),
+        mid: r2(mid),
+        high: r2(high),
+        sd: r2(sd),
+        slope: r2(slope),
+        trend,
+        monthsUsed: n,
+        baseMonths: fBase,
+        period: fBase[0].month + ' إلى ' + lastM,
+        method: 'انحدار خطي على ' + n + ' شهر مكتمل ± 1.28 انحراف معياري (مدى ثقة تقريبي 80%)',
+      };
+    }
+
+    // 5. Line-item & Header Audit
+    const lineErrors = [];
+    const headerMismatches = [];
+    for (const inv of invoices) {
+      const lines = Array.isArray(inv.lines) ? inv.lines : [];
+      if (!lines.length) continue;
+      let sumLines = 0;
+      for (const ln of lines) {
+        const q = num(ln.qty);
+        const p = num(ln.price);
+        const lt = num(ln.line_total ?? ln.total ?? ln.value);
+        if (Number.isFinite(q) && Number.isFinite(p) && Number.isFinite(lt)) {
+          const expected = q * p;
+          if (Math.abs(expected - lt) > 0.01) {
+            lineErrors.push({
+              inv: String(inv.number ?? ''),
+              date: parseDateStr(inv.date) || 'غير متاح',
+              customer: String(inv.customer_name || inv.customer_code || ''),
+              item: String(ln.item_name || ln.item_code || ''),
+              qty: q,
+              price: p,
+              expected: r2(expected),
+              actual: r2(lt),
+              diff: r2(lt - expected),
+            });
+          }
+          sumLines += lt;
+        } else if (Number.isFinite(lt)) {
+          sumLines += lt;
+        } else if (Number.isFinite(q) && Number.isFinite(p)) {
+          sumLines += q * p;
+        }
+      }
+      const head = n0(inv.total);
+      if (Math.abs(sumLines - head) > 0.5) {
+        headerMismatches.push({
+          inv: String(inv.number ?? ''),
+          date: parseDateStr(inv.date) || 'غير متاح',
+          customer: String(inv.customer_name || inv.customer_code || ''),
+          headerTotal: r2(head),
+          linesSum: r2(sumLines),
+          diff: r2(head - sumLines),
+        });
+      }
+    }
+
+    const negativeBalances = customers
+      .filter(c => num(c.balance) < -0.009)
+      .map(c => ({ code: String(c.code ?? ''), name: String(c.name || ''), balance: r2(c.balance) }));
+
+    return {
+      refDate, period, leadTimeDays, serviceZ, dormantDays,
+      rfmRows, rfmCounts,
+      abcRows, abcCounts, totalItemRev: r2(totalItemRev),
+      dormantCount: abcRows.filter(x => x.qty !== null && x.qty > 0 && (x.soldQty <= 0 || !itemSales.get(x.code) || !itemSales.get(x.code).lastDate || Math.round((refMs - toMs(itemSales.get(x.code).lastDate)) / DAY_MS) >= dormantDays)).length,
+      reorderNeedCount: abcRows.filter(x => x.needsReorder).length,
+      monthlySeries, forecast,
+      lineErrors,
+      distinctErrorInvoices: new Set(lineErrors.map(e => e.inv)).size,
+      headerMismatches, negativeBalances,
+      futureInvoices,
+    };
+  }
+
+  // Expose engine for Node tests & external reuse
   root.HSBI_ADV = { analyze, fmtEuro };
 
   // =========================================================================
