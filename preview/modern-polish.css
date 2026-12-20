@@ -326,6 +326,7 @@ body.hs-compact th, body.hs-compact td { padding: 5px 7px !important; font-size:
 /* Fixed mobile bottom navigation (Design 3) */
 .d3-bottom-nav {
   position: fixed;
+  top: auto;
   bottom: 0;
   left: 0;
   right: 0;
