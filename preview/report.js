@@ -12,7 +12,8 @@
   function validNum(n){return (typeof n==='number'||(typeof n==='string'&&n.trim()))&&Number.isFinite(Number(n));}
   function fmt(x,t){
     if(t==='date') return date(x);
-    if(t==='money'||t==='number') return validNum(x)?Number(x).toLocaleString('en-US',t==='money'?{minimumFractionDigits:2,maximumFractionDigits:2}:{maximumFractionDigits:4}):NA;
+    if(t==='money') return validNum(x)?(window.HSBI_FMT_MONEY?window.HSBI_FMT_MONEY(x):Number(x).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})):NA;
+    if(t==='number') return validNum(x)?Number(x).toLocaleString('en-US',{maximumFractionDigits:4}):NA;
     if(t==='days') return validNum(x)?Number(x).toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:1}):NA;
     return x==null||x===''?NA:String(x);
   }

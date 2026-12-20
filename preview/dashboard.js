@@ -1,9 +1,10 @@
 window.HSBI_HAS_DATA=false;
 let D={meta:{ok:false}};
 const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
-const nf=n=>n===null||n===undefined?"—":Number(n).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+const nf=n=>n===null||n===undefined?"—":(window.HSBI_FMT_MONEY?window.HSBI_FMT_MONEY(n):String(n));
 /* تنسيق واحد للأرقام في المنصة كلها: الصحيح بدون كسور، واللي فيه قروش بخانتين. */
-const HSBI_FMT_MONEY=n=>{if(n===null||n===undefined||n==="")return "—";const v=Number(n);if(!isFinite(v))return "—";const r=Math.round(v*100)/100;const whole=Math.abs(r-Math.round(r))<0.005;return r.toLocaleString("en-US",{minimumFractionDigits:whole?0:2,maximumFractionDigits:whole?0:2});};
+/* التنسيق كله من numfmt.js: دالة واحدة للأرقام في كل الشاشات. */
+const HSBI_FMT_MONEY=window.HSBI_FMT_MONEY||(n=>{const v=Number(n);return isFinite(v)?String(Math.round(v*100)/100):"—";});
 if(typeof window!=="undefined")window.HSBI_FMT_MONEY=HSBI_FMT_MONEY;
 const money=HSBI_FMT_MONEY;
 const AR_MONTHS=["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"];
@@ -25,7 +26,7 @@ function sourceLabel(src){
   return "";
 }
 const SETTLEMENT_REASON='السداد بيتسجل مع الفاتورة نفسها في عمود Creditor، والسداد النقدي المستقل صف منفصل.';
-const SECTIONS=["home","search","sales","profit","invoices","invoice","customers","customer","ageing","reports","inventory","item","extra","loginlog","notes","upload"];
+const SECTIONS=["home","search","sales","profit","invoices","invoice","customers","customer","ageing","reports","inventory","item","extra","treasury","loginlog","notes","upload"];
 /* المندوب بيشوف حسابات العملاء بس: القائمة والملف والكشف. الباقي للمالك والمدير،
    والقراءة من ملف على الجهاز (بدون جلسة) بتفتح كل حاجة لأنها على موبايله هو. */
 /* قرار المالك: المندوب بيشوف كل الشاشات، والرفع والقراءة من ملف للمالك والمدير بس. */
@@ -73,7 +74,7 @@ function showSection(name){
     const active=x.dataset.t===navTarget;x.classList.toggle('on',active);
     if(active)x.setAttribute('aria-current','page');else x.removeAttribute('aria-current');
   });
-  const T={search:"البحث",home:"الرئيسية",sales:"المبيعات",profit:"الربحية",invoices:"الفواتير",invoice:"فاتورة",customers:"العملاء",customer:"حساب العميل",ageing:"أعمار الديون",reports:"التقارير",inventory:"المخزون",item:"صنف",extra:"مراكز التحليل",loginlog:"سجل الدخول",notes:"الملاحظات",upload:"ارفع نسخة"};
+  const T={search:"البحث",home:"الرئيسية",sales:"المبيعات",profit:"الربحية",invoices:"الفواتير",invoice:"فاتورة",customers:"العملاء",customer:"حساب العميل",ageing:"أعمار الديون",reports:"التقارير",inventory:"المخزون",item:"صنف",extra:"مراكز التحليل",loginlog:"سجل الدخول",notes:"الملاحظات",treasury:"الخزنة والبنوك",upload:"ارفع نسخة"};
   const pt=document.getElementById("pageTitle");if(pt)pt.textContent=T[name]||"الرئيسية";
   const menu=document.getElementById('classicMore'), more=document.getElementById('navToggle');
   if(more&&menu){menu.hidden=true;more.setAttribute('aria-expanded','false');more.classList.toggle('on',name==='extra'||!!menu.querySelector('[data-t].on'));}
@@ -1155,7 +1156,7 @@ $$("nav [data-t]").forEach(b=>b.onclick=()=>{
   if(!window.HSBI_HAS_DATA&&b.dataset.t!=="upload"){showSection("upload");return;}
   if(b.dataset.t==="home"){renderHome();showSection("home");}
   if(b.dataset.t==="sales"){renderSales();showSection("sales");}
-  if(b.dataset.t==="reports"){showSection("reports");renderReportCenter();}
+  if(b.dataset.t==="treasury"){showSection("treasury");if(window.HSBI_TREASURY)window.HSBI_TREASURY.render(document.getElementById("treasuryArea"));}
   if(b.dataset.t==="profit"){showSection("profit");renderProfit();}
   if(b.dataset.t==="ageing"){renderAgeing();showSection("ageing");}
   if(b.dataset.t==="invoices"){loadInvoices();showSection("invoices");}

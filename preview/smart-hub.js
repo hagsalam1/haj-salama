@@ -10,7 +10,7 @@
     return Math.round(num(v) * 100) / 100;
   }
   function fmt(v) {
-    return round2(v).toLocaleString('en-US', { maximumFractionDigits: 2 });
+    return root.HSBI_FMT_MONEY ? root.HSBI_FMT_MONEY(v) : String(round2(v));
   }
   function isCash(c) {
     return root.HSBI_ACCOUNTS && typeof root.HSBI_ACCOUNTS.isCash === 'function' ? root.HSBI_ACCOUNTS.isCash(c) : String(c && c.code) === '1';

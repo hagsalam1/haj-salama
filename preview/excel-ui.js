@@ -87,7 +87,7 @@
       }
     }
     function money(n){
-      return Number.isFinite(Number(n))?Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):'غير متاح';
+      return Number.isFinite(Number(n))?(window.HSBI_FMT_MONEY?window.HSBI_FMT_MONEY(n):String(Number(n))):'غير متاح';
     }
     go.onclick=function(){
       const s=state.sales,p=state.payments,b=state.balances;

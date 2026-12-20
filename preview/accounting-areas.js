@@ -5,11 +5,7 @@
   'use strict';
   if (!root.HSBI_AREAS) return;
 
-  const fmtMoney = (v) => {
-    const n = Number(v);
-    if (!Number.isFinite(n)) return '0.00';
-    return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  };
+  const fmtMoney = (v) => (root.HSBI_FMT_MONEY ? root.HSBI_FMT_MONEY(v) : (Number.isFinite(Number(v)) ? String(Number(v)) : '—'));
 
   const modules = [
     { id: 'purchases', title: 'المشتريات', desc: 'فواتير الشراء والموردون والإجمالي والمدفوع والباقي.', tables: ['invoice_buy', 'invoice'], extKey: 'invoice_buy',
@@ -92,7 +88,11 @@
         const rowsSorted = rowsAll.sort((a, b) => b.buyValue - a.buyValue);
         const pb = A.block(target, 'أسعار الشراء مقابل سعر البيع لكل صنف', 'المصدر: price_buy و price من سطور الفواتير، والمقارنة بس لما الوحدة تكون نفس وحدة الصنف.');
         const losses = rowsSorted.filter(r => r.sameUnit && r.margin != null && r.margin < 0).length;
-        const money2 = v => Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        /* فرق فوق 150% بين الشراء والبيع: علامة خفيفة «راجع الوحدة». الصنف بيفضل في
+           العدّاد زي ما هو — العلامة تنبيه للمراجعة، مش استبعاد. */
+        const bigDiffOf = r => r.sameUnit && r.avgBuy > 0 && Math.abs(r.avgSale - r.avgBuy) / r.avgBuy * 100 > 150;
+        const bigDiff = rowsSorted.filter(bigDiffOf).length;
+        const money2 = v => (root.HSBI_FMT_MONEY ? root.HSBI_FMT_MONEY(v) : Number(v).toFixed(2));
         rowsSorted.slice(0, 40).forEach(function (r) {
           const row = A.node('div', null, 'item');
           row.style.padding = '8px 10px';
@@ -113,6 +113,12 @@
             tag.style.fontWeight = '700';
             tag.style.marginTop = '2px';
             left.append(tag);
+          } else if (bigDiffOf(r)) {
+            const tag = A.node('div', 'راجع الوحدة — الفرق بين الشراء والبيع فوق 150%', 'hint');
+            tag.style.color = '#8a5a00';
+            tag.style.fontWeight = '700';
+            tag.style.marginTop = '2px';
+            left.append(tag);
           }
           const badge = A.node('b', r.sameUnit ? (r.pct == null ? '—' : Number(r.pct).toFixed(1) + '%') : '—');
           badge.style.whiteSpace = 'nowrap';
@@ -123,7 +129,8 @@
         });
         pb.append(A.node('p',
           'اتقارن ' + compared + ' صنف (نفس وحدة الصنف) · ' + differentUnit + ' صنف مقارنتهم غير متاحة لأن الأسعار بوحدة تانية (كرتونة مقابل قطعة مثلاً) · ' + noBuy + ' صنف من غير سعر شراء مسجّل. ' +
-          (losses ? losses + ' صنف بيتباع بأقل من شراءه.' : 'مفيش صنف بيتباع بأقل من شراءه في المقارنات المتاحة.'),
+          (losses ? losses + ' صنف بيتباع بأقل من شراءه.' : 'مفيش صنف بيتباع بأقل من شراءه في المقارنات المتاحة.') +
+          (bigDiff ? ' و' + bigDiff + ' صنف فرق سعره فوق 150% وعليه علامة «راجع الوحدة» (بيفضل في العدّاد).' : ''),
           'hint'));
       }
       if (item.id === 'purchases' && buyInvoices.length) {

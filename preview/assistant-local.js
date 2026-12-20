@@ -11,7 +11,7 @@
     .replace(/\u0649/g,'\u064A').replace(/\u0629/g,'\u0647').replace(/\u0624/g,'\u0648')
     .replace(/[^\p{L}\p{N}]+/gu,' ').trim().replace(/\s+/g,' ').toLowerCase();
   const norm=(x)=>root.HSBI_NAMES?root.HSBI_NAMES.norm(x):fold(x);
-  const money=(n)=>Number.isFinite(Number(n))?Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):NA;
+  const money=(n)=>root.HSBI_FMT_MONEY?root.HSBI_FMT_MONEY(n):(Number.isFinite(Number(n))?String(Number(n)):NA);
   const count=(n)=>Number.isFinite(Number(n))?Number(n).toLocaleString('en-US'):NA;
   const valid=(x)=>x!=null&&x!==''&&Number.isFinite(Number(x));
   const date=(x)=>root.HSBI_REPORT&&root.HSBI_REPORT.date?root.HSBI_REPORT.date(x):String(x||'');

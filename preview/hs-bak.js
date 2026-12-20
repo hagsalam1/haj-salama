@@ -108,9 +108,17 @@
     var dv = new DataView(pg.buffer, pg.byteOffset, PAGE);
     var fixedLen = dv.getUint16(start + 2, true);
     if (4 + fixedLen + 2 > maxLen) return null;
-    var maxBitmap = Math.ceil((colCount || 0) / 8) + 1;
+    var maxBitmap = Math.ceil((colCount || 0) / 8) + 4;
+    /* ترويسة الصف في SQL Server: حجم البيانات الثابتة في البايتين 2-3 بيشمل الترويسة
+       نفسها (4 بايت). فمكان خريطة الفراغات هو start+fixedLen، وبعض الجداول كانت
+       بتتقرأ غلط لما نحسب start+4+fixedLen. بنجرب المكانين والصح بيفوز. */
+    /* الترتيب: الشكل القديم الأول (جداول كتير بتتقرأ صح بيه)، وبعده الشكل الصح
+       في SQL Server. عدد بايتات خريطة الفراغات مش دايمًا ceil(cols/8): فيه حشو
+       لحد ما ييجي العدّاد، فبنجرب لحد +4 بايت. */
+    var bases = [start + 4 + fixedLen, start + fixedLen];
+    for (var bi = 0; bi < bases.length; bi++)
     for (var nb = 0; nb <= maxBitmap; nb++) {
-      var base = start + 4 + fixedLen + nb;
+      var base = bases[bi] + nb;
       if (base + 2 > start + maxLen) break;
       var nvar = dv.getUint16(base, true);
       if (nvar > varColCount + 1 || nvar > 400) continue;

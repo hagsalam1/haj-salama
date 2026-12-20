@@ -123,6 +123,13 @@
         next.schema={ok:false,error:(schemaErr&&schemaErr.message)||'',messages:['تعذر فحص فهرس النسخة: '+((schemaErr&&schemaErr.message)||'فشل غير معروف')]};
       }
       if(next.schema){el('schemaReport').innerHTML=schemaHtml(next.schema);show('schemaReport',true);}
+      /* الخزنة والبنوك: بنقرا جداولها من نفس الملف بالاسم، ولو حاجة ناقصة القسم بيقولها. */
+      try{
+        if(window.HSBI_TREASURY&&window.HSBI_TREASURY.load){
+          stage.textContent='بنقرا الخزنة والبنوك والمصروفات…';
+          next.treasury=await window.HSBI_TREASURY.load(file);
+        }
+      }catch(tErr){next.treasury={ok:false,error:(tErr&&tErr.message)||'',blocks:{},notes:['تعذر قراءة الخزنة والبنوك: '+((tErr&&tErr.message)||'سبب غير معروف')]};}
       try{window.HSBI_LAST_FILE=file;}catch(e){}
       RESULT=next;fileInfo={name:file.name,size:file.size};
       el('bakSummary').innerHTML=summaryHtml(next.summary||{});
@@ -145,6 +152,7 @@
     }
     window.HSBI_LAST_RAW=raw;const D=window.HSBI_DATASET.shape(raw);
     if(opened.schema)D.schema=opened.schema;
+    if(opened.treasury){D.treasury=opened.treasury;if(window.HSBI_TREASURY)window.HSBI_TREASURY.last=opened.treasury;}
     if(opened.ext){
       D.ext=opened.ext;
       if(opened.ext.tables){

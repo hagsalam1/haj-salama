@@ -8,6 +8,7 @@
 <meta charset="utf-8">
 <link rel="icon" type="image/jpeg" href="logo.jpg">
 <link rel="stylesheet" href="fonts.css">
+<script src="numfmt.js"></script>
 <script src="theme.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>الحاج سلامة للمجمدات — التحليلات</title>
@@ -437,6 +438,7 @@ body:not([data-mode="owner"]) .owner-online-only{display:none!important}
     <button class="srow" type="button" data-t="profit"><svg class="nav-icon" aria-hidden="true"><use href="#hsbi-i-profit"></use></svg><span>الربحية</span></button>
     <button class="srow" type="button" data-t="ageing"><svg class="nav-icon" aria-hidden="true"><use href="#hsbi-i-ageing"></use></svg><span>أعمار الديون</span></button>
     <button class="srow" type="button" data-t="inventory"><svg class="nav-icon" aria-hidden="true"><use href="#hsbi-i-inventory"></use></svg><span>المخزون</span></button>
+    <button class="srow" type="button" data-t="treasury"><svg class="nav-icon" aria-hidden="true"><use href="#hsbi-i-loginlog"></use></svg><span>الخزنة والبنوك</span></button>
     <button class="srow" type="button" data-t="notes"><svg class="nav-icon" aria-hidden="true"><use href="#hsbi-i-invoices"></use></svg><span>الملاحظات</span></button>
     <button class="srow" type="button" data-t="upload"><svg class="nav-icon" aria-hidden="true"><use href="#hsbi-i-upload"></use></svg><span>اقرأ نسخة</span></button>
     <button class="srow hide" type="button" data-t="loginlog" id="ownerLoginNav"><svg class="nav-icon" aria-hidden="true"><use href="#hsbi-i-loginlog"></use></svg><span>سجل الدخول</span></button>
@@ -585,6 +587,7 @@ body:not([data-mode="owner"]) .owner-online-only{display:none!important}
     </div>
   </section>
   <section id="t-extra" class="hide"><div class="card" id="extraArea"></div></section>
+  <section id="t-treasury" class="hide"><div id="treasuryArea"></div></section>
   <section id="t-loginlog" class="hide">
     <div class="card"><h2>سجل الدخول</h2>
       <p>يعرض آخر عمليات الدخول المسجلة للمالك من هذه المنصة فقط. لا يسجل فتح جلسة موجودة أو القراءة على الجهاز.</p>
@@ -700,6 +703,7 @@ body:not([data-mode="owner"]) .owner-online-only{display:none!important}
 <script src="hs-bak.js"></script>
 <script src="schema-guard.js"></script>
 <script src="notes-local.js"></script>
+<script src="treasury.js"></script>
 <script src="reps-local.js"></script>
 <script src="dataset-cache.js"></script>
 <script src="home-v2.js"></script>

@@ -20,7 +20,7 @@
   }
   function r2(v) { return Math.round(num(v) * 100) / 100; }
   function fmt(v) {
-    return num(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return root.HSBI_FMT_MONEY ? root.HSBI_FMT_MONEY(num(v)) : String(num(v));
   }
 
   function isReadOnlyRole() {

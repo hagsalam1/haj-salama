@@ -21,11 +21,11 @@
   const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
   const fmtMoney = (v) => {
     if (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) || Number(v) <= 0) return 'غير مسعّر';
-    return Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return window.HSBI_FMT_MONEY ? window.HSBI_FMT_MONEY(v) : String(Number(v));
   };
   const fmtSigned = (v) => {
     if (v === null || v === undefined || !Number.isFinite(Number(v))) return '—';
-    return Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return window.HSBI_FMT_MONEY ? window.HSBI_FMT_MONEY(v) : String(Number(v));
   };
   const fmtPct = (v) => {
     if (v === null || v === undefined || !Number.isFinite(Number(v))) return '—';
