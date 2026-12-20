@@ -87,11 +87,11 @@
       if(note)note.textContent=role==='rep'?'حساب مندوب: قراءة فقط بالكامل. ممنوع رفع النسخ أو إضافة أو تعديل أو حذف أي بيانات.':'حساب مدير: قراءة فقط. الحفظ والموافقة وتغيير الأدوار للمالك.';
       if(role==='rep'){for(const id of ['bakFile','bakGo','saveLocalCopy','deleteLocalCopy']){const x=$(id);if(x)x.disabled=true;}}
     }root.HSBI_WORKSPACE_SCOPE='owner:'+user.uid;
-    $('ownerExit').classList.remove('hide');const logNav=$('ownerLoginNav');if(logNav)logNav.classList.toggle('hide',!isOwner);const lb=$('ownerOpenLogin');if(lb)lb.classList.add('hide');
+    $('ownerExit').classList.remove('hide');const logNav=$('ownerLoginNav');if(logNav)logNav.classList.toggle('hide',!(isOwner||role==='manager'));const lb=$('ownerOpenLogin');if(lb)lb.classList.add('hide');
     gateStatus('');
     if(root.HSBI_APPLY_ROLE_NAV)root.HSBI_APPLY_ROLE_NAV();
     root.HSBI_OWNER_AREA('upload');
-    if(explicit)auth.writeLogin(fb,user).catch(()=>{if(valid(s))$('loginLogNotice').textContent='الدخول تم، لكن التسجيل في القائمة لم يكتمل.';});
+    if(explicit)auth.writeLogin(fb,user,{name:profile.name||profile.email||'',email:profile.email||''}).catch(()=>{if(valid(s))$('loginLogNotice').textContent='الدخول تم، لكن التسجيل في القائمة لم يكتمل.';});
     await prepare(s);
   }
   async function authError(e){
@@ -125,12 +125,16 @@
     try{
       const {rows,limited}=await auth.readLog(s.fb);if(!valid(s))return;
       const table=auth.tableRows(rows,s.uid,s.profile.name||s.profile.email||'');
-      status.textContent=(rows.length?rows.length+' عملية دخول ظاهرة'+(table.length?' على '+table.length+' حساب':'')+'. العدد لكل حساب بيخص السطور المقروءة.':limited?'مفيش عمليات دخول ضمن النطاق المقروء.':'مفيش عمليات دخول مسجلة لحد دلوقتي.')+(limited?' القراءة مقتصرة على أحدث المستندات المؤرخة.':'');
-      const when=new Intl.DateTimeFormat('ar-EG-u-nu-latn',{dateStyle:'medium',timeStyle:'short',timeZone:'Africa/Cairo'});
+      const accounts=new Set(table.map(r=>r.label)).size;
+      status.textContent=(rows.length?rows.length+' عملية دخول ظاهرة'+(accounts?' على '+accounts+' حساب':'')+(table.length>accounts?' و'+table.length+' جهاز':'')+'. العدد لكل حساب بيخص السطور المقروءة.':limited?'مفيش عمليات دخول ضمن النطاق المقروء.':'مفيش عمليات دخول مسجلة لحد دلوقتي.')+(limited?' القراءة مقتصرة على أحدث المستندات المؤرخة.':'');
+      const when=new Intl.DateTimeFormat('ar-EG-u-nu-latn',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',timeZone:'Africa/Cairo'});
       for(const row of table){
-        const tr=document.createElement('tr'), a=document.createElement('td'), n=document.createElement('td'), t=document.createElement('td');
-        a.textContent=row.label;n.textContent=String(row.count);n.className='num';
-        t.textContent=when.format(row.last);tr.append(a,n,t);list.append(tr);
+        const box=document.createElement('div'), top=document.createElement('div'), name=document.createElement('span'), count=document.createElement('span'), meta=document.createElement('div');
+        box.className='logrow';top.className='logtop';name.className='logname';count.className='logcount';meta.className='logmeta';
+        name.textContent=row.label;
+        count.textContent=row.count===1?'دخول واحد':row.count===2?'دخولين':row.count+' دخول';
+        meta.textContent=(row.device||'جهاز غير معروف')+' — آخر دخول '+when.format(row.last);
+        top.append(name,count);box.append(top,meta);list.append(box);
       }
     }catch{if(valid(s))status.textContent='القائمة غير متاحة: لم نتمكن من قراءة السجلات.';}
   }

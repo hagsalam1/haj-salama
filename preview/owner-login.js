@@ -12,6 +12,25 @@
     return activeOf(profile)&&(roleOfProfile(profile,uid)==='owner'||roleOfProfile(profile,uid)==='manager');
   }
   function isOwnerProfile(profile,uid){return activeOf(profile)&&roleOfProfile(profile,uid)==='owner';}
+  /* اسم الجهاز كما يظهر للمالك: نظام التشغيل والمتصفح، من غير أرقام إصدارات. */
+  function deviceLabel(ua){
+    ua=String(ua||'');
+    var os='جهاز غير معروف';
+    if(/iPhone/i.test(ua))os='آيفون';
+    else if(/iPad/i.test(ua))os='آيباد';
+    else if(/Android/i.test(ua))os='أندرويد';
+    else if(/Windows/i.test(ua))os='ويندوز';
+    else if(/Macintosh|Mac OS X/i.test(ua))os='ماك';
+    else if(/Linux/i.test(ua))os='لينكس';
+    var br='متصفح غير معروف';
+    if(/Edg\//i.test(ua))br='إيدج';
+    else if(/OPR\/|Opera/i.test(ua))br='أوبرا';
+    else if(/SamsungBrowser/i.test(ua))br='سامسونج';
+    else if(/Firefox\//i.test(ua))br='فايرفوكس';
+    else if(/Chrome\//i.test(ua))br='كروم';
+    else if(/Safari\//i.test(ua))br='سفاري';
+    return os+' · '+br;
+  }
   function newId(now,uuid){return PREFIX+String((now||new Date()).getTime()).padStart(13,'0')+'_'+uuid;}
   function errorText(e){
     switch(e&&e.code){
@@ -31,10 +50,15 @@
     if(!activeOf(p)||['owner','manager','rep'].indexOf(role)<0){const e=new Error('not active');e.code='hsbi/not-owner';throw e;}
     return p;
   }
-  async function writeLogin(fb,user){
+  async function writeLogin(fb,user,extra){
     if(!user||!user.uid)throw Error('missing owner');
     const id=newId(new Date(),crypto.randomUUID());
-    await fb.setDoc(fb.doc(fb.db,'admin/data/meta',id),{uid:user.uid,at:fb.serverTimestamp(),kind:'owner_login'});
+    const ua=(typeof navigator!=='undefined'&&navigator.userAgent)||'';
+    const doc={uid:user.uid,at:fb.serverTimestamp(),kind:'owner_login',device:deviceLabel(ua)};
+    /* اسم الحساب يظهر في القائمة، والجهاز والوقت يفضلوا مسجلين مع كل دخول. */
+    if(extra&&extra.name)doc.name=String(extra.name).slice(0,80);
+    if(extra&&extra.email)doc.email=String(extra.email).slice(0,120);
+    await fb.setDoc(fb.doc(fb.db,'admin/data/meta',id),doc);
     return id;
   }
   async function readLog(fb){
@@ -47,7 +71,7 @@
       const result=await fb.getDocs(fb.query(collection,...filters));
       for(const doc of result.docs){
         if(!doc.id.startsWith(PREFIX))continue;
-        const d=doc.data();if(d.kind==='owner_login'&&typeof d.uid==='string'&&d.at&&typeof d.at.toDate==='function')rows.push({uid:d.uid,at:d.at.toDate()});
+        const d=doc.data();if(d.kind==='owner_login'&&typeof d.uid==='string'&&d.at&&typeof d.at.toDate==='function')rows.push({uid:d.uid,at:d.at.toDate(),device:typeof d.device==='string'?d.device:'',name:typeof d.name==='string'?d.name:'',email:typeof d.email==='string'?d.email:''});
         if(rows.length===50)return {rows,limited:false};
       }
       if(result.docs.length<pageSize)break;
@@ -58,23 +82,28 @@
   /* البرنامج الشغّال كان بيعرض سجل الدخول لكل حساب: عدد المرات وآخر دخول.
      اللي عندنا أحداث، فبنجمّعها هنا؛ والعدد بيخص السطور اللي اتقريت، والشاشة بتقول كده. */
   function summarize(rows){
+    /* سطر لكل حساب على كل جهاز: عدد الدخول وآخر دخول. */
     const map=new Map();
     for(const r of rows||[]){
       /* The timestamp may come from another frame, so test its shape, not `instanceof`. */
       const ms=r&&r.at&&typeof r.at.getTime==='function'?r.at.getTime():NaN;
       if(!r||typeof r.uid!=='string'||!Number.isFinite(ms))continue;
-      const at=new Date(ms), cur=map.get(r.uid)||{uid:r.uid,count:0,first:at,last:at};
+      const device=r.device||'جهاز غير معروف';
+      const key=r.uid+'|'+device;
+      const at=new Date(ms), cur=map.get(key)||{uid:r.uid,device:device,count:0,first:at,last:at,name:r.name||'',email:r.email||''};
       cur.count++;
       if(ms<cur.first.getTime())cur.first=at;
-      if(ms>cur.last.getTime())cur.last=at;
-      map.set(r.uid,cur);
+      if(ms>cur.last.getTime()){cur.last=at;if(r.name)cur.name=r.name;if(r.email)cur.email=r.email;}
+      map.set(key,cur);
     }
     return Array.from(map.values()).sort((a,b)=>b.last-a.last);
   }
   function tableRows(rows,ownUid,ownName){
     return summarize(rows).map(function(r){
-      return {label:r.uid===ownUid?(ownName||'حسابك'):'حساب مالك',count:r.count,last:r.last};
+      const own=r.uid===ownUid;
+      const label=own?(ownName||'حسابك'):(r.name||r.email||'حساب مالك آخر');
+      return {label:label,device:r.device||'جهاز غير معروف',count:r.count,last:r.last,own:own};
     });
   }
-  root.HSBI_OWNER={ADMIN_UID,owner,isOwnerProfile,roleOfProfile,activeOf,newId,errorText,readOwner,writeLogin,readLog,summarize,tableRows};
+  root.HSBI_OWNER={ADMIN_UID,owner,isOwnerProfile,roleOfProfile,activeOf,newId,errorText,readOwner,writeLogin,readLog,summarize,tableRows,deviceLabel};
 })(typeof window==='undefined'?module.exports:window);

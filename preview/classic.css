@@ -228,3 +228,11 @@ body{background:var(--bg);font-size:15px;line-height:1.65}
   .maincol>main,main{padding-bottom:calc(92px + env(safe-area-inset-bottom));}
   footer{padding-bottom:calc(92px + env(safe-area-inset-bottom));}
 }
+/* جدول سجل الدخول: أربعة أعمدة مش بتتسع لعرض الموبايل، فبنتحرك أفقي بدل ما نقطع آخر عمود. */
+/* سجل الدخول: صفوف كروت بدل جدول أربعة أعمدة، عشان ما يتقطعش آخر عمود على الموبايل. */
+.loglist{display:grid;gap:8px;margin-top:10px}
+.logrow{border:1px solid #e3e8f0;border-radius:12px;padding:10px 12px;background:#fff}
+.logtop{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.logname{font-weight:700;color:#132a4a}
+.logcount{background:#eef4ff;color:#1e4f9c;border-radius:999px;padding:2px 10px;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.logmeta{color:#5b6b82;font-size:13px;margin-top:5px;line-height:1.5}

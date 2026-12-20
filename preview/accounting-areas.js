@@ -48,69 +48,83 @@
       const b = A.block(target, 'حالة بيانات القسم', item.note);
 
       if (item.id === 'purchases') {
-        /* أسعار الشراء لكل صنف من سطور فواتير البيع (price_buy) مقابل سعر البيع */
-        const priceMap = new Map();
+        /* أسعار الشراء مقابل البيع — من نفس سطور الفواتير (price_buy مقابل price).
+           المقارنة بتتم بس لما السطر يكون بنفس وحدة الصنف المسجّلة في جدول الأصناف؛
+           لو الأسعار بتاعة وحدة تانية (كرتونة مقابل قطعة) بنقول كده وما بنحسبهاش خسارة. */
+        const itemsByCode = new Map((D.items || []).map(i => [String(i.code), i]));
+        const agg = new Map();
         for (const v of (D.invoices || [])) {
-          const date = String(v.date || '');
           for (const l of (v.lines || [])) {
             const code = String(l.item_code == null ? '' : l.item_code);
-            if (!code) continue;
-            const buy = Number(l.price_buy);
             const q = Number(l.qty) || 0;
+            const buy = Number(l.price_buy);
             const sale = Number(l.price);
-            if (!(buy > 0)) continue;
-            const e = priceMap.get(code) || { code, name: l.item_name || '', lastDate: '', lastBuy: null, qty: 0, buyValue: 0, saleValue: 0, saleQty: 0 };
-            if (date && date >= e.lastDate) { e.lastDate = date; e.lastBuy = buy; }
-            e.qty += q; e.buyValue += buy * q;
-            if (sale > 0) { e.saleValue += sale * q; e.saleQty += q; }
-            priceMap.set(code, e);
+            if (!code || !(q > 0)) continue;
+            const e = agg.get(code) || { code, name: l.item_name || '', qty: 0, buyValue: 0, saleValue: 0, lastDate: '', lastBuy: null, lastSale: null };
+            if (buy > 0) { e.buyValue += buy * q; e.qty += q; }
+            if (sale > 0) e.saleValue += sale * q;
+            const d = String(v.date || '');
+            if (d && d >= e.lastDate) { e.lastDate = d; if (buy > 0) e.lastBuy = buy; if (sale > 0) e.lastSale = sale; }
+            agg.set(code, e);
           }
         }
-        const priceRows = Array.from(priceMap.values())
-          .filter(e => e.qty > 0 && e.saleQty > 0)
-          .map(e => {
-            const avgBuy = e.buyValue / e.qty;
-            const avgSale = e.saleValue / e.saleQty;
-            const margin = avgSale - avgBuy;
-            return [e.name || ('صنف ' + e.code), e.lastBuy == null ? null : e.lastBuy, Math.round(avgBuy * 100) / 100, Math.round(avgSale * 100) / 100, Math.round(margin * 100) / 100, avgSale > 0 ? Math.round((margin / avgSale) * 1000) / 10 : null, Math.round(e.buyValue)];
-          })
-          .sort((a, b) => b[6] - a[6]);
-        if (priceRows.length) {
-          const pb = A.block(target, 'أسعار الشراء مقابل سعر البيع لكل صنف', 'المصدر: price_buy و price من سطور الفواتير، متوسط مرجّح بالكمية.');
-          let losses = 0, odd = 0;
-          priceRows.slice(0, 40).forEach(function (r) {
-            const pct = r[5];
-            const extreme = pct != null && Math.abs(pct) > 60;
-            if (pct != null && pct < 0 && !extreme) losses++;
-            if (extreme) odd++;
-            const row = A.node('div', null, 'item');
-            row.style.padding = '8px 10px';
-            const left = A.node('span');
-            const nm = A.node('b', r[0]);
-            left.append(nm);
-            if (extreme) {
-              const tag = A.node('span', ' وحدة مختلفة؟', 'pill warn');
-              tag.style.marginInlineStart = '6px';
-              left.append(tag);
-            }
-            const sub = A.node('span', 'شراء ' + (r[2] == null ? '—' : Number(r[2]).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })) + ' · بيع ' + (r[3] == null ? '—' : Number(r[3]).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })), 'mut');
-            sub.style.display = 'block';
-            sub.style.fontSize = '12px';
-            left.append(sub);
-            const badge = A.node('b', pct == null ? '—' : Number(pct).toFixed(1) + '%');
-            badge.style.whiteSpace = 'nowrap';
-            badge.setAttribute('dir', 'ltr');
-            badge.style.fontSize = '14px';
-            badge.style.color = pct == null ? 'var(--mut)' : (pct < 0 ? 'var(--debt)' : 'var(--ok)');
-            row.append(left, badge);
-            pb.append(row);
+        const rowsAll = [];
+        let compared = 0, differentUnit = 0, noBuy = 0;
+        for (const e of agg.values()) {
+          if (!(e.qty > 0) || !(e.saleValue > 0)) { noBuy++; continue; }
+          const it = itemsByCode.get(e.code) || {};
+          const avgBuy = e.buyValue / e.qty;
+          const avgSale = e.saleValue / e.qty;
+          const unit = String(it.unit || '').trim();
+          const refSale = Number(it.price);
+          const ratio = refSale > 0 && avgSale > 0 ? avgSale / refSale : null;
+          const sameUnit = ratio != null && ratio >= 0.75 && ratio <= 1.33;
+          if (!sameUnit) { differentUnit++; }
+          else compared++;
+          rowsAll.push({
+            name: it.name || e.name || ('صنف ' + e.code),
+            unit, avgBuy, avgSale, lastBuy: e.lastBuy, lastSale: e.lastSale, lastDate: e.lastDate,
+            sameUnit, margin: sameUnit ? avgSale - avgBuy : null,
+            pct: sameUnit && avgSale > 0 ? ((avgSale - avgBuy) / avgSale) * 100 : null,
+            buyValue: e.buyValue
           });
-          pb.append(A.node('p',
-            'الهامش = متوسط سعر البيع − متوسط سعر الشراء من نفس سطور الفواتير. ' +
-            (losses ? losses + ' صنف بيتباع بأقل من متوسط شرائه.' : 'مفيش صنف بيتباع بأقل من متوسط شرائه.') +
-            (odd ? ' و' + odd + ' صنف الفرق فيه كبير جدًا (أكتر من 60%) وده غالبًا وحدة مختلفة (كرتونة مقابل قطعة) — راجعهم قبل أي قرار سعر.' : ''),
-            'hint'));
         }
+        const rowsSorted = rowsAll.sort((a, b) => b.buyValue - a.buyValue);
+        const pb = A.block(target, 'أسعار الشراء مقابل سعر البيع لكل صنف', 'المصدر: price_buy و price من سطور الفواتير، والمقارنة بس لما الوحدة تكون نفس وحدة الصنف.');
+        const losses = rowsSorted.filter(r => r.sameUnit && r.margin != null && r.margin < 0).length;
+        const money2 = v => Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        rowsSorted.slice(0, 40).forEach(function (r) {
+          const row = A.node('div', null, 'item');
+          row.style.padding = '8px 10px';
+          const left = A.node('span');
+          left.append(A.node('b', r.name));
+          if (r.unit) {
+            const u = A.node('span', ' · ' + r.unit, 'mut');
+            u.style.fontSize = '12px';
+            left.append(u);
+          }
+          const sub = A.node('span', 'شراء ' + money2(r.avgBuy) + ' · بيع ' + money2(r.avgSale) + (r.lastDate && root.HSBI_REPORT && root.HSBI_REPORT.date ? ' · آخر حركة ' + root.HSBI_REPORT.date(r.lastDate) : ''), 'mut');
+          sub.style.display = 'block';
+          sub.style.fontSize = '12px';
+          left.append(sub);
+          if (!r.sameUnit) {
+            const tag = A.node('div', 'مقارنة غير متاحة — الوحدات مختلفة', 'hint');
+            tag.style.color = '#9a6a00';
+            tag.style.fontWeight = '700';
+            tag.style.marginTop = '2px';
+            left.append(tag);
+          }
+          const badge = A.node('b', r.sameUnit ? (r.pct == null ? '—' : Number(r.pct).toFixed(1) + '%') : '—');
+          badge.style.whiteSpace = 'nowrap';
+          badge.style.fontSize = '14px';
+          badge.style.color = r.sameUnit ? (r.margin < 0 ? 'var(--debt)' : 'var(--ok)') : 'var(--mut)';
+          row.append(left, badge);
+          pb.append(row);
+        });
+        pb.append(A.node('p',
+          'اتقارن ' + compared + ' صنف (نفس وحدة الصنف) · ' + differentUnit + ' صنف مقارنتهم غير متاحة لأن الأسعار بوحدة تانية (كرتونة مقابل قطعة مثلاً) · ' + noBuy + ' صنف من غير سعر شراء مسجّل. ' +
+          (losses ? losses + ' صنف بيتباع بأقل من شراءه.' : 'مفيش صنف بيتباع بأقل من شراءه في المقارنات المتاحة.'),
+          'hint'));
       }
       if (item.id === 'purchases' && buyInvoices.length) {
         if (buySummary) {

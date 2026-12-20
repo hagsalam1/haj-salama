@@ -146,7 +146,7 @@
     const v = validateSnapshot(D, opts.meta);
 
     if (!v.ok || opts.forceFail) {
-      const reason = opts.failReason || ('فشل فحص سلامة النسخة اليومية (' + (v.missingTables.join('، ') || 'خطأ في الاستخراج') + '). تم الإبقاء على آخر نسخة تشغيل ناجحة.');
+      const reason = opts.failReason || ('فشل فحص سلامة النسخة اليومية (' + (v.missingTables.join('، ') || (v.truncatedTables.length ? 'جداول مقتطعة: ' + v.truncatedTables.map(t => t.name || String(t)).join('، ') : 'خطأ في الاستخراج')) + '). تم الإبقاء على آخر نسخة تشغيل ناجحة.');
       st.lastImport = {
         fileName,
         slot: 'daily',
