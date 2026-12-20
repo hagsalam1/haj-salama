@@ -73,6 +73,25 @@
     el('bakWriteWrap').dataset.busy=busy?'true':'false';
   }
   function reset(){if(RESULT)RESULT.dispose();RESULT=null;fileInfo=null;show('bakErr',false);show('bakSummary',false);show('bakBarWrap',false);controls();}
+  function schemaHtml(sc){
+    if(!sc)return '';
+    var safe=function(v){return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');};
+    var num=function(n){return Number(n||0).toLocaleString('en-US');};
+    if(sc.error&&!sc.sections){
+      return '<div class="panel" style="padding:12px 14px"><h3 style="margin:0 0 6px">فحص فهرس القاعدة</h3><div class="note err">'+safe(sc.error)+'</div></div>';
+    }
+    var rows=Object.keys(sc.sections||{}).map(function(k){
+      var x=sc.sections[k];
+      var state=x.ok?'<span class="pill">سليم</span>':'<span class="pill err">ناقص</span>';
+      var detail=x.ok?(x.table?'جدول «'+safe(x.table)+'» · '+Object.keys(x.columns).length+' عمود مطلوب موجود':'') : (x.missing||[]).map(safe).join(' · ');
+      return '<tr><td>'+safe(x.label)+'</td><td>'+state+'</td><td>'+detail+'</td></tr>';
+    }).join('');
+    var msg=(sc.messages||[]).map(function(m){return '<div class="note err">'+safe(m)+'</div>';}).join('');
+    var okNote=sc.ok?'<div class="note ok">كل الجداول والأعمدة اللي بيعتمد عليها كل قسم موجودة بالاسم. الجداول الزيادة ('+num((sc.extraTables||[]).length)+') اتسجلت واتجاهلت بأمان.</div>':'';
+    return '<div class="panel" style="padding:12px 14px"><h3 style="margin:0 0 4px">فحص فهرس القاعدة (مطابقة بالاسم)</h3>'+
+      '<p class="hint" style="margin:0 0 8px">اتقروا '+num(sc.tables)+' جدول من فهرس SQL Server مباشرة قبل أي رقم. أي قسم ناقص جدوله أو عموده بيتوقف رقمه ويقول السبب.</p>'+
+      '<div style="overflow:auto"><table><thead><tr><th>القسم</th><th>الحالة</th><th>التفاصيل</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+okNote+msg+'</div>';
+  }
   async function parse(){
     const file=el('bakFile').files[0], fb=FB;
     if(!file||busy)return;
@@ -95,6 +114,15 @@
       }else if(next.extError){
         next.summary=Object.assign({},next.summary||{},{mdfExtractionWarning:next.extError});
       }
+      try{
+        if(window.HSBI_SCHEMA&&window.HSBI_SCHEMA.checkFile){
+          stage.textContent='بنفحص فهرس القاعدة: الجداول والأعمدة بالاسم…';
+          next.schema=await window.HSBI_SCHEMA.checkFile(file);
+        }
+      }catch(schemaErr){
+        next.schema={ok:false,error:(schemaErr&&schemaErr.message)||'',messages:['تعذر فحص فهرس النسخة: '+((schemaErr&&schemaErr.message)||'فشل غير معروف')]};
+      }
+      if(next.schema){el('schemaReport').innerHTML=schemaHtml(next.schema);show('schemaReport',true);}
       RESULT=next;fileInfo={name:file.name,size:file.size};
       el('bakSummary').innerHTML=summaryHtml(next.summary||{});
       show('bakSummary',true);bar.style.width='100%';stage.textContent='تمّت القراءة في المتصفح. مفيش حاجة اتحفظت لسه.';
@@ -115,6 +143,7 @@
       }
     }
     window.HSBI_LAST_RAW=raw;const D=window.HSBI_DATASET.shape(raw);
+    if(opened.schema)D.schema=opened.schema;
     if(opened.ext){
       D.ext=opened.ext;
       if(opened.ext.tables){

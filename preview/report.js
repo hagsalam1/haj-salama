@@ -16,7 +16,7 @@
     if(t==='days') return validNum(x)?Number(x).toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:1}):NA;
     return x==null||x===''?NA:String(x);
   }
-  function money(x){return fmt(x,'money');}
+  function money(x){if(typeof window!=='undefined'&&window.HSBI_FMT_MONEY)return window.HSBI_FMT_MONEY(x);return fmt(x,'money');}
   function col(label,type,width){ return {label,type,width}; }
   function report(title,meta,opts){
     meta=meta||{};opts=opts||{};

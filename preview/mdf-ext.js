@@ -328,7 +328,8 @@
                 const code = rdv.getInt32(4, true);
                 const name = readVarSlot(page, sl.sOff, sl.endOff, 0, 'cp1256');
                 if (code > 0 && name) {
-                  structuredSuppliers.set(code, { code, name, purchases: 0, paid: 0, discount: 0, balance: 0, rows: 0, incomplete: false });
+                  const opening = safeFloat(rdv, 12, rLen);
+                  structuredSuppliers.set(code, { code, name, opening: opening == null ? 0 : opening, purchases: 0, paid: 0, discount: 0, balance: 0, rows: 0, incomplete: false });
                 }
               }
             } else if (tname === 'invoice_buy') {
@@ -453,24 +454,29 @@
           structuredSuppliers.set(bi.supplier_code, { code: bi.supplier_code, name: 'مورد ' + bi.supplier_code, purchases: 0, paid: 0, discount: 0, balance: 0, rows: 0, incomplete: false });
         }
         const s = structuredSuppliers.get(bi.supplier_code);
-        if (bi.creditor == null || bi.debtor == null || bi.discount == null) s.incomplete = true;
+        /* الرصيد محتاج المشتريات والمدفوع بس. الخصم مش شرط: لو ناقص في مستند
+           بنعدّه ونقول كده، وما بنلغيش رصيد المورد عشانه. */
+        if (bi.creditor == null || bi.debtor == null) s.incomplete = true;
         if (bi.creditor != null) s.purchases += bi.creditor;
         if (bi.debtor != null) s.paid += bi.debtor;
         if (bi.discount != null) s.discount += bi.discount;
+        else s.discountMissing = (s.discountMissing || 0) + 1;
         s.rows += 1;
         bi.supplier_name = s.name;
       }
       const suppliersList = Array.from(structuredSuppliers.values()).map(s => ({
         code: s.code,
         name: s.name,
+        opening: Math.round((s.opening || 0) * 100) / 100,
         purchases: Math.round(s.purchases * 100) / 100,
         paid: Math.round(s.paid * 100) / 100,
         discount: Math.round(s.discount * 100) / 100,
-        balance: s.incomplete ? null : Math.round((s.purchases - s.paid) * 100) / 100,
+        discountMissing: s.discountMissing || 0,
+        balance: s.incomplete ? null : Math.round(((s.opening || 0) + s.purchases - s.paid) * 100) / 100,
         rows: s.rows,
         incomplete: s.incomplete,
       })).sort((a, b) => (a.balance == null ? 1 : 0) - (b.balance == null ? 1 : 0) || (b.balance == null ? 0 : b.balance) - (a.balance == null ? 0 : a.balance) || a.code - b.code);
-      const buyIncomplete = suppliersList.some(s => s.incomplete) || structuredBuyInvoices.some(r => r.creditor == null || r.debtor == null || r.discount == null || r.total == null);
+      const buyIncomplete = suppliersList.some(s => s.incomplete) || structuredBuyInvoices.some(r => r.creditor == null || r.debtor == null);
       const buySummary = {
         totalRows: structuredBuyInvoices.length,
         totalSuppliers: suppliersList.length,

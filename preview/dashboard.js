@@ -2,7 +2,10 @@ window.HSBI_HAS_DATA=false;
 let D={meta:{ok:false}};
 const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
 const nf=n=>n===null||n===undefined?"—":Number(n).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
-const money=n=>n===null||n===undefined?"—":Number(n).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+/* تنسيق واحد للأرقام في المنصة كلها: الصحيح بدون كسور، واللي فيه قروش بخانتين. */
+const HSBI_FMT_MONEY=n=>{if(n===null||n===undefined||n==="")return "—";const v=Number(n);if(!isFinite(v))return "—";const r=Math.round(v*100)/100;const whole=Math.abs(r-Math.round(r))<0.005;return r.toLocaleString("en-US",{minimumFractionDigits:whole?0:2,maximumFractionDigits:whole?0:2});};
+if(typeof window!=="undefined")window.HSBI_FMT_MONEY=HSBI_FMT_MONEY;
+const money=HSBI_FMT_MONEY;
 const AR_MONTHS=["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"];
 function arDate(d){d=String(d||""); if(d.length!==10)return "غير متاح";
   return /^\d{4}-\d{2}-\d{2}$/.test(d) ? (Number(d.slice(8,10))+" "+(AR_MONTHS[Number(d.slice(5,7))-1]||"")+" "+d.slice(0,4)) : "غير متاح";}
@@ -226,7 +229,18 @@ function openInvoiceRecord(v){
 }
 
 /* ---------- customers ---------- */
+/* ---------- عقد البيانات: القسم اللي جدوله أو عموده ناقص ما بيعرضش رقم ---------- */
+function schemaBlocked(key){return !!(window.HSBI_SCHEMA&&D&&window.HSBI_SCHEMA.blocked(D,key));}
+function blockSection(key,target){
+  var S=window.HSBI_SCHEMA, sec=S?S.section(D,key):null;
+  var box=typeof target==='string'?document.querySelector(target):target;
+  var why=(sec&&sec.missing&&sec.missing.length)?sec.missing.join(' · '):'';
+  if(box)box.innerHTML='<div class="note err" style="margin:0"><b>القسم متوقف.</b> '+esc(sec?sec.label:key)+' بيعتمد على بيانات مش موجودة في النسخة اللي فتحتها: '+esc(why||'جدول أو عمود ناقص')+'.<br><span class="hint">المنصة مش بتكتب صفر مكان رقم مش معروف. اقرأ نسخة كاملة من حساباتي أو راجع فحص الفهرس في قسم «رفع النسخة».</span></div>';
+  var x=document.getElementById('customerExcel');if(x&&key==='customers')x.replaceChildren();
+  return true;
+}
 function loadCustomers(){
+  if(schemaBlocked('customers'))return blockSection('customers','#custBox');
   const q=$("#custQ").value.trim();
   const N=window.HSBI_NAMES, dups=N?N.duplicates(D.customers):new Map();
   const A=window.HSBI_ACCOUNTS;
@@ -239,7 +253,7 @@ function loadCustomers(){
   mountExcel("customerExcel",tableModel('العملاء',[['كود العميل'],['اسم العميل'],['رصيد أول المدة','money'],['الرصيد المحسوب','money'],['الهاتف']],rows.map(c=>[c.code,c.name,c.balance,bal(c),c.phone]),{filter:q,notes:['المصدر: openings.amount + invoices.debtor − invoices.creditor − payments.amount. الرصيد بالسالب معناه إن المسجّل عليه سداد أكبر من مبيعاته، فله رصيد دائن مش خطأ.','«عميل نقدي» مش عميل مدين: أرقامه نقدية مسجّلة ومش داخلة في إجمالي أرصدة العملاء.'] }));
   const unknown=book?book.unknown:0;
   const why=unknown?`<p class="hint" style="margin:6px 0 10px">${unknown} عميل رصيدهم «غير متاح»: عندهم رصيد أول مدة مسجّل، ومفيش لهم فواتير أو سداد مسجّل في النسخة (أو فيه سطر مبلغه غير مسجل)، فمش بنكتب صفر مكان رصيد مش معروف. دول مش داخلين في إجمالي الأرصدة.</p>`:'';
-  const cashNote=cashRows.map(c=>{const v=bal(c);return `<p class="hint" style="margin:8px 0 0">«${esc(c.name||'عميل نقدي')}» (كود ${esc(c.code)}) مش عميل: صندوق نقدية مسجّل بصافي ${v==null?'غير متاح':'<bdi dir="ltr">'+money(v)+'</bdi>'}، ومش داخل في أرصدة العملاء ولا في عدّهم، ومش بيتفتح ككشف حساب.</p>`;}).join('');
+  const cashNote=cashRows.map(c=>{const v=bal(c);return `<p class="hint" style="margin:8px 0 0">يشمل عميل نقدي: ${v==null?'غير متاح':'<bdi dir="ltr">'+money(v)+'</bdi>'} — صندوق نقدية مش حساب عميل، ومش داخل في إجمالي أرصدة العملاء ولا في عدّهم.</p>`;}).join('');
   let matchNote='';
   if(q&&rows.length){
     let sum=0,known=0,unknownRows=0;
@@ -344,6 +358,7 @@ function renderStatement(code){
 /* ---------- inventory ---------- */
 let IGROUP="balances";
 function loadInventory(group){
+  if(schemaBlocked('inventory'))return blockSection('inventory','#invBox');
   if(group)IGROUP=group;
   showSection("inventory");
   const q=$("#invSearch").value.trim();
@@ -470,6 +485,7 @@ function renderProfitTable(){
   document.getElementById("profitNext").onclick=function(){if(end<all.length){PROFIT_PAGE++;renderProfitTable();}};
 }
 function renderProfit(){
+  if(schemaBlocked('lines')||schemaBlocked('items'))return blockSection('lines','#profitTable');
   var box=document.getElementById("profitSummary"), detail=document.getElementById("profitDetails"), api=window.HSBI_PROFIT;
   if(!box||!detail||!api) return;
   var meta=D.meta||{}, sourceForDate=String(meta.source||"").match(/^\d{4}-\d{2}-\d{2}(?=--)/);
@@ -540,6 +556,7 @@ function ageBandsData(){
     net:book&&typeof book.closing==='number'?book.closing:null};
 }
 function renderAgeing(){
+  if(schemaBlocked('customers'))return blockSection('customers','#ageTable');
   var bandBox=document.getElementById("ageBands"), basis=document.getElementById("ageBasis"), table=document.getElementById("ageTable");
   if(!bandBox||!basis||!table) return;
   var A=ageBandsData();
@@ -584,6 +601,7 @@ function signedSale(v){return hasAmount(v.total)?(v.kind==='saleback'?-1:1)*Numb
 function monthLabel(key){return key?(AR_MONTHS[Number(key.slice(5,7))-1]||'')+' '+key.slice(0,4):'غير متاح';}
 function periodLabel(meta){return meta.period_from&&meta.period_to?'من '+arDate(meta.period_from)+' إلى '+arDate(meta.period_to):'الفترة غير متاحة';}
 function renderSales(){
+  if(schemaBlocked('sales'))return blockSection('sales','#salesTable');
   var days=(D.days||[]).slice(), inv=(D.invoices||[]).filter(v=>v.kind==='sale'||v.kind==='saleback'), meta=D.meta||{};
   var asc=days.slice().sort(function(a,b){return String(a.date)<String(b.date)?-1:1;});
   var num=function(v){return Number(v)||0;};
@@ -874,6 +892,16 @@ window.HSBI_USE_DATA=function(next,source){
   document.body.classList.toggle('demo',!!D.meta.demo);document.getElementById('demoBar').classList.toggle('hide',!D.meta.demo);
   var xb=document.getElementById('excelBar');if(xb)xb.classList.toggle('hide',!D.meta.excel_mode);
   renderHome();showSection('home');loadInvoices(true);
+  try{
+    var banner=document.getElementById('schemaBanner');
+    if(!banner){banner=document.createElement('div');banner.id='schemaBanner';var main=document.querySelector('main');if(main)main.insertBefore(banner,main.firstChild);}
+    if(D.schema&&D.schema.ok===false){
+      var msgs=(D.schema.messages||[]).slice(0,4);
+      banner.className='note err';banner.innerHTML='<b>النسخة دي ناقصة أجزاء:</b> '+msgs.map(function(m){return esc(m);}).join('<br>');
+    }else if(D.schema&&D.schema.ok===true){
+      banner.className='hide';banner.innerHTML='';
+    }else{banner.className='hide';banner.innerHTML='';}
+  }catch(e){}
   window.dispatchEvent(new Event('hsbi-local-data'));
   if(window.HSBI_APPLY_ROLE_NAV)window.HSBI_APPLY_ROLE_NAV();
 };

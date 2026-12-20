@@ -467,10 +467,11 @@ body:not([data-mode="owner"]) .owner-online-only{display:none!important}
   <section id="t-customers" class="hide">
     <div class="card">
       <div class="invhead">
-        <div><h2 style="margin:0">العملاء</h2><div class="hint">اضغط على عميل تشوف كشف حسابه وفواتيره.</div></div>
-        <input type="search" id="custQ" placeholder="اسم أو كود العميل" style="max-width:200px"><div id="customerExcel"></div>
+        <div><h2 style="margin:0">أرصدة العملاء</h2><div class="hint">اضغط على عميل تشوف كشف حسابه وفواتيره.</div></div>
+        <input type="search" id="custQ" placeholder="اسم أو كود العميل" style="max-width:200px">
       </div>
       <div id="custBox" style="margin-top:12px"></div>
+      <div class="toolbar" id="customerExcel" style="justify-content:flex-end;margin:10px 0 0"></div>
     </div>
   </section>
 
@@ -574,6 +575,7 @@ body:not([data-mode="owner"]) .owner-online-only{display:none!important}
         <div class="hint" id="bakWriteMsg" style="margin-top:8px"></div>
       </div>
       <div id="bakSummary" class="hide" style="margin-bottom:12px"></div>
+      <div id="schemaReport" class="hide" style="margin-bottom:12px"></div>
     </div>
   </section>
 
@@ -638,6 +640,8 @@ body:not([data-mode="owner"]) .owner-online-only{display:none!important}
 <script src="local-vault.js"></script>
 <script src="local-vault-ui.js"></script>
 <script src="pwa.js"></script>
+<script src="hs-bak.js"></script>
+<script src="schema-guard.js"></script>
 <script src="dataset-cache.js"></script>
 <script src="home-v2.js"></script>
 </body></html>
