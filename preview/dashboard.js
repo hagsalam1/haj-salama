@@ -503,7 +503,8 @@ function renderInvSummary(){
   const num=v=>Number(v)||0;
   const qty=i=>num(i.qty), cost=i=>num(i.cost);
   const totalQty=items.reduce((a,i)=>a+qty(i),0);
-  const value=items.reduce((a,i)=>a+qty(i)*cost(i),0);
+  let value=items.reduce((a,i)=>a+qty(i)*cost(i),0);
+  if(D.inventory&&D.inventory.estimated_value!=null)value=Number(D.inventory.estimated_value);
   const zero=items.filter(i=>qty(i)===0).length;
   const neg=items.filter(i=>qty(i)<0).length;
   const stale=(D.inventory&&D.inventory.stale&&D.inventory.stale.rows)?D.inventory.stale.rows.length:null;
@@ -654,6 +655,19 @@ function renderProfitTable(){
   document.getElementById("profitPrev").onclick=function(){ if(PROFIT_PAGE>0){PROFIT_PAGE--;renderProfitTable();} };
   document.getElementById("profitNext").onclick=function(){if(end<all.length){PROFIT_PAGE++;renderProfitTable();}};
 }
+/* جسر بين رقمين بيبانوا مختلفين: صافي البيع الكلي في النسخة وصافي البيع اللي دخل
+   حساب الربح. من غير السطر ده المستخدم بيشوف رقمين ومش عارف ليه. */
+function bridgeLine(R){
+  try{
+    var meta=(D&&D.meta)||{};
+    var all=Number(meta.sales_total)-Number(meta.returns_total);
+    if(!isFinite(all)||all<=0)return '';
+    var inProfit=Number(R.netRevenue||0);
+    var out=Math.round((all-inProfit)*100)/100;
+    if(!(out>0.01))return '';
+    return '<p class="hint">صافي البيع الكلي في النسخة <bdi dir="ltr">'+money(all)+'</bdi> · اللي دخل حساب الربح <bdi dir="ltr">'+money(inProfit)+'</bdi> · الفرق <bdi dir="ltr">'+money(out)+'</bdi> لأنه سطور من غير تكلفة أو بتكلفة بديلة (الشرح تحت).</p>';
+  }catch(e){return '';}
+}
 function renderProfit(){
   if(schemaBlocked('lines')||schemaBlocked('items'))return blockSection('lines','#profitTable');
   var box=document.getElementById("profitSummary"), detail=document.getElementById("profitDetails"), api=window.HSBI_PROFIT;
@@ -673,7 +687,8 @@ function renderProfit(){
   function kpi(label,value){return '<div class="kpi"><div class="lab">'+label+'</div><div class="val"><bdi dir="ltr">'+value+'</bdi></div></div>';}
   box.innerHTML=heading+'<div class="profit-grid">'+kpi('مجمل الربح المحسوب',money(profit))+kpi('صافي البيع المحسوب',money(R.netRevenue))+kpi('هامش الربح',pct)+'</div>'+
     '<p><strong>محسوب على '+profitCount(R.valid)+' سطر من '+profitCount(R.lines)+' (<bdi dir="ltr">'+profitPct(c)+'</bdi> من قيمة البيع والمرتجعات).</strong> <span class="hint">مستبعد '+profitCount(R.placeholder)+' بتكلفة بديلة و'+profitCount(R.missing)+' بلا تكلفة.</span></p>'+
-    '<p class="hint">الفترة دي من أول فاتورة لآخر فاتورة في النسخة، مش نافذة آخر 90 يوم اللي باقي الشاشات بتستخدمها: التكلفة والربح بيتقاسوا على كل اللي في الملف.</p>'+
+    bridgeLine(R)+
+    '<p class="hint">الفترة دي من أول فاتورة لآخر فاتورة في النسخة، والربح بيتقاس على كل اللي في الملف.</p>'+
     (pct==='غير متاح'?'<p class="hint">الهامش غير متاح لأن صافي البيع المحسوب ليس أكبر من صفر.</p>':'')+
     '<details class="hint"><summary>مصدر الأرقام وطريقة الحساب</summary><p>صافي البيع المحسوب: مجموع <bdi>قيمة السطر</bdi> للسطور المقبولة بعد خصم المرتجع. مجمل الربح: صافي البيع ناقص مجموع <bdi>الكمية × تكلفة الشراء</bdi> بنفس اتجاه السطر. الهامش: مجمل الربح ÷ صافي البيع المحسوب. التغطية: قيمة السطور المقبولة ÷ قيمة كل السطور، بدون المقاصة بين البيع والمرتجع. تاريخ النهاية: '+arDate(A.to)+'.'+
       (A.future||A.badDate||A.otherKind?' سطور خارج الحساب: '+profitCount(A.future)+' بعد تاريخ النسخة، '+profitCount(A.badDate)+' بدون تاريخ صالح، '+profitCount(A.otherKind)+' ليست حركة بيع أو مرتجع.':'')+'</p></details>';
@@ -949,10 +964,10 @@ function renderHome(){
   const cards=[
     {label:"صافي البيع آخر يوم مسجل",value:days.length?days[0].total:null,sub:lastDay?(arDate(lastDay)+" · البيع ناقص المرتجع"):"لا توجد بيانات",spark:spark(asc.slice(-14).map(function(d){return d.total;}),"#0f3d5c")},
     {label:"صافي البيع في الشهر",value:sumKnown(monthInv.filter(v=>v.kind==='sale'||v.kind==='saleback'),signedSale),sub:monthKey?(monthLabel(monthKey)+" · البيع ناقص المرتجع"):"—",spark:spark(asc.filter(function(d){return String(d.date).slice(0,7)===monthKey;}).map(function(d){return d.total;}),"#0f3d5c")},
-    {label:"صافي البيع آخر "+((meta.period_days||90))+" يومًا",value:sumKnown(days,d=>d.total),sub:periodLabel(meta),spark:spark(asc.map(function(d){return d.total;}),"#c8a24a")},
+    {label:"صافي البيع في الفترة",value:sumKnown(days,d=>d.total),sub:periodLabel(meta)+" · كل اللي في النسخة",spark:spark(asc.map(function(d){return d.total;}),"#c8a24a")},
     {label:"إجمالي أرصدة العملاء",value:debt,sub:book?(book.known+" عميل برصيد محسوب"+(book.unknown?" · "+book.unknown+" رصيدهم غير متاح":"")):"غير متاح"},
     {label:"عملاء عليهم رصيد",count:book?book.debtors:null,sub:"من "+cust.length+" عميل · الرصيد موجب"},
-    {label:"قيمة المخزون التقديرية",na:true,sub:"الرصيد × تكلفة الصنف. مش موثوقة: الكميات والوحدات مش متسقة"},
+    (stockVal!=null?{label:"قيمة المخزون التقديرية",value:stockVal,sub:"الكمية × تكلفة الصنف — تقدير للمقارنة، مش قيمة بيع"}:{label:"قيمة المخزون التقديرية",na:true,sub:"الرصيد × تكلفة الصنف. مش موثوقة: الكميات والوحدات مش متسقة"}),
     (function(){var pm=(D.payments||[]).filter(function(p){return String(p.date||"").slice(0,7)===monthKey;});
       var emb=(D.invoices||[]).filter(function(v){return v.kind==='sale'&&String(v.date||"").slice(0,7)===monthKey&&typeof v.creditor==='number';});
       var embSum=emb.reduce(function(a,v){return a+v.creditor;},0);
