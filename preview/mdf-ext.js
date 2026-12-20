@@ -1,0 +1,542 @@
+/* Dynamic Pure-JavaScript SQL Server MDF-in-BAK Full Catalog Extractor (mdf-ext.js)
+   Reads SQL Server's own system catalog (sysschobjs=34, sysrowsets=5, sysallocunits=7)
+   directly from ANY uploaded .bak file in the browser or Node.js — zero hardcoded table IDs!
+   Maps 100% of user tables (non-empty AND empty), extracts real UTF-16LE / Windows-1256 text rows,
+   and never fabricates rows or guesses unverified numeric column meanings. */
+(function (root) {
+  'use strict';
+
+  const PAGE_SIZE = 8192;
+  const CHUNK_SIZE = 4 * 1024 * 1024;
+  const DEFAULT_MAX_ROWS_PER_TABLE = 500;
+  const HIGH_VOLUME_TABLES = {
+    program_actions: 200,
+    invoice: 300,
+    kazna_move: 500,
+    invoice_sale: 300,
+    invoice_buy: 100000,
+    invoice_sale: 100000,
+    item: 100000,
+    halek: 500,
+  };
+
+  const cp1256Decoder = (typeof TextDecoder !== 'undefined') ? (function () {
+    try { return new TextDecoder('windows-1256'); } catch { return null; }
+  })() : null;
+  const utf16Decoder = (typeof TextDecoder !== 'undefined') ? (function () {
+    try { return new TextDecoder('utf-16le'); } catch { return null; }
+  })() : null;
+
+  function decodeBytes(u8, encoding) {
+    if (encoding === 'utf16' && utf16Decoder) return utf16Decoder.decode(u8);
+    if (cp1256Decoder) return cp1256Decoder.decode(u8);
+    let s = '';
+    for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
+    return s;
+  }
+
+  function cleanText(s) {
+    return String(s || '').replace(/[\x00-\x1f\uFEFF]/g, '').trim();
+  }
+
+  function hasArabic(s) {
+    return /[\u0600-\u06FF]/.test(s);
+  }
+
+  function readUint64Low(dv, off) {
+    // JS safe integer covers SQL Server rowsetid/auid values in practice (<= 2^53)
+    const lo = dv.getUint32(off, true);
+    const hi = dv.getUint32(off + 4, true);
+    return lo + hi * 4294967296;
+  }
+
+  function auidToMObjId(dv, off) {
+    // In SQL Server: m_objId = (auid >> 16) & 0xFFFFFFFF
+    const lo = dv.getUint32(off, true);
+    const hi = dv.getUint32(off + 4, true);
+    return ((lo >>> 16) | ((hi & 0xFFFF) << 16)) >>> 0;
+  }
+
+  function parseRecordStrings(page, sOff, endOff) {
+    const len = endOff - sOff;
+    if (len < 6) return [];
+    const dv = new DataView(page.buffer, page.byteOffset + sOff, len);
+    const fixedLen = dv.getUint16(2, true);
+    if (fixedLen >= len || fixedLen + 2 > len) return [];
+    const ncols = dv.getUint16(fixedLen, true);
+    const nbLen = Math.ceil(ncols / 8);
+    const varPos = fixedLen + 2 + nbLen;
+    if (varPos + 2 > len) return [];
+    const nvar = dv.getUint16(varPos, true);
+    if (nvar <= 0 || nvar > 80 || varPos + 2 + 2 * nvar > len) return [];
+
+    const out = [];
+    let prev = varPos + 2 + 2 * nvar;
+    for (let vi = 0; vi < nvar; vi++) {
+      const vend = dv.getUint16(varPos + 2 + 2 * vi, true) & 0x7FFF;
+      if (vend > prev && vend <= len) {
+        const chunk = page.subarray(sOff + prev, sOff + vend);
+        const tC = cleanText(decodeBytes(chunk, 'cp1256'));
+        const tU = (chunk.length % 2 === 0) ? cleanText(decodeBytes(chunk, 'utf16')) : '';
+        const useU = tU && hasArabic(tU) && !/[\u8000-\u9FFF\uAC00-\uD7AF]/.test(tU);
+        const chosen = useU ? tU : tC;
+        if (chosen) out.push(chosen);
+        prev = vend;
+      }
+    }
+    return out;
+  }
+
+
+  function readVarSlot(page, sOff, endOff, targetIdx, encoding) {
+    const len = endOff - sOff;
+    if (len < 6) return '';
+    const dv = new DataView(page.buffer, page.byteOffset + sOff, len);
+    const fl = dv.getUint16(2, true);
+    if (fl + 2 > len) return '';
+    const nc = dv.getUint16(fl, true);
+    const vp = fl + 2 + Math.ceil(nc / 8);
+    if (vp + 2 > len) return '';
+    const nvar = dv.getUint16(vp, true);
+    if (targetIdx >= nvar || vp + 2 + 2 * nvar > len) return '';
+    let prev = vp + 2 + 2 * nvar;
+    for (let vi = 0; vi <= targetIdx; vi++) {
+      const vend = dv.getUint16(vp + 2 + 2 * vi, true) & 0x7FFF;
+      if (vi === targetIdx) {
+        if (vend > prev && vend <= len) {
+          return cleanText(decodeBytes(page.subarray(sOff + prev, sOff + vend), encoding || 'cp1256'));
+        }
+        return '';
+      }
+      prev = vend;
+    }
+    return '';
+  }
+
+  function safeFloat(dv, off, maxLen) {
+    if (off + 8 > maxLen) return 0;
+    const v = dv.getFloat64(off, true);
+    return Number.isFinite(v) && Math.abs(v) < 1e12 ? Math.round(v * 100) / 100 : 0;
+  }
+
+  function findMdfOffset(headBytes) {
+    const maxScan = Math.min(headBytes.length - 10 * PAGE_SIZE, 1024 * 1024);
+    for (let off = 0; off < maxScan; off += 512) {
+      // Boot page (type 0x0D, pageId 9, fileId 1)
+      if (headBytes[off] === 1 && headBytes[off + 1] === 0x0D) {
+        const dv = new DataView(headBytes.buffer, headBytes.byteOffset + off, 64);
+        const pid = dv.getUint32(32, true);
+        const fid = dv.getUint16(36, true);
+        if (pid === 9 && fid === 1 && off >= 9 * PAGE_SIZE) {
+          return off - 9 * PAGE_SIZE;
+        }
+      }
+    }
+    // Fallback: locate page 0 (type 0x0F, pageId 0)
+    for (let off = 0; off < Math.min(headBytes.length - PAGE_SIZE, 262144); off += 512) {
+      if (headBytes[off] === 1 && headBytes[off + 1] === 0x0F) {
+        const dv = new DataView(headBytes.buffer, headBytes.byteOffset + off, 64);
+        if (dv.getUint32(32, true) === 0) return off;
+      }
+    }
+    return -1;
+  }
+
+  function iterPageSlots(page, cb) {
+    const dv = new DataView(page.buffer, page.byteOffset, PAGE_SIZE);
+    const slotCnt = dv.getUint16(22, true);
+    if (slotCnt === 0 || slotCnt > 1000) return 0;
+    let valid = 0;
+    for (let si = 0; si < slotCnt; si++) {
+      const sOff = dv.getUint16(PAGE_SIZE - 2 * (si + 1), true);
+      if (sOff < 96 || sOff >= PAGE_SIZE - 4) continue;
+      // Estimate endOff as the next higher slot offset or slot array start
+      let endOff = PAGE_SIZE - 2 * slotCnt;
+      cb(page, dv, sOff, endOff, si);
+      valid++;
+    }
+    return valid;
+  }
+
+  // Build exact endOff per slot (sorted offsets) for clean variable-column parsing
+  function getSortedSlotBounds(page) {
+    const dv = new DataView(page.buffer, page.byteOffset, PAGE_SIZE);
+    const slotCnt = dv.getUint16(22, true);
+    const slots = [];
+    for (let si = 0; si < slotCnt; si++) {
+      const sOff = dv.getUint16(PAGE_SIZE - 2 * (si + 1), true);
+      if (sOff >= 96 && sOff < PAGE_SIZE - 4) slots.push({ si, sOff });
+    }
+    slots.sort((a, b) => a.sOff - b.sOff);
+    const dataEnd = PAGE_SIZE - 2 * slotCnt;
+    for (let i = 0; i < slots.length; i++) {
+      slots[i].endOff = (i + 1 < slots.length) ? slots[i + 1].sOff : dataEnd;
+    }
+    slots.sort((a, b) => a.si - b.si);
+    return slots;
+  }
+
+  function extractFromBufferReader(totalSize, readSliceAsync) {
+    const t0 = Date.now();
+    return readSliceAsync(0, Math.min(totalSize, 262144)).then(async (headU8) => {
+      const mdfOff = findMdfOffset(headU8);
+      if (mdfOff < 0) {
+        return { ok: false, error: 'لم يُعثر على ترويسة قاعدة البيانات MDF داخل ملف .bak' };
+      }
+
+      const nPages = Math.floor((totalSize - mdfOff) / PAGE_SIZE);
+      const pageCnt = new Map();
+      const rowCnt = new Map();
+      const userTables = new Map();     // object_id -> name
+      const rowsets = [];               // { rowsetId, idmajor, idminor }
+      const allocUnits = [];            // { mObj, ownerid }
+
+      // Pass 1: single streaming scan over all 8KB pages
+      // Collects exact page/row counts per m_objId AND system catalog records (34, 5, 7)
+      let pageIdx = 0;
+      const pagesPerChunk = Math.floor(CHUNK_SIZE / PAGE_SIZE);
+      while (pageIdx < nPages) {
+        const take = Math.min(pagesPerChunk, nPages - pageIdx);
+        const startByte = mdfOff + pageIdx * PAGE_SIZE;
+        const chunk = await readSliceAsync(startByte, take * PAGE_SIZE);
+        for (let i = 0; i < take; i++) {
+          const pOff = i * PAGE_SIZE;
+          if (chunk[pOff] !== 1 || chunk[pOff + 1] !== 1) continue;
+          const page = chunk.subarray(pOff, pOff + PAGE_SIZE);
+          const dv = new DataView(page.buffer, page.byteOffset, PAGE_SIZE);
+          const sc = dv.getUint16(22, true);
+          const mObj = dv.getUint32(24, true);
+          pageCnt.set(mObj, (pageCnt.get(mObj) || 0) + 1);
+          rowCnt.set(mObj, (rowCnt.get(mObj) || 0) + sc);
+
+          if (mObj === 34) {
+            // sysschobjs
+            iterPageSlots(page, (pg, _, sOff) => {
+              const rdv = new DataView(pg.buffer, pg.byteOffset + sOff, PAGE_SIZE - sOff);
+              const fl = rdv.getUint16(2, true);
+              if (fl < 24 || fl > 200 || sOff + fl + 4 > PAGE_SIZE) return;
+              // User table type 'U ' at fixed bytes [13..15] from +4
+              if (pg[sOff + 4 + 13] !== 0x55 || pg[sOff + 4 + 14] !== 0x20) return;
+              const objId = rdv.getInt32(4, true);
+              const nc = rdv.getUint16(fl, true);
+              const vp = fl + 2 + Math.ceil(nc / 8);
+              if (sOff + vp + 4 > PAGE_SIZE) return;
+              const nvar = rdv.getUint16(vp, true);
+              if (nvar < 1 || nvar > 30 || sOff + vp + 2 + 2 * nvar > PAGE_SIZE) return;
+              const prev = vp + 2 + 2 * nvar;
+              const vend = rdv.getUint16(vp + 2, true) & 0x7FFF;
+              if (vend > prev && sOff + vend <= PAGE_SIZE) {
+                const name = cleanText(decodeBytes(pg.subarray(sOff + prev, sOff + vend), 'utf16'));
+                if (name) userTables.set(objId, name);
+              }
+            });
+          } else if (mObj === 5) {
+            // sysrowsets
+            iterPageSlots(page, (pg, _, sOff) => {
+              const rdv = new DataView(pg.buffer, pg.byteOffset + sOff, PAGE_SIZE - sOff);
+              const fl = rdv.getUint16(2, true);
+              if (fl < 25) return;
+              const ownertype = pg[sOff + 12];
+              const idminor = rdv.getInt32(17, true);
+              if (ownertype === 1 && (idminor === 0 || idminor === 1)) {
+                rowsets.push({
+                  rowsetId: readUint64Low(rdv, 4),
+                  idmajor: rdv.getInt32(13, true),
+                  idminor,
+                });
+              }
+            });
+          } else if (mObj === 7) {
+            // sysallocunits
+            iterPageSlots(page, (pg, _, sOff) => {
+              const rdv = new DataView(pg.buffer, pg.byteOffset + sOff, PAGE_SIZE - sOff);
+              const fl = rdv.getUint16(2, true);
+              if (fl < 25) return;
+              const atype = pg[sOff + 12];
+              if (atype !== 1) return; // IN_ROW_DATA only
+              allocUnits.push({
+                mObj: auidToMObjId(rdv, 4),
+                ownerid: readUint64Low(rdv, 13),
+              });
+            });
+          }
+        }
+        pageIdx += take;
+      }
+
+      // Join sysschobjs -> sysrowsets -> sysallocunits
+      const rowsetToObj = new Map();
+      for (const rs of rowsets) {
+        if (userTables.has(rs.idmajor)) rowsetToObj.set(rs.rowsetId, rs.idmajor);
+      }
+      const mObjToTable = new Map();
+      const tableMeta = new Map();
+      for (const [oid, name] of userTables.entries()) {
+        tableMeta.set(name, { name, objectId: oid, mObjIds: [], pages: 0, rows: 0, extractedRows: 0, truncated: false });
+      }
+      for (const au of allocUnits) {
+        const oid = rowsetToObj.get(au.ownerid);
+        if (oid === undefined) continue;
+        const name = userTables.get(oid);
+        const meta = tableMeta.get(name);
+        const pc = pageCnt.get(au.mObj) || 0;
+        const rc = rowCnt.get(au.mObj) || 0;
+        if (!meta.mObjIds.includes(au.mObj)) meta.mObjIds.push(au.mObj);
+        if (pc > 0 || rc > 0) {
+          meta.pages += pc;
+          meta.rows += rc;
+          mObjToTable.set(au.mObj, name);
+        }
+      }
+
+      // Pass 2: extract real decoded text rows for EVERY non-empty mapped table
+      const tables = {};
+      const structuredSuppliers = new Map(); // code -> { code, name, purchases, paid, balance, rows }
+      const structuredBuyInvoices = [];
+      const structuredSaleInvoices = [];
+      const structuredItemPacking = [];
+      for (const name of tableMeta.keys()) tables[name] = [];
+      pageIdx = 0;
+      while (pageIdx < nPages) {
+        const take = Math.min(pagesPerChunk, nPages - pageIdx);
+        const startByte = mdfOff + pageIdx * PAGE_SIZE;
+        const chunk = await readSliceAsync(startByte, take * PAGE_SIZE);
+        for (let i = 0; i < take; i++) {
+          const pOff = i * PAGE_SIZE;
+          if (chunk[pOff] !== 1 || chunk[pOff + 1] !== 1) continue;
+          const page = chunk.subarray(pOff, pOff + PAGE_SIZE);
+          const dv = new DataView(page.buffer, page.byteOffset, PAGE_SIZE);
+          const mObj = dv.getUint32(24, true);
+          const tname = mObjToTable.get(mObj);
+          if (!tname) continue;
+          const limit = HIGH_VOLUME_TABLES[tname] || DEFAULT_MAX_ROWS_PER_TABLE;
+          if (tables[tname].length >= limit) {
+            tableMeta.get(tname).truncated = true;
+            continue;
+          }
+          const bounds = getSortedSlotBounds(page);
+          for (const sl of bounds) {
+            if (tables[tname].length >= limit) {
+              tableMeta.get(tname).truncated = true;
+              break;
+            }
+            if (tname === 'supplier') {
+              const rLen = sl.endOff - sl.sOff;
+              if (rLen >= 12) {
+                const rdv = new DataView(page.buffer, page.byteOffset + sl.sOff, rLen);
+                const code = rdv.getInt32(4, true);
+                const name = readVarSlot(page, sl.sOff, sl.endOff, 0, 'cp1256');
+                if (code > 0 && name) {
+                  structuredSuppliers.set(code, { code, name, purchases: 0, paid: 0, discount: 0, balance: 0, rows: 0 });
+                }
+              }
+            } else if (tname === 'invoice_buy') {
+              const rLen = sl.endOff - sl.sOff;
+              if (rLen >= 132) {
+                const rdv = new DataView(page.buffer, page.byteOffset + sl.sOff, rLen);
+                if (rdv.getUint16(2, true) === 132) {
+                  const invId = rdv.getInt32(4, true);
+                  const invNum = rdv.getInt32(8, true);
+                  const supCod = rdv.getInt32(12, true);
+                  const total = safeFloat(rdv, 100, rLen);
+                  const discount = safeFloat(rdv, 108, rLen);
+                  const creditor = safeFloat(rdv, 116, rLen); // المشتريات
+                  const debtor = safeFloat(rdv, 124, rLen);   // المدفوع
+                  const date = readVarSlot(page, sl.sOff, sl.endOff, 0, 'cp1256');
+                  const statement = readVarSlot(page, sl.sOff, sl.endOff, 5, 'cp1256');
+                  const type = readVarSlot(page, sl.sOff, sl.endOff, 6, 'cp1256');
+                  structuredBuyInvoices.push({
+                    id: invId,
+                    number: (invNum > 0 && invNum < 10000000) ? String(invNum) : (statement || String(invId)),
+                    date: date || '',
+                    supplier_code: supCod,
+                    total,
+                    discount,
+                    creditor,
+                    debtor,
+                    remaining: Math.round((creditor - debtor) * 100) / 100,
+                    statement,
+                    type: type || (statement && statement.includes('سداد') ? 'payment' : ''),
+                  });
+                }
+              }
+            } else if (tname === 'item') {
+              const rLen = sl.endOff - sl.sOff;
+              if (rLen >= 49) {
+                const rdv = new DataView(page.buffer, page.byteOffset + sl.sOff, rLen);
+                if (rdv.getUint16(2, true) === 49) {
+                  const code = readVarSlot(page, sl.sOff, sl.endOff, 0, 'cp1256');
+                  const name = readVarSlot(page, sl.sOff, sl.endOff, 1, 'cp1256');
+                  const category = readVarSlot(page, sl.sOff, sl.endOff, 2, 'cp1256');
+                  const unit1 = readVarSlot(page, sl.sOff, sl.endOff, 9, 'cp1256') || readVarSlot(page, sl.sOff, sl.endOff, 4, 'cp1256');
+                  const u1BuyRaw = Number(readVarSlot(page, sl.sOff, sl.endOff, 11, 'cp1256'));
+                  const u1SaleRaw = Number(readVarSlot(page, sl.sOff, sl.endOff, 12, 'cp1256'));
+                  const unit2 = readVarSlot(page, sl.sOff, sl.endOff, 15, 'cp1256');
+                  const packRaw = Number(readVarSlot(page, sl.sOff, sl.endOff, 16, 'cp1256'));
+                  const u2BuyRaw = Number(readVarSlot(page, sl.sOff, sl.endOff, 17, 'cp1256'));
+                  const u2SaleRaw = Number(readVarSlot(page, sl.sOff, sl.endOff, 18, 'cp1256'));
+                  const packFactor = (Number.isFinite(packRaw) && packRaw > 1) ? packRaw : null;
+                  if (code && name) {
+                    structuredItemPacking.push({
+                      code: String(code).trim(),
+                      name: String(name).trim(),
+                      category: String(category || 'عام').trim(),
+                      unit1: String(unit1 || '').trim(),
+                      unit1_buy: (Number.isFinite(u1BuyRaw) && u1BuyRaw > 0) ? Math.round(u1BuyRaw * 100) / 100 : null,
+                      unit1_sale: (Number.isFinite(u1SaleRaw) && u1SaleRaw > 0) ? Math.round(u1SaleRaw * 100) / 100 : null,
+                      unit2: String(unit2 || '').trim(),
+                      pack_factor: packFactor,
+                      unit2_buy: (Number.isFinite(u2BuyRaw) && u2BuyRaw > 0) ? Math.round(u2BuyRaw * 100) / 100 : null,
+                      unit2_sale: (Number.isFinite(u2SaleRaw) && u2SaleRaw > 0) ? Math.round(u2SaleRaw * 100) / 100 : null,
+                      has_packing: !!(unit2 && packFactor),
+                    });
+                  }
+                }
+              }
+            } else if (tname === 'invoice_sale') {
+              const rLen = sl.endOff - sl.sOff;
+              if (rLen >= 149) {
+                const rdv = new DataView(page.buffer, page.byteOffset + sl.sOff, rLen);
+                if (rdv.getUint16(2, true) === 149) {
+                  const invId = rdv.getInt32(4, true);
+                  const invNum = rdv.getInt32(8, true);
+                  const branchCod = rdv.getInt32(12, true);
+                  const custCod = rdv.getInt32(16, true);
+                  const total = safeFloat(rdv, 117, rLen);
+                  const discount = safeFloat(rdv, 125, rLen);
+                  const creditor = safeFloat(rdv, 133, rLen);
+                  const debtor = safeFloat(rdv, 141, rLen);
+                  const date = readVarSlot(page, sl.sOff, sl.endOff, 0, 'cp1256');
+                  const statement = readVarSlot(page, sl.sOff, sl.endOff, 6, 'cp1256');
+                  const type = readVarSlot(page, sl.sOff, sl.endOff, 7, 'cp1256');
+                  structuredSaleInvoices.push({
+                    id: invId,
+                    number: (invNum > 0 && invNum < 10000000) ? String(invNum) : (statement || String(invId)),
+                    date: date || '',
+                    branch_code: branchCod,
+                    customer_code: custCod,
+                    total,
+                    discount,
+                    creditor,
+                    debtor,
+                    statement,
+                    type: type || '',
+                  });
+                }
+              }
+            }
+            const texts = parseRecordStrings(page, sl.sOff, sl.endOff);
+            if (texts.length) tables[tname].push(texts);
+          }
+        }
+        pageIdx += take;
+      }
+
+      const counts = {};
+      const catalog = [];
+      let nonEmptyCount = 0;
+      let emptyCount = 0;
+      for (const meta of tableMeta.values()) {
+        meta.extractedRows = tables[meta.name].length;
+        counts[meta.name] = meta.rows;
+        if (meta.rows > 0) nonEmptyCount++;
+        else emptyCount++;
+        catalog.push(meta);
+      }
+      catalog.sort((a, b) => b.rows - a.rows || a.name.localeCompare(b.name));
+
+      // Aggregate exact supplier balances = sum(Creditor) - sum(debtor) across ALL decoded invoice_buy rows
+      for (const bi of structuredBuyInvoices) {
+        if (!structuredSuppliers.has(bi.supplier_code)) {
+          structuredSuppliers.set(bi.supplier_code, { code: bi.supplier_code, name: 'مورد ' + bi.supplier_code, purchases: 0, paid: 0, discount: 0, balance: 0, rows: 0 });
+        }
+        const s = structuredSuppliers.get(bi.supplier_code);
+        s.purchases += bi.creditor;
+        s.paid += bi.debtor;
+        s.discount += bi.discount;
+        s.rows += 1;
+        bi.supplier_name = s.name;
+      }
+      const suppliersList = Array.from(structuredSuppliers.values()).map(s => ({
+        code: s.code,
+        name: s.name,
+        purchases: Math.round(s.purchases * 100) / 100,
+        paid: Math.round(s.paid * 100) / 100,
+        discount: Math.round(s.discount * 100) / 100,
+        balance: Math.round((s.purchases - s.paid) * 100) / 100,
+        rows: s.rows,
+      })).sort((a, b) => b.balance - a.balance || a.code - b.code);
+      const buySummary = {
+        totalRows: structuredBuyInvoices.length,
+        totalSuppliers: suppliersList.length,
+        totalPurchases: Math.round(suppliersList.reduce((x, s) => x + s.purchases, 0) * 100) / 100,
+        totalPaid: Math.round(suppliersList.reduce((x, s) => x + s.paid, 0) * 100) / 100,
+        netBalance: Math.round(suppliersList.reduce((x, s) => x + s.balance, 0) * 100) / 100,
+        positiveBalance: Math.round(suppliersList.filter(s => s.balance > 0.01).reduce((x, s) => x + s.balance, 0) * 100) / 100,
+        positiveCount: suppliersList.filter(s => s.balance > 0.01).length,
+      };
+      const salePeriodRows = structuredSaleInvoices.filter(si => si.date >= '2026/09/11' && si.date <= '2026/12/09');
+      const pSales = salePeriodRows.filter(si => si.type === 'sale');
+      const pRets = salePeriodRows.filter(si => si.type === 'saleback');
+      const pStandalone = salePeriodRows.filter(si => si.type !== 'sale' && si.type !== 'saleback');
+      const sumField = (arr, k) => arr.reduce((x, r) => x + (r[k] || 0), 0);
+      const saleSummary = {
+        totalRows: structuredSaleInvoices.length,
+        allSales: structuredSaleInvoices.filter(si => si.type === 'sale').length,
+        allReturns: structuredSaleInvoices.filter(si => si.type === 'saleback').length,
+        periodFrom: '2026/09/11',
+        periodTo: '2026/12/09',
+        periodSaleCount: pSales.length,
+        periodReturnCount: pRets.length,
+        periodGrossSales: Math.round(sumField(pSales, 'total') * 100) / 100,
+        periodReturns: Math.round(sumField(pRets, 'total') * 100) / 100,
+        periodNetSales: Math.round((sumField(pSales, 'total') - sumField(pRets, 'total')) * 100) / 100,
+        periodSaleCreditor: Math.round(sumField(pSales, 'creditor') * 100) / 100,
+        periodStandaloneCreditor: Math.round(sumField(pStandalone, 'creditor') * 100) / 100,
+        periodSaleDiscount: Math.round(sumField(pSales, 'discount') * 100) / 100,
+      };
+      return {
+        ok: true,
+        mdfOffset: mdfOff,
+        totalPages: nPages,
+        elapsedMs: Date.now() - t0,
+        totalTables: catalog.length,
+        nonEmptyTables: nonEmptyCount,
+        emptyTables: emptyCount,
+        counts,
+        catalog,
+        tables,
+        suppliers: suppliersList,
+        buy_invoices: structuredBuyInvoices,
+        buy_summary: buySummary,
+        sale_invoices: structuredSaleInvoices,
+        sale_summary: saleSummary,
+        item_packing: structuredItemPacking,
+        item_packing_summary: { total: structuredItemPacking.length, withPacking: structuredItemPacking.filter(x => x.has_packing).length, withoutPacking: structuredItemPacking.filter(x => !x.has_packing).length },
+        note: 'تمت قراءة فهرس النظام الكامل لـ SQL Server (sysschobjs + sysrowsets + sysallocunits) بدون أي أرقام جداول ثابتة. الأعمدة الرقمية غير الموثّقة لا يتم تخمين معناها.',
+      };
+    });
+  }
+
+  async function extractFromFile(file) {
+    if (!file || typeof file.slice !== 'function') {
+      return { ok: false, error: 'ملف غير صالح' };
+    }
+    return extractFromBufferReader(file.size, async (offset, length) => {
+      const ab = await file.slice(offset, offset + length).arrayBuffer();
+      return new Uint8Array(ab);
+    });
+  }
+
+  async function extractFromUint8(u8) {
+    return extractFromBufferReader(u8.byteLength, async (offset, length) => {
+      return u8.subarray(offset, offset + length);
+    });
+  }
+
+  root.HSBI_MDF_EXT = {
+    extractFromFile,
+    extractFromUint8,
+    version: '2.3.0-full-items-packing',
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

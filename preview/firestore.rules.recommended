@@ -1,0 +1,128 @@
+// =========================================================================
+// قواعد أمان Firestore المُصلَحة والمقوّاة — منصة الحاج سلامة للمجمدات
+// DRAFT FOR EMULATOR TEST — لا تُنشر تلقائيًا ولا تستبدل الملف المرجعي الحالي
+//
+// إصلاحات أمنية جوهرية منفّذة:
+// 1. إزالة القاعدة العامة match /company/{document=**} بالكامل لمنع تجميع السماحات (OR)
+//    الذي كان يتجاوز قيود حماية main وnotes وvisits.
+// 2. مطابقة جميع مسارات snapshot.js الفعلية 1-ل-1:
+//    meta/main, meta/daily, meta/view, company/data/snapshots/{vid}, chunks/{chunkId}.
+// 3. حماية النسخة الأساسية (main) على مستوى الخادم ضد إعادة الإنشاء أو التعديل أو الحذف
+//    حتى من المالك الأساسي نفسه عبر قفل meta/main وفحص meta/main.data.active != vid.
+// 4. منع المندوب (rep) من أي عملية كتابة/إنشاء/تعديل/حذف على كافة المسارات (قراءة فقط).
+// 5. منع المندوب من قراءة notes وvisits على مستوى الخادم (دون أي قاعدة عامة تسربها).
+// =========================================================================
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+    function isAdmin() {
+      return signedIn()
+        && request.auth.uid == 'frjHQvIvlYWFnkAbEwxOfzxOdOz2';
+    }
+    function isApproved() {
+      return signedIn() && (isAdmin() ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid))
+         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'approved'));
+    }
+    function isManager() {
+      return isAdmin() || (isApproved()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'manager');
+    }
+    // يتحقق هل معرّف النسخة vid هو النسخة الأساسية الدائمة المشار إليها في meta/main
+    function isProtectedMainVersion(vid) {
+      return vid == 'main'
+        || (exists(/databases/$(database)/documents/meta/main)
+            && get(/databases/$(database)/documents/meta/main).data.active == vid);
+    }
+
+    // -----------------------------------------------------------------
+    // 1. مؤشرات النسخ الاحتياطية (meta/*)
+    // -----------------------------------------------------------------
+    // مؤشر النسخة الأساسية: يُنشأ مرة واحدة فقط، ويستحيل تعديله أو حذفه حتى من المالك
+    match /meta/main {
+      allow read: if isApproved();
+      allow create: if isAdmin()
+        && !exists(/databases/$(database)/documents/meta/main)
+        && request.resource.data.slot == 'main'
+        && request.resource.data.active is string;
+      allow update, delete: if false;
+    }
+    // مؤشر النسخة اليومية: المالك فقط يحدّثه، ولا يُسمح بالإشارة لنفس معرّف main
+    match /meta/daily {
+      allow read: if isApproved();
+      allow create, update: if isAdmin()
+        && request.resource.data.slot == 'daily'
+        && request.resource.data.active is string
+        && !isProtectedMainVersion(request.resource.data.active);
+      allow delete: if false;
+    }
+    // مؤشر اختيار العرض (main أو daily): للمالك فقط
+    match /meta/view {
+      allow read: if isApproved();
+      allow create, update: if isAdmin()
+        && (request.resource.data.slot == 'main' || request.resource.data.slot == 'daily');
+      allow delete: if false;
+    }
+
+    // -----------------------------------------------------------------
+    // 2. النسخ الاحتياطية وأجزاؤها (لا يوجد wildcard عام فوقها)
+    // -----------------------------------------------------------------
+    match /company/data/snapshots/{vid} {
+      allow read: if isApproved();
+      allow create: if isAdmin() && vid != 'main';
+      allow update, delete: if isAdmin() && !isProtectedMainVersion(vid);
+
+      match /chunks/{chunkId} {
+        allow read: if isApproved();
+        allow create: if isAdmin() && !isProtectedMainVersion(vid);
+        allow update, delete: if isAdmin() && !isProtectedMainVersion(vid);
+      }
+    }
+
+    // -----------------------------------------------------------------
+    // 3. الملاحظات والزيارات (معزولة تمامًا — ممنوعة قراءة وكتابة على المندوب)
+    // -----------------------------------------------------------------
+    match /company/data/notes/{noteId} {
+      allow read, create, update, delete: if isManager();
+    }
+    match /company/data/visits/{visitId} {
+      allow read, create: if isManager();
+      allow update, delete: if false;
+    }
+
+    // -----------------------------------------------------------------
+    // 4. سجل الإدارة العليا (دخول المالك فقط)
+    // -----------------------------------------------------------------
+    match /admin/data/meta/{docId} {
+      allow read, create: if isAdmin();
+      allow update, delete: if false;
+    }
+
+    // -----------------------------------------------------------------
+    // 5. حسابات المستخدمين: المندوب قراءة ملفه الشخصي فقط دون أي تعديل
+    // -----------------------------------------------------------------
+    match /users/{userId} {
+      allow read: if signedIn() && (request.auth.uid == userId || isAdmin());
+      allow create: if signedIn() && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['email','name','phone','status','createdAt'])
+        && request.resource.data.status == 'pending'
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 80
+        && request.resource.data.phone is string
+        && request.resource.data.phone.size() <= 20
+        && request.resource.data.createdAt is number;
+      allow update: if isAdmin();
+      allow delete: if isAdmin() && userId != 'frjHQvIvlYWFnkAbEwxOfzxOdOz2';
+    }
+
+    // رفض افتراضي لأي مسار غير مذكور أعلاه
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

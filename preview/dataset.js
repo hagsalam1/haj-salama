@@ -1,0 +1,89 @@
+/* Convert parsed snapshot documents into the analytics view. No Firestore writes. */
+(function(root){
+  'use strict';
+  function iso(x){
+    if(typeof x!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(x))return '';
+    const d=Date.parse(x+'T00:00:00Z');return Number.isFinite(d)&&new Date(d).toISOString().slice(0,10)===x?x:'';
+  }
+  function finite(x){return (typeof x==='number'||(typeof x==='string'&&x.trim()))&&Number.isFinite(Number(x));}
+  function shape(raw,opts){
+    opts=opts||{};
+    const meta=Object.assign({},raw.meta||{}), summary=raw.summary||{};
+    const source=String(meta.source||summary.source||opts.filename||'');
+    const cutoff=iso(meta.day)||iso((source.match(/^\d{4}-\d{2}-\d{2}(?=--|[._ ]|$)/)||[])[0]);
+    const invoices=Array.isArray(raw.invoices)?raw.invoices:[];
+    const futureInvoices=invoices.filter(v=>iso(v.date)&&cutoff&&v.date>cutoff);
+    const invalidDateInvoices=invoices.filter(v=>!iso(v.date));
+    const eligible=invoices.filter(v=>iso(v.date)&&(!cutoff||v.date<=cutoff));
+    const periodEnd=cutoff||eligible.reduce((x,v)=>v.date>x?v.date:x,'');
+    const periodFrom=periodEnd?new Date(Date.parse(periodEnd+'T00:00:00Z')-89*86400000).toISOString().slice(0,10):'';
+    const isWin=r=>iso(r.date)&&(!periodFrom||r.date>=periodFrom)&&(!periodEnd||r.date<=periodEnd);
+    const rows=eligible.filter(isWin).sort((a,b)=>b.date.localeCompare(a.date)||String(b.number).localeCompare(String(a.number),'en',{numeric:true}));
+    const movements=(raw.movements||[]).filter(isWin), payAll=(raw.payments||[]).filter(r=>iso(r.date)&&(!periodEnd||r.date<=periodEnd)), payments=payAll.filter(isWin);
+    const byDay=new Map(), lastPurchase=new Map(), lastPayment=new Map(), ledger=Object.create(null);
+    for(const v of rows){
+      if(v.kind!=='sale'&&v.kind!=='saleback')continue;
+      if(!byDay.has(v.date))byDay.set(v.date,{date:v.date,total:0,invoices:[],missing:0});
+      const d=byDay.get(v.date);d.invoices.push(v);if(finite(v.total))d.total+=(v.kind==='saleback'?-1:1)*Number(v.total);else d.missing++;
+    }
+    const days=[...byDay.values()].map(d=>d.missing?Object.assign(d,{total:null}):d);
+    for(const v of eligible){const c=String(v.customer_code);if(v.kind==='sale'&&v.date>(lastPurchase.get(c)||''))lastPurchase.set(c,v.date);}
+    for(const v of payAll){const c=String(v.customer_code);if(v.date>(lastPayment.get(c)||''))lastPayment.set(c,v.date);}
+    const customers=(raw.customers||[]).map(c=>Object.assign({},c,{last_purchase:lastPurchase.get(String(c.code))||c.last_purchase||null,last_payment:lastPayment.get(String(c.code))||null}));
+    for(const l of raw.ledgers||[])if(l.id!=null)ledger[String(l.id)]=l;
+    const inv=Object.assign({},raw.inventory||{});
+    if(Array.isArray(inv.balances))inv.balances={available:true,rows:inv.balances,count:inv.balances.length};
+    if(!inv.balances)inv.balances={available:false,reason:'أرصدة المخزون غير موجودة في النسخة.'};
+    if(!inv.shortages)inv.shortages={available:false,reason:'الحد الأدنى للمخزون غير موجود في النسخة.'};
+    if(!inv.stale)inv.stale={available:false,reason:'لا توجد بيانات راكد في النسخة.'};
+    inv.movements={available:!!raw.movements,rows:movements,count:movements.length,reason:'حركات المخزون غير موجودة في النسخة.'};
+    /* الراكد بيتحسب من آخر بيع فعلي لكل صنف في الفواتير، مش من عدّاد المستخرج. */
+    if(inv.balances&&Array.isArray(inv.balances.rows)){
+      const lastSale=new Map();
+      for(const v of eligible){
+        if(v.kind!=='sale')continue;
+        for(const l of (v.lines||[])){
+          const c=String(l.item_code);
+          if(v.date>(lastSale.get(c)||''))lastSale.set(c,v.date);
+        }
+      }
+      const endTs=periodEnd?Date.parse(periodEnd+'T00:00:00Z'):NaN;
+      const rows=[];
+      for(const b of inv.balances.rows){
+        const qty=Number(b.qty);
+        if(!Number.isFinite(qty)||qty<=0)continue;
+        const last=lastSale.get(String(b.code))||'';
+        const days=last&&Number.isFinite(endTs)?Math.round((endTs-Date.parse(last+'T00:00:00Z'))/86400000):null;
+        if(!last)rows.push(Object.assign({},b,{last_sale:'',days:null,reason:'مفيش بيع مسجّل للصنف ده في الفواتير'}));
+        else if(days>60)rows.push(Object.assign({},b,{last_sale:last,days}));
+      }
+      rows.sort((a,b)=>(b.days==null?99999:b.days)-(a.days==null?99999:a.days));
+      inv.stale={available:true,rows,count:rows.length,window_days:60,
+        note:'الراكد: صنف عنده رصيد ومفيش له بيع في آخر 60 يوم، أو مفيش له بيع مسجّل خالص.'};
+    }
+    const payQualified=Array.isArray(raw.payments)&&raw.payments.length>0&&payments.every(p=>finite(p.amount));
+    const warnings=Array.isArray(meta.warnings)?meta.warnings.slice():[];
+    if(!cutoff)warnings.push('تاريخ الباك أب غير موجود في اسم الملف؛ نهاية الفترة من آخر تاريخ فاتورة مسجل، ولا يمكن التحقق من السطور بعد تاريخ النسخة.');
+    warnings.push('الأرصدة محسوبة من الملف: رصيد أول المدة + المبيعات − السداد المسجّل (داخل الفواتير وصفوف «سداد نقدي»). أي سداد مسجّل في البرنامج ومش موجود في الملف يخلّي الرصيد أعلى من الحقيقي، فالأرصدة للمراجعة مش مطابقة نهائية.');
+    const dropped=[...new Set(invoices.filter(v=>iso(v.date)&&cutoff&&v.date>cutoff).map(v=>v.date))].sort();
+    Object.assign(meta,{ok:true,source:source||'ملف على الجهاز',slot:opts.slot||'',period_from:periodFrom,period_to:periodEnd,backup_cutoff:cutoff||null,warnings,dropped_future_dates:dropped,payments_available:payQualified,
+      payments_count:payments.length,payments_total:payQualified?payments.reduce((n,p)=>n+Number(p.amount),0):null,
+      future_invoice_count:futureInvoices.length,invalid_invoice_date_count:invalidDateInvoices.length});
+    const openings=(raw.openings||[]).map(o=>Object.assign({},o,{customer_code:String(o.customer_code),amount:finite(o.amount)?Number(o.amount):null})).filter(o=>o.customer_code&&o.amount!==null);
+    return {meta,days,invoices:rows,allInvoices:eligible,sourceInvoices:invoices,futureInvoices,invalidDateInvoices,
+      allPayments:payAll,customers,items:raw.items||[],movements,inventory:inv,payments,openings,ledgers:ledger,
+      profitSource:{invoices,cutoff},activity:{movements:raw.movements||[],payments:payAll}};
+  }
+  async function fromSnapshot(fb,slot){
+    const S=root.HSBI_SNAP, opened=await S.open(fb,slot);
+    if(opened.empty){if(opened.missing)throw Error('مؤشر النسخة موجود لكن بيانات النسخة ناقصة.');return null;}
+    const raw={summary:opened.summary||{}};
+    const keys=['meta','invoices','customers','items','payments','movements','openings','ledgers','inventory'];
+    // A successful read requires every referenced chunk, not a plausible partial snapshot.
+    const out=await Promise.all(keys.map(k=>S.table(fb,opened.versionId,k,undefined,opened.version)));
+    keys.forEach((k,i)=>{if(out[i].length) raw[k]=(k==='meta'||k==='inventory')?out[i][0]:out[i];});
+    if(!raw.meta||!Array.isArray(raw.invoices))throw Error('النسخة لا تحتوي جداول البيانات الأساسية.');
+    return shape(raw,{slot:opened.slot,filename:opened.version.fileName});
+  }
+  root.HSBI_DATASET={shape,fromSnapshot};
+})(typeof window==='undefined'?module.exports:window);

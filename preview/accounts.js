@@ -1,0 +1,144 @@
+/* Customer account: the undated opening record, sales, credits recorded with the
+   invoice, and separately typed cash receipts. Every figure comes from a named
+   source field; nothing is invented to make a balance close. */
+(function(root){
+  'use strict';
+  const NA='غير متاح';
+  const num=x=>typeof x==='number'?x:(typeof x==='string'&&x.trim()!==''&&Number.isFinite(Number(x))?Number(x):null);
+  const round=x=>x==null?null:Math.round(x*100)/100;
+  const iso=x=>{if(typeof x!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(x))return '';const t=Date.parse(x+'T00:00:00Z');return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===x?x:'';};
+  function openingOf(D,code){
+    const matches=(D.openings||[]).filter(o=>String(o.customer_code)===String(code));
+    if(!matches.length)return {available:false,amount:null,record:null,reason:'سجل رصيد أول المدة غير موجود.'};
+    if(matches.length!==1)return {available:false,amount:null,record:null,reason:'يوجد أكثر من سجل رصيد أول مدة لنفس كود العميل.'};
+    const rec=matches[0], amount=num(rec.amount);
+    return {available:amount!=null,amount:amount==null?null:round(amount),record:rec,reason:amount==null?'قيمة رصيد أول المدة غير صالحة.':''};
+  }
+  function movements(D,code){
+    const out=[];
+    for(const v of (D.allInvoices||D.invoices||[])){
+      if(String(v.customer_code)!==String(code)||(v.kind!=='sale'&&v.kind!=='saleback'))continue;
+      const debit=num(v.debtor), credit=num(v.creditor);
+      out.push({date:iso(v.date)||'',type:v.kind,number:String(v.number),debit:debit==null?null:round(debit),credit:credit==null?null:round(credit),invoice:v});
+    }
+    for(const p of (D.allPayments||D.payments||[])){
+      if(String(p.customer_code)!==String(code))continue;
+      const amount=num(p.amount);
+      out.push({date:iso(p.date)||'',type:'receipt',number:'',debit:null,credit:amount==null?null:round(amount),payment:p});
+    }
+    out.sort((a,b)=>{if(a.date!==b.date)return a.date<b.date?-1:1;const ar=a.type==='receipt'?1:0,br=b.type==='receipt'?1:0;if(ar!==br)return ar-br;return String(a.number).localeCompare(String(b.number),'en',{numeric:true});});
+    return out;
+  }
+  /* A missing amount is never treated as zero: the total is withheld and the
+     missing rows are counted instead. */
+  function sum(list,key,only){let t=0,n=0,missing=0;for(const r of list){if(only&&r.type!==only)continue;if(r[key]==null){missing++;continue;}t+=r[key];n++;}return {total:n?round(t):null,missing};}
+  function account(D,code){
+    const matches=(D.customers||[]).filter(c=>String(c.code)===String(code));
+    const customer=matches.length===1?matches[0]:null;
+    const opening=openingOf(D,code), rows=movements(D,code);
+    if(matches.length!==1)return {customer:null,opening,rows,debit:null,credit:null,missing:0,closing:null,count:rows.length,reason:matches.length?'كود العميل مكرر في جدول العملاء.':'العميل غير موجود في النسخة.'};
+    const debit=sum(rows.filter(r=>r.type!=='receipt'),'debit'), credit=sum(rows,'credit');
+    /* The backup contains the complete historical invoice/payment sets. If a
+       customer has no movements, the verified opening balance carries forward
+       unchanged; an empty side in a populated ledger is also zero. Missing amounts
+       on actual rows still withhold the closing balance. */
+    const debitTotal=debit.total==null&&!debit.missing?0:debit.total;
+    const creditTotal=credit.total==null&&!credit.missing?0:credit.total;
+    const closing=opening.available&&!debit.missing&&!credit.missing&&debitTotal!=null&&creditTotal!=null?round(opening.amount+debitTotal-creditTotal):null;
+    return {customer,opening,rows,debit:debit.total,credit:credit.total,missing:debit.missing+credit.missing,closing,count:rows.length};
+  }
+  /* Rows carry their running balance; the undated opening is always first and has
+     no invented date. A range shows a derived opening that says it is derived. */
+  function statement(D,code,from,to){
+    const acc=account(D,code);
+    if(!acc.customer)return {valid:false,reason:'العميل غير موجود في النسخة.'};
+    if(!acc.opening.available)return {valid:false,reason:'لا يوجد سجل رصيد أول المدة لهذا العميل في هذه النسخة.'};
+    const start=iso(from), end=iso(to), full=!start&&!end;
+    if((from&&!start)||(to&&!end)||(start&&end&&start>end))return {valid:false,reason:'اختار تاريخًا صحيحًا، وخلي تاريخ البداية قبل النهاية.'};
+    const before=full||!start?[]:acc.rows.filter(r=>r.date&&r.date<start);
+    const inside=full?acc.rows:acc.rows.filter(r=>r.date&&(!start||r.date>=start)&&(!end||r.date<=end));
+    const bd=sum(before.filter(r=>r.type!=='receipt'),'debit'), bc=sum(before,'credit');
+    const openingBalance=full?acc.opening.amount:(bd.missing||bc.missing?null:round(acc.opening.amount+(bd.total||0)-(bc.total||0)));
+    const lines=[];
+    if(full)lines.push({date:'',type:'opening',number:'',debit:null,credit:null,balance:acc.opening.amount,opening:true});
+    else lines.push({date:'',type:'derived',number:'',debit:null,credit:null,balance:openingBalance,derived:true});
+    let run=openingBalance;
+    let missing=bd.missing+bc.missing;
+    for(const r of inside){
+      if((r.type!=='receipt'&&r.debit==null)||r.credit==null){lines.push(Object.assign({},r,{balance:null}));missing++;continue;}
+      run=round(run+(r.debit||0)-r.credit);
+      lines.push(Object.assign({},r,{balance:run}));
+    }
+    const creditWithInvoice=round(inside.filter(r=>r.type==='sale').reduce((t,r)=>t+(r.credit||0),0));
+    const returns=round(inside.filter(r=>r.type==='saleback').reduce((t,r)=>t+(r.credit||0),0));
+    const receipts=round(inside.filter(r=>r.type==='receipt').reduce((t,r)=>t+(r.credit||0),0));
+    return {valid:true,customer:acc.customer,opening:acc.opening.amount,openingRecord:acc.opening.record,openingBalance,missing,
+      lines,closing:missing?null:run,full,from:start,to:end,debit:sum(inside.filter(r=>r.type!=='receipt'),'debit').total,credit:sum(inside,'credit').total,
+      creditWithInvoice,returns,receipts,count:inside.length};
+  }
+  function closing(D,code){return account(D,code).closing;}
+  /* One pass for the whole book: opening + sales − credits − receipts per customer. */
+  /* A walk-in cash bucket is not a receivable: its rows are cash taken, not debt. */
+  function isCash(c){const name=String(c&&c.name||'').trim().replace(/[\u064B-\u065F\u0670]/g,'').replace(/ى/g,'ي').replace(/\s+/g,' ');return name==='عميل نقدي';}
+  function totals(D){
+    const customers=D.customers||[], byCode=new Map(), codeCounts=new Map();
+    for(const c of customers)codeCounts.set(String(c.code),(codeCounts.get(String(c.code))||0)+1);
+    let opening=0,closing=0,known=0,debtors=0,unknown=0,cash=0,cashCodes=[];
+    const seen=new Set();
+    for(const c of customers){
+      const code=String(c.code);
+      if(seen.has(code))continue;seen.add(code);
+      if(codeCounts.get(code)!==1){unknown++;byCode.set(code,null);continue;}
+      const acc=account(D,code);
+      if(!acc.opening.available||acc.closing==null){unknown++;byCode.set(code,null);continue;}
+      byCode.set(code,acc.closing);
+      if(isCash(c)){cash+=acc.closing;cashCodes.push(code);continue;}
+      opening+=acc.opening.amount;known++;closing+=acc.closing;if(acc.closing>0)debtors++;
+    }
+    return {opening:round(opening),closing:round(closing),known,debtors,unknown,count:customers.length,byCode,cash:round(cash),cashCodes};
+  }
+  /* Account depth for the customer page: how often he buys, how much each time,
+     when he started and when he last moved, and which invoices still carry a
+     balance. Everything is read from the rows already on the statement. */
+  function profile(D,code){
+    const acc=account(D,code);
+    if(!acc.customer)return {available:false,reason:'العميل غير موجود في النسخة.'};
+    const sales=acc.rows.filter(r=>r.type==='sale');
+    const amounts=sales.map(r=>r.debit).filter(v=>v!=null);
+    const dates=acc.rows.map(r=>r.date).filter(Boolean).sort();
+    const end=(D.meta||{}).period_to||'';
+    const endTs=end?Date.parse(end+'T00:00:00Z'):NaN;
+    const lastSale=sales.map(r=>r.date).filter(Boolean).sort().slice(-1)[0]||'';
+    const daysSinceLast=lastSale&&Number.isFinite(endTs)?Math.round((endTs-Date.parse(lastSale+'T00:00:00Z'))/86400000):null;
+    const unpaid=[];
+    let missingPaid=0;
+    for(const r of sales){
+      const s=settlement(r.invoice);
+      if(!s.available){missingPaid++;continue;}
+      if(s.remaining>0)unpaid.push({number:r.number,date:r.date,remaining:s.remaining,total:r.debit,paid:s.paid});
+    }
+    unpaid.sort((a,b)=>a.date<b.date?-1:1);
+    const unpaidTotal=unpaid.reduce((t,u)=>t+u.remaining,0);
+    const months=dates.length?Math.max(1,Math.round((Date.parse(dates[dates.length-1]+'T00:00:00Z')-Date.parse(dates[0]+'T00:00:00Z'))/2592000000)):null;
+    /* زيارات الشراء: الأيام اللي فيها فاتورة بيع، والفرق بين كل زيارة واللي بعدها.
+       الرقم ده من الفواتير نفسها، مش من تسجيل زيارات المندوب. */
+    const visitDates=[...new Set(sales.map(r=>r.date).filter(Boolean))].sort();
+    const gaps=[];
+    for(let i=1;i<visitDates.length;i++){
+      const days=Math.round((Date.parse(visitDates[i]+'T00:00:00Z')-Date.parse(visitDates[i-1]+'T00:00:00Z'))/86400000);
+      gaps.push({from:visitDates[i-1],to:visitDates[i],days});
+    }
+    const longest=gaps.slice().sort((a,b)=>b.days-a.days)[0]||null;
+    const visits={count:visitDates.length,recent:visitDates.slice(-8),avgGap:gaps.length?Math.round(gaps.reduce((t,g)=>t+g.days,0)/gaps.length*10)/10:null,longest};
+    return {available:true,customer:acc.customer,invoices:sales.length,avg:amounts.length?round(amounts.reduce((t,v)=>t+v,0)/amounts.length):null,
+      first:dates[0]||'',last:dates[dates.length-1]||'',lastSale,daysSinceLast,months,
+      unpaid,unpaidTotal:round(unpaidTotal),unpaidMissing:missingPaid,visits};
+  }
+  /* What the invoice itself records: the debt it created and the payment typed with it. */
+  function settlement(v){
+    const debit=num(v&&v.debtor), credit=num(v&&v.creditor);
+    if(debit==null||credit==null)return {available:false,paid:null,remaining:null,over:null};
+    return {available:true,paid:round(credit),remaining:round(debit-credit),over:credit>debit?round(credit-debit):0};
+  }
+  root.HSBI_ACCOUNTS={account,statement,closing,totals,settlement,profile,openingOf,isCash,NA};
+})(typeof window==='undefined'?module.exports:window);

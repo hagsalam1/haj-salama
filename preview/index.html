@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; worker-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b2b45">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta charset="utf-8">
+<link rel="icon" type="image/jpeg" href="logo.jpg">
+<link rel="stylesheet" href="fonts.css">
+<script src="theme.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الحاج سلامة للمجمدات — التحليلات</title>
+<style>
+:root{--bg:#e6f2fb;--card:#fff;--ink:#0b2a4a;--mut:#51677c;--line:#cfe2f1;--acc:#0b2a4a;--acclink:#0b2a4a;--gold:#c9a24a;--debt:#b4321f;--ok:#1c7a4f;--warnbg:#fff3cd;--warnink:#5c4400;--errbg:#fde8e6;--errink:#7a1d12;--okbg:#dff5e8;--okink:#145a38;--sh:0 1px 2px rgba(11,42,74,.07),0 10px 24px -14px rgba(11,42,74,.22)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"IBM Plex Sans Arabic","Cairo",system-ui,"Noto Sans Arabic",Tahoma,sans-serif;font-size:16px;line-height:1.7}
+header{position:sticky;top:0;background:var(--acc);color:#fff;padding:10px 16px;z-index:9;border-bottom:3px solid var(--gold);display:flex;justify-content:space-between;align-items:center;gap:12px}
+header h1{font-size:17px;margin:0;font-weight:800}
+header .sub{font-size:12px;color:#c9dcf0;font-weight:600}
+nav{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:8}
+nav button{flex:0 0 auto;border:1px solid var(--line);background:transparent;color:var(--mut);font-family:inherit;font-size:14px;font-weight:700;padding:7px 14px;border-radius:999px;cursor:pointer}
+nav button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+main{padding:14px;max-width:1180px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:var(--sh);padding:16px;margin-bottom:14px}
+.card h2{font-size:16px;margin:0 0 4px;font-weight:800}
+.card p.hint{color:var(--mut);font-size:13px;margin:0 0 14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.kpi{border:1px solid var(--line);border-radius:12px;padding:12px;background:linear-gradient(180deg,rgba(201,162,74,.07),transparent)}
+.kpi .lab{font-size:12.5px;color:var(--mut);font-weight:700}
+.kpi .val{font-size:24px;font-weight:800;letter-spacing:-.5px;margin-top:2px}
+.kpi .src{font-size:11px;color:var(--mut);margin-top:6px;border-top:1px dashed var(--line);padding-top:6px;direction:ltr;text-align:left;font-family:ui-monospace,monospace}
+.btn{border:0;border-radius:12px;padding:13px 18px;font-family:inherit;font-size:15px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.btn.primary{background:var(--acc);color:#fff}
+.btn.gold{background:var(--gold);color:#22190a}
+.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
+.btn:disabled{background:transparent;border:1px dashed var(--line);color:var(--mut);cursor:not-allowed;font-weight:700}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:760px){.two{grid-template-columns:1fr}}
+@media(max-width:520px){
+  nav{gap:4px;padding:8px}
+  nav button{font-size:12px;padding:5px 10px}
+  header{flex-wrap:wrap;gap:6px}
+  header .sub{display:none}
+  .grid{grid-template-columns:1fr 1fr;gap:8px}
+  .kpi{padding:10px}.kpi .val{font-size:19px}.kpi .src{font-size:9.5px;word-break:break-all}
+  header h1{font-size:15px}header .sub{font-size:10.5px}
+  #techBtn{font-size:10.5px;padding:7px 9px!important}
+  .btn{font-size:13.5px;padding:11px 14px}
+  main{padding:10px}
+  th,td{padding:7px 8px;font-size:12.5px}
+}
+.path{border:1px solid var(--line);border-radius:14px;padding:14px}
+.path h3{margin:0 0 4px;font-size:15px}
+.path .tag{display:inline-block;font-size:11px;font-weight:800;padding:2px 8px;border-radius:999px;margin-bottom:8px}
+.tag.lock{background:var(--okbg);color:var(--okink)}
+.tag.live{background:var(--warnbg);color:var(--warnink)}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
+th{font-size:12px;color:var(--mut);font-weight:800;background:rgba(11,42,74,.03)}
+td.mono,.mono{font-family:ui-monospace,monospace;font-size:11.5px;direction:ltr;text-align:left}
+.steps{list-style:none;padding:0;margin:10px 0 0}
+.steps li{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px dashed var(--line);font-size:13.5px}
+.steps .dot{width:18px;height:18px;border-radius:50%;flex:0 0 auto;display:grid;place-items:center;font-size:11px;font-weight:800;color:#fff;background:var(--mut)}
+.dot.ok{background:var(--ok)}.dot.failed{background:var(--debt)}
+.note{border-radius:10px;padding:10px 12px;font-size:13.5px;margin-top:10px}
+.note.ok{background:var(--okbg);color:var(--okink)}
+.note.err{background:var(--errbg);color:var(--errink)}
+.note.warn{background:var(--warnbg);color:var(--warnink)}
+.hide{display:none!important}
+.login{max-width:380px;margin:14vh auto}
+label{display:block;font-size:13px;font-weight:700;margin:10px 0 4px}
+input[type=text],input[type=password],select{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;font-family:inherit;font-size:15px;background:var(--card);color:var(--ink)}
+.file{display:block;border:2px dashed var(--line);border-radius:12px;padding:18px;text-align:center;color:var(--mut);font-size:13.5px;cursor:pointer}
+.file input{display:none}
+.bar{height:6px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:10px}
+.bar i{display:block;height:100%;width:0;background:var(--gold);transition:width .25s}
+.pill{font-size:11.5px;font-weight:800;padding:2px 9px;border-radius:999px;background:var(--okbg);color:var(--okink)}
+.pill.warn{background:var(--warnbg);color:var(--warnink)}
+.pill.err{background:var(--errbg);color:var(--errink)}
+footer{color:var(--mut);font-size:11.5px;text-align:center;padding:18px}
+.tech{display:none;font-family:ui-monospace,monospace;font-size:10px;color:var(--mut);font-weight:600;direction:ltr;text-align:right}
+body.tech-on .tech{display:block}
+#printDemo{display:none;border:2px solid #7a1d12;color:#7a1d12;font-weight:800;font-size:12px;padding:6px;margin-bottom:10px}
+@media print{body.demo:not(.printing) #printDemo:not(:empty){display:block!important}}
+#excelBar{position:fixed;bottom:0;left:0;right:0;background:#7a4a12;color:#fff;font-size:12px;font-weight:700;text-align:center;padding:6px;z-index:60}
+#demoBar{position:fixed;bottom:0;left:0;right:0;background:#7a1d12;color:#fff;font-size:12px;font-weight:700;text-align:center;padding:6px;z-index:99}
+body.demo{padding-bottom:34px}
+#printArea{display:none}
+@media print{
+  body.printing header,body.printing nav,body.printing #moreMenu,body.printing footer,
+  body.printing main,body.printing #demoBar,body.printing #excelBar{display:none!important}
+  body.printing #printArea{display:block!important}
+  body.printing #printArea .toolbar{display:none!important}
+}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.more{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px;background:var(--card);border-bottom:1px solid var(--line)}
+.more button{border:1px solid var(--line);background:transparent;color:var(--mut);font:inherit;font-size:13px;font-weight:700;padding:6px 12px;border-radius:999px;cursor:pointer}
+.more button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.invhead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.day{border:1px solid var(--line);border-radius:14px;margin-bottom:12px;overflow:hidden}
+.dh{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;background:rgba(11,42,74,.04);border-bottom:1px solid var(--line);font-size:13.5px;flex-wrap:wrap}
+.iv{padding:12px 14px;border-bottom:1px solid var(--line);cursor:pointer}
+.iv:last-child{border-bottom:0}
+.iv:hover{background:var(--bg)}
+.ivh{display:flex;justify-content:space-between;gap:10px;font-weight:800;font-size:14px;flex-wrap:wrap}
+.i3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+.i3 small{display:block;color:var(--mut);font-size:11.5px;font-weight:700}
+.i3 b{font-size:17px;font-variant-numeric:tabular-nums}
+.tbl td.num,.tbl th.num{white-space:nowrap;font-variant-numeric:tabular-nums}
+.tbl td{white-space:nowrap}
+.tblwrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+@media(max-width:520px){.tbl .opt{display:none}}   /* على الموبايل: العميل والرصيد والشريحة بس */
+.pager{display:flex;align-items:center;justify-content:center;gap:10px;padding:10px 4px 4px}
+.pager .btn{padding:8px 14px;font-size:12.5px}
+.pager .btn[disabled]{opacity:.45;cursor:default}
+.pager .hint{margin:0;font-variant-numeric:tabular-nums}
+.i3 .ok{color:var(--ok)}.i3 .debt{color:var(--debt)}.i3 .mut{color:var(--mut);font-weight:700}.i3 .part{color:#9a6a00}
+.sheet-h{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:2px solid var(--line);padding-bottom:12px;margin-bottom:12px}
+.sheet-tot{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+.segs{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0 4px}
+.seg{border:1px solid var(--line);background:transparent;color:var(--mut);font:inherit;font-size:13px;font-weight:800;padding:7px 14px;border-radius:999px;cursor:pointer}
+.seg.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.seg .n{font-size:11px;opacity:.8;margin-inline-start:5px}
+.link{color:var(--acc);font-weight:800;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.back{border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-weight:800;font-size:13px;padding:8px 14px;border-radius:999px;cursor:pointer;margin-bottom:12px}
+.print-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;border-bottom:2px solid var(--line);padding-bottom:10px}
+@media print{
+  header,nav,.no-print,footer{display:none!important}
+  #demoBar{display:none!important}
+  body{background:#fff}
+  main{padding:0;max-width:none}
+  .card{box-shadow:none;border:0;padding:0;margin:0}
+  table{font-size:10.5px}
+  th,td{border:1px solid #8a9aa8;padding:5px 6px}
+  .hint{color:#333}
+  @page{margin:12mm}
+}
+
+.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 14px;background:var(--card);border-bottom:1px solid var(--line)}
+.actions .hint{font-size:12.5px;color:var(--mut)}
+.phonebox{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:12px 14px;background:#eef6ff;border-bottom:1px solid var(--line)}
+.phoneurl{font-family:ui-monospace,monospace;font-size:22px;font-weight:800;direction:ltr;text-align:left;color:var(--acc);letter-spacing:.5px}
+@media(max-width:520px){.phoneurl{font-size:18px}}
+.stmtmob{display:none}
+@media(max-width:520px){.stmtmob{display:block}#stmtBox table{display:none}.stmtmob .r{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:7px;background:var(--card)}
+.stmtmob .r .d{font-size:11.5px;color:var(--mut);font-weight:700}
+.stmtmob .r .m{display:flex;justify-content:space-between;gap:8px;font-size:13px;margin-top:3px}
+.stmtmob .r .b{font-weight:800;font-variant-numeric:tabular-nums}}
+@media(max-width:520px){.actions{padding:8px 10px;gap:6px}.actions .btn{font-size:12.5px;padding:9px 12px}}
+
+/* ---------- design v2 ---------- */
+:root{--bg:#f4f6f9;--card:#fff;--ink:#12263a;--mut:#5b7085;--line:#e3e9f0;--acc:#0f3d5c;--gold:#c8a24a;--debt:#b4321f;--ok:#1c7a4f;--warnbg:#fff6e0;--warnink:#6b4c00;--errbg:#fdeae7;--errink:#7a1d12;--okbg:#e6f5ec;--okink:#145a38;--sh:0 1px 2px rgba(15,61,92,.06),0 12px 28px -18px rgba(15,61,92,.28)}
+body{background:var(--bg);font-size:15px}
+header{padding:14px 20px}
+header h1{font-size:19px;letter-spacing:-.2px}
+nav{padding:10px 20px;gap:8px}
+nav button{font-size:14px;padding:8px 16px;border-radius:10px;border-color:transparent;background:#eef2f7}
+nav button.on{background:var(--acc);color:#fff;box-shadow:var(--sh)}
+main{padding:20px;max-width:1200px}
+.card{padding:20px;border-radius:16px;border-color:var(--line)}
+.card h2{font-size:17px}
+.kpi{padding:16px;border-radius:14px;border-color:var(--line);background:var(--card)}
+.kpi .lab{font-size:12px;letter-spacing:.2px;text-transform:none}
+.kpi .val{font-size:26px;letter-spacing:-.6px}
+.dash{display:block;margin-bottom:18px;min-width:0}
+.dash-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;min-width:0}
+@media(max-width:1000px){.dash-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi .sub{font-size:11.5px;color:var(--mut);margin-top:4px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:var(--sh)}
+.panel h3{margin:0 0 12px;font-size:15px;font-weight:800;color:var(--ink)}
+.rows{display:flex;flex-direction:column;gap:2px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 2px;border-bottom:1px solid var(--line);cursor:pointer}
+.row:last-child{border-bottom:0}
+.row .n{font-weight:700}
+.row .v{font-variant-numeric:tabular-nums;font-weight:800}
+.two-col{display:grid;grid-template-columns:1.4fr 1fr;gap:14px}
+@media(max-width:820px){.two-col{grid-template-columns:1fr}}
+.chartbox{position:relative;height:230px}
+@media(max-width:520px){
+  header{padding:10px 12px}
+  header h1{font-size:16px}
+  header .sub{font-size:10.5px}
+  nav{padding:8px 10px;gap:6px;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  nav::-webkit-scrollbar{display:none}
+  nav button{flex:0 0 auto;font-size:12.5px;padding:6px 11px;border-radius:9px}
+  .actions{padding:8px 10px;gap:6px}
+  .actions .btn{font-size:12.5px;padding:8px 11px}
+  .dash,.dash-kpis{gap:8px;margin-bottom:12px}
+  .kpi{padding:10px;border-radius:12px}
+  .kpi .lab{font-size:11px;line-height:1.4}
+  .kpi .val{font-size:18px;margin-top:0}
+  .kpi .sub{font-size:10px;line-height:1.4}
+  .chartbox{height:190px}
+  .panel{padding:12px;border-radius:14px}
+  .two-col{gap:10px}
+  main{padding:10px 10px 56px}
+}
+
+/* ---------- design v3: sidebar shell ---------- */
+.app{display:grid;grid-template-columns:236px minmax(0,1fr);min-height:100vh}
+.side{background:#0b2b45;color:#fff;display:flex;flex-direction:column;gap:14px;padding:16px 14px;position:sticky;top:0;height:100vh;overflow:auto}
+.brand{display:flex;gap:10px;align-items:center}
+.logo{width:40px;height:40px;border-radius:9px;background:#fff;padding:6px;box-sizing:border-box;display:grid;place-items:center;flex:0 0 auto;box-shadow:0 1px 2px rgba(0,0,0,.18)}
+.bn{font-weight:800;font-size:15px;line-height:1.2}.bs{font-size:11px;color:#9fb6c9}
+.sidenav{display:flex;flex-direction:column;gap:5px;margin-top:4px;background:transparent;border:0;padding:0}
+.navtoggle{display:none}
+.sidenav .navclose{display:none}
+.sidenav button{display:block;width:100%;background:transparent;border:0;color:#c8d8e6;font:inherit;font-weight:700;font-size:14px;padding:10px 12px;border-radius:10px;cursor:pointer;text-align:right}
+.sidenav button.on{background:rgba(200,162,74,.18);color:#fff;box-shadow:inset 3px 0 0 #c8a24a}
+.sidenav button:hover{background:rgba(255,255,255,.07)}
+.sidefoot{margin-top:auto;display:flex;flex-direction:column;gap:8px;border-top:1px solid rgba(255,255,255,.14);padding-top:12px}
+.period{font-size:11.5px;color:#a9c0d2;line-height:1.6}
+.sidefoot .actions{flex-direction:column;align-items:stretch;background:transparent;border:0;padding:0;gap:6px}
+.sidefoot .actions .btn{width:100%;justify-content:center;font-size:12px;padding:9px 10px;border-radius:9px}
+.sidefoot .btn.ghost{background:rgba(255,255,255,.10);color:#eaf2f8;border:1px solid rgba(255,255,255,.24)}
+.sidefoot .btn.ghost:hover{background:rgba(255,255,255,.18)}
+.sidefoot .actions .hint{font-size:10.5px;color:#a9c0d2}
+.sidefoot .phonebox{flex-direction:column;align-items:stretch;gap:6px;padding:10px}
+.maincol{min-width:0;display:flex;flex-direction:column;align-items:stretch;background:var(--bg)}
+.maincol>main{width:100%;margin:0;max-width:none}
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 22px;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:6}
+.topbar h1{font-size:19px;margin:0;color:var(--ink)}
+.topbar .sub{font-size:12px;color:var(--mut);margin-top:2px}
+#techBtn{border:1px solid var(--line);background:#f7f9fc;color:var(--mut);font:inherit;font-weight:700;font-size:12px;padding:8px 12px;border-radius:9px;cursor:pointer}
+.kpi{display:flex;flex-direction:column;gap:4px}
+.kpi .spark{margin-top:6px;height:32px;width:100%;display:block}
+.kpi .val.na{font-size:16px;color:var(--mut);font-weight:800}
+.charts{display:grid;grid-template-columns:1.55fr 1fr;gap:14px;margin-bottom:14px}
+.charts>*{min-width:0}.chartbox2{position:relative;height:290px;min-width:0}.chartbox2 canvas{max-width:100%}
+.tbl{width:100%;border-collapse:collapse}
+.tbl th{font-size:12px;font-weight:700;color:var(--mut);text-align:right;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.tbl td{padding:9px 8px;border-bottom:1px solid #f0f4f8;font-variant-numeric:tabular-nums}
+.tbl tr:last-child td{border-bottom:0}
+.tbl td.num,.tbl th.num{text-align:left;font-variant-numeric:tabular-nums}
+.tbl tr.clickable{cursor:pointer}
+.tbl tr.clickable:hover td{background:#f7fafd}
+.pill{display:inline-block;font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.pill.bad{background:#fde8e6;color:#a02718}
+.pill.ok{background:#e6f5ec;color:#14603a}
+.pill.na{background:#eef2f7;color:#5b7085}
+.mini{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.mini .box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+.mini .box .l{font-size:11.5px;color:var(--mut);font-weight:700}
+.mini .box .v{font-size:19px;font-weight:800;margin-top:2px;font-variant-numeric:tabular-nums}
+.sumtiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px;align-items:stretch}
+.sumtiles .box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0;overflow:hidden}
+.sumtiles .box .l{font-size:11.5px;color:var(--mut);font-weight:700}
+.sumtiles .box .v{font-size:19px;font-weight:800;margin-top:2px;font-variant-numeric:tabular-nums;white-space:nowrap;max-width:100%}
+.sumtiles .box .v.sm{font-size:15px}
+.sumtiles .box .v.xs{font-size:12.5px;letter-spacing:0}
+.sumtiles .box .v.dt{font-size:15px;direction:ltr;unicode-bidi:isolate;text-align:right}
+.sumtiles .box .n{font-size:11px;color:var(--mut);font-weight:600;margin-top:3px;overflow-wrap:anywhere}
+.num{direction:ltr;unicode-bidi:isolate;display:inline-block}
+@media(max-width:1100px){.charts{grid-template-columns:minmax(0,1fr)}.mini{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:900px){
+  .app{grid-template-columns:1fr;align-content:start}   /* من غير كده الصفوف بتتمدّد وهدير الموبايل يبقى فاضي وطويل */
+  .side{position:sticky;top:0;height:auto;flex-wrap:wrap;flex-direction:row;align-items:center;gap:8px;padding:8px 10px;z-index:9}
+  .brand .bs{display:none}.brand .bn{font-size:13px}.logo{width:30px;height:30px;font-size:15px}
+  .navtoggle{display:block;flex:0 0 auto;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.20);color:#fff;font:inherit;font-weight:800;font-size:12.5px;padding:8px 12px;border-radius:10px;cursor:pointer}
+  .sidenav{display:none}
+  body.navopen .sidenav{display:flex;position:fixed;inset:0;z-index:60;background:#0b2b45;flex-direction:column;gap:6px;padding:16px;overflow:auto;align-items:stretch}
+  body.navopen .sidenav .navclose{display:block;background:rgba(255,255,255,.14);text-align:center;font-size:13px;margin-bottom:8px}
+  body.navopen .sidenav button{width:100%;text-align:right;font-size:15px;padding:13px 14px;border-radius:10px;background:rgba(255,255,255,.05);color:#eaf2f9}
+  body.navopen .sidenav button.on{background:rgba(200,162,74,.22);color:#fff}
+  .sidenav::-webkit-scrollbar{display:none}
+  .sidenav button{width:auto;white-space:nowrap;padding:7px 10px;font-size:12.5px;box-shadow:none!important}
+  .sidenav button.on{box-shadow:none}
+  .sidefoot{display:none}
+  .topbar{padding:10px 12px}.topbar h1{font-size:16px}
+  main{padding:10px 10px 70px}
+  .chartbox2{height:220px}
+}
+
+
+/* keep long tokens (dates, filenames) from blowing out grid tracks */
+.kpi{min-height:132px;justify-content:flex-start}
+.kpi .val{font-size:clamp(17px,1.55vw,26px);line-height:1.15;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi .sub{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.kpi .src{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:520px){.kpi{min-height:112px}.kpi .val{font-size:clamp(15px,4.4vw,20px)}}
+.dash-kpis>*{min-width:0}
+.kpi{min-width:0;overflow-wrap:anywhere;word-break:break-word}
+.kpi .lab,.kpi .val,.kpi .sub{overflow-wrap:anywhere;word-break:break-word}
+.period{overflow-wrap:anywhere;word-break:break-word}
+.tbl td,.tbl th{overflow-wrap:anywhere}
+.topbar .sub{overflow-wrap:anywhere}
+
+.profit-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0 12px}
+.profit-grid .kpi{min-height:94px}
+#profitSummary h2,#profitDetails h2{margin:0 0 8px}
+#profitTable .tbl{table-layout:fixed}
+#profitTable .tbl td{white-space:normal}
+#profitTable .tbl .hint{line-height:1.3;margin-top:2px}
+#profitTable .tbl th{white-space:normal}
+@media(max-width:600px){#profitTable .tbl th:first-child{width:38%} #profitTable .tbl th,#profitTable .tbl td{padding:7px 5px}}
+#profitDetails [aria-pressed="true"]{background:#e5eef6;border-color:#a9c0d2}
+@media(max-width:600px){.profit-grid{grid-template-columns:1fr 1fr}.profit-grid .kpi:first-child{grid-column:1/-1}}
+.top-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;flex:0 0 auto}
+.search-card{max-width:920px}
+.search-card label{display:block;font-weight:700;margin-bottom:6px}
+#globalQuery{padding:10px 12px;width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;background:#fcfdff;color:var(--ink);font:inherit}
+.search-filters{margin:10px 0 8px;gap:6px;flex-wrap:wrap}
+.search-filters [aria-pressed="true"]{background:#e5eef6;border-color:#a9c0d2}
+.search-result{display:grid;grid-template-columns:80px minmax(0,1fr);gap:7px;align-items:center;text-align:start;width:100%;min-height:52px;background:var(--card);border:0;border-bottom:1px solid var(--line);padding:8px;color:inherit;font:inherit;cursor:pointer;overflow-wrap:anywhere}
+.search-result:hover,.search-result:focus-visible{background:#edf4fa}
+.search-result .hint{display:block;margin:0}
+@media(max-width:520px){.top-actions{max-width:126px}.search-result{grid-template-columns:55px minmax(0,1fr)}}
+.report-filters{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-bottom:12px}
+.report-filters label{display:grid;gap:4px;min-width:125px;font-size:13px;font-weight:700}
+.report-filters input{max-width:100%;min-height:38px;padding:6px;border:1px solid var(--line);border-radius:8px;color:var(--ink);font:inherit}
+.report-header{display:flex;justify-content:space-between;align-items:center;gap:20px;border-bottom:1px solid var(--line);padding:8px 0}
+.report-header{background:transparent;color:var(--ink);padding-inline:0}.report-header h2{margin:4px 0}.report-header img{height:58px;width:auto;max-width:110px;object-fit:contain}
+.report-totals{display:grid;grid-template-columns:minmax(0,1fr) auto;max-width:620px;gap:4px 14px;background:#f5f7fa;padding:10px 12px;font-weight:700;border-radius:8px}
+.report-totals dd{margin:0;text-align:end}.report-table-wrap{overflow:auto}.report-table{width:100%;table-layout:fixed}.report-table td,.report-table th{overflow-wrap:anywhere;white-space:normal}
+.report-row-link{background:transparent;border:0;padding:0;font:inherit;cursor:pointer}
+.report-actions .hint{align-self:center}.report-doc p.hint{margin:5px 0}
+@media screen and (max-width:520px){.report-table-wrap{overflow:visible}#stmtBox table.report-table,.report-table,.report-table tbody{display:block}.report-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.report-table tbody tr{display:block;border:1px solid var(--line);border-radius:9px;padding:5px;margin:7px 0}.report-table td{display:flex;justify-content:space-between;align-items:baseline;gap:7px;padding:4px 6px}.report-table td::before{content:attr(data-label);color:var(--mut);font-weight:700;flex-shrink:0}.report-table td:last-child{font-weight:700}}
+@media print{body.printing{background:#fff!important;min-height:0!important}body.printing> :not(#printArea){display:none!important}body.printing #printArea .report-header{display:flex!important}#printArea .report-table thead{display:table-header-group}#printArea .report-table tr,#printArea .report-totals{break-inside:avoid}#printArea .report-table-wrap{overflow:visible}#printArea .report-doc{color:#111}}
+.nav-icon{height:18px;width:18px;display:inline-block;vertical-align:-.24em;margin-inline-end:8px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}.top-actions .nav-icon{height:15px;width:15px;margin-inline-end:4px}
+.owner-gate{display:none;min-height:100dvh;align-items:center;justify-content:center;padding:22px 14px;background:#eef3f8}
+body[data-mode="gate"] .owner-gate{display:flex}body[data-mode="gate"] .app,body[data-mode="gate"] footer{display:none}
+body:not([data-mode="owner"]) .owner-online-only{display:none!important}
+#copyBar{padding:0 16px;gap:6px;align-items:center}#copyBar button[aria-pressed="true"]{background:var(--navy,#0e344d);color:white}
+.owner-card{width:min(100%,420px);background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--sh);padding:22px;text-align:center}
+.owner-card img{object-fit:contain;border-radius:8px}.owner-card h1{margin:4px 0 8px;font-size:25px}.owner-card p{margin-block:6px 12px}
+.owner-card form{display:grid;gap:12px;text-align:start}.owner-card label{display:grid;gap:4px;font-size:13px;font-weight:700}
+.owner-card input{width:100%;min-height:44px;font:inherit;border:1px solid var(--line);border-radius:8px;background:#fbfdff;color:var(--ink);padding:8px 10px;box-sizing:border-box}
+.owner-card hr{border:0;border-top:1px solid var(--line);margin:14px 0}.owner-status:empty{display:none}
+.offline-banner{margin:0;text-align:center;background:#fff6e0;color:#6b4c00}.offline-banner[hidden]{display:none}#installApp{margin-inline-end:4px}
+.sidenav details{color:#e8f1f8;font-weight:700;font-size:14px}.sidenav summary{cursor:pointer;padding:9px 12px;border-radius:9px}.sidenav details[open] summary{background:rgba(255,255,255,.07)}#moreAnalyticsNav{display:flex;flex-direction:column;gap:3px;margin:6px 8px 2px 0}.side{overflow-y:auto}
+.area-head{display:flex;background:transparent;color:var(--ink);padding:0;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:15px}.area-head h2{margin:0}.area-head .hint{margin:4px 0 0}.area-block{padding:12px;border:1px solid var(--line);border-radius:12px;margin:10px 0}.area-block h3{margin:0 0 7px}.area-block p{margin:4px 0 7px}.area-actions{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0}.area-list{padding-inline-start:21px}.area-list li{margin-bottom:7px}
+@media(max-width:900px){.side{overflow:visible}#moreAnalyticsNav{margin:4px 6px}}
+</style>
+<link rel="stylesheet" href="classic.css">
+<link rel="stylesheet" href="modern-polish.css">
+</head>
+<body data-mode="gate">
+<svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true"><symbol id="hsbi-i-home" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol><symbol id="hsbi-i-sales" viewBox="0 0 24 24"><path d="M3 3v18h18M7 16l4-5 4 2 6-7"/></symbol><symbol id="hsbi-i-profit" viewBox="0 0 24 24"><path d="M12 3v18m5-14H9.5a3.5 3.5 0 0 0 0 7h5a3 3 0 0 1 0 6H6"/></symbol><symbol id="hsbi-i-invoices" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7m-7 4h7"/></symbol><symbol id="hsbi-i-customers" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3"/><path d="M5 21v-2a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v2"/></symbol><symbol id="hsbi-i-ageing" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></symbol><symbol id="hsbi-i-reports" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM8 16v-3m4 3V8m4 8v-5"/></symbol><symbol id="hsbi-i-inventory" viewBox="0 0 24 24"><path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4m-9 4v10"/></symbol><symbol id="hsbi-i-upload" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 15v5h16v-5"/></symbol><symbol id="hsbi-i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="5.5"/><path d="M15 15l5 5"/></symbol><symbol id="hsbi-i-loginlog" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM8 9h8m-8 4h8m-8 4h4"/></symbol><symbol id="hsbi-i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2"/></symbol></svg>
+<p id="offlineBanner" class="note offline-banner" hidden>الجهاز غير متصل. تسجيل الدخول أو الحفظ على المنصة يحتاج اتصال. تقدر تفتح ملف من الجهاز، أو النسخة المشفرة لو كنت حافظتها، أو تكمّل بأرقام النسخة اللي قرأتها في الصفحة دي.</p>
+<section class="owner-gate" id="ownerGate" aria-labelledby="ownerLoginTitle">
+  <div class="owner-card">
+    <div class="owner-theme"><button type="button" data-theme-switch aria-pressed="false">الوضع الليلي</button></div>
+    <img src="logo.jpg" alt="الحاج سلامة للمجمدات" width="92" height="79">
+    <p class="hint">الحاج سلامة للمجمدات</p>
+    <h1 id="ownerLoginTitle">دخول المالك</h1>
+    <p id="ownerGateDescription">سجّل بحساب المالك عشان تفتح النسخ المحفوظة.</p>
+    <form id="ownerForm">
+      <label>البريد الإلكتروني<input type="email" id="ownerEmail" required autocomplete="username" dir="ltr" maxlength="120"></label>
+      <label>كلمة السر<input type="password" id="ownerPassword" required autocomplete="current-password" dir="ltr" maxlength="200"></label>
+      <button class="btn primary" id="ownerSubmit" type="submit">تسجيل الدخول</button>
+    </form>
+    <p class="hint owner-status" id="ownerLoginStatus" role="status"></p>
+    <!-- HOSTED_ONLY:start -->
+    <button class="btn ghost" id="signupToggle" type="button">إنشاء حساب جديد</button>
+    <form id="signupForm" class="hide" style="margin-top:10px">
+      <label>الاسم<input id="suName" required maxlength="80" autocomplete="name"></label>
+      <label>البريد الإلكتروني<input type="email" id="suEmail" required dir="ltr" maxlength="120" autocomplete="email"></label>
+      <label>التليفون<input id="suPhone" required maxlength="20" dir="ltr" autocomplete="tel"></label>
+      <label>كلمة السر<input type="password" id="suPass" required minlength="6" maxlength="200" dir="ltr" autocomplete="new-password"></label>
+      <button class="btn primary" id="suSubmit" type="submit">أرسل طلب التسجيل</button>
+      <p class="hint" id="suStatus" role="status"></p>
+    </form>
+    <!-- HOSTED_ONLY:end -->
+    <hr>
+    <button class="btn ghost hide" id="installApp" type="button">ثبّت التطبيق</button>
+    
+    <!-- HOSTED_ONLY:start -->
+    <button class="btn ghost" id="backToRead" type="button">رجوع للقراءة</button>
+    <!-- HOSTED_ONLY:end -->
+  </div>
+</section>
+<div class="app">
+<header class="mast"><div class="mast-brand"><img src="logo.jpg" alt="" width="40" height="40"><div class="mast-brand-copy"><b class="mast-name">الحاج سلامة للمجمدات</b><span class="mast-caption">منصة الرقابة والتحليل</span></div></div><div class="mast-actions">
+  <button class="mast-button" type="button" data-theme-switch aria-pressed="false">الوضع الليلي</button>
+  <button class="mast-button hide" id="ownerExit" type="button">خروج</button><button class="mast-button hide" id="ownerOpenLogin" type="button">دخول المالك</button>
+  
+</div></header>
+<nav class="classic-nav" aria-label="أقسام المنصة">
+  <div class="classic-tabs">
+    <button class="ntab" type="button" data-t="home"><svg class="nav-icon" aria-hidden="true"><use href="#hsbi-i-home"></use></svg><span>الرئيسية</span></button>
+    <button class="ntab" type="button" data-t="customers"><svg class="nav-icon" aria-hidden="true"><use href="#hsbi-i-customers"></use></svg><span>العملاء</span></button>
+    <button class="ntab" type="button" data-t="invoices"><svg class="nav-icon" aria-hidden="true"><use href="#hsbi-i-invoices"></use></svg><span>الفواتير</span></button>
+    <button class="ntab" type="button" data-t="reports"><svg class="nav-icon" aria-hidden="true"><use href="#hsbi-i-reports"></use></svg><span>التقارير</span></button>
+    <button class="ntab" type="button" id="navToggle" aria-expanded="false" aria-controls="classicMore"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg><span>المزيد</span></button>
+  </div>
+  <div class="more-sheet" id="classicMore" hidden>
+    <button class="srow" type="button" data-t="sales"><svg class="nav-icon" aria-hidden="true"><use href="#hsbi-i-sales"></use></svg><span>المبيعات</span></button>
+    <button class="srow" type="button" data-t="profit"><svg class="nav-icon" aria-hidden="true"><use href="#hsbi-i-profit"></use></svg><span>الربحية</span></button>
+    <button class="srow" type="button" data-t="ageing"><svg class="nav-icon" aria-hidden="true"><use href="#hsbi-i-ageing"></use></svg><span>أعمار الديون</span></button>
+    <button class="srow" type="button" data-t="inventory"><svg class="nav-icon" aria-hidden="true"><use href="#hsbi-i-inventory"></use></svg><span>المخزون</span></button>
+    <button class="srow" type="button" data-t="upload"><svg class="nav-icon" aria-hidden="true"><use href="#hsbi-i-upload"></use></svg><span>اقرأ نسخة</span></button>
+    <button class="srow hide" type="button" data-t="loginlog" id="ownerLoginNav"><svg class="nav-icon" aria-hidden="true"><use href="#hsbi-i-loginlog"></use></svg><span>سجل الدخول</span></button>
+    <details id="moreAnalytics" open><summary>الأقسام الرئيسية (المبيعات / المشتريات / المخزون / الرقابة)</summary><div id="moreAnalyticsNav"></div></details>
+  </div>
+</nav>
+<div id="periodLine" hidden></div>
+<div class="maincol">
+  <div class="topbar">
+    <div><h1 id="pageTitle">لوحة التحكم</h1><div class="sub" id="sub">—</div></div>
+    <div class="top-actions"><button class="btn ghost" id="globalSearchOpen" type="button" aria-keyshortcuts="Control+K Meta+K"><svg class="nav-icon" aria-hidden="true" focusable="false"><use href="#hsbi-i-search"></use></svg>بحث</button><button id="techBtn" title="يبيّن تحت كل رقم اسم الجدول والعمود اللي جه منه">مصدر الأرقام</button></div>
+  </div>
+  <div class="owner-online-only toolbar" id="copyBar" aria-label="اختيار النسخة المعروضة">
+      <button class="btn ghost" id="switchMain" type="button" disabled aria-pressed="false">النسخة الأساسية</button>
+      <button class="btn ghost" id="switchDaily" type="button" disabled aria-pressed="false">النسخة اليومية</button>
+      <span class="hint" id="copyStatus" role="status"></span>
+    </div><main>
+  <section id="t-search" class="hide">
+    <div class="card search-card">
+      <label for="globalQuery">ابحث في النسخة المعروضة</label>
+      <input type="search" id="globalQuery" placeholder="اسم عميل، صنف أو رقم فاتورة" autocomplete="off" maxlength="120">
+      <div class="toolbar search-filters" id="globalFilters" aria-label="نوع النتيجة">
+        <button class="btn ghost" type="button" aria-pressed="true" data-search-kind="">الكل</button>
+        <button class="btn ghost" type="button" aria-pressed="false" data-search-kind="customer">العملاء</button>
+        <button class="btn ghost" type="button" aria-pressed="false" data-search-kind="item">الأصناف</button>
+        <button class="btn ghost" type="button" aria-pressed="false" data-search-kind="invoice">الفواتير</button>
+      </div>
+      <p class="hint" id="globalCount" aria-live="polite"></p>
+      <div id="globalResults"></div>
+    </div>
+  </section>
+  <section id="t-home">
+    <div class="dashboard-intro"><div><div class="eyebrow">إدارة • متابعة • تحليل</div><h2>صورة الشركة في مكان واحد</h2><p>مؤشرات واضحة تساعد الإدارة والمندوبين على فهم الأداء وتحديد الأولويات.</p></div><div class="intro-chip">قراءة فقط · مصدرها النسخة المعتمدة</div></div>
+    <section class="decision-preview panel" id="decisionPreview" aria-live="polite"><div class="decision-preview-head"><div><span class="eyebrow">مساعد الإدارة</span><h3>مركز القرار</h3><p>أهم ما يحتاج متابعة في النسخة الحالية.</p></div><button class="btn primary" type="button" id="openDecisionCenter">عرض القرارات</button></div><div id="decisionPreviewBody" class="decision-preview-body"><p class="hint">افتح نسخة البيانات لعرض القرارات.</p></div></section>
+    <div class="dash-kpis">
+      <div class="kpi"><div class="lab" id="k1_l">—</div><div class="val" id="k1_v">—</div><div class="sub" id="k1_s"></div><div id="k1_x" class="spk"></div></div>
+      <div class="kpi"><div class="lab" id="k2_l">—</div><div class="val" id="k2_v">—</div><div class="sub" id="k2_s"></div><div id="k2_x" class="spk"></div></div>
+      <div class="kpi"><div class="lab" id="k3_l">—</div><div class="val" id="k3_v">—</div><div class="sub" id="k3_s"></div><div id="k3_x" class="spk"></div></div>
+      <div class="kpi"><div class="lab" id="k4_l">—</div><div class="val" id="k4_v">—</div><div class="sub" id="k4_s"></div><div id="k4_x" class="spk"></div></div>
+      <div class="kpi"><div class="lab" id="k5_l">—</div><div class="val" id="k5_v">—</div><div class="sub" id="k5_s"></div><div id="k5_x" class="spk"></div></div>
+      <div class="kpi"><div class="lab" id="k6_l">—</div><div class="val" id="k6_v">—</div><div class="sub" id="k6_s"></div><div id="k6_x" class="spk"></div></div>
+      <div class="kpi"><div class="lab" id="k7_l">—</div><div class="val" id="k7_v">—</div><div class="sub" id="k7_s"></div><div id="k7_x" class="spk"></div></div>
+      <div class="kpi"><div class="lab" id="k8_l">—</div><div class="val" id="k8_v">—</div><div class="sub" id="k8_s"></div><div id="k8_x" class="spk"></div></div>
+    </div>
+    <div class="charts">
+      <div class="panel"><h3 id="chartTitle">حركة المبيعات</h3><div class="chartbox2"><canvas id="salesChart"></canvas></div></div>
+      <div class="panel"><h3 id="chart2Title">أكثر الأصناف مبيعًا</h3><div class="chartbox2"><canvas id="itemsChart"></canvas></div></div>
+    </div>
+    <div class="two-col">
+      <div class="panel"><h3>أكبر مديونيات العملاء</h3><div id="homeExcel" class="toolbar"></div><div id="topCust"></div></div>
+      <div class="panel"><h3>ملاحظات البيانات</h3><div class="rows" id="dashNotes"></div></div>
+    </div>
+  </section>
+
+  <section id="t-sales" class="hide">
+    <div class="dash-kpis" id="salesKpis"></div>
+    <div class="charts">
+      <div class="panel"><h3>المبيعات بالشهر</h3><div class="chartbox2"><canvas id="salesMChart"></canvas></div></div>
+      <div class="panel"><h3>مقارنة آخر 30 يوم</h3><div id="salesCmp"></div></div>
+    </div>
+    <div class="panel"><h3>الشهور</h3><div id="salesExcel" class="toolbar"></div><div id="salesTable"></div></div>
+  </section>
+  <section id="t-invoices">
+    <div class="card">
+      <div class="invhead">
+        <div><h2 style="margin:0">الفواتير</h2><div class="hint" id="invMeta">—</div></div>
+        <input type="search" id="invQ" placeholder="رقم الفاتورة" style="max-width:200px">
+        <div class="toolbar" id="invExports"><button class="btn ghost" id="invCsv" style="padding:9px 14px">تصدير CSV</button></div>
+      </div>
+      <div id="invList" style="margin-top:12px"></div>
+    </div>
+  </section>
+
+  <section id="t-invoice" class="hide"><div class="card" id="invSheet"></div></section>
+
+  <section id="t-customers" class="hide">
+    <div class="card">
+      <div class="invhead">
+        <div><h2 style="margin:0">العملاء</h2><div class="hint">اضغط على عميل تشوف كشف حسابه وفواتيره.</div></div>
+        <input type="search" id="custQ" placeholder="اسم أو كود العميل" style="max-width:200px"><div id="customerExcel"></div>
+      </div>
+      <div id="custBox" style="margin-top:12px"></div>
+    </div>
+  </section>
+
+  <section id="t-customer" class="hide"><div class="card" id="custPage"></div></section>
+
+  <section id="t-inventory" class="hide">
+    <div class="card">
+      <div class="invhead">
+        <div><h2 style="margin:0">المخزون</h2><div class="hint" id="invBoardMeta">—</div></div>
+        <input type="search" id="invSearch" placeholder="اسم الصنف" style="max-width:200px">
+      </div>
+      <div class="segs" id="invSegs">
+        <button class="seg on" data-g="balances">الأرصدة</button>
+        <button class="seg" data-g="shortages">النواقص</button>
+        <button class="seg" data-g="stale">الراكد</button>
+        <button class="seg" data-g="movements">الحركة</button>
+      </div>
+      <div class="toolbar" id="invTools"></div>
+      <div id="invBox" style="margin-top:6px"></div>
+    </div>
+  </section>
+
+  <section id="t-item" class="hide"><div class="card" id="itemPage"></div></section>
+  <section id="t-reports" class="hide">
+    <div class="card"><h2>تقرير المبيعات والمرتجعات</h2>
+      <form id="reportsForm" class="report-filters">
+        <label>من<input id="reportsFrom" type="date" required></label>
+        <label>إلى<input id="reportsTo" type="date" required></label>
+        <label>رقم الفاتورة<input id="reportsQuery" type="search" maxlength="40" placeholder="كل الفواتير"></label>
+        <button class="btn primary" type="submit">اعرض التقرير</button>
+      </form>
+      <p class="hint" id="reportsPeriod" aria-live="polite"></p>
+      <div id="reportCenter"></div>
+    </div>
+  </section>
+  <section id="t-profit" class="hide">
+    <div class="card" id="profitSummary" aria-live="polite"></div>
+    <div class="card" id="profitDetails" style="margin-top:12px">
+      <h2>تفاصيل الربحية</h2>
+      <div class="toolbar" style="margin-bottom:8px">
+        <button class="btn ghost" id="profitItems" aria-pressed="true">حسب الصنف</button>
+        <button class="btn ghost" id="profitCustomers" aria-pressed="false">حسب العميل</button>
+      </div>
+      <p class="hint" id="profitFloor"></p>
+      <div id="profitExcel" class="toolbar"></div><div id="profitTable"></div>
+    </div>
+  </section>
+  <section id="t-ageing" class="hide">
+    <div class="dash-kpis" id="ageBands"></div>
+    <div class="panel">
+      <h3>أعمار الديون حسب العميل</h3>
+      <div class="hint" id="ageBasis"></div>
+      <div id="ageExcel" class="toolbar"></div><div id="ageTable" style="margin-top:10px"></div>
+    </div>
+  </section>
+  <section id="t-extra" class="hide"><div class="card" id="extraArea"></div></section>
+  <section id="t-loginlog" class="hide">
+    <div class="card"><h2>سجل الدخول</h2>
+      <p>يعرض آخر عمليات الدخول المسجلة للمالك من هذه المنصة فقط. لا يسجل فتح جلسة موجودة أو القراءة على الجهاز.</p>
+      <p class="note warn">القائمة بيكتبها التطبيق، وممكن تتغير. مش سجل أمان ومش دليل على كل عمليات الدخول.</p>
+      <button class="btn ghost" type="button" id="loginLogRefresh">تحديث</button>
+      <p class="hint" id="loginLogNotice" role="status"></p><p class="hint" id="loginLogStatus" role="status"></p>
+      <table class="tbl"><thead><tr><th scope="col">الحساب</th><th scope="col">عدد الدخول</th><th scope="col">آخر دخول بتوقيت القاهرة</th></tr></thead><tbody id="loginLogRows"></tbody></table>
+    </div>
+  </section>
+  <section id="t-upload" class="hide">
+    <div class="card">
+      <h2 style="margin:0 0 6px">اقرأ نسخة اليوم</h2>
+      <div class="hint" style="margin-bottom:10px">الباك أب بيتقرأ في المتصفح ومش بيتبعت ولا بيترفع. الشاشات كلها بتشتغل على أرقام النسخة دي. الحفظ على المنصة يحتاج دخول المالك، واللي بيتحفظ هو المستندات المستخرجة بس.</div>
+      <p class="hint hide" id="repScopeNote">حساب مندوب: الأرقام المعروضة على المنصة مفتوحة لك. رفع نسخة أو قراءة ملف من الجهاز للمالك والمدير.</p>
+      <p class="hint" style="margin:0 0 14px">ابدأ بملف النسخة الاحتياطية اللي البرنامج بيعمله كل يوم: اختاره، اضغط «ابدأ القراءة»، وبعدها الشاشات كلها هتشتغل على أرقام النسخة دي.</p>
+
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px">
+        <input type="file" id="bakFile" accept=".bak,application/octet-stream" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden">
+        <label for="bakFile" class="btn ghost" style="padding:10px 16px;cursor:pointer;display:inline-block">اختار ملف النسخة الاحتياطية</label>
+        <span class="hint" id="bakName" style="margin:0">مافيش ملف مختار</span>
+        <button class="btn primary" id="bakGo" style="padding:10px 16px" disabled>ابدأ القراءة</button>
+      </div>
+
+      <div id="bakBarWrap" class="hide" style="margin-bottom:12px">
+        <div style="height:10px;background:#e7eef5;border-radius:6px;overflow:hidden"><div id="bakBar" style="height:100%;width:0;background:#0f3d5c;transition:width .2s"></div></div>
+        <div class="hint" id="bakStage" style="margin-top:6px">—</div>
+      </div>
+
+      <div id="bakErr" class="note warn hide" style="margin-bottom:12px"></div>
+      <div class="note ok" style="margin-bottom:12px">حماية النسخ: النسخة الأساسية تُحفظ مرة واحدة ولا تُستبدل أو تُحذف من المنصة. رفع ملف جديد يحدّث النسخة اليومية فقط، ولا يتم حذف اليومية القديمة إلا بعد اكتمال قراءة الجديدة والتحقق منها.</div>
+      <section class="panel" style="margin-bottom:10px">
+        <h3>نسخة محلية اختيارية مشفرة</h3>
+        <p class="hint">هذه نسخة محلية منفصلة عن النسخة الأساسية المحمية على المنصة. لا تستخدمها بدل النسخة الأصلية. تُفتح بعبارة السر، ولو العبارة اتنسيت مش هتتفتح.</p>
+        <form class="report-filters" id="localVaultForm"><label>عبارة سر خاصة بالنسخة<input id="localVaultPass" type="password" minlength="10" maxlength="256" autocomplete="off" required></label>
+        <button id="restoreLocalCopy" type="button" class="btn ghost" disabled>افتح النسخة المشفرة</button><button id="saveLocalCopy" type="button" class="btn ghost" disabled>احفظ مشفر على الجهاز</button><button id="deleteLocalCopy" type="button" class="btn ghost" disabled>امسح النسخة</button></form>
+        <p class="hint" id="localVaultInfo"></p>
+        <p class="hint" id="localVaultStatus" role="status"></p>
+      </section>
+
+      
+      <div id="bakWriteWrap" class="hide owner-online-only">
+        <button class="btn gold" type="button" id="bakWrite" style="padding:10px 16px">احفظ كنسخة اليوم</button>
+        <button class="btn ghost hide" id="bakWriteMain" style="padding:10px 16px;margin-inline-start:8px">خليها النسخة الأساسية (مرة واحدة)</button>
+        <div class="hint" id="bakWriteMsg" style="margin-top:8px"></div>
+      </div>
+      <div id="bakSummary" class="hide" style="margin-bottom:12px"></div>
+    </div>
+  </section>
+
+</main>
+</div>
+</div>
+
+<footer>الحاج سلامة للمجمدات · التحليلات للمالك</footer>
+<div id="excelBar" class="hide">أرصدة من ملفات Excel اليومية: المرتجعات مش داخلة في الحساب، فالرقم ده حد أعلى مش رصيد نهائي.</div>
+<div id="demoBar" class="hide">نسخة تجريبية — كل الأرقام وهمية للاختبار فقط، وليست بيانات الشركة</div>
+<div id="printArea"></div>
+<div id="printDemo"></div>
+
+
+<script src="ingest-hosted.js"></script>
+<script src="backup-hosted.js"></script>
+<script src="hosted-start.js"></script>
+<script src="snapshot.js"></script>
+<script src="dataset.js"></script>
+<script src="owner-login.js"></script>
+<script src="export.js"></script>
+<script src="profit.js"></script>
+<script src="search.js"></script>
+<script src="names.js"></script>
+<script src="accounts.js"></script>
+<script src="team.js"></script>
+<script src="excel-import.js"></script>
+<script src="report.js"></script>
+<script src="tafqeet.js"></script>
+<script src="report-pdf.js"></script>
+<script src="report-ui.js"></script>
+<script src="xlsx-export.js"></script>
+<script src="vendor/chart.umd.min.js"></script>
+<script src="chart-setup.js"></script>
+<script src="dashboard.js"></script>
+<script src="areas-ui.js"></script>
+<script src="accounting-areas.js"></script>
+<script src="decision.js"></script>
+<script src="decision-engine.js"></script>
+<script src="review.js"></script>
+<script src="collections.js"></script>
+<script src="activity.js"></script>
+<script src="prices.js"></script>
+<script src="price-lists.js"></script>
+<script src="compare.js"></script>
+<script src="deep.js"></script>
+<script src="alerts.js"></script>
+<script src="smart-hub.js"></script>
+<script src="pro-features.js"></script>
+<script src="advanced-analytics.js"></script>
+<script src="opening-balances.js"></script>
+<script src="design3-home.js"></script>
+<script src="sync-diff.js"></script>
+<script src="mdf-ext.js"></script>
+<script src="backup-policy.js"></script>
+<script src="assistant-local.js"></script>
+<script src="whatif.js"></script>
+<script src="source-coverage.js"></script>
+<script src="team-ui.js"></script>
+<script src="excel-ui.js"></script>
+<script src="workboard-hosted.js"></script>
+<script src="owner-hosted.js"></script>
+<script src="local-vault.js"></script>
+<script src="local-vault-ui.js"></script>
+<script src="pwa.js"></script>
+</body></html>
