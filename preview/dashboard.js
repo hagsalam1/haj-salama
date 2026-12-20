@@ -73,7 +73,7 @@ function showSection(name){
     const active=x.dataset.t===navTarget;x.classList.toggle('on',active);
     if(active)x.setAttribute('aria-current','page');else x.removeAttribute('aria-current');
   });
-  const T={search:"البحث",home:"الرئيسية",sales:"المبيعات",profit:"الربحية",invoices:"الفواتير",invoice:"فاتورة",customers:"العملاء",customer:"كشف حساب عميل",ageing:"أعمار الديون",reports:"التقارير",inventory:"المخزون",item:"صنف",extra:"مراكز التحليل",loginlog:"سجل الدخول",upload:"ارفع نسخة"};
+  const T={search:"البحث",home:"الرئيسية",sales:"المبيعات",profit:"الربحية",invoices:"الفواتير",invoice:"فاتورة",customers:"العملاء",customer:"حساب العميل",ageing:"أعمار الديون",reports:"التقارير",inventory:"المخزون",item:"صنف",extra:"مراكز التحليل",loginlog:"سجل الدخول",upload:"ارفع نسخة"};
   const pt=document.getElementById("pageTitle");if(pt)pt.textContent=T[name]||"الرئيسية";
   const menu=document.getElementById('classicMore'), more=document.getElementById('navToggle');
   if(more&&menu){menu.hidden=true;more.setAttribute('aria-expanded','false');more.classList.toggle('on',name==='extra'||!!menu.querySelector('[data-t].on'));}
@@ -275,71 +275,104 @@ function custMetrics(code){
 }
 function openCustomer(code,from,to){
   showSection("customer");
-  const box=$("#custPage"), meta=D.meta||{}, A=window.HSBI_ACCOUNTS;
+  const box=$("#custPage"), A=window.HSBI_ACCOUNTS;
   const acc=A.account(D,code), c=acc.customer||{};
+  const back='<button class="back" data-action="customers-back">‹ رجوع للعملاء</button>';
+  if(!acc.customer){
+    box.innerHTML=back+'<h2>'+esc(code)+'</h2><div class="note warn">'+esc(acc.reason||'العميل غير موجود في النسخة.')+'</div>';
+    return;
+  }
   if(A.isCash(c)){
-    box.innerHTML='<button class="back" data-action="customers-back">‹ رجوع للعملاء</button><div class="sheet-h"><div><div class="hint">حساب نقدي</div><h2 style="margin:0">'+esc(c.name||code)+'</h2></div></div>'+
+    box.innerHTML=back+'<div class="sheet-h"><div><div class="hint">حساب نقدي</div><h2 style="margin:0">'+esc(c.name||code)+'</h2></div></div>'+
       '<div class="note warn">ده مش حساب عميل: «عميل نقدي» بيجمع مبيعات ومدفوعات نقدية، مش رصيد على حد. صافي المسجّل عليه '+money(acc.closing)+'، ومش داخل في أرصدة العملاء.</div>'+
       '<button class="btn ghost" type="button" data-action="customers-back">افتح قائمة العملاء</button>';
     return;
   }
   const st=A.statement(D,code,from,to);
-  const back='<button class="back" data-action="customers-back">‹ رجوع للعملاء</button>';
   if(!st.valid){
     box.innerHTML=back+'<h2>'+esc(c.name||code)+'</h2><div class="note warn">'+esc(st.reason||'كشف الحساب غير متاح.')+'</div>';
     return;
   }
-  const box2=(l,v,h,na)=>'<div class="box"><div class="l">'+l+'</div><div class="v"'+(na?' style="font-size:15px;color:var(--mut)"':'')+'>'+v+'</div><div class="hint" style="font-size:11px;margin:2px 0 0">'+h+'</div></div>';
-  const boxes=[
-    box2(st.full?'الرصيد الحالي':'الرصيد آخر الفترة',st.closing==null?'غير متاح':money(st.closing),st.full?'رصيد أول المدة + المبيعات − السداد':'الفترة المختارة فقط، والرصيد تراكمي',st.closing==null),
-    box2('رصيد أول المدة',money(st.opening),'سجل «رصيد سابق» بدون تاريخ في المصدر',false),
-    box2(st.full?'إجمالي المبيعات':'مبيعات الفترة',st.debit==null?'غير متاح':money(st.debit),'مجموع مدين الفواتير',st.debit==null),
-    box2('مدفوعات مسجّلة مع الفواتير',money(st.creditWithInvoice),'دائن الفواتير المسجّل مع كل فاتورة',false),
-    box2('سداد نقدي مستقل',money(st.receipts),'صفوف «سداد نقدي» منفصلة',false),
-    box2('مرتجعات',money(st.returns),'قيمة المرتجعات المسجّلة على فواتيرها',false)
-  ].join('');
-  const pf=A.profile(D,code);
-  const depth=pf.available?'<div class="mini" style="margin-top:10px">'+
-    box2('عدد الفواتير',String(pf.invoices),'فواتير بيع في كشف الحساب',false)+
-    box2('متوسط الفاتورة',pf.avg==null?'غير متاح':money(pf.avg),'إجمالي المبيعات ÷ عدد الفواتير',pf.avg==null)+
-    box2('أول تعامل',pf.first?arDate(pf.first):'غير متاح','أقدم حركة مسجلة على الحساب',!pf.first)+
-    box2('آخر تعامل',pf.last?arDate(pf.last):'غير متاح',pf.daysSinceLast==null?'':(pf.daysSinceLast===0?'آخر فاتورة بيع في آخر يوم في الفترة':pf.daysSinceLast===1?'بقاله يوم واحد من آخر فاتورة بيع':'بقاله '+pf.daysSinceLast+' يوم من آخر فاتورة بيع'),!pf.last)+
-    box2('فواتير عليها باقي',pf.unpaid.length?String(pf.unpaid.length):'0',pf.unpaid.length?money(pf.unpaidTotal)+' متبقي':'مفيش فاتورة بيع عليها باقي',false)+
+  /* رصيد العميل: نفس منطق القديم — رقم كبير فوق، وتحته معناه */
+  const closing=acc.closing;
+  const balCls=closing==null?'':(closing>0?' debt':(closing<0?' ok':''));
+  const balLab=closing==null?'الرصيد غير معروف في النسخة دي':(closing>0?'المطلوب سداده دلوقتي':(closing<0?'له رصيد عندنا':'رصيد الحساب مقفول'));
+  const sales=acc.rows.filter(function(r){return r.type==='sale'||r.type==='saleback';});
+  const lastSale=sales.length?sales[sales.length-1]:null;
+  /* حركة الحساب بالترتيب + رصيد جاري، عشان كل يوم يوريّه رصيده قبل وبعد */
+  let run=acc.opening.available?acc.opening.amount:null;
+  const walk=acc.rows.map(function(r){
+    const before=run;
+    if(run!=null&&r.debit!=null&&r.credit!=null)run=Math.round((run+(r.debit||0)-r.credit)*100)/100;
+    return {row:r,before:before,after:run};
+  });
+  const byDay=new Map();
+  for(const w of walk){
+    const d=w.row.date||'';
+    if(!byDay.has(d))byDay.set(d,{date:d,rows:[],open:w.before,close:w.after,debit:0,credit:0});
+    const g=byDay.get(d);g.rows.push(w);g.close=w.after;
+    g.debit+=Number(w.row.debit)||0;g.credit+=Number(w.row.credit)||0;
+  }
+  const days=[].concat(Array.from(byDay.values())).reverse();
+  const invoicesHtml=days.length?days.map(function(g){
+    const items=g.rows.filter(function(w){return w.row.type==='sale'||w.row.type==='saleback';});
+    if(!items.length)return '';
+    const isRet=function(w){return w.row.type==='saleback';};
+    return '<div class="day-card"><div class="day-head"><b>'+esc(arDate(g.date)||'بدون تاريخ')+'</b><span>رصيده قبل اليوم: <bdi dir="ltr">'+(g.open==null?'غير متاح':money(g.open))+'</bdi></span></div>'+
+      items.map(function(w){
+        const r=w.row, paid=Number(r.credit)||0, took=Number(r.debit)||0, rest=Math.round((took-paid)*100)/100;
+        return '<div class="inv-card"><div class="inv-top"><button class="link report-row-link" type="button" data-action="invoice" data-number="'+esc(r.number)+'" data-date="'+esc(r.date)+'" data-customer="'+esc(code)+'" data-kind="'+esc(r.type)+'">فاتورة '+esc(r.number)+'</button>'+
+          (isRet(w)?'<span class="pill warn">مرتجع</span>':'')+'</div>'+
+          '<div class="inv-3"><div><small>أخد بـ</small><b><bdi dir="ltr">'+money(took)+'</bdi></b></div>'+
+          '<div><small>دفع منها</small><b class="ok"><bdi dir="ltr">'+money(paid)+'</bdi></b></div>'+
+          '<div><small>باقي منها</small><b class="'+(rest>0?'debt':'ok')+'"><bdi dir="ltr">'+money(rest)+'</bdi></b></div></div></div>';
+      }).join('')+
+      '<div class="day-foot"><div>مشتريات اليوم <b><bdi dir="ltr">'+money(g.debit)+'</bdi></b> · مدفوعات اليوم <b><bdi dir="ltr">'+money(g.credit)+'</bdi></b></div>'+
+      '<div class="eq" dir="ltr">'+(g.open==null?'?':money(g.open))+' + '+money(g.debit)+' - '+money(g.credit)+' = '+(g.close==null?'?':money(g.close))+'</div>'+
+      '<div>رصيده آخر اليوم <b><bdi dir="ltr">'+(g.close==null?'غير متاح':money(g.close))+'</bdi></b></div></div></div>';
+  }).join(''):'<div class="note warn">مفيش فواتير مسجّلة على الحساب في النسخة دي.</div>';
+  const receipts=walk.filter(function(w){return w.row.type==='receipt';});
+  const payHtml=receipts.length?receipts.slice().reverse().map(function(w){
+    return '<div class="item"><span>'+esc(arDate(w.row.date)||'بدون تاريخ')+'<br><span class="mut">سداد نقدي'+(w.row.number?' · '+esc(w.row.number):'')+'</span>'+
+      '<br><span class="mut">رصيده بعد السداد: <b><bdi dir="ltr">'+(w.after==null?'غير متاح':money(w.after))+'</bdi></b></span></span>'+
+      '<b class="ok"><bdi dir="ltr">'+money(w.row.credit)+'</bdi></b></div>';
+  }).join(''):'<div class="note warn">مفيش سداد نقدي مسجّل على الحساب في النسخة دي.</div>';
+  const tabBar='<div class="tabs2" role="tablist"><button type="button" role="tab" class="tab2 on" data-ctab="invoices" aria-selected="true">الفواتير ('+sales.length+')</button>'+
+    '<button type="button" role="tab" class="tab2" data-ctab="payments" aria-selected="false">الدفعات ('+receipts.length+')</button></div>';
+  box.innerHTML=back+
+    '<div class="card cust-hero">'+
+      '<div class="hint" style="margin:0">كود '+esc(code)+(c.phone?' · '+esc(c.phone):'')+'</div>'+
+      '<h2 style="margin:2px 0 6px">'+esc(c.name||code)+'</h2>'+
+      '<div class="hero-bal'+balCls+'"><bdi dir="ltr">'+(closing==null?'—':money(closing))+'</bdi><span class="cur">جنيه</span></div>'+
+      '<div class="hint" style="margin:0">'+esc(balLab)+'</div>'+
+      (lastSale?'<div class="hint" style="margin:8px 0 0">آخر فاتورة: '+esc(arDate(lastSale.date))+' بقيمة <bdi dir="ltr">'+money(lastSale.debit)+'</bdi></div>':'')+
+      '<div class="cust-actions"><button class="btn primary" type="button" id="custStmtBtn">كشف حساب</button>'+
+      '<button class="btn ghost" type="button" id="custPrintBtn">طباعة</button>'+
+      '<button class="btn ghost" type="button" id="custExcelBtn">تصدير Excel</button></div>'+
     '</div>'+
-    (pf.unpaid.length?'<div style="overflow:auto;margin-top:8px"><table><thead><tr><th>فاتورة عليها باقي</th><th>التاريخ</th><th>قيمتها</th><th>المدفوع معها</th><th>الباقي</th></tr></thead><tbody>'+
-      pf.unpaid.map(u=>'<tr><td><button class="link report-row-link" type="button" data-action="invoice" data-number="'+esc(u.number)+'" data-date="'+esc(u.date)+'" data-customer="'+esc(code)+'" data-kind="sale">فاتورة '+esc(u.number)+'</button></td><td>'+esc(arDate(u.date))+'</td><td><bdi>'+money(u.total)+'</bdi></td><td><bdi>'+money(u.paid)+'</bdi></td><td><bdi>'+money(u.remaining)+'</bdi></td></tr>').join('')+
-      '</tbody></table></div><p class="hint">الباقي على الفاتورة = قيمتها ناقص المدفوع المسجّل معاها. مش توزيع لسداد قديم على فواتير أقدم.</p>'
-      :'')+
-    (pf.unpaidMissing?'<p class="hint">'+pf.unpaidMissing+' فاتورة مبلغها أو المدفوع معها غير مسجل، فمش داخلة في حساب الفواتير اللي عليها باقي.</p>':'')+
-    (function(){
-      const vz=pf.visits||{count:0,recent:[],avgGap:null,longest:null};
-      if(vz.count<2)return '<p class="hint" style="margin-top:8px">زيارات الشراء: '+(vz.count?'زيارة واحدة مسجلة':'مفيش زيارة شراء مسجلة على الحساب')+'، فمتوسط الفرق بين الزيارات وأطول فترة سكون محتاجين زيارتين على الأقل.</p>';
-      return '<div class="mini" style="margin-top:10px">'+
-        box2('زيارات الشراء',String(vz.count),'أيام فيها فاتورة بيع على الحساب',false)+
-        box2('بين الزيارة والتانية',vz.avgGap==null?'غير متاح':vz.avgGap+' يوم','متوسط الفرق بين تواريخ الشراء',vz.avgGap==null)+
-        box2('أطول فترة سكون',vz.longest?(vz.longest.days===1?'يوم واحد':(vz.longest.days>=3&&vz.longest.days<=10?vz.longest.days+' أيام':vz.longest.days+' يوم')):'غير متاح',vz.longest?'من '+arDate(vz.longest.from)+' إلى '+arDate(vz.longest.to):'محتاج زيارتين على الأقل',!vz.longest)+
-        '</div><p class="hint">آخر '+vz.recent.length+(vz.recent.length>=3&&vz.recent.length<=10?' زيارات: ':' زيارة: ')+vz.recent.map(function(d){return arDate(d);}).join(' · ')+'</p>';
-    })()
-    :'';
-  const label=r=>r.type==='opening'?'رصيد أول المدة':r.type==='derived'?'رصيد ما قبل الفترة':r.type==='receipt'?'سداد نقدي':r.type==='saleback'?'مرتجع بيع':'فاتورة بيع';
-  const rows=st.lines.map(r=>{
-    const doc=r.type==='opening'||r.type==='derived'?'<span class="mut">'+label(r)+'</span>'
-      :(r.number?'<button class="link report-row-link" type="button" data-action="invoice" data-number="'+esc(r.number)+'" data-date="'+esc(r.date)+'" data-customer="'+esc(code)+'" data-kind="'+esc(r.type)+'">'+label(r)+' '+esc(r.number)+'</button>':label(r));
-    return '<tr'+(r.type==='opening'||r.type==='derived'?' style="background:var(--tap)"':'')+'><td>'+esc(r.date?arDate(r.date):'بدون تاريخ')+'</td><td>'+doc+'</td><td><bdi>'+(r.debit==null?'—':money(r.debit))+'</bdi></td><td><bdi>'+(r.credit==null?'—':money(r.credit))+'</bdi></td><td><bdi'+(r.balance!=null&&r.balance<0?' style="color:var(--debt)"':'')+'>'+(r.balance==null?'غير متاح':money(r.balance))+'</bdi></td></tr>';
-  }).join('');
-  const filter='<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin:10px 0">'+
-    '<label class="hint" style="margin:0">من<br><input type="date" id="custFrom" value="'+esc(st.from||'')+'" style="padding:7px;border:1px solid var(--line);border-radius:8px;font:inherit"></label>'+
-    '<label class="hint" style="margin:0">إلى<br><input type="date" id="custTo" value="'+esc(st.to||'')+'" style="padding:7px;border:1px solid var(--line);border-radius:8px;font:inherit"></label>'+
-    '<button class="btn primary" style="padding:9px 14px;font-size:13px" data-action="statement" data-code="'+esc(code)+'">اعرض</button>'+
-    (st.full?'':'<button class="btn ghost" style="padding:9px 14px;font-size:13px" data-action="statement-all" data-code="'+esc(code)+'">كل الحركة</button>')+'</div>';
-  box.innerHTML=back+'<div class="sheet-h"><div><div class="hint">كشف حساب</div><h2 style="margin:0">'+esc(c.name||code)+'</h2>'+
-    '<div class="hint">كود '+esc(code)+(c.phone?' · '+esc(c.phone):'')+'</div></div></div>'+
-    '<div class="mini">'+boxes+'</div>'+depth+filter+
-    '<div style="overflow:auto"><table><thead><tr><th>التاريخ</th><th>المستند</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead><tbody>'+
-    rows+'<tr style="background:var(--tap)"><td colspan="4"><b>الرصيد'+ (st.full?' الحالي':' آخر الفترة') +'</b></td><td><b><bdi>'+money(st.closing)+'</bdi></b></td></tr></tbody></table></div>'+
-    '<p class="hint">السداد المسجّل مع الفاتورة مش مرتبط بفاتورة قديمة بعينها؛ لو زاد عن قيمة فاتورته فهو سداد مسجّل معاها، ومش بنوزّعه على فواتير سابقة. الرصيد بيتحرك بالترتيب الزمني، وأي رصيد بالسالب معروض كما هو.</p>'+
+    '<div id="custMini" class="mini" style="margin-bottom:10px">'+
+      '<div class="box"><div class="l">إجمالي المبيعات</div><div class="v"><bdi dir="ltr">'+money(acc.debit)+'</bdi></div><div class="hint" style="font-size:11px;margin:2px 0 0">مجموع مدين الفواتير</div></div>'+
+      '<div class="box"><div class="l">المسدد</div><div class="v ok"><bdi dir="ltr">'+money(acc.credit)+'</bdi></div><div class="hint" style="font-size:11px;margin:2px 0 0">دائن الفواتير + السداد النقدي</div></div>'+
+    '</div>'+
+    tabBar+
+    '<div id="custTabInvoices">'+invoicesHtml+'</div>'+
+    '<div id="custTabPayments" class="hide">'+payHtml+'</div>'+
     '<div id="custReportActions"></div>';
-  document.getElementById('custReportActions').append(window.HSBI_REPORT_UI.actions(window.HSBI_REPORT.statement(D,code,st.from,st.to),{share:true}));
+  const bar=box.querySelector('.tabs2');
+  if(bar)bar.addEventListener('click',function(e){
+    const b=e.target.closest('[data-ctab]');if(!b)return;
+    bar.querySelectorAll('.tab2').forEach(function(x){x.classList.toggle('on',x===b);x.setAttribute('aria-selected',String(x===b));});
+    document.getElementById('custTabInvoices').classList.toggle('hide',b.dataset.ctab!=='invoices');
+    document.getElementById('custTabPayments').classList.toggle('hide',b.dataset.ctab!=='payments');
+  });
+  const sbtn=document.getElementById('custStmtBtn');
+  if(sbtn)sbtn.onclick=function(){renderStatement(code,'','');};
+  const pbtn=document.getElementById('custPrintBtn');
+  if(pbtn)pbtn.onclick=function(){window.print();};
+  const xbtn=document.getElementById('custExcelBtn');
+  if(xbtn)xbtn.onclick=function(){try{if(window.HSBI_XLSX)window.HSBI_XLSX.download(window.HSBI_REPORT.statement(D,code,'',''));}catch(e){}};
+  const acts=document.getElementById('custReportActions');
+  if(acts&&window.HSBI_REPORT_UI)acts.append(window.HSBI_REPORT_UI.actions(window.HSBI_REPORT.statement(D,code,'',''),{share:true}));
 }
 /* حقول التاريخ في المتصفح بتتعرض بصيغة الشهر/اليوم، وده بيلخبط. بنكتب الفترة
    بالعربي تحتها، فاللي قدامه يشوف التاريخ اللي اختاره زي ما بيقراه. */
@@ -349,12 +382,62 @@ function reportsPeriodLabel(){
   const a=f&&f.value, b=t&&t.value;
   out.textContent=(a&&b)?('الفترة المختارة: من '+arDate(a)+' إلى '+arDate(b)):(a?('من '+arDate(a)+' — اختار النهاية'):(b?('إلى '+arDate(b)+' — اختار البداية'):'اختار الفترة اللي عايزها.'));
 }
-function renderStatement(code){
-  const from=(document.getElementById("custFrom")||{}).value||"";
-  const to=(document.getElementById("custTo")||{}).value||"";
-  openCustomer(code,from,to);
+function renderStatement(code,from,to){
+  const box=$("#custPage"), A=window.HSBI_ACCOUNTS, meta=D.meta||{};
+  showSection("customer");
+  const acc=A.account(D,code), c=acc.customer||{};
+  if(!acc.customer){box.innerHTML='<div class="note warn">العميل غير موجود في النسخة.</div>';return;}
+  const back='<button class="back" data-action="customer" data-code="'+esc(code)+'">‹ رجوع لحساب العميل</button>';
+  /* الفترة الافتراضية: شهر آخر حركة في النسخة — عشان الكشف يفتح على بيانات فعلية */
+  const lastMove=acc.rows.filter(function(r){return r.date;}).map(function(r){return r.date;}).sort().pop()||'';
+  const lastDate=lastMove||meta.period_to||'';
+  const defFrom=lastDate?lastDate.slice(0,8)+'01':(meta.period_from||'');
+  const f=(from==='ALL'?meta.period_from:(from||defFrom)), t=(to==='ALL'?meta.period_to:(to||lastDate));
+  const st=A.statement(D,code,f,t);
+  if(!st.valid){
+    box.innerHTML=back+'<h2>'+esc(c.name||code)+'</h2><div class="note warn">'+esc(st.reason||'كشف الحساب غير متاح.')+'</div>';
+    return;
+  }
+  const brand=(window.HSBI_BRAND_LOGO||'logo.jpg');
+  const rows=st.lines.map(function(r){
+    const lab=r.type==='opening'?'رصيد أول المدة':r.type==='derived'?'الرصيد قبل الفترة':r.type==='receipt'?'سداد نقدي':r.type==='saleback'?'مرتجع بيع':'فاتورة بيع';
+    const doc=(r.number&&(r.type==='sale'||r.type==='saleback'))
+      ?'<button class="link report-row-link" type="button" data-action="invoice" data-number="'+esc(r.number)+'" data-date="'+esc(r.date)+'" data-customer="'+esc(code)+'" data-kind="'+esc(r.type)+'">'+lab+' '+esc(r.number)+'</button>'
+      :'<span>'+lab+'</span>';
+    const shortDate=r.date&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)?(r.date.slice(8,10)+'/'+r.date.slice(5,7)):'';
+    return '<tr'+(r.type==='opening'||r.type==='derived'?' class="stmt-open"':'')+'><td class="d" title="'+esc(r.date?arDate(r.date):'')+'">'+esc(shortDate||(r.type==='opening'?'—':''))+'</td><td>'+doc+'</td>'+
+      '<td class="n"><bdi dir="ltr">'+(r.debit==null?'':money(r.debit))+'</bdi></td><td class="n"><bdi dir="ltr">'+(r.credit==null?'':money(r.credit))+'</bdi></td>'+
+      '<td class="n"><bdi dir="ltr">'+(r.balance==null?'غير متاح':money(r.balance))+'</bdi></td></tr>';
+  }).join('');
+  const bal=st.closing;
+  const bigCls=bal==null?'':(bal>0?' debt':(bal<0?' ok':''));
+  box.innerHTML=back+
+    '<div class="card">'+
+      '<div class="stmt-tools"><label class="hint">من<br><input type="date" id="custFrom" value="'+esc(f)+'"></label>'+
+      '<label class="hint">إلى<br><input type="date" id="custTo" value="'+esc(t)+'"></label>'+
+      '<button class="btn primary" type="button" data-action="statement" data-code="'+esc(code)+'">اعرض</button>'+
+      '<button class="btn ghost" type="button" data-action="statement-all" data-code="'+esc(code)+'">كل الحركة</button></div>'+
+      '<div class="hint" style="margin:8px 0 0">الفترة: من '+esc(arDate(f))+' إلى '+esc(arDate(t))+'</div>'+
+    '</div>'+
+    '<div class="card stmt-sheet" id="stmtSheet">'+
+      '<div class="stmt-brand"><img src="'+esc(brand)+'" alt="الحاج سلامة للمجمدات"><b>كشف حساب</b><div>'+esc(c.name||code)+'</div><span class="mut">من '+esc(arDate(f))+' إلى '+esc(arDate(t))+'</span></div>'+
+      '<div class="mini stmt-sum">'+
+        '<div class="box"><div class="l">المشتريات في الفترة (عليك)</div><div class="v"><bdi dir="ltr">'+money(st.debit||0)+'</bdi></div></div>'+
+        '<div class="box"><div class="l">المسدد في الفترة</div><div class="v ok"><bdi dir="ltr">'+money(st.credit||0)+'</bdi></div></div>'+
+      '</div>'+
+      '<div class="stmt-big"><div class="hint">'+(bal==null?'الرصيد غير معروف':(bal<0?'رصيد لك عندنا':'الرصيد المتبقي المطلوب سداده'))+'</div>'+
+        '<div class="hero-bal'+bigCls+'"><bdi dir="ltr">'+(bal==null?'—':money(Math.abs(bal)))+'</bdi><span class="cur">جنيه</span></div></div>'+
+      (st.count? '' : '<div class="note warn">مفيش حركة على الحساب في الفترة دي. الرصيد اللي فوق هو رصيده قبل الفترة. اضغط «كل الحركة» تشوف كل الفواتير والسداد.</div>')+
+      '<div style="overflow:auto"><table class="stmt-table"><thead><tr><th>التاريخ</th><th>البيان</th><th class="n">المشتريات</th><th class="n">المسدد</th><th class="n">الرصيد</th></tr></thead><tbody>'+
+        rows+
+        '<tr class="stmt-total"><td colspan="2"><b>الرصيد المتبقي</b></td><td class="n"><b><bdi dir="ltr">'+(st.debit==null?'':money(st.debit))+'</bdi></b></td><td class="n"><b><bdi dir="ltr">'+(st.credit==null?'':money(st.credit))+'</bdi></b></td><td class="n"><b><bdi dir="ltr">'+(bal==null?'غير متاح':money(bal))+'</bdi></b></td></tr>'+
+      '</tbody></table></div>'+
+      '<p class="hint">الرصيد = رصيد أول المدة + المبيعات − المدفوعات المسجّلة مع الفواتير − السداد النقدي. المرتجع بيتسجل كدفعة. المصدر: نسخة '+esc(meta.period_to||'')+'.</p>'+
+    '</div>'+
+    '<div id="custReportActions"></div>';
+  const acts=document.getElementById('custReportActions');
+  if(acts&&window.HSBI_REPORT_UI)acts.append(window.HSBI_REPORT_UI.actions(window.HSBI_REPORT.statement(D,code,f,t),{share:true}));
 }
-
 /* ---------- inventory ---------- */
 let IGROUP="balances";
 function loadInventory(group){
@@ -873,8 +956,14 @@ document.addEventListener("click",function(e){
   if(fn==="invoices-back"){loadInvoices();showSection("invoices");}
   if(fn==="customers-back"){loadCustomers();showSection("customers");}
   if(fn==="inventory-back")loadInventory();
-  if(fn==="statement")renderStatement(a.code);
-  if(fn==="statement-all")openCustomer(a.code,"","");
+  if(fn==="statement"){var cf=document.getElementById('custFrom'),ct=document.getElementById('custTo');renderStatement(a.code,cf?cf.value:'',ct?ct.value:'');return;}
+  if(fn==="statement-all"){renderStatement(a.code,'ALL','ALL');return;}
+  if(fn==="cust-print"){window.print();return;}
+  if(fn==="cust-excel"){
+    if(!window.HSBI_XLSX)return;
+    try{window.HSBI_XLSX.download(window.HSBI_REPORT.statement(D,a.code,'',''));}catch(e){}
+    return;
+  }
   if(fn==="print-inventory")printElement(document.getElementById("invBox"));
   if(fn==="print-item")printElement(document.getElementById("itemPage"));
   if(fn==="share-item")shareText(window.SHARE_TXT||"");

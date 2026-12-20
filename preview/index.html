@@ -332,6 +332,53 @@ body:not([data-mode="owner"]) .owner-online-only{display:none!important}
 .sidenav details{color:#e8f1f8;font-weight:700;font-size:14px}.sidenav summary{cursor:pointer;padding:9px 12px;border-radius:9px}.sidenav details[open] summary{background:rgba(255,255,255,.07)}#moreAnalyticsNav{display:flex;flex-direction:column;gap:3px;margin:6px 8px 2px 0}.side{overflow-y:auto}
 .area-head{display:flex;background:transparent;color:var(--ink);padding:0;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:15px}.area-head h2{margin:0}.area-head .hint{margin:4px 0 0}.area-block{padding:12px;border:1px solid var(--line);border-radius:12px;margin:10px 0}.area-block h3{margin:0 0 7px}.area-block p{margin:4px 0 7px}.area-actions{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0}.area-list{padding-inline-start:21px}.area-list li{margin-bottom:7px}
 @media(max-width:900px){.side{overflow:visible}#moreAnalyticsNav{margin:4px 6px}}
+
+/* شاشة العميل — نفس ترتيب النسخة القديمة: رصيد كبير فوق، بعدين فواتير بالأيام والدفعات */
+.cust-hero{display:block}
+.cust-hero h2{font-size:19px}
+.hero-bal{font-size:34px;font-weight:800;letter-spacing:-1px;line-height:1.15;margin:2px 0;color:var(--ink)}
+.hero-bal .cur{font-size:13px;font-weight:700;color:var(--mut);margin-inline-start:6px}
+.hero-bal.debt{color:var(--debt)}.hero-bal.ok{color:var(--ok)}
+.cust-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.tabs2{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px;margin:0 0 10px}
+.tab2{flex:1;border:0;background:transparent;font:inherit;font-weight:800;font-size:13.5px;padding:9px 10px;border-radius:999px;color:var(--mut);cursor:pointer}
+.tab2.on{background:var(--acc);color:#fff}
+.day-card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px;box-shadow:var(--sh)}
+.day-head{display:flex;justify-content:space-between;gap:8px;font-size:13px;border-bottom:1px dashed var(--line);padding-bottom:8px;margin-bottom:8px;flex-wrap:wrap}
+.day-head span{color:var(--mut);font-size:12px}
+.inv-card{border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px}
+.inv-top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;font-weight:700;font-size:13.5px}
+.inv-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.inv-3 small{display:block;color:var(--mut);font-size:11px;font-weight:700}
+.inv-3 b{font-size:14.5px}
+.inv-3 b.debt{color:var(--debt)}.inv-3 b.ok{color:var(--ok)}
+.day-foot{border-top:1px dashed var(--line);padding-top:8px;margin-top:4px;font-size:12.5px;color:var(--mut)}
+.day-foot .eq{font-family:ui-monospace,monospace;direction:ltr;display:inline-block}
+.item{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:10px 12px;background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:8px}
+.item>span{flex:1;min-width:0}
+.item>b{white-space:nowrap;font-size:15px}
+.day-foot .eq{font-family:ui-monospace,monospace;font-size:12px;color:var(--mut);margin:2px 0}
+.mut{color:var(--mut)}
+.stmt-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+.stmt-tools input{padding:8px;border:1px solid var(--line);border-radius:8px;font:inherit;background:var(--card);color:var(--ink)}
+.stmt-sheet{padding:14px}
+.stmt-brand{text-align:center;border-bottom:2px solid var(--line);padding-bottom:10px;margin-bottom:12px}
+.stmt-brand img{width:110px;max-width:45%;border-radius:14px;display:block;margin:0 auto 6px}
+.stmt-brand b{font-size:18px}
+.stmt-sum{grid-template-columns:1fr 1fr}
+.stmt-big{text-align:center;background:linear-gradient(180deg,rgba(201,162,74,.10),transparent);border:1px solid var(--line);border-radius:14px;padding:12px;margin:12px 0}
+.stmt-table th.n,.stmt-table td.n{text-align:left;direction:ltr;white-space:nowrap}
+.stmt-table td:nth-child(2){min-width:96px}
+.stmt-table td.d{direction:ltr;text-align:right;font-size:11.5px;color:var(--mut);white-space:nowrap}
+.stmt-table{table-layout:fixed;width:100%}
+.stmt-table th:nth-child(1),.stmt-table td:nth-child(1){width:52px}
+.stmt-table th:nth-child(3),.stmt-table td:nth-child(3),.stmt-table th:nth-child(4),.stmt-table td:nth-child(4),.stmt-table th:nth-child(5),.stmt-table td:nth-child(5){width:70px}
+.stmt-table td:nth-child(2) .link{white-space:normal}
+@media(max-width:520px){.stmt-table th,.stmt-table td{padding:6px 4px;font-size:11.5px}.stmt-table .link{font-size:11.5px}}
+.stmt-table .link{font-size:12.5px;white-space:nowrap;text-align:right}
+.stmt-open td{background:rgba(11,42,74,.04)}
+.stmt-total td{background:rgba(11,42,74,.06)}
+@media(max-width:520px){.hero-bal{font-size:28px}.inv-3 b{font-size:13px}}
 </style>
 <link rel="stylesheet" href="classic.css">
 <link rel="stylesheet" href="home-v2.css">
@@ -466,11 +513,10 @@ body:not([data-mode="owner"]) .owner-online-only{display:none!important}
 
   <section id="t-customers" class="hide">
     <div class="card">
-      <div class="invhead">
-        <div><h2 style="margin:0">أرصدة العملاء</h2><div class="hint">اضغط على عميل تشوف كشف حسابه وفواتيره.</div></div>
-        <input type="search" id="custQ" placeholder="اسم أو كود العميل" style="max-width:200px">
-      </div>
-      <div id="custBox" style="margin-top:12px"></div>
+      <h2 style="margin:0 0 2px">أرصدة العملاء</h2>
+      <div class="hint" style="margin:0 0 10px">اضغط على عميل تشوف حسابه وكشف حسابه وفواتيره.</div>
+      <input type="search" id="custQ" placeholder="اسم أو كود العميل" style="max-width:280px;width:100%;margin:0 0 10px">
+      <div id="custBox"></div>
       <div class="toolbar" id="customerExcel" style="justify-content:flex-end;margin:10px 0 0"></div>
     </div>
   </section>
