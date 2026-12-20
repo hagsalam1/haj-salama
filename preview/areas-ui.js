@@ -4,8 +4,15 @@
   const $=id=>document.getElementById(id);
   const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==null&&text!==undefined)n.textContent=String(text);if(cls)n.className=cls;return n;};
   function action(text,fn,cls){const b=node('button',text,'btn '+(cls||'ghost'));b.type='button';b.onclick=fn;return b;}
-  function block(target,title,txt){const a=node('section',null,'area-block');a.append(node('h3',title));if(txt)a.dataset.note=txt;target.append(a);return a;}
+  function block(target,title,txt){const a=node('section',null,'area-block');a.append(node('h3',title));/* الشرح التقني مش على الشاشة: بيتسجل في data-note للمراجعة وبس. */if(txt)a.dataset.note=txt;target.append(a);return a;}
   function warn(target,text){target.append(node('p','غير متاح: '+text,'note warn'));}
+  /* سطور المصدر والمسارات التقنية مش بتتعرض للمستخدم؛ بتتسجل في data-provenance. */
+  const PROV=/^(المصدر:|fields:|الحقول:|جاءت من|الجدول:)/;
+  function stripProvenance(el){
+    for(const p of [...el.querySelectorAll('p.hint,p.note')]){
+      if(PROV.test((p.textContent||'').trim())){p.dataset.provenance=p.textContent;p.textContent='';p.style.display='none';}
+    }
+  }
   function open(tab){const b=document.querySelector('nav [data-t="'+tab+'"],nav [data-extra="'+tab+'"],#moreAnalyticsNav [data-t="'+tab+'"],#moreAnalyticsNav [data-extra="'+tab+'"]');if(b)b.click();}
   function period(meta){const a=root.HSBI_REPORT;return meta&&a.iso(meta.period_from)&&a.iso(meta.period_to)?'من '+a.date(meta.period_from)+' إلى '+a.date(meta.period_to):'فترة النسخة غير مسجلة.';}
   function model(D,title,headers,rows,opts){
@@ -147,6 +154,7 @@
       }
       const h=node('header',null,'area-head');const inner=node('div');inner.append(node('h2',title),node('p',description,'hint'));h.append(inner);target.replaceChildren(h);
       render(target,D,root.HSBI_AREAS);
+      stripProvenance(target);
     };
     body.append(b);
   }

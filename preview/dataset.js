@@ -16,7 +16,13 @@
     const invalidDateInvoices=invoices.filter(v=>!iso(v.date));
     const eligible=invoices.filter(v=>iso(v.date)&&(!cutoff||v.date<=cutoff));
     const periodEnd=cutoff||eligible.reduce((x,v)=>v.date>x?v.date:x,'');
-    const periodFrom=periodEnd?new Date(Date.parse(periodEnd+'T00:00:00Z')-89*86400000).toISOString().slice(0,10):'';
+    /* الفترة = كل اللي في الملف. أول تاريخ موجود فعلًا في الفواتير والحركات والمدفوعات، مش نافذة 90 يوم. */
+    const _dates=[];
+    for(const v of invoices){const d=iso(v.date);if(d&&(!cutoff||d<=cutoff))_dates.push(d);}
+    for(const m of (raw.movements||[])){const d=iso(m.date);if(d&&(!cutoff||d<=cutoff))_dates.push(d);}
+    for(const p2 of (Array.isArray(raw.payments)?raw.payments:[])){const d=iso(p2.date);if(d&&(!cutoff||d<=cutoff))_dates.push(d);}
+    for(const b of (Array.isArray(raw.buyInvoices)?raw.buyInvoices:[])){const d=iso(b.date);if(d&&(!cutoff||d<=cutoff))_dates.push(d);}
+    const periodFrom=_dates.length?_dates.reduce((x,d)=>d<x?d:x,_dates[0]):'';
     const isWin=r=>iso(r.date)&&(!periodFrom||r.date>=periodFrom)&&(!periodEnd||r.date<=periodEnd);
     const rows=eligible.filter(isWin).sort((a,b)=>b.date.localeCompare(a.date)||String(b.number).localeCompare(String(a.number),'en',{numeric:true}));
     const movements=(raw.movements||[]).filter(isWin), sourcePayments=Array.isArray(raw.payments)?raw.payments:[], invalidDatePayments=sourcePayments.filter(r=>!iso(r.date)), futurePayments=sourcePayments.filter(r=>iso(r.date)&&periodEnd&&r.date>periodEnd), payAll=sourcePayments.filter(r=>iso(r.date)&&(!periodEnd||r.date<=periodEnd)), payments=payAll.filter(isWin);
