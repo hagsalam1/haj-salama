@@ -29,13 +29,27 @@
     out.sort((a,b)=>{if(a.date!==b.date)return a.date<b.date?-1:1;const ar=a.type==='receipt'?1:0,br=b.type==='receipt'?1:0;if(ar!==br)return ar-br;return String(a.number).localeCompare(String(b.number),'en',{numeric:true});});
     return out;
   }
+  function unresolvedDateRows(D,code){
+    const out=[];
+    for(const v of (D.invalidDateInvoices||[])){
+      if(String(v.customer_code)!==String(code)||(v.kind!=='sale'&&v.kind!=='saleback'))continue;
+      const debit=num(v.debtor),credit=num(v.creditor);
+      out.push({date:'',type:'unresolved',number:String(v.number||''),debit:debit==null?null:round(debit),credit:credit==null?null:round(credit),invoice:v,reason:'تاريخ الفاتورة غير صالح'});
+    }
+    for(const p of (D.invalidDatePayments||[])){
+      if(String(p.customer_code)!==String(code))continue;
+      const amount=num(p.amount);
+      out.push({date:'',type:'unresolved',number:'',debit:null,credit:amount==null?null:round(amount),payment:p,reason:'تاريخ السداد غير صالح'});
+    }
+    return out;
+  }
   /* A missing amount is never treated as zero: the total is withheld and the
      missing rows are counted instead. */
   function sum(list,key,only){let t=0,n=0,missing=0;for(const r of list){if(only&&r.type!==only)continue;if(r[key]==null){missing++;continue;}t+=r[key];n++;}return {total:n?round(t):null,missing};}
   function account(D,code){
     const matches=(D.customers||[]).filter(c=>String(c.code)===String(code));
     const customer=matches.length===1?matches[0]:null;
-    const opening=openingOf(D,code), rows=movements(D,code);
+    const opening=openingOf(D,code), rows=movements(D,code), unresolved=unresolvedDateRows(D,code);
     if(matches.length!==1)return {customer:null,opening,rows,debit:null,credit:null,missing:0,closing:null,count:rows.length,reason:matches.length?'كود العميل مكرر في جدول العملاء.':'العميل غير موجود في النسخة.'};
     const debit=sum(rows.filter(r=>r.type!=='receipt'),'debit'), credit=sum(rows,'credit');
     /* The backup contains the complete historical invoice/payment sets. If a
@@ -44,8 +58,9 @@
        on actual rows still withhold the closing balance. */
     const debitTotal=debit.total==null&&!debit.missing?0:debit.total;
     const creditTotal=credit.total==null&&!credit.missing?0:credit.total;
-    const closing=opening.available&&!debit.missing&&!credit.missing&&debitTotal!=null&&creditTotal!=null?round(opening.amount+debitTotal-creditTotal):null;
-    return {customer,opening,rows,debit:debit.total,credit:credit.total,missing:debit.missing+credit.missing,closing,count:rows.length};
+    const closing=opening.available&&!unresolved.length&&!debit.missing&&!credit.missing&&debitTotal!=null&&creditTotal!=null?round(opening.amount+debitTotal-creditTotal):null;
+    return {customer,opening,rows,unresolved,debit:debit.total,credit:credit.total,missing:debit.missing+credit.missing+unresolved.length,closing,count:rows.length,complete:!unresolved.length&&!debit.missing&&!credit.missing,
+      reason:unresolved.length?'توجد حركات بتاريخ غير صالح؛ الرصيد النهائي غير معتمد.':(debit.missing||credit.missing?'توجد مبالغ غير صالحة؛ الرصيد النهائي غير معتمد.':'')};
   }
   /* Rows carry their running balance; the undated opening is always first and has
      no invented date. A range shows a derived opening that says it is derived. */
@@ -63,17 +78,22 @@
     if(full)lines.push({date:'',type:'opening',number:'',debit:null,credit:null,balance:acc.opening.amount,opening:true});
     else lines.push({date:'',type:'derived',number:'',debit:null,credit:null,balance:openingBalance,derived:true});
     let run=openingBalance;
-    let missing=bd.missing+bc.missing;
+    let runningKnown=openingBalance!=null;
+    let missing=bd.missing+bc.missing+acc.unresolved.length;
     for(const r of inside){
-      if((r.type!=='receipt'&&r.debit==null)||r.credit==null){lines.push(Object.assign({},r,{balance:null}));missing++;continue;}
-      run=round(run+(r.debit||0)-r.credit);
-      lines.push(Object.assign({},r,{balance:run}));
+      if((r.type!=='receipt'&&r.debit==null)||r.credit==null){runningKnown=false;lines.push(Object.assign({},r,{balance:null}));missing++;continue;}
+      if(runningKnown)run=round(run+(r.debit||0)-r.credit);
+      lines.push(Object.assign({},r,{balance:runningKnown?run:null}));
+    }
+    if(acc.unresolved.length){
+      runningKnown=false;
+      for(const r of acc.unresolved)lines.push(Object.assign({},r,{date:'تاريخ غير صالح',balance:null}));
     }
     const creditWithInvoice=round(inside.filter(r=>r.type==='sale').reduce((t,r)=>t+(r.credit||0),0));
     const returns=round(inside.filter(r=>r.type==='saleback').reduce((t,r)=>t+(r.credit||0),0));
     const receipts=round(inside.filter(r=>r.type==='receipt').reduce((t,r)=>t+(r.credit||0),0));
     return {valid:true,customer:acc.customer,opening:acc.opening.amount,openingRecord:acc.opening.record,openingBalance,missing,
-      lines,closing:missing?null:run,full,from:start,to:end,debit:sum(inside.filter(r=>r.type!=='receipt'),'debit').total,credit:sum(inside,'credit').total,
+      lines,closing:missing||!runningKnown?null:run,complete:missing===0&&runningKnown,full,from:start,to:end,debit:sum(inside.filter(r=>r.type!=='receipt'),'debit').total,credit:sum(inside,'credit').total,
       creditWithInvoice,returns,receipts,count:inside.length};
   }
   function closing(D,code){return account(D,code).closing;}

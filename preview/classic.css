@@ -174,3 +174,57 @@ body{background:var(--bg);font-size:15px;line-height:1.65}
 .decision-priority.high{background:#fff0e8;color:#9a3412}.decision-priority.mid{background:#fff7df;color:#805b00}
 .decision-evidence{margin:8px 0;padding-inline-start:20px}.decision-evidence li{margin:4px 0;line-height:1.6}.decision-action{padding:10px;border-radius:10px;background:var(--tap);line-height:1.7}
 @media(max-width:520px){.decision-preview{padding:12px!important}.decision-preview-head{align-items:flex-start}.decision-preview-head .btn{width:100%;justify-content:center;min-height:44px}.decision-preview-body{grid-template-columns:minmax(0,1fr)}.decision-preview-item{padding:11px}.area-block{padding:11px}.area-block h3{font-size:14px}.decision-action{font-size:13px}}
+
+/* Mobile-first bottom navigation: keep primary destinations reachable by thumb. */
+@media(max-width:900px){
+  .classic-nav{
+    position:fixed;
+    inset-inline:0;
+    top:auto;
+    bottom:0;
+    z-index:50;
+    width:100%;
+    max-width:none;
+    margin:0;
+    padding:5px 8px calc(5px + env(safe-area-inset-bottom));
+    background:color-mix(in srgb,var(--card) 96%,transparent);
+    border:0;
+    border-top:1px solid var(--line);
+    box-shadow:0 -8px 24px rgba(10,35,52,.10);
+    backdrop-filter:blur(14px);
+  }
+  .classic-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;}
+  .classic-nav .ntab{
+    min-width:0;
+    min-height:52px;
+    padding:5px 2px;
+    border-radius:10px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:3px;
+    color:var(--mut);
+    font-size:11px;
+  }
+  .classic-nav .ntab .nav-icon{width:20px;height:20px;margin:0;}
+  .classic-nav .ntab span{white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;}
+  .classic-nav .ntab.on,.classic-nav .ntab[aria-expanded="true"]{background:var(--tab-selected);color:#fff;box-shadow:inset 0 -2px 0 var(--gold);}
+  .more-sheet,.more-sheet[hidden]{
+    position:absolute;
+    inset-inline:9px;
+    bottom:calc(100% + 8px);
+    max-height:min(65vh,520px);
+    overflow:auto;
+    margin:0;
+    padding:4px 0;
+    background:var(--card);
+    border:1px solid var(--line);
+    border-radius:16px;
+    box-shadow:0 12px 36px rgba(10,35,52,.20);
+  }
+  .more-sheet[hidden]{display:none!important;}
+  .classic-nav .srow,#moreAnalyticsNav button{color:var(--ink);}
+  .maincol>main,main{padding-bottom:calc(92px + env(safe-area-inset-bottom));}
+  footer{padding-bottom:calc(92px + env(safe-area-inset-bottom));}
+}

@@ -56,6 +56,8 @@
     });
     h+='</div>';
     if(Number(s.unmapped_source_table_count)>0)h+='<div class="note warn">المنصة تعرّفت على جداول إضافية في قاعدة البيانات، لكن بياناتها لم تُحوّل كلها إلى سجلات تحليلية بعد. راجع «مصادر وأقسام ناقصة» قبل اعتبار التغطية كاملة.</div>';
+    if(s.extractionComplete===false)h+='<div class="note err">فحص استخراج MDF أعلن عن جداول مقتطعة. لن يتم تفعيل النسخة اليومية قبل إعادة الاستخراج بنجاح.</div>';
+    if(s.mdfExtractionWarning)h+='<div class="note warn">ملاحظة مستخرج MDF: '+safe(s.mdfExtractionWarning)+'</div>';
     h+='<div class="hint" style="margin-top:6px">راجع عدد السجلات واختار خانة الحفظ. لوحة الأرقام تقرأ النسخة المحفوظة بعد اكتمال الحفظ. وجود جدول في الفهرس لا يعني أن محتواه استُخرج.</div></div>';
     return h;
   }
@@ -84,7 +86,15 @@
       if(!Number.isInteger(next.documentCount)||next.documentCount<1||!['meta','invoices','customers','items'].every(name=>next.tables.includes(name))){
         next.dispose();throw new Error('الملف مفيهوش كل الجداول الأساسية للحفظ.');
       }
-      try{if(window.HSBI_MDF_EXT&&typeof window.HSBI_MDF_EXT.extractFromFile==='function'){next.ext=await window.HSBI_MDF_EXT.extractFromFile(file,next.summary&&next.summary.source_tables||[]);}}catch(extErr){next.ext=null;}
+      try{if(window.HSBI_MDF_EXT&&typeof window.HSBI_MDF_EXT.extractFromFile==='function'){next.ext=await window.HSBI_MDF_EXT.extractFromFile(file,next.summary&&next.summary.source_tables||[]);}}
+      catch(extErr){next.ext=null;next.extError=extErr&&extErr.message?extErr.message:'تعذر تشغيل مستخرج MDF الإضافي.';}
+      if(next.ext&&next.ext.ok===true){
+        next.summary=Object.assign({},next.summary||{},{extractionComplete:next.ext.extractionComplete!==false,truncatedTables:next.ext.truncatedTables||[]});
+      }else if(next.ext&&next.ext.ok===false){
+        next.summary=Object.assign({},next.summary||{},{mdfExtractionWarning:next.ext.error||'تعذر استخراج بعض جداول MDF الإضافية.'});
+      }else if(next.extError){
+        next.summary=Object.assign({},next.summary||{},{mdfExtractionWarning:next.extError});
+      }
       RESULT=next;fileInfo={name:file.name,size:file.size};
       el('bakSummary').innerHTML=summaryHtml(next.summary||{});
       show('bakSummary',true);bar.style.width='100%';stage.textContent='تمّت القراءة في المتصفح. مفيش حاجة اتحفظت لسه.';
@@ -130,6 +140,10 @@
     busy=true;controls();status('بنجهّز '+name+'…');
     let writer, published=false;
     try{
+      if(chosen.ext&&chosen.ext.extractionComplete===false){
+        const names=(chosen.ext.truncatedTables||[]).map(t=>t.name).filter(Boolean).join('، ');
+        throw new Error('لا يمكن تفعيل النسخة: مستخرج الجداول أعلن عن بيانات مقتطعة'+(names?' في: '+names:'')+'. راجع الاستخراج قبل الحفظ.');
+      }
       const fresh=await window.HSBI_SNAP.slots(fb);
       if(slot==='main'&&fresh.main?.active){SLOTS=fresh;throw new Error('النسخة الأساسية اتسجلت من جلسة تانية. مش هتتبدل.');}
       writer=window.HSBI_SNAP.writer(fb,{date:window.HSBI_SNAP.today(),fileName:fileInfo.name,fileBytes:fileInfo.size,atomic:true});

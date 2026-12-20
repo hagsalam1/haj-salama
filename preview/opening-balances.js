@@ -25,7 +25,7 @@
 
   function isReadOnlyRole() {
     try {
-      const role = root.HSBI_ROLE || (root.HSBI_AUTH && root.HSBI_AUTH.role) || '';
+      const role = typeof root.HSBI_SESSION_ROLE === 'function' ? root.HSBI_SESSION_ROLE() : (root.HSBI_ROLE || (root.HSBI_AUTH && root.HSBI_AUTH.role) || '');
       return String(role).toLowerCase() === 'rep';
     } catch {
       return false;
@@ -59,48 +59,58 @@
   function computeCustomerSummary(D) {
     const customers = (D && Array.isArray(D.customers)) ? D.customers : [];
     const openings = (D && Array.isArray(D.openings)) ? D.openings : [];
-    const invoices = (D && Array.isArray(D.invoices)) ? D.invoices : [];
-    const payments = (D && Array.isArray(D.payments)) ? D.payments : [];
+    const invoices = (D && Array.isArray(D.allInvoices || D.invoices)) ? (D.allInvoices || D.invoices) : [];
+    const payments = (D && Array.isArray(D.allPayments || D.payments)) ? (D.allPayments || D.payments) : [];
+    const sourceInvoices = (D && Array.isArray(D.sourceInvoices)) ? D.sourceInvoices : invoices;
+    const sourcePayments = (D && Array.isArray(D.sourcePayments)) ? D.sourcePayments : payments;
 
     // Reference date from backup meta/source (never guesses)
     const srcName = (D && D.meta && D.meta.source) ? String(D.meta.source) : '';
     const dm = srcName.match(/(\d{4}-\d{2}-\d{2})/);
-    const refDate = dm ? dm[1] : '9999-99-99';
+    const metaCutoff = D && D.meta && (D.meta.backup_cutoff || D.meta.day);
+    const refDate = (typeof metaCutoff === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(metaCutoff)) ? metaCutoff : (dm ? dm[1] : '9999-99-99');
 
+    const strictNum = v => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) && Number.isFinite(Number(v)) ? Number(v) : null;
     const openMap = new Map();
+    let invalidAmountMovementCount = 0;
     for (const op of openings) {
       const k = String(op.customer_code ?? '');
-      openMap.set(k, (openMap.get(k) || 0) + num(op.amount) - num(op.credit));
+      const amount = strictNum(op.amount);
+      const credit = op.credit == null || op.credit === '' ? 0 : strictNum(op.credit);
+      if (amount == null || credit == null) { invalidAmountMovementCount++; continue; }
+      openMap.set(k, (openMap.get(k) || 0) + amount - credit);
     }
 
     const drMap = new Map(), crMap = new Map(), payMap = new Map(), txCnt = new Map();
     let futureExcludedCount = 0;
     let futureExcludedNet = 0;
+    let invalidDateMovementCount = 0;
 
     // STRICT RULE: Never use inv.total in any balance calculation!
     // balance = opening + sum(sale.debtor) - sum(sale.creditor + saleback.creditor) - sum(standalone payments)
-    for (const inv of invoices) {
+    for (const inv of sourceInvoices) {
       const k = String(inv.customer_code ?? '');
-      const d = inv.date ? String(inv.date).slice(0, 10) : '';
-      if (d && d > refDate) {
-        futureExcludedCount++;
-        const drF = (inv.kind === 'saleback' || inv.kind === 'return') ? 0 : num(inv.debtor);
-        const crF = num(inv.creditor);
-        futureExcludedNet += (drF - crF);
-        continue;
-      }
+      if (!inv.date || !/^\d{4}-\d{2}-\d{2}$/.test(String(inv.date).slice(0,10))) { invalidDateMovementCount++; continue; }
+      if (refDate !== '9999-99-99' && String(inv.date).slice(0,10) > refDate) { futureExcludedCount++; continue; }
       txCnt.set(k, (txCnt.get(k) || 0) + 1);
+      const creditor = strictNum(inv.creditor);
+      const debtor = (inv.kind === 'saleback' || inv.kind === 'return') ? 0 : strictNum(inv.debtor);
+      if (creditor == null || debtor == null) { invalidAmountMovementCount++; continue; }
       if (inv.kind === 'saleback' || inv.kind === 'return') {
-        crMap.set(k, (crMap.get(k) || 0) + num(inv.creditor));
+        crMap.set(k, (crMap.get(k) || 0) + creditor);
       } else {
-        drMap.set(k, (drMap.get(k) || 0) + num(inv.debtor));
-        crMap.set(k, (crMap.get(k) || 0) + num(inv.creditor));
+        drMap.set(k, (drMap.get(k) || 0) + debtor);
+        crMap.set(k, (crMap.get(k) || 0) + creditor);
       }
     }
-    for (const p of payments) {
+    for (const p of sourcePayments) {
       const k = String(p.customer_code ?? '');
+      if (!p.date || !/^\d{4}-\d{2}-\d{2}$/.test(String(p.date).slice(0,10))) { invalidDateMovementCount++; continue; }
+      if (refDate !== '9999-99-99' && String(p.date).slice(0,10) > refDate) { futureExcludedCount++; continue; }
       txCnt.set(k, (txCnt.get(k) || 0) + 1);
-      payMap.set(k, (payMap.get(k) || 0) + num(p.amount));
+      const amount = strictNum(p.amount);
+      if (amount == null) { invalidAmountMovementCount++; continue; }
+      payMap.set(k, (payMap.get(k) || 0) + amount);
     }
 
     let recordedTotal = 0, recordedPosCount = 0;
@@ -141,6 +151,9 @@
       formulaNetAll: r2(formulaNetAll),
       futureExcludedCount,
       futureExcludedNet: r2(futureExcludedNet),
+      invalidDateMovementCount,
+      invalidAmountMovementCount,
+      complete: invalidDateMovementCount === 0 && invalidAmountMovementCount === 0,
       openingOnlyNoMove,
     };
   }
@@ -213,6 +226,13 @@
           ['الرصيد الافتتاحي للخزنة والبنوك', '0.00 (غير متاح بالاستخراج الرقمي)', fmt(treasTotal), fmt(treasTotal)],
         ]
       ));
+
+      if (cs.invalidDateMovementCount) {
+        A.warn(sumBlock, 'يوجد ' + cs.invalidDateMovementCount + ' حركة بتاريخ غير صالح؛ إجماليات الأرصدة الافتتاحية والحركات المعروضة جزئية وتحتاج مراجعة قبل الاعتماد.');
+      }
+      if (cs.invalidAmountMovementCount) {
+        A.warn(sumBlock, 'يوجد ' + cs.invalidAmountMovementCount + ' مبلغ افتتاحي أو حركة غير رقمي؛ لم يتم اعتباره صفرًا ويجب مراجعته قبل الاعتماد.');
+      }
 
       // 2. Customers with opening balance and NO movements
       const noMoveBlock = A.block(target, 'عملاء برصيد أول المدة فقط بدون حركة (' + cs.openingOnlyNoMove.length + ')', 'يظهر بجانب كل عميل عبارة: رصيد أول المدة، مفيش حركة.');

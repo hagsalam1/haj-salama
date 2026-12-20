@@ -19,7 +19,7 @@
     const periodFrom=periodEnd?new Date(Date.parse(periodEnd+'T00:00:00Z')-89*86400000).toISOString().slice(0,10):'';
     const isWin=r=>iso(r.date)&&(!periodFrom||r.date>=periodFrom)&&(!periodEnd||r.date<=periodEnd);
     const rows=eligible.filter(isWin).sort((a,b)=>b.date.localeCompare(a.date)||String(b.number).localeCompare(String(a.number),'en',{numeric:true}));
-    const movements=(raw.movements||[]).filter(isWin), payAll=(raw.payments||[]).filter(r=>iso(r.date)&&(!periodEnd||r.date<=periodEnd)), payments=payAll.filter(isWin);
+    const movements=(raw.movements||[]).filter(isWin), sourcePayments=Array.isArray(raw.payments)?raw.payments:[], invalidDatePayments=sourcePayments.filter(r=>!iso(r.date)), futurePayments=sourcePayments.filter(r=>iso(r.date)&&periodEnd&&r.date>periodEnd), payAll=sourcePayments.filter(r=>iso(r.date)&&(!periodEnd||r.date<=periodEnd)), payments=payAll.filter(isWin);
     const byDay=new Map(), lastPurchase=new Map(), lastPayment=new Map(), ledger=Object.create(null);
     for(const v of rows){
       if(v.kind!=='sale'&&v.kind!=='saleback')continue;
@@ -68,10 +68,10 @@
     const dropped=[...new Set(invoices.filter(v=>iso(v.date)&&cutoff&&v.date>cutoff).map(v=>v.date))].sort();
     Object.assign(meta,{ok:true,source:source||'ملف على الجهاز',slot:opts.slot||'',period_from:periodFrom,period_to:periodEnd,backup_cutoff:cutoff||null,warnings,dropped_future_dates:dropped,payments_available:payQualified,
       payments_count:payments.length,payments_total:payQualified?payments.reduce((n,p)=>n+Number(p.amount),0):null,
-      future_invoice_count:futureInvoices.length,invalid_invoice_date_count:invalidDateInvoices.length});
+      future_invoice_count:futureInvoices.length,invalid_invoice_date_count:invalidDateInvoices.length,invalid_payment_date_count:invalidDatePayments.length,future_payment_count:futurePayments.length});
     const openings=(raw.openings||[]).map(o=>Object.assign({},o,{customer_code:String(o.customer_code),amount:finite(o.amount)?Number(o.amount):null})).filter(o=>o.customer_code&&o.amount!==null);
     return {meta,days,invoices:rows,allInvoices:eligible,sourceInvoices:invoices,futureInvoices,invalidDateInvoices,
-      allPayments:payAll,customers,items:raw.items||[],movements,inventory:inv,payments,openings,ledgers:ledger,
+      allPayments:payAll,sourcePayments,invalidDatePayments,futurePayments,customers,items:raw.items||[],movements,inventory:inv,payments,openings,ledgers:ledger,
       profitSource:{invoices,cutoff},activity:{movements:raw.movements||[],payments:payAll}};
   }
   async function fromSnapshot(fb,slot){

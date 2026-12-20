@@ -283,16 +283,20 @@
     return { lastSale, avgSale, lastBuy, avgBuy, unitMismatch, margin, marginPct, needsReview, suggested, warning };
   }
 
+  function escapeHTML(value) {
+    return String(value == null ? '' : value).replace(/[&<>\"']/g, ch => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '\"':'&quot;', "'":'&#39;' }[ch]));
+  }
+
   function openBrandedPrint(title, subtitle, groupsOrRows, isGrouped) {
     const w = window.open('', '_blank', 'width=920,height=720');
     if (!w) {
       alert('المتصفح منع فتح نافذة الطباعة. اسمح بالنوافذ المنبثقة ثم حاول مرة أخرى.');
       return;
     }
-    const logoUrl = (location.origin ? location.origin + '/' : '') + 'logo.jpg';
+    const logoUrl = new URL('logo.jpg', document.baseURI).href;
     const doc = w.document;
     doc.open();
-    doc.write('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>' + title + '</title><style>');
+    doc.write('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>' + escapeHTML(title) + '</title><style>');
     doc.write('@page{size:A4 portrait;margin:12mm 10mm 16mm 10mm;}');
     doc.write('body{font-family:Tahoma,Arial,sans-serif;color:#0f172a;margin:0;padding:0;direction:rtl;}');
     doc.write('.hdr{display:flex;align-items:center;justify-content:space-between;border-bottom:3px solid #0b2545;padding-bottom:8px;margin-bottom:10px;}');
@@ -311,21 +315,21 @@
     doc.write('.no-print{margin-top:14px;display:flex;gap:8px;}');
     doc.write('@media print{.no-print{display:none !important;}}');
     doc.write('</style></head><body>');
-    doc.write('<div class="hdr"><div class="brand"><img src="' + logoUrl + '" onerror="this.style.display=\'none\'"><div><h1>منصة الحاج سلامة للمجمدات</h1><p>' + title + (subtitle ? ' — ' + subtitle : '') + '</p></div></div>');
-    doc.write('<div class="phones">' + PHONES.join('<br>') + '</div></div>');
+    doc.write('<div class="hdr"><div class="brand"><img src="' + escapeHTML(logoUrl) + '" onerror="this.style.display=\'none\'"><div><h1>منصة الحاج سلامة للمجمدات</h1><p>' + escapeHTML(title) + (subtitle ? ' — ' + escapeHTML(subtitle) : '') + '</p></div></div>');
+    doc.write('<div class="phones">' + PHONES.map(escapeHTML).join('<br>') + '</div></div>');
 
     const renderTbl = (rows) => {
       doc.write('<table><thead><tr><th>#</th><th>الكود</th><th>الصنف</th><th>الوحدة</th><th>السعر</th><th>ملاحظات</th></tr></thead><tbody>');
       rows.forEach((r, i) => {
         const pTxt = r.price !== null && r.price !== undefined && Number(r.price) > 0 ? fmtMoney(r.price) : 'غير مسعّر';
-        doc.write('<tr><td>' + (i + 1) + '</td><td>' + (r.code || '') + '</td><td>' + (r.name || '') + '</td><td>' + (r.unit || '') + '</td><td class="num">' + pTxt + '</td><td>' + (r.notes || '') + '</td></tr>');
+        doc.write('<tr><td>' + (i + 1) + '</td><td>' + escapeHTML(r.code) + '</td><td>' + escapeHTML(r.name) + '</td><td>' + escapeHTML(r.unit) + '</td><td class="num">' + escapeHTML(pTxt) + '</td><td>' + escapeHTML(r.notes) + '</td></tr>');
       });
       doc.write('</tbody></table>');
     };
 
     if (isGrouped) {
       for (const [grp, rows] of Object.entries(groupsOrRows)) {
-        doc.write('<div class="grp">' + grp + ' (' + rows.length + ')</div>');
+        doc.write('<div class="grp">' + escapeHTML(grp) + ' (' + rows.length + ')</div>');
         renderTbl(rows);
       }
     } else {

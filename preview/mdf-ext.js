@@ -1,23 +1,23 @@
 /* Dynamic Pure-JavaScript SQL Server MDF-in-BAK Full Catalog Extractor (mdf-ext.js)
    Reads SQL Server's own system catalog (sysschobjs=34, sysrowsets=5, sysallocunits=7)
    directly from ANY uploaded .bak file in the browser or Node.js — zero hardcoded table IDs!
-   Maps 100% of user tables (non-empty AND empty), extracts real UTF-16LE / Windows-1256 text rows,
-   and never fabricates rows or guesses unverified numeric column meanings. */
+   Discovers user-table metadata and extracts supported text/structured rows within explicit safety limits.
+   Truncation is reported; unsupported or unverified numeric fields are never silently fabricated. */
 (function (root) {
   'use strict';
 
   const PAGE_SIZE = 8192;
   const CHUNK_SIZE = 4 * 1024 * 1024;
-  const DEFAULT_MAX_ROWS_PER_TABLE = 500;
+  const DEFAULT_MAX_ROWS_PER_TABLE = 250000;
   const HIGH_VOLUME_TABLES = {
-    program_actions: 200,
-    invoice: 300,
-    kazna_move: 500,
-    invoice_sale: 300,
-    invoice_buy: 100000,
-    invoice_sale: 100000,
-    item: 100000,
-    halek: 500,
+    program_actions: 250000,
+    invoice: 1000000,
+    kazna_move: 250000,
+    invoice_sale: 1000000,
+    invoice_buy: 1000000,
+    item: 250000,
+    halek: 250000,
+    supplier: 250000,
   };
 
   const cp1256Decoder = (typeof TextDecoder !== 'undefined') ? (function () {
@@ -114,9 +114,10 @@
   }
 
   function safeFloat(dv, off, maxLen) {
-    if (off + 8 > maxLen) return 0;
+    // Missing/corrupt numeric fields are unknown, never silently converted to zero.
+    if (off + 8 > maxLen) return null;
     const v = dv.getFloat64(off, true);
-    return Number.isFinite(v) && Math.abs(v) < 1e12 ? Math.round(v * 100) / 100 : 0;
+    return Number.isFinite(v) && Math.abs(v) < 1e12 ? Math.round(v * 100) / 100 : null;
   }
 
   function findMdfOffset(headBytes) {
@@ -327,7 +328,7 @@
                 const code = rdv.getInt32(4, true);
                 const name = readVarSlot(page, sl.sOff, sl.endOff, 0, 'cp1256');
                 if (code > 0 && name) {
-                  structuredSuppliers.set(code, { code, name, purchases: 0, paid: 0, discount: 0, balance: 0, rows: 0 });
+                  structuredSuppliers.set(code, { code, name, purchases: 0, paid: 0, discount: 0, balance: 0, rows: 0, incomplete: false });
                 }
               }
             } else if (tname === 'invoice_buy') {
@@ -444,16 +445,18 @@
         catalog.push(meta);
       }
       catalog.sort((a, b) => b.rows - a.rows || a.name.localeCompare(b.name));
+      const truncatedTables = catalog.filter(t => t.truncated).map(t => ({ name: t.name, estimatedRows: t.rows, extractedRows: t.extractedRows }));
 
       // Aggregate exact supplier balances = sum(Creditor) - sum(debtor) across ALL decoded invoice_buy rows
       for (const bi of structuredBuyInvoices) {
         if (!structuredSuppliers.has(bi.supplier_code)) {
-          structuredSuppliers.set(bi.supplier_code, { code: bi.supplier_code, name: 'مورد ' + bi.supplier_code, purchases: 0, paid: 0, discount: 0, balance: 0, rows: 0 });
+          structuredSuppliers.set(bi.supplier_code, { code: bi.supplier_code, name: 'مورد ' + bi.supplier_code, purchases: 0, paid: 0, discount: 0, balance: 0, rows: 0, incomplete: false });
         }
         const s = structuredSuppliers.get(bi.supplier_code);
-        s.purchases += bi.creditor;
-        s.paid += bi.debtor;
-        s.discount += bi.discount;
+        if (bi.creditor == null || bi.debtor == null || bi.discount == null) s.incomplete = true;
+        if (bi.creditor != null) s.purchases += bi.creditor;
+        if (bi.debtor != null) s.paid += bi.debtor;
+        if (bi.discount != null) s.discount += bi.discount;
         s.rows += 1;
         bi.supplier_name = s.name;
       }
@@ -463,37 +466,52 @@
         purchases: Math.round(s.purchases * 100) / 100,
         paid: Math.round(s.paid * 100) / 100,
         discount: Math.round(s.discount * 100) / 100,
-        balance: Math.round((s.purchases - s.paid) * 100) / 100,
+        balance: s.incomplete ? null : Math.round((s.purchases - s.paid) * 100) / 100,
         rows: s.rows,
-      })).sort((a, b) => b.balance - a.balance || a.code - b.code);
+        incomplete: s.incomplete,
+      })).sort((a, b) => (a.balance == null ? 1 : 0) - (b.balance == null ? 1 : 0) || (b.balance == null ? 0 : b.balance) - (a.balance == null ? 0 : a.balance) || a.code - b.code);
+      const buyIncomplete = suppliersList.some(s => s.incomplete) || structuredBuyInvoices.some(r => r.creditor == null || r.debtor == null || r.discount == null || r.total == null);
       const buySummary = {
         totalRows: structuredBuyInvoices.length,
         totalSuppliers: suppliersList.length,
-        totalPurchases: Math.round(suppliersList.reduce((x, s) => x + s.purchases, 0) * 100) / 100,
-        totalPaid: Math.round(suppliersList.reduce((x, s) => x + s.paid, 0) * 100) / 100,
-        netBalance: Math.round(suppliersList.reduce((x, s) => x + s.balance, 0) * 100) / 100,
-        positiveBalance: Math.round(suppliersList.filter(s => s.balance > 0.01).reduce((x, s) => x + s.balance, 0) * 100) / 100,
-        positiveCount: suppliersList.filter(s => s.balance > 0.01).length,
+        complete: !buyIncomplete,
+        totalPurchases: buyIncomplete ? null : Math.round(suppliersList.reduce((x, s) => x + s.purchases, 0) * 100) / 100,
+        totalPaid: buyIncomplete ? null : Math.round(suppliersList.reduce((x, s) => x + s.paid, 0) * 100) / 100,
+        netBalance: buyIncomplete ? null : Math.round(suppliersList.reduce((x, s) => x + (s.balance || 0), 0) * 100) / 100,
+        positiveBalance: buyIncomplete ? null : Math.round(suppliersList.filter(s => s.balance > 0.01).reduce((x, s) => x + s.balance, 0) * 100) / 100,
+        positiveCount: buyIncomplete ? null : suppliersList.filter(s => s.balance > 0.01).length,
       };
-      const salePeriodRows = structuredSaleInvoices.filter(si => si.date >= '2026/09/11' && si.date <= '2026/12/09');
+      const validSaleDates = structuredSaleInvoices.map(si => String(si.date || '').replace(/\//g, '-')).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
+      const periodFrom = validSaleDates[0] || null;
+      const periodTo = validSaleDates[validSaleDates.length - 1] || null;
+      const salePeriodRows = structuredSaleInvoices.filter(si => {
+        const d = String(si.date || '').replace(/\//g, '-');
+        return /^\d{4}-\d{2}-\d{2}$/.test(d) && (!periodFrom || d >= periodFrom) && (!periodTo || d <= periodTo);
+      });
       const pSales = salePeriodRows.filter(si => si.type === 'sale');
       const pRets = salePeriodRows.filter(si => si.type === 'saleback');
       const pStandalone = salePeriodRows.filter(si => si.type !== 'sale' && si.type !== 'saleback');
-      const sumField = (arr, k) => arr.reduce((x, r) => x + (r[k] || 0), 0);
+      const sumField = (arr, k) => arr.some(r => r[k] == null) ? null : arr.reduce((x, r) => x + r[k], 0);
+      const grossSales = sumField(pSales, 'total'), returnsTotal = sumField(pRets, 'total');
+      const saleCreditor = sumField(pSales, 'creditor'), standaloneCreditor = sumField(pStandalone, 'creditor');
+      const saleDiscount = sumField(pSales, 'discount');
+      const invalidSaleDateCount = structuredSaleInvoices.filter(si => !/^\d{4}[-/]\d{2}[-/]\d{2}$/.test(String(si.date || ''))).length;
       const saleSummary = {
         totalRows: structuredSaleInvoices.length,
+        invalidDateRows: invalidSaleDateCount,
         allSales: structuredSaleInvoices.filter(si => si.type === 'sale').length,
         allReturns: structuredSaleInvoices.filter(si => si.type === 'saleback').length,
-        periodFrom: '2026/09/11',
-        periodTo: '2026/12/09',
+        periodFrom,
+        periodTo,
+        complete: invalidSaleDateCount === 0 && [grossSales, returnsTotal, saleCreditor, standaloneCreditor, saleDiscount].every(v => v != null),
         periodSaleCount: pSales.length,
         periodReturnCount: pRets.length,
-        periodGrossSales: Math.round(sumField(pSales, 'total') * 100) / 100,
-        periodReturns: Math.round(sumField(pRets, 'total') * 100) / 100,
-        periodNetSales: Math.round((sumField(pSales, 'total') - sumField(pRets, 'total')) * 100) / 100,
-        periodSaleCreditor: Math.round(sumField(pSales, 'creditor') * 100) / 100,
-        periodStandaloneCreditor: Math.round(sumField(pStandalone, 'creditor') * 100) / 100,
-        periodSaleDiscount: Math.round(sumField(pSales, 'discount') * 100) / 100,
+        periodGrossSales: grossSales == null ? null : Math.round(grossSales * 100) / 100,
+        periodReturns: returnsTotal == null ? null : Math.round(returnsTotal * 100) / 100,
+        periodNetSales: grossSales == null || returnsTotal == null ? null : Math.round((grossSales - returnsTotal) * 100) / 100,
+        periodSaleCreditor: saleCreditor == null ? null : Math.round(saleCreditor * 100) / 100,
+        periodStandaloneCreditor: standaloneCreditor == null ? null : Math.round(standaloneCreditor * 100) / 100,
+        periodSaleDiscount: saleDiscount == null ? null : Math.round(saleDiscount * 100) / 100,
       };
       return {
         ok: true,
@@ -501,6 +519,8 @@
         totalPages: nPages,
         elapsedMs: Date.now() - t0,
         totalTables: catalog.length,
+        extractionComplete: truncatedTables.length === 0,
+        truncatedTables,
         nonEmptyTables: nonEmptyCount,
         emptyTables: emptyCount,
         counts,

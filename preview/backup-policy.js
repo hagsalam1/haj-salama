@@ -64,6 +64,15 @@
     const unmapped = Array.isArray(m.source_tables)
       ? m.source_tables.filter(t => t && t.status === 'needs_mapping').map(t => t.name)
       : [];
+    const extMeta = D && D.ext && typeof D.ext === 'object' ? D.ext : {};
+    const truncatedTables = Array.isArray(m.truncatedTables) ? m.truncatedTables : (Array.isArray(extMeta.truncatedTables) ? extMeta.truncatedTables : []);
+    const extractionIncomplete = m.extractionComplete === false || extMeta.extractionComplete === false || m.truncated === true || truncatedTables.length > 0;
+    if (extractionIncomplete) {
+      ok = false;
+      checks.push({ label: 'اكتمال استخراج الجداول', pass: false, detail: truncatedTables.length ? truncatedTables.map(t => t.name || String(t)).join('، ') : 'المستخرج أعلن أن الاستخراج غير مكتمل' });
+    } else {
+      checks.push({ label: 'اكتمال استخراج الجداول', pass: true, detail: 'لم يعلن المستخرج عن جداول مقتطعة' });
+    }
 
     const fp = m.fingerprint || ('fp_' + totalRecords + '_' + (m.source || ''));
     return {
@@ -72,6 +81,8 @@
       recordCount: totalRecords,
       counts: { customers: custCount, items: itemCount, invoices: invCount, payments: payCount, openings: openCount },
       missingTables,
+      truncatedTables,
+      extractionIncomplete,
       unmappedTablesCount: unmapped.length,
       checks
     };
