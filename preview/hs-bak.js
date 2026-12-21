@@ -168,16 +168,71 @@
     return 0;
   }
 
+  /* أعمدة النص كمان بتتحاسب: عمود تاريخ لازم يطلع تاريخ، وعمود فارغ في نص مشغول
+     علامة إن الإزاحات مزحولة. */
+  function scoreVar(v, col) {
+    var n = String(col.name || '').toLowerCase(), str = String(v == null ? '' : v).trim();
+    if (/date|_time|^time$/.test(n)) {
+      if (/^\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2}/.test(str)) return 4;
+      if (!str) return 0;
+      return -4;
+    }
+    if (/type|status|statement|name|cod|num/.test(n)) {
+      if (!str) return 0;
+      if (/^[\x20-\x7E\u0600-\u06FF\s\/\-\.\d]+$/.test(str)) return 1;
+      return -2;
+    }
+    return 0;
+  }
+
   function scoreLayout(pg, start, lay, cols) {
-    var score = 0, bitmap = lay.bitmapLen ? pg.subarray(lay.bitmapAt, lay.bitmapAt + lay.bitmapLen) : null;
+    var score = 0, vi = 0, bitmap = lay.bitmapLen ? pg.subarray(lay.bitmapAt, lay.bitmapAt + lay.bitmapLen) : null;
     for (var c = 0; c < cols.length; c++) {
       var col = cols[c];
-      if (col.fixedOffset < 0) continue;
-      if (bitmap && (bitmap[col.ordinal >> 3] >> (col.ordinal & 7)) & 1) continue;
-      var v = readValue(pg.subarray(start + 4 + col.fixedOffset, start + lay.rowLen), 0, col);
-      score += scoreValue(v, col);
+      var isNull = bitmap && (bitmap[col.ordinal >> 3] >> (col.ordinal & 7)) & 1;
+      if (col.fixedOffset >= 0) {
+        if (isNull) continue;
+        var v = readValue(pg.subarray(start + 4 + col.fixedOffset, start + lay.rowLen), 0, col);
+        score += scoreValue(v, col);
+      } else {
+        if (isNull) { vi++; continue; }
+        if (vi >= lay.nvar) { vi++; continue; }
+        var from = vi ? lay.offsets[vi - 1] : lay.varStart, to = lay.offsets[vi];
+        vi++;
+        if (to <= from) continue;
+        score += scoreVar(readVarValue(pg.subarray(start + from, start + to), col), col);
+      }
     }
     return score;
+  }
+
+  /* معايرة الجدول: نجرب إزاحات صغيرة لبداية السجل (بعض الصفحات بتبدأ السطر قبل
+     أو بعد الإزاحة المسجّلة بكام بايت) ونختار أفضل تركيبة، وبعدها نستخدمها لكل الصفوف. */
+  function calibrate(pg, slots, table) {
+    var best = null;
+    var deltas = [0, 2, 4, 1, 3, -2, 6, 8];
+    var probe = Math.min(slots.length, 6);
+    for (var d = 0; d < deltas.length; d++) {
+      var delta = deltas[d], total = 0, used = 0, picks = [];
+      for (var i = 0; i < probe; i++) {
+        var s = slots[i], start = s.off + delta, maxLen = s.end - start;
+        if (maxLen < 8) continue;
+        var cands = layoutCandidates(pg, start, maxLen, table.columns.length, table.varColumns);
+        var bestC = null, bestS = -1e9;
+        for (var ci = 0; ci < cands.length; ci++) {
+          var sc = scoreLayout(pg, start, cands[ci], table.columns);
+          if (cands[ci].full) sc += 1;
+          if (sc > bestS) { bestS = sc; bestC = cands[ci]; }
+        }
+        if (bestC) { total += bestS; used++; picks.push(bestC); }
+      }
+      if (!used) continue;
+      var avg = total / used;
+      if (delta === 0) avg += 0.5; /* الأصل أولًا عند التعادل */
+      if (!best || avg > best.avg) best = { delta: delta, avg: avg };
+    }
+    if (!best || best.avg < 0) return null;
+    return best;
   }
 
   function pickLayout(pg, start, maxLen, cols, varCols) {
@@ -194,8 +249,8 @@
     return best;
   }
 
-  function decodeRow(pg, start, maxLen, cols, varCols) {
-    var lay = pickLayout(pg, start, maxLen, cols, varCols);
+  function decodeRow(pg, start, maxLen, cols, varCols, cal) {
+    var lay = (cal && cal.delta === 0) ? pickLayout(pg, start, maxLen, cols, varCols) : pickLayout(pg, start, maxLen, cols, varCols);
     if (!lay) return null;
     var row = {}, vi = 0, bitmap = null;
     if (lay.bitmapLen) bitmap = pg.subarray(lay.bitmapAt, lay.bitmapAt + lay.bitmapLen);
@@ -341,10 +396,17 @@
       pages++;
       var pg = u8.subarray(off, off + PAGE);
       var slots = slotList(pg);
+      /* معايرة مرة واحدة لكل جدول من أول صفحة فيها سطور. */
+      if (!table._cal && slots.length) {
+        table._cal = calibrate(pg, slots, table) || { delta: 0, avg: 0 };
+      }
+      var delta = table._cal.delta || 0;
       for (var i = 0; i < slots.length; i++) {
         if (rows.length >= limit) { truncated = true; break; }
         var s = slots[i];
-        var row = decodeRow(pg, s.off, s.end - s.off, table.columns, table.varColumns);
+        var st = s.off + delta, ml = s.end - st;
+        if (ml < 8) continue;
+        var row = decodeRow(pg, st, ml, table.columns, table.varColumns);
         if (row) rows.push(row);
       }
     }
@@ -420,7 +482,7 @@
     };
   }
 
-  var api = { open: openFile, openBytes: openBytes, types: T, version: '3.1.0-row-layout', _test: { layoutCandidates: layoutCandidates, pickLayout: pickLayout, decodeRow: decodeRow, scoreLayout: scoreLayout } };
+  var api = { open: openFile, openBytes: openBytes, types: T, version: '3.2.0-row-layout-calibrated', _test: { layoutCandidates: layoutCandidates, pickLayout: pickLayout, decodeRow: decodeRow, scoreLayout: scoreLayout, calibrate: calibrate } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.HSBAK = api;
 })(typeof window !== 'undefined' ? window : globalThis);
