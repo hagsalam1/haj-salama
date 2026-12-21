@@ -41,8 +41,10 @@
       if (!s) return;
       var it = add(s.code != null ? s.code : s.id, s.name || s.supplier_name || s.title, 'table');
       /* رصيد أول المدة من جدول الموردين نفسه — مصدر واحد، ومفيش «غير متاح» لو موجود. */
-      var op = (s.opening != null) ? Number(s.opening) : (s.balance != null ? Number(s.balance) : null);
-      if (op != null && isFinite(op)) it.opening = op;
+      /* رصيد أول المدة من عمود supplier_sabq بس. عمود الرصيد المحسوب مش افتتاحي:
+         استخدامه كافتتاحي بيضاعف المشتريات والمدفوع. لو العمود مش موجود، الافتتاحي صفر. */
+      var op = (s.opening != null) ? Number(s.opening) : 0;
+      if (isFinite(op)) it.opening = op;
     });
     buyRows().forEach(function (b) {
       var it = add(b.supplier_code, b.supplier_name, 'buy');
@@ -57,7 +59,9 @@
     var out = [];
     map.forEach(function (v) {
       /* رصيد المورد = افتتاحي + مشتريات − مدفوع − خصم. */
-      v.balance = num(v.opening) + v.purchases - v.paid - v.discount;
+      /* زي استعلام برنامج حساباتي نفسه: supplier_sabq + sum(Creditor) − sum(debtor).
+         الخصم بيتعرض تحت الفاتورة ومش بينزل من الرصيد، عشان الرقم يطابق البرنامج. */
+      v.balance = num(v.opening) + v.purchases - v.paid;
       out.push(v);
     });
     out.sort(function (a, b) { return b.balance - a.balance || String(a.name).localeCompare(String(b.name), 'ar'); });
@@ -81,7 +85,7 @@
       var credit = num(b.creditor != null ? b.creditor : b.total);
       var debit = num(b.debit != null ? b.debit : (b.debtor != null ? b.debtor : b.paid));
       var disc = num(b.discount);
-      run += credit - debit - disc;
+      run += credit - debit;
       outRows.push({ number: b.number || String(b.id || ''), date: b.date || '', credit: credit, debit: debit, discount: disc, balance: run });
     });
     return outRows;
@@ -133,7 +137,7 @@
       '<div><span>إجمالي المشتريات</span><b>' + money(purchases) + '</b></div>' +
       '<div><span>إجمالي المدفوع</span><b>' + money(paid) + '</b></div>' +
       '<div><span>الرصيد الجاري</span><b>' + money(bal) + '</b></div></div>' +
-      '<p class="hint sup-sign">الرصيد = رصيد أول المدة + مشتريات − مدفوع − خصم. رصيد أول المدة بإشارته زي ما هي في الملف.</p>' +
+      '<p class="hint sup-sign">الرصيد = رصيد أول المدة + مشتريات − مدفوع، زي استعلام برنامج حساباتي. الخصم معروض تحت الفاتورة ومش بينزل من الرصيد. رصيد أول المدة بإشارته زي ما هي في الملف.</p>' +
       (rows.length ? '<div class="sup-st-rows">' + rows.map(function (r) {
         var nm = r.opening ? 'رصيد أول المدة' : ('فاتورة ' + esc(r.number));
         var disc = (!r.opening && r.discount) ? (' <small class="sup-disc">خصم ' + money(r.discount) + '</small>') : '';
