@@ -481,7 +481,13 @@ function reportsPeriodLabel(){
   const f=document.getElementById('reportsFrom'), t=document.getElementById('reportsTo'), out=document.getElementById('reportsPeriod');
   if(!out)return;
   const a=f&&f.value, b=t&&t.value;
-  out.textContent=(a&&b)?('الفترة المختارة: من '+arDate(a)+' إلى '+arDate(b)):(a?('من '+arDate(a)+' — اختار النهاية'):(b?('إلى '+arDate(b)+' — اختار البداية'):'اختار الفترة اللي عايزها.'));
+  /* تواريخ مركز التقارير بتحكم الفترة في كل المنصة، مش تقرير واحد. */
+  if(window.HSBI_PERIOD){
+    if(a&&b){ const w=window.HSBI_PERIOD.set(a,b,'user'); out.textContent='الفترة المختارة: من '+arDate(w.from)+' إلى '+arDate(w.to)+' — سارية على كل الشاشات.'; }
+    else { window.HSBI_PERIOD.reset(); out.textContent=(a?('من '+arDate(a)+' — اختار النهاية'):(b?('إلى '+arDate(b)+' — اختار البداية'):('كل الفترة ('+window.HSBI_PERIOD.label()+').'))); }
+  } else {
+    out.textContent=(a&&b)?('الفترة المختارة: من '+arDate(a)+' إلى '+arDate(b)):(a?('من '+arDate(a)+' — اختار النهاية'):(b?('إلى '+arDate(b)+' — اختار البداية'):'اختار الفترة اللي عايزها.'));
+  }
 }
 function drawCustomerNotes(code){
   const box=document.getElementById('custNoteList');
@@ -927,10 +933,20 @@ function renderReps(){
     };
   });
 }
+/* تاريخ ISO موحّد: بيقبل 2026/12/07 و2026-12-7 ويرفض 2026-13-40. */
+function isoD(d){
+  if(d==null||d==='') return '';
+  var t=String(d).trim().replace(/\//g,'-');
+  var m=t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if(!m) return '';
+  var y=+m[1],mo=+m[2],da=+m[3];
+  if(mo<1||mo>12||da<1||da>31) return '';
+  return m[1]+'-'+('0'+mo).slice(-2)+'-'+('0'+da).slice(-2);
+}
 function renderSales(){
   if(schemaBlocked('sales'))return blockSection('sales','#salesTable');
   var days=(D.days||[]).slice(), inv=(D.invoices||[]).filter(v=>v.kind==='sale'||v.kind==='saleback'), meta=D.meta||{};
-  var asc=days.slice().sort(function(a,b){return String(a.date)<String(b.date)?-1:1;});
+  var asc=days.slice().sort(function(a,b){var x=isoD(a.date)||String(a.date), y=isoD(b.date)||String(b.date);return x<y?-1:(x>y?1:0);});
   var num=function(v){return Number(v)||0;};
   var sum=function(a,f){return a.reduce(function(x,v){return x+num(f(v));},0);};
   var na=function(t){return '<div class="val na">غير متاح</div><div class="sub">'+t+'</div>';};
@@ -946,22 +962,40 @@ function renderSales(){
   var avgAll=gross==null?null:gross/sold.length;
   /* The home card reports the period; the sales screen has to say the same number
      with the same window, or the two screens look like two different shops. */
-  var from=meta.period_from||'', to=meta.period_to||'';
-  var inPeriod=inv.filter(v=>!from||!to||(v.date>=from&&v.date<=to));
+  /* نافذة الفترة = آخر 30 يوم حركة فعلية (زي ما اللافتة بتقول)، مش كل تاريخ الملف. */
+  var _W=(window.HSBI_PERIOD&&window.HSBI_PERIOD.window())||{from:'',to:'',days:null};
+  var from=_W.from||'', to=_W.to||'', winDays=_W.days||0;
+  /* فلتر الفترة لازم يشتغل على تواريخ ISO في الطرفين. أي تاريخ خام (سلاش أو غير صالح)
+     كان بيخلي المقارنة النصية تسمح بكل الفواتير، فتطلع بطاقة الفترة = إجمالي كل الزمن. */
+  var inWin=function(dt){ if(!from||!to) return true; var d=isoD(dt); if(!d) return false; return d>=from&&d<=to; };
+  var inPeriod=inv.filter(v=>inWin(v.date));
   var periodTotal=sumKnown(inPeriod,v=>signedSale(v));
-  var periodDays=days.filter(d=>!from||!to||(d.date>=from&&d.date<=to)).length;
+  var periodDays=winDays;
+  /* فحص ذاتي: بطاقة مكتوب عليها فترة ما يصحّ تساوي إجمالي كل الزمن وفيه أيام خارجة عن الفترة. */
+  var allTime=sumKnown(inv,v=>signedSale(v));
+  var outside=inv.filter(v=>{var d=isoD(v.date);return d&&(d<from||d>to);}).length;
+  var selfCheck=(window.HSBI_PERIOD&&window.HSBI_PERIOD.selfCheck)?window.HSBI_PERIOD.selfCheck(periodTotal,allTime,inv,'date'):((periodTotal!=null&&allTime!=null&&outside>0&&Math.abs(periodTotal-allTime)<1)?'period-equals-alltime':'');
+  if(selfCheck){ try{ console.error('HSBI self-check: بطاقة «صافي البيع في الفترة» طلعت مساوية لإجمالي كل الزمن مع وجود '+outside+' فاتورة خارج الفترة'); }catch(e){} }
 
   var cards=[
     {l:"صافي البيع في الفترة",v:periodTotal,s:(from&&to?(arDate(from)+" إلى "+arDate(to)):"")+(periodDays?" · "+periodDays+" يوم حركة":""),src:"invoices.total − المرتجع"},
-    {l:"صافي البيع آخر يوم مسجل",v:lastDay?lastDay.total:null,s:lastDay?(arDate(lastDay.date)+" · "+(lastDay.invoices||[]).length+" بيع ومرتجع"):"",src:"days.total"},
+    {l:"صافي البيع آخر يوم مسجل",v:lastDay?dayTotal(lastDay.date):null,s:lastDay?(arDate(lastDay.date)+" · "+inv.filter(function(v){return isoD(v.date)===isoD(lastDay.date);}).length+" بيع ومرتجع"):"",src:"invoices.total (يوم واحد)"},
     {l:"صافي البيع آخر شهر",v:lastMonth?byM[lastMonth].t:null,s:lastMonth?(monthLabel(lastMonth)+" · "+byM[lastMonth].n+" بيع ومرتجع"):"",src:"invoices.total"},
     {l:"صافي البيع آخر 30 يوم حركة",v:last30.length?t30:null,s:last30.length?("من "+arDate(last30[0].date)+" إلى "+arDate(last30[last30.length-1].date)):"",src:"days.total"},
     {l:"متوسط قيمة الفاتورة (قبل المرتجع)",v:avgAll,s:(sold.length?sold.length+" فاتورة بيع":"")+" · المجموع ÷ العدد",src:"invoices.total"}
   ];
+  function dayTotal(dstr){ var k=isoD(dstr); if(!k) return null; return sumKnown(inv.filter(function(v){return isoD(v.date)===k;}),v=>signedSale(v)); }
   document.getElementById("salesKpis").innerHTML=cards.map(function(c){
     var val=(c.v===null||c.v===undefined)?na("لا يوجد ما يُحسب"):('<div class="val">'+money(c.v)+'</div>');
     return '<div class="kpi"><div class="lab">'+c.l+'</div>'+val+(c.s?'<div class="sub" title="'+esc(c.s)+'">'+esc(c.s)+'</div>':'')+'</div>';
   }).join("");
+  if(selfCheck==='period-equals-alltime'){
+    var kb=document.getElementById('salesKpis');
+    var wn=document.createElement('div');
+    wn.className='note warn';
+    wn.textContent='تنبيه بيانات: بطاقة «صافي البيع في الفترة» طلعت مساوية لإجمالي كل الزمن مع وجود '+outside+' فاتورة بتاريخ خارج الفترة — الفلتر محتاج مراجعة قبل الاعتماد على الرقم.';
+    kb.parentNode.insertBefore(wn, kb.nextSibling);
+  }
 
   // comparison
   var box=document.getElementById("salesCmp");
@@ -1029,10 +1063,15 @@ function kpiCard(o){
 function renderHome(){
   const meta=D.meta||{}, days=(D.days||[]).slice(), inv=D.invoices||[], cust=D.customers||[];
   const sum=function(a,f){return a.reduce(function(x,v){return x+(Number(f(v))||0);},0);};
-  const lastDay=days.length?days[0].date:null;
+  /* آخر يوم مسجل = أكبر تاريخ فعلي (ISO)، ومجموعه بيتحسب من الفواتير نفسها. */
+  const _daySorted=days.slice().sort(function(a,b){var x=isoD(a.date)||String(a.date),y=isoD(b.date)||String(b.date);return x<y?1:(x>y?-1:0);});
+  const lastDay=_daySorted.length?_daySorted[0].date:null;
+  /* نفس نافذة شاشة المبيعات: آخر 30 يوم حركة. */
+  const _PW=(window.HSBI_PERIOD&&window.HSBI_PERIOD.window())||{from:'',to:''};
+  const _winFrom=_PW.from||'', _winTo=_PW.to||'';
   const monthKey=lastDay?String(lastDay).slice(0,7):null;
   const monthInv=monthKey?inv.filter(function(v){return String(v.date||"").slice(0,7)===monthKey;}):[];
-  const asc=days.slice().sort(function(a,b){return a.date<b.date?-1:1;});
+  const asc=days.slice().sort(function(a,b){var x=isoD(a.date)||String(a.date),y=isoD(b.date)||String(b.date);return x<y?-1:(x>y?1:0);});
   const book=window.HSBI_ACCOUNTS?window.HSBI_ACCOUNTS.totals(D):null;
   const debt=book?book.closing:null;
   const debtors=book?book.debtors:0;
@@ -1040,7 +1079,7 @@ function renderHome(){
   const sh=D.inventory&&D.inventory.shortages?D.inventory.shortages:null;
   const payOK=!!meta.payments_available;
   const cards=[
-    {label:"صافي البيع",value:sumKnown(days,d=>d.total),sub:periodLabel(meta)+" · البيع ناقص المرتجع",spark:spark(asc.map(function(d){return d.total;}),"#0f3d5c")},
+    {label:"صافي البيع",value:sumKnown(days.filter(function(d){var k=isoD(d.date);return !k||(k>=_winFrom&&k<=_winTo);}),d=>d.total),sub:periodLabel(meta)+" · البيع ناقص المرتجع",spark:spark(asc.map(function(d){return d.total;}),"#0f3d5c")},
     {label:"أرصدة العملاء",value:debt,sub:book?(book.known+" عميل برصيد محسوب"+(book.unknown?" · "+book.unknown+" رصيدهم غير متاح":"")):"غير متاح"},
     (stockVal!=null?{label:"قيمة المخزون التقديرية",value:stockVal,sub:"الكمية × تكلفة الصنف — تقدير للمقارنة، مش قيمة بيع"}:{label:"قيمة المخزون التقديرية",na:true,sub:"الرصيد × تكلفة الصنف. مش موثوقة: الكميات والوحدات مش متسقة"}),
     (function(){var pm=(D.payments||[]).filter(function(p){return String(p.date||"").slice(0,7)===monthKey;});
@@ -1051,7 +1090,7 @@ function renderHome(){
       return {label:"تحصيلات الشهر",value:embSum+stdSum,sub:"مع الفواتير "+money(embSum)+" · سداد مستقل "+money(stdSum)}; })(),
     {label:"عملاء عليهم رصيد",count:book?book.debtors:null,sub:"من "+cust.length+" عميل · الرصيد موجب"},
     {label:"صافي البيع في الشهر",value:sumKnown(monthInv.filter(v=>v.kind==='sale'||v.kind==='saleback'),signedSale),sub:monthKey?(monthLabel(monthKey)+" · البيع ناقص المرتجع"):"—",spark:spark(asc.filter(function(d){return String(d.date).slice(0,7)===monthKey;}).map(function(d){return d.total;}),"#0f3d5c")},
-    {label:"صافي البيع آخر يوم مسجل",value:days.length?days[0].total:null,sub:lastDay?(arDate(lastDay)+" · البيع ناقص المرتجع"):"لا توجد بيانات",spark:spark(asc.slice(-14).map(function(d){return d.total;}),"#0f3d5c")},
+    {label:"صافي البيع آخر يوم مسجل",value:(function(){var k=isoD(lastDay);if(!k)return null;return sumKnown(inv.filter(function(v){return isoD(v.date)===k;}),signedSale);})(),sub:lastDay?(arDate(lastDay)+" · البيع ناقص المرتجع"):"لا توجد بيانات",spark:spark(asc.slice(-14).map(function(d){return d.total;}),"#0f3d5c")},
     (sh&&sh.available)?{label:"أصناف تحت الحد الأدنى",count:sh.count,sub:"من المخزون"}
          :{label:"أصناف تحت الحد الأدنى",na:true,sub:"لا يوجد عمود حد أدنى للأصناف"}
   ];
