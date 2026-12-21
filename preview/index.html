@@ -500,6 +500,10 @@ body:not([data-mode="owner"]) .owner-online-only{display:none!important}
   </section>
 
   <section id="t-sales" class="hide">
+    <div class="sales-search">
+      <input type="search" id="salesQ" placeholder="دوّر على عميل بالاسم أو الكود، أو برقم فاتورة" autocomplete="off" maxlength="80" aria-label="بحث في المبيعات">
+      <div id="salesQResults" class="sales-q-results" hidden></div>
+    </div>
     <div class="dash-kpis" id="salesKpis"></div>
     <div class="charts">
       <div class="panel"><h3>المبيعات بالشهر</h3><div class="chartbox2"><canvas id="salesMChart"></canvas></div></div>
