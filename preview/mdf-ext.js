@@ -544,7 +544,10 @@
                   const itemName = readVarSlot(page, sl.sOff, sl.endOff, 4, 'cp1256');
                   const unitName = readVarSlot(page, sl.sOff, sl.endOff, 5, 'cp1256');
                   const isOpening = typeRaw.indexOf('رصيد افتتاحي') >= 0;
-                  const kind = isOpening ? 'opening' : (/buy|شراء/i.test(typeRaw) ? 'buy' : (/sale|بيع|back/i.test(typeRaw) ? 'sale' : ''));
+                  const kind = isOpening ? 'opening'
+                    : (/back|مرتجع|رد/i.test(typeRaw) ? 'return'
+                      : (/buy|شراء/i.test(typeRaw) ? 'buy'
+                        : (/sale|بيع/i.test(typeRaw) ? 'sale' : '')));
                   if (invNum > 0) {
                     invoiceLines.push({ line_id: lineId, num: String(invNum), date, type_raw: typeRaw, kind, party_code: partyCode, item_code: itemCode, item_name: itemName, unit: unitName, unit_code: unitCode, qty, price, total: lineTotal, qty_base: qtyBase });
                     if (String(invNum) === '19134' && lineDiag.fixtureLines.length < 12) {
@@ -592,11 +595,24 @@
       /* اختيار أعمدة الكمية والسعر: بنجرّب كل زوج مرشّح ونقارن مجموعه بإجمالي الفاتورة
          من رأس الفاتورة (بيع أو شراء). بنقبل الزوج بس لو التطابق قوي، وإلا بنقول إننا
          ما قدرناش نحددهم بدل ما نطلّع أرقام غلط. */
+      /* المبلغ المعتمد للفاتورة = المطلوب (الإجمالي − الخصم)، مش مجموع السطور.
+         بنحتفظ بالاتنين عشان نقدر نعرض الخصم في سطر لوحده ونطابق على المطلوب. */
       const headerTotals = new Map();
+      const headerGross = new Map();
+      const headerDiscount = new Map();
+      const headerPaid = new Map();
       const addHeader = (h) => {
         if (!h || h.number == null) return;
-        const t = Number(h.total != null ? h.total : h.creditor);
-        if (Number.isFinite(t)) headerTotals.set(String(h.number), (headerTotals.get(String(h.number)) || 0) + t);
+        const k = String(h.number);
+        const gross = Number(h.total);
+        const disc = Number(h.discount);
+        let net = Number(h.debtor);
+        if (!Number.isFinite(net)) net = (Number.isFinite(gross) ? gross : 0) - (Number.isFinite(disc) ? disc : 0);
+        if (Number.isFinite(net)) headerTotals.set(k, (headerTotals.get(k) || 0) + net);
+        if (Number.isFinite(gross)) headerGross.set(k, (headerGross.get(k) || 0) + gross);
+        if (Number.isFinite(disc)) headerDiscount.set(k, (headerDiscount.get(k) || 0) + disc);
+        const paid = Number(h.creditor);
+        if (Number.isFinite(paid)) headerPaid.set(k, (headerPaid.get(k) || 0) + paid);
       };
       structuredSaleInvoices.forEach(addHeader);
       structuredBuyInvoices.forEach(addHeader);
@@ -608,15 +624,41 @@
         perInv.set(r.num, (perInv.get(r.num) || 0) + r.qty * r.price);
       }
       let vHit = 0, vTot = 0;
+      const verifySamples = [];
       for (const [n, sum] of perInv) {
-        const h = headerTotals.get(n);
-        if (!Number.isFinite(h) || h <= 0) continue;
+        const net = headerTotals.get(n);
+        if (!Number.isFinite(net) || net <= 0) continue;
         vTot++;
-        if (Math.abs(sum - h) <= Math.max(1, h * 0.02)) vHit++;
+        const disc = headerDiscount.get(n) || 0;
+        const ok = Math.abs((sum - disc) - net) <= Math.max(1, net * 0.02);
+        if (ok) vHit++;
+        else if (verifySamples.length < 5) verifySamples.push({ number: n, linesSum: Math.round(sum * 100) / 100, discount: Math.round(disc * 100) / 100, net: Math.round(net * 100) / 100, diff: Math.round((sum - disc - net) * 100) / 100 });
       }
-      const verify = { invoicesChecked: vTot, invoicesMatched: vHit, ratio: vTot ? Math.round(vHit / vTot * 1000) / 1000 : 0 };
+      const verify = { invoicesChecked: vTot, invoicesMatched: vHit, ratio: vTot ? Math.round(vHit / vTot * 1000) / 1000 : 0, basis: 'المطلوب = مجموع السطور − الخصم' };
       const chosen = { accepted: verify.ratio >= 0.6, ratio: verify.ratio, tot: vTot };
-      const lineOut = { sale: [], buy: [], opening: [], confidence: verify.ratio, matchedInvoices: vTot, verify: verify };
+      const lineOut = { sale: [], buy: [], opening: [], returns: [], confidence: verify.ratio, matchedInvoices: vTot, verify: verify };
+      /* ملخّص كل فاتورة: إجمالي · خصم · مطلوب · مدفوع · متبقي — من رأس الفاتورة نفسه. */
+      const invSummary = [];
+      const seenHdr = new Set();
+      structuredSaleInvoices.concat(structuredBuyInvoices).forEach(function (h) {
+        if (!h || h.number == null) return;
+        const k = String(h.number) + '|' + String(h.date) + '|' + (h.customer_code || h.supplier_code || '');
+        if (seenHdr.has(k)) return;
+        seenHdr.add(k);
+        const gross = Number(h.total), disc = Number(h.discount);
+        const net = Number.isFinite(Number(h.debtor)) ? Number(h.debtor) : ((Number.isFinite(gross) ? gross : 0) - (Number.isFinite(disc) ? disc : 0));
+        const paid = Number(h.creditor);
+        invSummary.push({
+          number: k.split('|')[0], date: h.date || '',
+          kind: h.type ? (String(h.type).indexOf('back') >= 0 ? 'return' : 'sale') : 'buy',
+          party_code: h.customer_code != null ? h.customer_code : h.supplier_code,
+          gross: Number.isFinite(gross) ? Math.round(gross * 100) / 100 : null,
+          discount: Number.isFinite(disc) ? Math.round(disc * 100) / 100 : null,
+          net: Math.round(net * 100) / 100,
+          paid: Number.isFinite(paid) ? Math.round(paid * 100) / 100 : null,
+          remaining: Number.isFinite(paid) ? Math.round((net - paid) * 100) / 100 : null
+        });
+      });
       /* أرقام الفواتير ممكن تتكرر بين البيع والشراء، فبنرجّح اللي تاريخه مطابق لتاريخ السطر. */
       const normDate = (d) => String(d || '').replace(/\//g, '-').slice(0, 10);
       const buyByNum = new Map(), saleByNum = new Map();
@@ -641,6 +683,7 @@
           if (r.kind === 'opening') { lineOut.opening.push(row); continue; }
           if (r.kind === 'buy') { lineOut.buy.push(row); buySeen.add(String(r.num)); continue; }
           if (r.kind === 'sale') { lineOut.sale.push(row); saleSeen.add(String(r.num)); continue; }
+          if (r.kind === 'return') { lineOut.returns = lineOut.returns || []; lineOut.returns.push(row); continue; }
           const info = pickHeader(r);
           if (!info) { lineStats.unmatchedLines++; continue; }
           if (info.kind === 'buy') { lineOut.buy.push(row); buySeen.add(String(r.num)); }
@@ -757,6 +800,7 @@
         item_packing: structuredItemPacking,
         invoice_lines: lineOut,
         invoice_lines_layout: { qty: 112, price: 120, total: 128, qty_base: 152, item_code: 24, unit_code: 28, number: 8, line_id: 4, party_code: 16, verify: verify },
+        invoice_summary: invSummary,
         item_opening: Object.keys(itemOpening).map(function (k) { return itemOpening[k]; }),
         invoice_lines_stats: lineStats,
         invoice_line_fixture: lineDiag.fixture,
@@ -795,6 +839,6 @@
   root.HSBI_MDF_EXT = {
     extractFromFile,
     extractFromUint8,
-    version: '3.0.1-acceptance',
+    version: '3.2.0-returns',
   };
 })(typeof window !== 'undefined' ? window : globalThis);
