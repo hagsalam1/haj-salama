@@ -7,11 +7,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta charset="utf-8">
 <link rel="icon" type="image/jpeg" href="logo.jpg">
-<link rel="stylesheet" href="fonts.css">
-<script defer src="numfmt.js"></script>
-<script defer src="zip-inspect.js"></script>
-<script defer src="fitnum.js"></script>
-<script defer src="theme.js"></script>
+<script defer src="app.min.js?v=1"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>الحاج سلامة للمجمدات — التحليلات</title>
 <style>
@@ -383,10 +379,7 @@ body:not([data-mode="owner"]) .owner-online-only{display:none!important}
 .stmt-total td{background:rgba(11,42,74,.06)}
 @media(max-width:520px){.hero-bal{font-size:28px}.inv-3 b{font-size:13px}}
 </style>
-<link rel="stylesheet" href="classic.css">
-<link rel="stylesheet" href="home-v2.css">
-<link rel="stylesheet" href="tabs.css">
-<link rel="stylesheet" href="design.css?v=78">
+<link rel="stylesheet" href="app.min.css?v=1">
 </head>
 <body data-mode="gate">
 <svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true"><symbol id="hsbi-i-home" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol><symbol id="hsbi-i-sales" viewBox="0 0 24 24"><path d="M3 3v18h18M7 16l4-5 4 2 6-7"/></symbol><symbol id="hsbi-i-profit" viewBox="0 0 24 24"><path d="M12 3v18m5-14H9.5a3.5 3.5 0 0 0 0 7h5a3 3 0 0 1 0 6H6"/></symbol><symbol id="hsbi-i-invoices" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7m-7 4h7"/></symbol><symbol id="hsbi-i-customers" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3"/><path d="M5 21v-2a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v2"/></symbol><symbol id="hsbi-i-ageing" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></symbol><symbol id="hsbi-i-reports" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM8 16v-3m4 3V8m4 8v-5"/></symbol><symbol id="hsbi-i-inventory" viewBox="0 0 24 24"><path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4m-9 4v10"/></symbol><symbol id="hsbi-i-upload" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 15v5h16v-5"/></symbol><symbol id="hsbi-i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="5.5"/><path d="M15 15l5 5"/></symbol><symbol id="hsbi-i-loginlog" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM8 9h8m-8 4h8m-8 4h4"/></symbol><symbol id="hsbi-i-purchases" viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.5 12h11L21 7H6"/></symbol><symbol id="hsbi-i-vault" viewBox="0 0 24 24"><rect x="3" y="10" width="18" height="11" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3"/></symbol><symbol id="hsbi-i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2"/></symbol></svg>
@@ -394,7 +387,7 @@ body:not([data-mode="owner"]) .owner-online-only{display:none!important}
 <section class="owner-gate" id="ownerGate" aria-labelledby="ownerLoginTitle">
   <div class="owner-card">
     <div class="owner-theme"><button type="button" data-theme-switch aria-pressed="false">الوضع الليلي</button></div>
-    <img src="logo.jpg" alt="الحاج سلامة للمجمدات" width="92" height="79">
+    <img loading="lazy" src="logo.jpg" alt="الحاج سلامة للمجمدات" width="92" height="79">
     <p class="hint">الحاج سلامة للمجمدات</p>
     <h1 id="ownerLoginTitle">دخول المالك</h1>
     <p id="ownerGateDescription">سجّل بحساب المالك عشان تفتح النسخ المحفوظة.</p>
@@ -424,7 +417,7 @@ body:not([data-mode="owner"]) .owner-online-only{display:none!important}
   </div>
 </section>
 <div class="app">
-<header class="mast"><div class="mast-brand"><img src="logo.jpg" alt="" width="40" height="40"><div class="mast-brand-copy"><b class="mast-name">الحاج سلامة للمجمدات</b><span class="mast-caption">منصة الرقابة والتحليل</span><span class="mast-updated" id="mastUpdated"></span></div></div><div class="mast-actions">
+<header class="mast"><div class="mast-brand"><img loading="lazy" src="logo.jpg" alt="" width="40" height="40"><div class="mast-brand-copy"><b class="mast-name">الحاج سلامة للمجمدات</b><span class="mast-caption">منصة الرقابة والتحليل</span><span class="mast-updated" id="mastUpdated"></span></div></div><div class="mast-actions">
   <button class="mast-button" type="button" data-theme-switch aria-pressed="false">الوضع الليلي</button>
   <button class="mast-button hide" id="ownerExit" type="button">خروج</button><button class="mast-button hide" id="ownerOpenLogin" type="button">دخول المالك</button>
   
@@ -674,71 +667,4 @@ body:not([data-mode="owner"]) .owner-online-only{display:none!important}
 <div id="printDemo"></div>
 
 
-<script defer src="ingest-hosted.js"></script>
-<script defer src="backup-hosted.js"></script>
-<script defer src="hosted-start.js"></script>
-<script defer src="snapshot.js"></script>
-<script defer src="dataset.js"></script>
-<script defer src="owner-login.js"></script>
-<script defer src="export.js"></script>
-<script defer src="profit.js"></script>
-<script defer src="search.js"></script>
-<script defer src="names.js"></script>
-<script defer src="accounts.js"></script>
-<script defer src="team.js"></script>
-<script defer src="excel-import.js"></script>
-<script defer src="report.js"></script>
-<script defer src="tafqeet.js"></script>
-<script defer src="report-pdf.js"></script>
-<script defer src="report-ui.js"></script>
-<script defer src="xlsx-export.js"></script>
-<script defer src="vendor/chart.umd.min.js"></script>
-<script defer src="chart-setup.js"></script>
-<script defer src="followups.js"></script>
-<script defer src="dashboard.js"></script>
-<script defer src="live.js?v=1"></script>
-<script defer src="cats.js?v=1"></script>
-<script defer src="coverage.js?v=1"></script>
-<script defer src="customers.js?v=4"></script>
-<script defer src="suppliers.js?v=23"></script>
-<script defer src="pricelist.js?v=42"></script>
-<script defer src="reps.js?v=25"></script>
-<script defer src="warehouse.js?v=30"></script>
-<script defer src="declutter.js?v=38"></script>
-<script defer src="tabguard.js?v=25"></script>
-<script defer src="areas-ui.js"></script>
-<script defer src="accounting-areas.js"></script>
-<script defer src="decision.js"></script>
-<script defer src="decision-engine.js"></script>
-<script defer src="review.js"></script>
-<script defer src="collections.js"></script>
-<script defer src="activity.js"></script>
-<script defer src="prices.js"></script>
-<script defer src="compare.js"></script>
-<script defer src="deep.js"></script>
-<script defer src="alerts.js"></script>
-<script defer src="smart-hub.js"></script>
-<script defer src="pro-features.js"></script>
-<script defer src="advanced-analytics.js"></script>
-<script defer src="opening-balances.js"></script>
-<script defer src="sync-diff.js"></script>
-<script defer src="backup-policy.js"></script>
-<script defer src="assistant-local.js"></script>
-<script defer src="whatif.js"></script>
-<script defer src="source-coverage.js"></script>
-<script defer src="team-ui.js"></script>
-<script defer src="excel-ui.js"></script>
-<script defer src="workboard-hosted.js"></script>
-<script defer src="owner-hosted.js"></script>
-<script defer src="local-vault.js"></script>
-<script defer src="local-vault-ui.js"></script>
-<script defer src="pwa.js"></script>
-<script defer src="hs-bak.js"></script>
-<script defer src="schema-guard.js"></script>
-<script defer src="notes-local.js"></script>
-<script defer src="treasury.js"></script>
-<script defer src="reps-local.js"></script>
-<script defer src="dataset-cache.js"></script>
-<script defer src="home-v2.js"></script>
-<script defer src="navlinks.js"></script>
 </body></html>
