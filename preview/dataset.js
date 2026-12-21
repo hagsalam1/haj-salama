@@ -200,6 +200,59 @@
       inv.stale={available:true,rows,count:rows.length,window_days:60,
         note:'الراكد: صنف عنده رصيد ومفيش له بيع في آخر 60 يوم، أو مفيش له بيع مسجّل خالص.'};
     }
+    /* ---------- المخزون من جدول الحركة (زي برنامج حساباتي) ----------
+       البرنامج: رصيد الصنف = item.OpeningBalance + Σ(item_in − item_oute) من جدول invoice،
+       مع استثناء الأصناف الخدمية (item_categorey = «خدمة»). بنحسبه من سطور الحركة المستخرجة:
+       افتتاحي (+) · شراء (+) · بيع (−) · مرتجع بيع (+) · مرتجع شراء (−).
+       لو السطور مش موجودة، بنسيب أرصدة جدول inventory ونقول إن مصدرها مختلف. */
+    (function buildMovementStock(){
+      const ext=raw.ext||{};
+      const lines=ext.invoice_lines||{};
+      const opening=Array.isArray(ext.item_opening)?ext.item_opening:[];
+      const packing=Array.isArray(ext.item_packing)?ext.item_packing:[];
+      const hasLines=(lines.sale&&lines.sale.length)||(lines.buy&&lines.buy.length)||(lines.opening&&lines.opening.length)||(lines.returns&&lines.returns.length);
+      if(!hasLines)return;
+      const cat=new Map();packing.forEach(p=>{if(p&&p.code!=null)cat.set(String(p.code),String(p.category||''));});
+      const acc=new Map();
+      const add=(r,delta)=>{ if(!r||r.item_code==null)return; const k=String(r.item_code);
+        const o=acc.get(k)||{code:r.item_code,name:r.item_name||('صنف '+k),unit:r.unit||'',qty:0,in:0,out:0};
+        const q=Number(r.qty); if(!Number.isFinite(q))return;
+        o.qty+=delta*q; if(delta>0)o.in+=q; else o.out+=q; acc.set(k,o); };
+      /* الافتتاحي من سطور «رصيد افتتاحي» نفسها — item_opening مشتق منها، فلو جمعنا
+         الاتنين يبقى الافتتاحي مضاعف. */
+      (lines.opening||[]).forEach(r=>add(r,1));
+      (lines.buy||[]).forEach(r=>add(r,1));
+      (lines.sale||[]).forEach(r=>add(r,-1));
+      (lines.returns||[]).forEach(r=>{ const t=String(r.statement||r.type_raw||''); add(r, /buy|شراء/i.test(t)?-1:1); });
+      const rows=[];let services=0;
+      acc.forEach(o=>{
+        const c=String(o.code);
+        if(cat.get(c)==='خدمة'){services++;return;}
+        rows.push({code:o.code,name:o.name,unit:o.unit,store:'',qty:Math.round(o.qty*1000)/1000,value:null,moved_in:Math.round(o.in*1000)/1000,moved_out:Math.round(o.out*1000)/1000});
+      });
+      rows.sort((a,b)=>(b.qty||0)-(a.qty||0));
+      inv.balances={available:true,rows,count:rows.length,source:'movement',services_excluded:services,
+        note:'الرصيد = افتتاحي الصنف + Σ(داخل − خارج) من سطور الحركة، مع استثناء الأصناف الخدمية. مجمّع على كل الفروع لأن سطر الحركة في النسخة مفيهوش فرع.'};
+    })();
+
+    /* ---------- التكلفة المسجّلة على سطر البيع ----------
+       البرنامج بيخزّن price_buy وقت الحفظ، والربح بيتحسب بيه مش بسعر النهارده.
+       لو سطر من المستندات مش جاي بتكلفة، وبنكملها من سطر الحركة اللي اتأكد
+       بمعادلة الربح (profit = (price − price_buy) × qty) — بنحطها بس لو ناقصة. */
+    (function fillRecordedCost(){
+      const ext=raw.ext||{}, cal=ext.price_buy_calibration;
+      if(!cal||!cal.confident)return;
+      const L=ext.invoice_lines||{}, map=new Map();
+      ['sale','returns'].forEach(k=>((L[k])||[]).forEach(r=>{ if(r&&r.price_buy!=null&&r.item_code!=null)map.set(String(r.num)+'|'+String(r.item_code),r.price_buy); }));
+      if(!map.size)return;
+      let filled=0;
+      for(const v of rows){ if(!v||!Array.isArray(v.lines))continue;
+        for(const l of v.lines){ if(!l||l.price_buy!=null||l.item_code==null)continue;
+          const pb=map.get(String(v.number)+'|'+String(l.item_code));
+          if(pb!=null){ l.price_buy=pb; filled++; } } }
+      if(filled)meta.price_buy_filled_from_ext=filled;
+    })();
+
     const payQualified=Array.isArray(raw.payments)&&raw.payments.length>0&&payments.every(p=>finite(p.amount));
     const warnings=Array.isArray(meta.warnings)?meta.warnings.slice():[];
     if(!cutoff)warnings.push('تاريخ الباك أب غير موجود في اسم الملف؛ نهاية الفترة من آخر تاريخ فاتورة مسجل، ولا يمكن التحقق من السطور بعد تاريخ النسخة.');
