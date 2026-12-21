@@ -433,3 +433,22 @@ header.mast #pageTitle{max-width:100%!important;overflow:hidden!important;text-o
 .reps-head b{font-size:15px;font-weight:900;color:var(--dn-ink)}
 .reps-list{display:grid;gap:10px}
 @media(min-width:701px){.reps-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* ================= تخفيف: سطر «تفاصيل» ================= */
+.dn-more{margin:12px 0 0;border:1px dashed var(--dn-line);border-radius:14px;background:transparent}
+.dn-more>summary{cursor:pointer;list-style:none;padding:11px 14px;font-size:13px;font-weight:800;color:var(--dn-mut)}
+.dn-more>summary::-webkit-details-marker{display:none}
+.dn-more>summary::before{content:"▸";color:var(--dn-gold);margin-inline-end:7px}
+.dn-more[open]>summary::before{content:"▾"}
+.dn-more[open]>summary{border-bottom:1px solid var(--dn-line)}
+.dn-more>*:not(summary){margin:0 10px 10px}
+/* المخازن */
+.wh-note{font-size:11.5px;font-weight:700;color:var(--dn-mut);margin:0 0 10px}
+.wh-list{display:grid;gap:10px}
+@media(min-width:701px){.wh-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.wh-rows{display:grid;gap:2px;margin:10px 0}
+.wh-row{display:grid;grid-template-columns:1.6fr .6fr .8fr 1fr .9fr;gap:6px;align-items:center;padding:9px 2px;border-bottom:1px solid var(--dn-line);font-size:12.5px}
+.wh-n{font-weight:800;color:var(--dn-ink)}
+.wh-u,.wh-d{color:var(--dn-mut);font-weight:700}
+.wh-q,.wh-p{font-variant-numeric:tabular-nums;font-weight:900;color:var(--dn-ink);direction:ltr;text-align:start}
+@media(max-width:520px){.wh-row{grid-template-columns:1.4fr .5fr .7fr .9fr;font-size:11.5px}.wh-p{display:none}}
