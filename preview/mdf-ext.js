@@ -57,6 +57,51 @@
     return ((lo >>> 16) | ((hi & 0xFFFF) << 16)) >>> 0;
   }
 
+
+  /* تشخيص سجل خام: بنطلّع تخطيط السجل زي ما هو (طول ثابت، عدد أعمدة، NULL bitmap،
+     مصفوفة إزاحات المتغيرات) وكل المرشّحين الرقميين على كل محاذاة ممكنة.
+     الهدف: نفك التخطيط بمقارنة سجلات معروفة القيم، مش بتخمين سلوتات. */
+  function recordDiag(page, sOff, endOff) {
+    const len = endOff - sOff;
+    if (len < 8) return null;
+    const dv = new DataView(page.buffer, page.byteOffset + sOff, len);
+    const fixedLen = dv.getUint16(2, true);
+    const out = { rLen: len, fixedLen, statusA: page[sOff], statusB: page[sOff + 1] };
+    if (fixedLen + 4 <= len) {
+      out.nc = dv.getUint16(fixedLen, true);
+      const nb = Math.ceil((out.nc || 0) / 8);
+      out.nbLen = nb;
+      out.varPos = fixedLen + 2 + nb;
+      if (out.varPos + 2 <= len) {
+        out.nvar = dv.getUint16(out.varPos, true);
+      }
+    }
+    const vars = [];
+    for (let vi = 0; vi < 12; vi++) vars.push(String(readVarSlot(page, sOff, endOff, vi, 'cp1256') || ''));
+    out.vars = vars;
+    const fl = Math.min(fixedLen > 4 && fixedLen <= len ? fixedLen : len, len);
+    const dbl = [], ints = [], mny = [];
+    for (let off = 4; off + 8 <= fl; off += 2) {
+      const d = dv.getFloat64(off, true);
+      if (Number.isFinite(d) && Math.abs(d) > 0.0001 && Math.abs(d) < 1e9) dbl.push([off, Math.round(d * 10000) / 10000]);
+      const hi = dv.getInt32(off, true), lo = dv.getUint32(off + 4, true);
+      const m = Math.round(((hi * 4294967296) + lo) / 10000 * 100) / 100;
+      if (Number.isFinite(m) && m !== 0 && Math.abs(m) < 1e9) mny.push([off, m]);
+    }
+    for (let off = 4; off + 4 <= fl; off += 2) {
+      const i = dv.getInt32(off, true);
+      if (i !== 0 && Math.abs(i) < 1e9) ints.push([off, i]);
+    }
+    out.doubles = dbl.slice(0, 40);
+    out.moneys = mny.slice(0, 24);
+    out.ints = ints.slice(0, 40);
+    let hex = '';
+    const cap = Math.min(len, 200);
+    for (let bi = 0; bi < cap; bi++) hex += ('0' + page[sOff + bi].toString(16)).slice(-2);
+    out.hex = hex;
+    return out;
+  }
+
   function parseRecordStrings(page, sOff, endOff) {
     const len = endOff - sOff;
     if (len < 6) return [];
@@ -300,7 +345,8 @@
          والأرقام (كمية/سعر) في الجزء الثابت من السجل. بنجمع كل القيم الرقمية المرشّحة
          وبعدين نختار الزوج (كمية، سعر) اللي مجموعه يطابق إجمالي الفواتير — مفيش تخمين. */
       const invoiceLines = [];
-      const lineDiag = { seen: 0, short: 0, noNum: 0, sample: [], sampleOk: [] };
+      const lineDiag = { seen: 0, short: 0, noNum: 0, sample: [], sampleOk: [], fixture: null };
+      const itemDiag = [];
       for (const name of tableMeta.keys()) tables[name] = [];
       pageIdx = 0;
       while (pageIdx < nPages) {
@@ -367,8 +413,18 @@
                   });
                 }
               }
-            } else if (tname === 'item') {
+            } else if (/^(item|items|asnaf|sanf|goods|stock|store_item)$/i.test(tname)) {
               const rLen = sl.endOff - sl.sOff;
+              /* تشخيص الأصناف: بنمسك سجلات فيها «الفيروز» أو كود 102 لأنها نقطة القبول المعروفة. */
+              if (itemDiag.length < 14) {
+                const d = recordDiag(page, sl.sOff, sl.endOff);
+                if (d) {
+                  const txt = d.vars.join(' ');
+                  const isTarget = txt.indexOf('الفيروز') >= 0 || d.vars.indexOf('102') >= 0 || d.ints.some(function (p) { return p[1] === 102; });
+                  if (isTarget) itemDiag.unshift({ table: tname, hit: true, d: d });
+                  else if (itemDiag.length < 8) itemDiag.push({ table: tname, hit: false, d: d });
+                }
+              }
               if (rLen >= 49) {
                 const rdv = new DataView(page.buffer, page.byteOffset + sl.sOff, rLen);
                 if (rdv.getUint16(2, true) === 49) {
@@ -474,6 +530,9 @@
                     let hex = '';
                     const cap = Math.min(rLen, 120);
                     for (let bi = 0; bi < cap; bi++) hex += ('0' + page[sl.sOff + bi].toString(16)).slice(-2);
+                    if (!lineDiag.fixture && String(rec.num) === '19134') {
+                      lineDiag.fixture = recordDiag(page, sl.sOff, sl.endOff);
+                    }
                     lineDiag.sampleOk.push({
                       num: rec.num, date: rec.date, item: rec.item, unit: rec.unit,
                       rLen, fixedLen, vars,
@@ -687,6 +746,8 @@
         invoice_lines: lineOut,
         invoice_lines_offsets: chosen ? { qty: chosen.qi, price: chosen.pi, confidence: Math.round(chosen.ratio * 1000) / 1000, invoices: chosen.tot, accepted: !!chosen.accepted } : null,
         invoice_lines_stats: lineStats,
+        invoice_line_fixture: lineDiag.fixture,
+        item_stats: { records: itemDiag, tables: catalog.filter(function (c) { return /item|asnaf|sanf|goods|stock/i.test(c.name || ''); }) },
         item_packing_summary: { total: structuredItemPacking.length, withPacking: structuredItemPacking.filter(x => x.has_packing).length, withoutPacking: structuredItemPacking.filter(x => !x.has_packing).length },
         note: 'تمت قراءة فهرس النظام الكامل لـ SQL Server (sysschobjs + sysrowsets + sysallocunits) بدون أي أرقام جداول ثابتة. الأعمدة الرقمية غير الموثّقة لا يتم تخمين معناها.',
       };
@@ -712,6 +773,6 @@
   root.HSBI_MDF_EXT = {
     extractFromFile,
     extractFromUint8,
-    version: '2.3.0-full-items-packing',
+    version: '2.4.0-record-layout-diag',
   };
 })(typeof window !== 'undefined' ? window : globalThis);
