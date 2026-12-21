@@ -19,6 +19,8 @@
   const norm=(x)=>root.HSBI_NAMES?root.HSBI_NAMES.norm(x):fold(x);
   const money=(n)=>root.HSBI_FMT_MONEY?root.HSBI_FMT_MONEY(n):(Number.isFinite(Number(n))?String(Number(n)):NA);
   const count=(n)=>Number.isFinite(Number(n))?Number(n).toLocaleString('en-US'):NA;
+  /* الكميات مش فلوس: لازم تتكتب «وحدة» مش «ج.م». */
+  const qty=(n)=>{const v=Number(n);return Number.isFinite(v)?(Math.round(v*100)/100).toLocaleString('en-US'):NA;};
   const valid=(x)=>x!=null&&x!==''&&Number.isFinite(Number(x));
   const date=(x)=>root.HSBI_REPORT&&root.HSBI_REPORT.date?root.HSBI_REPORT.date(x):String(x||'');
 
@@ -311,24 +313,37 @@
       return out('أكبر 5 أصناف بالقيمة: '+rows.map((r,i)=>(i+1)+'. '+r.name+' — '+money(r.value)).join(' · '),'من أصناف الفواتير وقيمتها','prices');
     }
     if(key==='ageing'){
-      const A=root.HSBI_ACCOUNTS, D2=D;
-      const last=(D2.invoices||[]).reduce(function(m,v){if(v&&v.customer_code!=null){var k=String(v.customer_code);if(!m[k]||String(v.date)>m[k])m[k]=String(v.date);}return m;},{});
-      const book=A&&A.totals?A.totals(D2):null;
-      const rows=(D2.customers||[]).map(function(c){
+      var A=root.HSBI_ACCOUNTS, D2=D;
+      var last=(D2.invoices||[]).reduce(function(m,v){if(v&&v.customer_code!=null){var k=String(v.customer_code);if(!m[k]||String(v.date)>m[k])m[k]=String(v.date);}return m;},{});
+      var book=A&&A.totals?A.totals(D2):null;
+      /* من غير رصيد أول المدة مفيش رصيد محسوب. قبل كده كانت الأشرطة بتطلع صفر
+         وتبان كأن محدش مديون، وده كلام غلط. */
+      if(!book||!book.known)return out('الرصيد غير متاح: مفيش سجل رصيد أول المدة في النسخة، فمش ممكن نحسب أعمار الديون. حمّل نسخة فيها أرصدة أول المدة.','محتاج جدول رصيد أول المدة لكل عميل','customers');
+      var rows=(D2.customers||[]).map(function(c){
         var k=String(c.code), acc=A&&A.account?A.account(D2,k):null;
         var bal=acc&&acc.closing!=null?acc.closing:null;
         return {code:k,name:c.name||k,balance:bal,last:last[k]||c.last_purchase||''};
       }).filter(function(r){return r.balance!=null&&r.balance>0;});
       var end=String((D.meta||{}).period_to||'');
-      var buckets=[['0–30',0,30,0,0],['31–60',31,60,0,0],['61–90',61,90,0,0],['أكتر من 90',91,100000,0,0]];
+      /* شريحة خامسة لمن مفيش له تاريخ شراء مسجل: ما ينفعش ينزل في «أكتر من 90» بالغلط. */
+      var buckets=[['0–30',0,30,0,0],['31–60',31,60,0,0],['61–90',61,90,0,0],['أكتر من 90',91,1e9,0,0],['غير معروف',null,null,0,0]];
       rows.forEach(function(r){
-        var d=r.last?Math.round((Date.parse(end+'T00:00:00Z')-Date.parse(r.last+'T00:00:00Z'))/86400000):null;
-        var b=buckets[buckets.length-1];
-        for(var i=0;i<buckets.length;i++){if(d!=null&&d>=buckets[i][1]&&d<=buckets[i][2]){b=buckets[i];break;}}
+        var d=(r.last&&end)?Math.round((Date.parse(end+'T00:00:00Z')-Date.parse(r.last+'T00:00:00Z'))/86400000):null;
+        var b;
+        if(d==null||!Number.isFinite(d))b=buckets[4];
+        else{
+          if(d<0)d=0;
+          b=buckets[3];
+          for(var i=0;i<4;i++){if(d>=buckets[i][1]&&d<=buckets[i][2]){b=buckets[i];break;}}
+        }
         b[3]++; b[4]+=r.balance;
       });
-      var txt=buckets.map(function(b){return b[0]+' يوم: '+count(b[3])+' عميل · '+money(b[4]);}).join('\n');
-      return out('أعمار ديون العملاء (الرصيد الموجب فقط):\n'+txt,'من آخر تاريخ شراء لكل عميل ورصيده المحسوب','ageing');
+      var shown=buckets.filter(function(b){return b[3]>0;});
+      if(!shown.length)return out('مفيش عميل رصيده موجب في النسخة، فمفيش أعمار ديون تتحسب.','من آخر تاريخ شراء لكل عميل ورصيده المحسوب','ageing');
+      var txt=shown.map(function(b){return b[0]+(b[0]==='غير معروف'?'':' يوم')+': '+count(b[3])+' عميل · '+money(b[4]);}).join('\n');
+      return out('أعمار ديون العملاء (على الرصيد المتاح):\n'+txt+
+        (book.unknown?('\nو'+count(book.unknown)+' عميل رصيدهم '+NA+' (مفيش رصيد أول المدة له).'):''),
+        'من آخر تاريخ شراء لكل عميل ورصيده المحسوب','ageing');
     }
     if(key==='reps'){
       var R=root.HSBI_REPS&&root.HSBI_REPS.cached?root.HSBI_REPS.cached():null;
@@ -342,7 +357,7 @@
       var inv2=D.inventory||{}, src=(inv2.balances&&Array.isArray(inv2.balances.rows))?inv2.balances.rows:(inv2.rows||inv2.items||[]);
       var rows2=src.filter(function(r){return Number(r.qty)<0;});
       if(!rows2.length)return out('مفيش أصناف برصيد سالب في النسخة المعروضة.','من حركة المخزون','inventory');
-      var head=rows2.slice(0,6).map(function(r){return (r.name||r.code)+': '+money(r.qty);}).join('\n');
+      var head=rows2.slice(0,6).map(function(r){return (r.name||r.code)+': '+qty(r.qty)+' وحدة';}).join('\n');
       return out('أصناف برصيد سالب: '+count(rows2.length)+'\n'+head+(rows2.length>6?'\n…والباقي في شاشة المخازن':'')+'','من حركة المخزون (افتتاحي + شراء − بيع + مرتجع)','inventory');
     }
     if(key==='prevperiod'){
