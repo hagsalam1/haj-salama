@@ -119,7 +119,7 @@
   function checkCostProfit(d) {
     var ext = (d && d.ext) || {};
     var cal = ext.price_buy_calibration || null;
-    var withCost = 0, total = 0, profit = 0, unknown = 0;
+    var withCost = 0, total = 0, profit = 0, unknown = 0, placeholder = 0;
     var list = allInvoices(d);
     for (var i = 0; i < list.length; i++) {
       var v = list[i];
@@ -129,6 +129,8 @@
         total++;
         var pb = Number(l.price_buy);
         if (!isFinite(pb) || pb <= 0) { unknown++; continue; }
+        /* البرنامج بيكتب 590 على سطور كتير كقيمة بديلة — مش تكلفة، فمش بتدخل الربح. */
+        if (pb === 590) { placeholder++; continue; }
         withCost++;
         var amt = Number(l.line_total != null ? l.line_total : (Number(l.qty) || 0) * (Number(l.price) || 0));
         if (isFinite(amt)) profit += (v.kind === 'saleback' ? -1 : 1) * (amt - pb * (Number(l.qty) || 0));
@@ -137,11 +139,11 @@
     var pct = total ? Math.round(withCost / total * 1000) / 10 : 0;
     var calTxt = cal
       ? (cal.confident ? ('معادلة الربح متحققة على ' + cal.matched + ' من ' + cal.total + ' سطر (' + Math.round((cal.rate || 0) * 100) + '%) — التكلفة مقروءة من السطر.')
-        : ('معادلة الربح مش متحققة (' + (cal.total || 0) + ' سطر متاح) — التكلفة مش مؤكدة.'))
+        : ('معادلة الربح مش متحققة (' + (cal.total || 0) + ' سطر متاح) — التكلفة مش مؤكدة.' + (cal.reject ? (' السبب: ' + cal.reject) : '') + (cal.plausible_rate != null ? (' · تكلفة منطقية في ' + Math.round(cal.plausible_rate * 100) + '% من السطور') : '')))
       : 'مفيش معايرة تكلفة في النسخة دي.';
     return [
       '٥) التكلفة والربح: ' + calTxt,
-      '   سطور بيع بتكلفة مسجّلة: ' + withCost + ' من ' + total + ' (' + pct + '%)' + (unknown ? (' · ' + unknown + ' سطر تكلفته غير متاحة') : ''),
+      '   سطور بيع بتكلفة مسجّلة: ' + withCost + ' من ' + total + ' (' + pct + '%)' + (unknown ? (' · ' + unknown + ' سطر تكلفته غير متاحة') : '') + (placeholder ? (' · ' + placeholder + ' سطر بتكلفة 590 (قيمة بديلة في البرنامج، مستثناة من الربح)') : ''),
       withCost ? ('   مجمل الربح من التكلفة المسجّلة: ' + fmt(profit) + ' (قبل خصم الفاتورة، والمرتجعات بالسالب)') : ''
     ].filter(Boolean).join('\n');
   }
