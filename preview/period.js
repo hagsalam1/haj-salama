@@ -5,7 +5,7 @@
 (function (root) {
   'use strict';
 
-  var state = { from: '', to: '', source: 'auto' };   /* auto = آخر 30 يوم حركة */
+  var state = { from: '', to: '', source: 'auto' };   /* auto = كل الفترة المسجلة في النسخة */
 
   function iso(d) {
     if (d == null || d === '') return '';
@@ -30,9 +30,20 @@
     return { from: tail[0], to: tail[tail.length - 1], days: tail.length };
   }
 
+  /* الافتراضي = كل الفترة اللي في النسخة (أول يوم حركة لآخر يوم)، مش آخر 30 يوم.
+     صاحب المنصة عايز يفتح ويلاقي كل بياناته، والتضييق من مركز التقارير. */
+  function fullRange() {
+    var D = data();
+    var days = (D.days || []).map(function (d) { return iso(d.date); }).filter(Boolean).sort();
+    if (days.length) return { from: days[0], to: days[days.length - 1], days: days.length };
+    var m = D.meta || {};
+    var f = iso(m.period_from), t = iso(m.period_to);
+    return { from: f, to: t, days: null };
+  }
+
   function window_() {
     if (state.from && state.to) return { from: state.from, to: state.to, days: null, source: state.source };
-    var w = autoWindow(30);
+    var w = fullRange();
     return { from: w.from, to: w.to, days: w.days, source: 'auto' };
   }
 
