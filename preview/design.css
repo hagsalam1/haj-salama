@@ -151,11 +151,23 @@ header.mast .mast-button{background:rgba(255,255,255,.10)!important;border:1px s
 .btn.gold{background:linear-gradient(135deg,var(--dn-gold-2),var(--dn-gold))!important;color:#241A05!important;border:0!important;box-shadow:0 10px 22px -16px rgba(201,154,46,.95)!important}
 .btn.ghost{background:var(--dn-card)!important;border:1px solid var(--dn-line)!important;color:var(--dn-ink)!important}
 
-/* ================= الشريط السفلي ================= */
+/* ================= الشريط السفلي (موبايل بس) ================= */
+@media(max-width:900px){
 .classic-nav{
   background:color-mix(in srgb,var(--dn-card) 94%,transparent)!important;
   border:1px solid var(--dn-line)!important; border-radius:18px!important;
   box-shadow:var(--dn-shadow-2)!important; backdrop-filter:blur(16px) saturate(1.2);
+}
+}
+/* ديسكتوب: القائمة جنب، مش شريط ثابت فوق المحتوى */
+@media(min-width:901px){
+  nav.classic-nav{
+    position:sticky!important; top:76px!important; bottom:auto!important;
+    inset-inline:auto!important; width:100%!important; max-width:none!important;
+    height:calc(100vh - 76px)!important; overflow:auto!important;
+    border-radius:0!important; border:0!important; box-shadow:none!important;
+    background:#0B2E4F!important; backdrop-filter:none!important; z-index:15!important;
+  }
 }
 .classic-nav .ntab{border-radius:12px!important;color:var(--dn-mut)!important;font-weight:800!important}
 .classic-nav .ntab .nav-icon{opacity:.85}
