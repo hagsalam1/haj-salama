@@ -125,6 +125,26 @@
     const rows=eligible.filter(isWin).sort((a,b)=>b.date.localeCompare(a.date)||String(b.number).localeCompare(String(a.number),'en',{numeric:true}));
     /* عدّادات مبنية على المصفوفة النهائية نفسها: أي رأس اتضاف واترمى بعد كده (تاريخ
        غير صالح أو بعد تاريخ النسخة) بيتعدّ لوحده، والمجموع لازم يساوي rows.length. */
+    /* مطابقة صريحة: كل رأس في الملف لازم يكون له مصير مكتوب.
+       total = baseCount + recovered (المضاف فعلًا) والفرق عن rows كله متفسّر بعدّادات. */
+    const recon = {
+      baseCount: recoveredStats.baseCount || 0,
+      headersInExt: recoveredStats.headers || 0,
+      headersAlreadyPresent: recoveredStats.present || 0,
+      headersWithoutNumber: recoveredStats.noNumber || 0,
+      recoveredFromExt: recoveredStats.recovered || 0,
+      recoveredFromLines: recoveredStats.fromLines || 0,
+      total: recoveredStats.total || invoices.length,
+      droppedInvalidDate: invalidDateInvoices.length,
+      droppedAfterSnapshotDate: futureInvoices.length,
+      final: 0,
+      unexplained: 0,
+      ok: false
+    };
+    recon.final = eligible.filter(isWin).length;
+    recon.unexplained = recon.total - recon.droppedInvalidDate - recon.droppedAfterSnapshotDate - recon.final;
+    recon.ok = recon.unexplained === 0;
+    recoveredStats.reconciliation = recon;
     const recNoDate=invoices.filter(v=>v&&v.recovered&&!iso(v.date)).length;
     const recFuture=invoices.filter(v=>v&&v.recovered&&iso(v.date)&&cutoff&&v.date>cutoff).length;
     const recInRows=rows.filter(v=>v&&v.recovered).length;
@@ -177,7 +197,7 @@
     const dropped=[...new Set(invoices.filter(v=>iso(v.date)&&cutoff&&v.date>cutoff).map(v=>v.date))].sort();
     Object.assign(meta,{ok:true,source:source||'ملف على الجهاز',slot:opts.slot||'',period_from:periodFrom,period_to:periodEnd,backup_cutoff:cutoff||null,warnings,dropped_future_dates:dropped,payments_available:payQualified,
       payments_count:payments.length,payments_total:payQualified?payments.reduce((n,p)=>n+Number(p.amount),0):null,
-      future_invoice_count:futureInvoices.length,invalid_invoice_date_count:invalidDateInvoices.length,date_normalized:dateStats.converted,date_ambiguous_dmy:dateStats.ambiguous,date_excel_serial:dateStats.serial,date_unparsed:dateStats.unparsed,invoices_recovered_from_ext:recoveredStats.recovered,invoices_recovered_from_lines:recoveredStats.fromLines,invoices_merged_duplicate:recoveredStats.duplicate,invoices_headers_in_ext:recoveredStats.headers,invoices_headers_already_present:invoices.length-recoveredStats.recovered,invoices_final:rows.length,invoices_recovered_in_final:recInRows,invoices_recovered_dropped_no_date:recNoDate,invoices_recovered_dropped_future:recFuture,invoices_source_count:baseInvoices.length,invalid_payment_date_count:invalidDatePayments.length,future_payment_count:futurePayments.length});
+      future_invoice_count:futureInvoices.length,invalid_invoice_date_count:invalidDateInvoices.length,date_normalized:dateStats.converted,date_ambiguous_dmy:dateStats.ambiguous,date_excel_serial:dateStats.serial,date_unparsed:dateStats.unparsed,invoices_recovered_from_ext:recoveredStats.recovered,invoices_recovered_from_lines:recoveredStats.fromLines,invoices_merged_duplicate:recoveredStats.present,invoices_headers_in_ext:recoveredStats.headers,invoices_headers_already_present:recoveredStats.present,invoices_final:rows.length,invoices_recovered_in_final:recInRows,invoices_recovered_dropped_no_date:recNoDate,invoices_recovered_dropped_future:recFuture,invoices_source_count:baseInvoices.length,ext_recovery_recon:recon,invalid_payment_date_count:invalidDatePayments.length,future_payment_count:futurePayments.length});
     const openings=(raw.openings||[]).map(o=>Object.assign({},o,{customer_code:String(o.customer_code),amount:finite(o.amount)?Number(o.amount):null})).filter(o=>o.customer_code&&o.amount!==null);
     return {meta,days,invoices:rows,allInvoices:eligible,sourceInvoices:invoices,futureInvoices,invalidDateInvoices,
       allPayments:payAll,sourcePayments,invalidDatePayments,futurePayments,customers,items:raw.items||[],movements,inventory:inv,payments,openings,ledgers:ledger,
