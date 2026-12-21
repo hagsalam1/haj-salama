@@ -1,9 +1,36 @@
 /* Convert parsed snapshot documents into the analytics view. No Firestore writes. */
 (function(root){
   'use strict';
+  /* توحيد التواريخ: الباك فيه تواريخ بأكثر من شكل. بنقبل الصيغ الواضحة، والملتبس
+     (يوم وشهر الاتنين ≤ 12) بنفسّره يوم/شهر ونعدّه في عدّاد منفصل عشان يبان مش يتخفي. */
+  const dateStats={converted:0,ambiguous:0,serial:0,unparsed:0};
   function iso(x){
-    if(typeof x!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(x))return '';
-    const d=Date.parse(x+'T00:00:00Z');return Number.isFinite(d)&&new Date(d).toISOString().slice(0,10)===x?x:'';
+    if(x==null||x==='')return '';
+    if(typeof x==='number'&&Number.isFinite(x)){ /* تاريخ إكسل التسلسلي */
+      if(x>20000&&x<80000){const ms=Math.round((x-25569)*86400000);const d=new Date(ms);if(Number.isFinite(d.getTime())){dateStats.serial++;return d.toISOString().slice(0,10);}}
+      dateStats.unparsed++;return '';
+    }
+    const t=String(x).trim();
+    if(/^\d{4}-\d{2}-\d{2}$/.test(t)){
+      const d=Date.parse(t+'T00:00:00Z');
+      if(Number.isFinite(d)&&new Date(d).toISOString().slice(0,10)===t)return t;
+      dateStats.unparsed++;return '';
+    }
+    let m=t.match(/^(\d{4})[\/.\-](\d{1,2})[\/.\-](\d{1,2})/);
+    if(m){const y=+m[1],mo=+m[2],da=+m[3];if(mo>=1&&mo<=12&&da>=1&&da<=31){const s2=y+'-'+String(mo).padStart(2,'0')+'-'+String(da).padStart(2,'0');const d=Date.parse(s2+'T00:00:00Z');if(Number.isFinite(d)&&new Date(d).toISOString().slice(0,10)===s2){dateStats.converted++;return s2;}}}
+    m=t.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})/);
+    if(m){
+      const a=+m[1],b=+m[2],y=+m[3];
+      let da,mo;
+      if(a>12&&b<=12){da=a;mo=b;}
+      else if(b>12&&a<=12){da=b;mo=a;}
+      else if(a<=12&&b<=12){da=a;mo=b;dateStats.ambiguous++;}
+      else {dateStats.unparsed++;return '';}
+      const s2=y+'-'+String(mo).padStart(2,'0')+'-'+String(da).padStart(2,'0');
+      const d=Date.parse(s2+'T00:00:00Z');
+      if(Number.isFinite(d)&&new Date(d).toISOString().slice(0,10)===s2){dateStats.converted++;return s2;}
+    }
+    dateStats.unparsed++;return '';
   }
   function finite(x){return (typeof x==='number'||(typeof x==='string'&&x.trim()))&&Number.isFinite(Number(x));}
   function shape(raw,opts){
@@ -74,7 +101,7 @@
     const dropped=[...new Set(invoices.filter(v=>iso(v.date)&&cutoff&&v.date>cutoff).map(v=>v.date))].sort();
     Object.assign(meta,{ok:true,source:source||'ملف على الجهاز',slot:opts.slot||'',period_from:periodFrom,period_to:periodEnd,backup_cutoff:cutoff||null,warnings,dropped_future_dates:dropped,payments_available:payQualified,
       payments_count:payments.length,payments_total:payQualified?payments.reduce((n,p)=>n+Number(p.amount),0):null,
-      future_invoice_count:futureInvoices.length,invalid_invoice_date_count:invalidDateInvoices.length,invalid_payment_date_count:invalidDatePayments.length,future_payment_count:futurePayments.length});
+      future_invoice_count:futureInvoices.length,invalid_invoice_date_count:invalidDateInvoices.length,date_normalized:dateStats.converted,date_ambiguous_dmy:dateStats.ambiguous,date_excel_serial:dateStats.serial,date_unparsed:dateStats.unparsed,invalid_payment_date_count:invalidDatePayments.length,future_payment_count:futurePayments.length});
     const openings=(raw.openings||[]).map(o=>Object.assign({},o,{customer_code:String(o.customer_code),amount:finite(o.amount)?Number(o.amount):null})).filter(o=>o.customer_code&&o.amount!==null);
     return {meta,days,invoices:rows,allInvoices:eligible,sourceInvoices:invoices,futureInvoices,invalidDateInvoices,
       allPayments:payAll,sourcePayments,invalidDatePayments,futurePayments,customers,items:raw.items||[],movements,inventory:inv,payments,openings,ledgers:ledger,
