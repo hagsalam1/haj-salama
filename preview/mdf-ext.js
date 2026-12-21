@@ -736,6 +736,17 @@
       }
       for (const k in itemOpening) { itemOpening[k].qty = Math.round(itemOpening[k].qty * 1000) / 1000; itemOpening[k].value = Math.round(itemOpening[k].value * 100) / 100; }
 
+      /* سطر «رصيد سابق» في invoice_buy هو نفس رصيد أول المدة المسجّل في العمود.
+         البرنامج بيحسب الافتتاحي مرة واحدة، فبنستثني السطر من الجمع وبناخد قيمته
+         كافتتاحي لو العمود فاضي. */
+      const sabqOf = new Map();
+      for (const bi of structuredBuyInvoices) {
+        const st = String(bi.statement || bi.type || '');
+        if (st.indexOf('رصيد سابق') < 0) continue;
+        const k = bi.supplier_code;
+        const prev = sabqOf.get(k) || 0;
+        sabqOf.set(k, prev + ((bi.creditor || 0) - (bi.debtor || 0)));
+      }
       // Aggregate exact supplier balances = sum(Creditor) - sum(debtor) across ALL decoded invoice_buy rows
       for (const bi of structuredBuyInvoices) {
         if (!structuredSuppliers.has(bi.supplier_code)) {
@@ -744,6 +755,8 @@
         const s = structuredSuppliers.get(bi.supplier_code);
         /* الرصيد محتاج المشتريات والمدفوع بس. الخصم مش شرط: لو ناقص في مستند
            بنعدّه ونقول كده، وما بنلغيش رصيد المورد عشانه. */
+        const isSabq = String(bi.statement || bi.type || '').indexOf('رصيد سابق') >= 0;
+        if (isSabq) { s.rows += 1; bi.supplier_name = s.name; continue; }
         if (bi.creditor == null || bi.debtor == null) s.incomplete = true;
         if (bi.creditor != null) s.purchases += bi.creditor;
         if (bi.debtor != null) s.paid += bi.debtor;
@@ -751,6 +764,10 @@
         else s.discountMissing = (s.discountMissing || 0) + 1;
         s.rows += 1;
         bi.supplier_name = s.name;
+      }
+      for (const [code, val] of sabqOf) {
+        const s = structuredSuppliers.get(code);
+        if (s && (!s.opening || Math.abs(s.opening) < 0.005)) s.opening = val;
       }
       const suppliersList = Array.from(structuredSuppliers.values()).map(s => ({
         code: s.code,
