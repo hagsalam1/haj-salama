@@ -179,6 +179,13 @@
     return Number.isFinite(v) && Math.abs(v) < 1e12 ? Math.round(v * 100) / 100 : null;
   }
 
+  /* عدد صحيح آمن: لو القراءة تعدّي حدود الصف أو الرقم غير معقول، بنرجّع null. */
+  function safeInt(dv, off, maxLen) {
+    if (off + 4 > maxLen) return null;
+    const v = dv.getInt32(off, true);
+    return (v >= 0 && v <= 1000000) ? v : null;
+  }
+
   function findMdfOffset(headBytes) {
     const maxScan = Math.min(headBytes.length - 10 * PAGE_SIZE, 1024 * 1024);
     for (let off = 0; off < maxScan; off += 512) {
@@ -354,6 +361,7 @@
       const structuredSuppliers = new Map(); // code -> { code, name, purchases, paid, balance, rows }
       const structuredBuyInvoices = [];
       const structuredSaleInvoices = [];
+      const structuredEmployees = [];
       const structuredItemPacking = [];
       /* سطور الفواتير: جدول invoice هو سطور الأصناف (تاريخ + رقم فاتورة + صنف + وحدة)،
          والأرقام (كمية/سعر) في الجزء الثابت من السجل. بنجمع كل القيم الرقمية المرشّحة
@@ -403,6 +411,14 @@
                   const opening = safeFloat(rdv, 12, rLen);
                   structuredSuppliers.set(code, { code, name, opening: opening == null ? 0 : opening, openingKnown: opening != null, purchases: 0, paid: 0, discount: 0, balance: 0, rows: 0, incomplete: false });
                 }
+              }
+            } else if (tname === 'employee') {
+              const rLen = sl.endOff - sl.sOff;
+              if (rLen >= 12) {
+                const rdv = new DataView(page.buffer, page.byteOffset + sl.sOff, rLen);
+                const code = safeInt(rdv, 4, rLen);
+                const name = readVarSlot(page, sl.sOff, sl.endOff, 0, 'cp1256');
+                if (code != null && name && /[\u0600-\u06FF]/.test(name)) structuredEmployees.push({ code, name: String(name).trim() });
               }
             } else if (tname === 'invoice_buy') {
               const rLen = sl.endOff - sl.sOff;
@@ -509,6 +525,9 @@
                   const invNum = rdv.getInt32(8, true);
                   const branchCod = rdv.getInt32(12, true);
                   const custCod = rdv.getInt32(16, true);
+                  /* delegate_cod = كود المندوب، بييجي بعد customer_cod في ترتيب الفهرس،
+                     وبنفس إزاحة باقي الأعداد الصحيحة في الصف (+4). */
+                  const delegateCod = safeInt(rdv, 20, rLen);
                   const total = safeFloat(rdv, 117, rLen);
                   const discount = safeFloat(rdv, 125, rLen);
                   const creditor = safeFloat(rdv, 133, rLen);
@@ -529,6 +548,7 @@
                     date: date || '',
                     branch_code: branchCod,
                     customer_code: custCod,
+                    delegate_code: delegateCod,
                     total,
                     discount,
                     creditor,
@@ -842,6 +862,7 @@
         buy_invoices: structuredBuyInvoices,
         buy_summary: buySummary,
         sale_invoices: structuredSaleInvoices,
+        employees: structuredEmployees,
         sale_summary: saleSummary,
         item_packing: structuredItemPacking,
         invoice_lines: lineOut,
