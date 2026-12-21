@@ -8,6 +8,31 @@
   function fmt(v) { var x = money(v); return x.toLocaleString('en-US', { maximumFractionDigits: 2 }); }
   function allInvoices(d) { return (d && (d.allInvoices || d.invoices)) || []; }
 
+  /* ٠) مطابقة الأرقام: نفس دالة الشاشات، عشان أي رقم في التقرير يبقى قابل للمقارنة
+     مع شاشة المبيعات. لو الاتنين اختلفوا بنقولها صريح. */
+  function checkIntegrity(d) {
+    var m = d.meta || {}, from = m.period_from, to = m.period_to;
+    var list = allInvoices(d), gross = 0, back = 0, nSale = 0, nBack = 0, bad = 0;
+    for (var i = 0; i < list.length; i++) {
+      var v = list[i], t = Number(v.total);
+      if (!isFinite(t)) { bad++; continue; }
+      if (v.kind === 'sale') { gross += t; nSale++; }
+      else if (v.kind === 'saleback') { back += t; nBack++; }
+    }
+    var net = gross - back;
+    var ref = null;
+    try { ref = root.HSBI_COMPARE && root.HSBI_COMPARE.summarize ? root.HSBI_COMPARE.summarize(d, from, to) : null; } catch (e) { ref = null; }
+    var refNet = ref && ref.sales != null ? Number(ref.sales) : null;
+    var same = refNet == null ? null : Math.abs(refNet - net) < 0.02;
+    var verdict = same === null ? 'مقارنة الشاشة غير متاحة للفترة دي.' : (same ? 'مطابق لصافي البيع اللي الشاشة بتحسبه.' : 'مختلف عن الشاشة — ما تعتمدش الأرقام دي.');
+    return [
+      '٠) مطابقة الأرقام (' + (from || '—') + ' إلى ' + (to || '—') + '): ' + verdict,
+      '   إجمالي البيع ' + fmt(gross) + ' · مرتجعات ' + fmt(back) + ' · صافي ' + fmt(net) + ' · ' + nSale + ' بيع و' + nBack + ' مرتجع' + (bad ? (' · ' + bad + ' سطر مبلغه غير صالح') : ''),
+      refNet == null ? '' : ('   صافي البيع من دالة الشاشة: ' + fmt(refNet)),
+      '   المصدر: نفس البيانات اللي الشاشات بتعرضها، مش قارئ فهرس القاعدة.'
+    ].filter(Boolean).join('\n');
+  }
+
   /* ١) إشارة سطور المرتجع: البرنامج بيخزّن المرتجع بالموجب ولا بالسالب؟ */
   function checkReturns(d) {
     var sale = { n: 0, debtor: 0, creditor: 0 }, back = { n: 0, debtor: 0, creditor: 0 };
@@ -56,8 +81,8 @@
     if (!t || !t.blocks) return '٣) الخزنة: جدول الخزنة مش مقروء من النسخة دي (مفيش حركة نقدية).';
     var a = t.blocks.cash, b = t.blocks.cash2;
     var line = function (label, x) {
-      if (!x || !x.ok) return label + ': غير موجود.';
-      return label + ': ' + (x.rows || 0) + ' حركة · من ' + (x.first || '—') + ' إلى ' + (x.last || '—');
+      if (!x || !x.ok) return label + ': غير موجود أو غير مقروء' + (x && x.unreadable ? (' (' + x.unreadable + ' سطر تاريخه غير صالح)') : '') + '.';
+      return label + ': ' + (x.rows || 0) + ' حركة · من ' + (x.first || '—') + ' إلى ' + (x.last || '—') + (x.unreadable ? (' · ' + x.unreadable + ' سطر غير مقروء') : '');
     };
     var verdict;
     if (a && a.ok && b && b.ok) {
@@ -89,7 +114,7 @@
     if (!d || !allInvoices(d).length) return 'مفيش نسخة محمّلة على الجهاز. ارفع النسخة الأول من تبويب «رفع النسخة» وبعدها شغّل التشخيص.';
     var head = 'تشخيص النسخة' + (d.meta && d.meta.source ? (' — ' + d.meta.source) : '') + '\n' +
       'الفترة: ' + ((d.meta && d.meta.period_from) || '—') + ' إلى ' + ((d.meta && d.meta.period_to) || '—') + ' · ' + allInvoices(d).length + ' فاتورة';
-    var body = [checkReturns(d), checkDiscount(d), checkTreasury(d), checkStock(d)];
+    var body = [checkIntegrity(d), checkReturns(d), checkDiscount(d), checkTreasury(d), checkStock(d)];
     return head + '\n\n' + body.join('\n\n');
   }
 
