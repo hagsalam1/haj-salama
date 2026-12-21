@@ -160,6 +160,8 @@
         else{if(!Array.isArray(raw[d.c]))raw[d.c]=[];raw[d.c].push(Object.assign({},d.body,{id:d.id}));}
       }
     }
+    /* ext لازم يكون جوه raw قبل shape()، وإلا الاستكمال من رؤوس المستخرج ما بيشتغلش. */
+    if(opened.ext)raw.ext=opened.ext;
     window.HSBI_LAST_RAW=raw;const D=window.HSBI_DATASET.shape(raw);
     if(opened.schema)D.schema=opened.schema;
     if(opened.treasury){D.treasury=opened.treasury;if(window.HSBI_TREASURY)window.HSBI_TREASURY.last=opened.treasury;}
