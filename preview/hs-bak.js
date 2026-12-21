@@ -42,9 +42,22 @@
     return isFinite(d.getTime()) ? d.toISOString().slice(0, 10) : null;
   }
 
+  function needBytes(t) {
+    if (t === T.INT || t === T.SMALLMONEY) return 4;
+    if (t === T.SMALLINT) return 2;
+    if (t === T.TINYINT || t === T.BIT) return 1;
+    if (t === T.FLOAT || t === T.MONEY || t === T.DATETIME || t === T.SMALLDATETIME) return 8;
+    if (t === T.BIGINT || t === T.UNIQUEID) return t === T.UNIQUEID ? 16 : 8;
+    if (t === T.DATE) return 3;
+    return 0;
+  }
+
   function readValue(u8, off, col) {
-    var dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
     var t = col.type;
+    /* أي قراءة تعدّي حدود الصفحة = مرشّح غلط، مش خطأ يوقف القراءة. */
+    var need = needBytes(t);
+    if (off < 0 || (need && off + need > u8.byteLength)) return null;
+    var dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
     switch (t) {
       case T.TINYINT: return u8[off];
       case T.BIT: return u8[off] !== 0;
@@ -192,7 +205,8 @@
       var isNull = bitmap && (bitmap[col.ordinal >> 3] >> (col.ordinal & 7)) & 1;
       if (col.fixedOffset >= 0) {
         if (isNull) continue;
-        var v = readValue(pg.subarray(start + 4 + col.fixedOffset, start + lay.rowLen), 0, col);
+        if (start + 4 + col.fixedOffset + needBytes(col.type) > pg.length) { score -= 8; continue; }
+        var v = readValue(pg.subarray(start + 4 + col.fixedOffset, Math.min(start + lay.rowLen, pg.length)), 0, col);
         score += scoreValue(v, col);
       } else {
         if (isNull) { vi++; continue; }
@@ -200,6 +214,7 @@
         var from = vi ? lay.offsets[vi - 1] : lay.varStart, to = lay.offsets[vi];
         vi++;
         if (to <= from) continue;
+        if (start + to > pg.length) { score -= 4; continue; }
         score += scoreVar(readVarValue(pg.subarray(start + from, start + to), col), col);
       }
     }
@@ -216,11 +231,12 @@
       var delta = deltas[d], total = 0, used = 0, picks = [];
       for (var i = 0; i < probe; i++) {
         var s = slots[i], start = s.off + delta, maxLen = s.end - start;
-        if (maxLen < 8) continue;
+        if (maxLen < 8 || start < 0 || start + 8 > pg.length) continue;
         var cands = layoutCandidates(pg, start, maxLen, table.columns.length, table.varColumns);
         var bestC = null, bestS = -1e9;
         for (var ci = 0; ci < cands.length; ci++) {
-          var sc = scoreLayout(pg, start, cands[ci], table.columns);
+          var sc;
+          try { sc = scoreLayout(pg, start, cands[ci], table.columns); } catch (e) { sc = -1e9; }
           if (cands[ci].full) sc += 1;
           if (sc > bestS) { bestS = sc; bestC = cands[ci]; }
         }
@@ -250,7 +266,8 @@
   }
 
   function decodeRow(pg, start, maxLen, cols, varCols, cal) {
-    var lay = (cal && cal.delta === 0) ? pickLayout(pg, start, maxLen, cols, varCols) : pickLayout(pg, start, maxLen, cols, varCols);
+    if (start < 0 || start + 6 > pg.length) return null;
+    var lay = pickLayout(pg, start, Math.min(maxLen, pg.length - start), cols, varCols);
     if (!lay) return null;
     var row = {}, vi = 0, bitmap = null;
     if (lay.bitmapLen) bitmap = pg.subarray(lay.bitmapAt, lay.bitmapAt + lay.bitmapLen);
@@ -398,7 +415,8 @@
       var slots = slotList(pg);
       /* معايرة مرة واحدة لكل جدول من أول صفحة فيها سطور. */
       if (!table._cal && slots.length) {
-        table._cal = calibrate(pg, slots, table) || { delta: 0, avg: 0 };
+        try { table._cal = calibrate(pg, slots, table) || { delta: 0, avg: 0 }; }
+        catch (e) { table._cal = { delta: 0, avg: 0, error: String(e && e.message || e) }; }
       }
       var delta = table._cal.delta || 0;
       for (var i = 0; i < slots.length; i++) {
@@ -406,8 +424,9 @@
         var s = slots[i];
         var st = s.off + delta, ml = s.end - st;
         if (ml < 8) continue;
-        var row = decodeRow(pg, st, ml, table.columns, table.varColumns);
-        if (row) rows.push(row);
+        var row = null;
+        try { row = decodeRow(pg, st, ml, table.columns, table.varColumns); } catch (e) { row = null; }
+        if (row) rows.push(row); else table._bad = (table._bad || 0) + 1;
       }
     }
     return { pages: pages, truncated: truncated };
@@ -482,7 +501,7 @@
     };
   }
 
-  var api = { open: openFile, openBytes: openBytes, types: T, version: '3.2.0-row-layout-calibrated', _test: { layoutCandidates: layoutCandidates, pickLayout: pickLayout, decodeRow: decodeRow, scoreLayout: scoreLayout, calibrate: calibrate } };
+  var api = { open: openFile, openBytes: openBytes, types: T, version: '3.2.1-row-layout-safe', _test: { layoutCandidates: layoutCandidates, pickLayout: pickLayout, decodeRow: decodeRow, scoreLayout: scoreLayout, calibrate: calibrate } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.HSBAK = api;
 })(typeof window !== 'undefined' ? window : globalThis);
