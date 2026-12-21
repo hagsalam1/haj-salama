@@ -465,9 +465,19 @@
                       const hi = rdv.getInt32(off, true), lo = rdv.getUint32(off + 4, true);
                       moneys.push(Math.round(((hi * 4294967296) + lo) / 10000 * 100) / 100);
                     }
+                    /* كل السلوتات النصية بأرقامها + بايتات السجل — عشان نفك التخطيط الحقيقي
+                       بمقارنة سجلين، مش بتخمين. */
+                    const vars = [];
+                    for (let vi = 0; vi < 9; vi++) {
+                      vars.push(String(readVarSlot(page, sl.sOff, sl.endOff, vi, 'cp1256') || ''));
+                    }
+                    let hex = '';
+                    const cap = Math.min(rLen, 120);
+                    for (let bi = 0; bi < cap; bi++) hex += ('0' + page[sl.sOff + bi].toString(16)).slice(-2);
                     lineDiag.sampleOk.push({
                       num: rec.num, date: rec.date, item: rec.item, unit: rec.unit,
-                      rLen, fixedLen,
+                      rLen, fixedLen, vars,
+                      hex,
                       floats: floats.slice(0, 12),
                       ints: ints.slice(0, 12),
                       moneys: moneys.slice(0, 8)
