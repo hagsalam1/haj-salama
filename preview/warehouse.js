@@ -77,11 +77,46 @@
     return { ok: true, missing: missing, stale: stale, rest: rest, neg: neg, movements: movements(), ref: ref };
   }
 
+  /* القيمة بالفلوس بتتجمع زي ما هي (العملة واحدة). الكمية بس هي اللي محتاجة تحويل
+     للوحدة الأساسية، ولو التحويل مش ممكن لصنف بنعدّه ونقول كام صنف مش داخل. */
+  function packOf(code) {
+    var e = (D().ext) || (window.HSBI_LAST_RAW && window.HSBI_LAST_RAW.ext) || {};
+    var arr = Array.isArray(e.item_packing) ? e.item_packing : [];
+    for (var i = 0; i < arr.length; i++) { if (String(arr[i] && arr[i].code) === String(code)) return arr[i]; }
+    return null;
+  }
+  function baseQty(r) {
+    var q = num(r.qty);
+    var pk = packOf(r.code);
+    if (!pk) return { qty: q, ok: false, unit: r.unit || '—' };
+    var u1 = String(pk.unit1 || '').trim(), u2 = String(pk.unit2 || '').trim();
+    var factor = Number(pk.pack_factor);
+    var unit = String(r.unit || '').trim();
+    if (u1 && (!unit || unit === u1)) return { qty: q, ok: true, unit: u1 };
+    if (u2 && unit === u2 && isFinite(factor) && factor > 0) return { qty: q * factor, ok: true, unit: u1 || unit };
+    return { qty: q, ok: false, unit: unit || '—' };
+  }
   function totals(list) {
-    var q = 0, v = 0, ok = true, units = {};
-    list.forEach(function (r) { if (num(r.qty) > 0) q += num(r.qty); units[String(r.unit)] = true; if (r.value == null || !isFinite(r.value)) ok = false; else v += r.value; });
-    var unitCount = Object.keys(units).length;
-    return { qty: q, value: (ok && unitCount <= 1) ? v : null, reason: !ok ? 'مفيش تكلفة مسجّلة لكل الأصناف' : (unitCount > 1 ? 'أكثر من وحدة في نفس القسم' : '') };
+    var q = 0, v = 0, missingValue = 0, unconvertible = 0, baseUnits = {};
+    list.forEach(function (r) {
+      if (num(r.qty) > 0) {
+        var b = baseQty(r);
+        q += b.qty;
+        if (!b.ok) unconvertible++;
+        baseUnits[String(b.unit)] = true;
+      }
+      if (r.value == null || !isFinite(r.value)) missingValue++;
+      else v += r.value;
+    });
+    var unitCount = Object.keys(baseUnits).length;
+    var valueOk = missingValue === 0;
+    var qtyNote = unconvertible ? (unconvertible + ' صنف وحدته مش قابلة للتحويل') : (unitCount > 1 ? 'أكثر من وحدة أساسية في نفس القسم' : '');
+    return {
+      qty: q, unitCount: unitCount, unconvertible: unconvertible,
+      value: valueOk ? v : null,
+      reason: !valueOk ? (missingValue + ' صنف بدون تكلفة مسجّلة') : '',
+      qtyNote: qtyNote
+    };
   }
 
   function itemCard(r, sec) {
@@ -162,7 +197,7 @@
       '<div class="sales-search"><input type="search" class="wh-q" placeholder="دوّر على صنف جوه المخازن" value="' + esc(q) + '" maxlength="60" aria-label="بحث في المخازن"></div>' +
       (sec !== 'move' && catNames.length > 1 ? '<select class="wh-cat"><option value="">كل الأنواع</option>' + catNames.map(function (c) { return '<option value="' + esc(c) + '"' + (c === pickCat ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>' : '') +
       '<p class="wh-note">' + (sec === 'neg' ? ('أصناف اتباعت أو اتصرفت من غير شراء مقابل (مفيش شراء مسجل أو شراء متأخر). الكميات دي مش داخلة في إجمالي الكمية والقيمة. ') : sec === 'missing' ? 'أصناف كميتها صفر أو تحت الحد الأدنى. ' : sec === 'stale' ? 'أصناف ليها رصيد ومفيش حركة من ' + STALE_DAYS + ' يوم أو أكتر (آخر تاريخ في النسخة ' + esc(b.ref) + '). ' : sec === 'rest' ? 'كل الأصناف اللي ليها رصيد. ' : 'آخر الحركات (شراء/بيع) بالتاريخ. ') +
-      (sec === 'move' ? '' : ('عدد: ' + view.length + ' · إجمالي الكمية (الموجب بس): ' + qty(t.qty) + ' · القيمة: ' + (t.value == null ? 'غير متاح' + (t.reason ? ' (' + t.reason + ')' : '') : money(t.value)) + (b.neg.length ? ' · مستثنى: ' + b.neg.length + ' صنف برصيد سالب' : ''))) + '</p>' +
+      (sec === 'move' ? '' : ('عدد: ' + view.length + ' · إجمالي الكمية (بالوحدة الأساسية، الموجب بس): ' + qty(t.qty) + (t.qtyNote ? ' — ' + t.qtyNote : '') + ' · القيمة: ' + (t.value == null ? 'غير متاح (' + t.reason + ')' : money(t.value)) + (b.neg.length ? ' · مستثنى: ' + b.neg.length + ' صنف برصيد سالب' : ''))) + '</p>' +
       (sec === 'move'
         ? '<div class="wh-mvs">' + (mvView.length ? mvView.map(function (m) {
             return '<div class="wh-mv"><span>' + esc(m.date) + '</span><span class="wh-mv-n">' + esc(m.name) + '</span><span>' + esc(m.kind || '—') + '</span><span>' + qty(m.qty) + ' ' + esc(m.unit) + '</span></div>';
