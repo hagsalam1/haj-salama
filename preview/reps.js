@@ -9,15 +9,39 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); }
 
   /* خريطة: رقم الفاتورة → اسم المندوب */
+  var _map = null, _tried = false;
+  function normalize(v) {
+    if (!v) return null;
+    if (v.map && typeof v.map === 'object') return v.map;
+    if (typeof v === 'object' && !Array.isArray(v)) return v;
+    return null;
+  }
   function repMap() {
     var R = window.HSBI_REPS;
-    if (!R) return null;
+    if (!R) return _map;
+    if (_map) return _map;
     try {
-      if (typeof R.get === 'function') return R.get();
-      if (R.map && typeof R.map === 'object') return R.map;
-      if (R.current && R.current.map) return R.current.map;
+      if (typeof R.cached === 'function') {
+        var c = R.cached();
+        if (c && typeof c.then === 'function') {
+          if (!_tried) {
+            _tried = true;
+            c.then(function (v) { _map = normalize(v); if (_map) { try { mount(); } catch (e) {} } }).catch(function () {});
+          }
+          return null;
+        }
+        var n = normalize(c);
+        if (n) { _map = n; return _map; }
+      }
+      if (typeof R.get === 'function') {
+        var g = R.get();
+        var gn = normalize(g);
+        if (gn) { _map = gn; return _map; }
+      }
+      if (R.map) { _map = normalize(R.map); return _map; }
+      if (R.current) { _map = normalize(R.current); return _map; }
     } catch (e) {}
-    return null;
+    return _map;
   }
 
   function aggregate() {
