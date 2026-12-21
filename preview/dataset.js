@@ -88,7 +88,8 @@
         if(Number.isFinite(q)&&Number.isFinite(pr))g.total+=q*pr;
         g.count++;
         if(r.date&&(!g.date||String(r.date)<g.date))g.date=String(r.date);
-        if(g.party==null&&r.party_code!=null&&r.party_code>0)g.party=String(r.party_code);
+        const pcode=(kind==='purchase')?(r.supplier_code!=null?r.supplier_code:r.party_code):(r.customer_code!=null?r.customer_code:r.party_code);
+        if(g.party==null&&pcode!=null&&pcode>0)g.party=String(pcode);
         if(!g.customer&&r.customer_name)g.customer=r.customer_name;
         if(!g.supplier&&r.supplier_name)g.supplier=r.supplier_name;
         groups.set(k,g);
