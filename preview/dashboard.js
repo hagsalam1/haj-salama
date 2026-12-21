@@ -1135,6 +1135,68 @@ function inventoryModel(group,rows,q,g){
   const s=specs[group];if(!s)return null;
   return tableModel(s[0],s[1],rows.map(r=>s[1].map(c=>r[c[2]])),{filter:q,notes:['المصدر: سجل المخزون ('+({balances:'الأرصدة',shortages:'النواقص',stale:'الراكد',movements:'الحركة'}[group]||group)+'). '+(g.note||'')]});
 }
+/* بحث المبيعات: عميل بالاسم أو الكود، أو فاتورة برقمها. النتايج كروت، والضغط
+   على العميل بيفتح كشفه، وعلى الفاتورة بيفتحها. الأرقام من نفس بيانات الشاشة. */
+function salesSearchRows(q){
+  q=String(q||'').trim();
+  if(q.length<2)return [];
+  const N=window.HSBI_NAMES, A=window.HSBI_ACCOUNTS;
+  const from=(D.meta&&D.meta.period_from)||'', to=(D.meta&&D.meta.period_to)||'';
+  const salesBy=new Map();
+  for(const v of (D.invoices||[])){
+    if(v.kind!=='sale')continue;
+    if(from&&v.date<from)continue;
+    if(to&&v.date>to)continue;
+    const c=String(v.customer_code);
+    salesBy.set(c,(salesBy.get(c)||0)+(Number(v.total)||0));
+  }
+  const book=A&&A.totals?A.totals(D):null;
+  const bal=c=>book&&book.byCode&&book.byCode.has(String(c))?book.byCode.get(String(c)):null;
+  const out=[];
+  for(const c of (D.customers||[])){
+    if(A&&A.isCash&&A.isCash(c))continue;
+    const hitCode=String(c.code).indexOf(q)>=0;
+    const hitName=N&&N.match?N.match(q,c.name,c.phone):String(c.name||'').indexOf(q)>=0;
+    if(!hitCode&&!hitName)continue;
+    out.push({type:'customer',code:c.code,name:c.name||('عميل '+c.code),balance:bal(c),sales:salesBy.get(String(c.code))||0});
+    if(out.length>=12)break;
+  }
+  for(const v of (D.invoices||[])){
+    if(String(v.number).indexOf(q)<0)continue;
+    out.push({type:'invoice',number:v.number,date:v.date,customer:v.customer_name||v.customer_code,total:v.total});
+    if(out.length>=18)break;
+  }
+  return out;
+}
+function renderSalesSearch(){
+  const box=document.getElementById('salesQResults'), input=document.getElementById('salesQ');
+  if(!box||!input)return;
+  const q=input.value;
+  if(!window.HSBI_HAS_DATA||String(q).trim().length<2){box.hidden=true;box.innerHTML='';return;}
+  const rows=salesSearchRows(q);
+  box.hidden=false;
+  if(!rows.length){box.innerHTML='<p class="hint" style="margin:0">مفيش نتايج لـ«'+esc(q)+'».</p>';return;}
+  box.innerHTML=rows.map(function(r){
+    if(r.type==='customer'){
+      return '<button type="button" class="sq-card" data-code="'+esc(r.code)+'">'+
+        '<span class="sq-name">'+esc(r.name)+'</span>'+
+        '<span class="sq-meta">كود '+esc(r.code)+' · مبيعات الفترة <bdi dir="ltr">'+money(r.sales)+'</bdi></span>'+
+        '<span class="sq-bal">'+(r.balance==null?'غير متاح':money(r.balance))+'</span></button>';
+    }
+    return '<button type="button" class="sq-card sq-inv" data-inv="'+esc(r.number)+'">'+
+      '<span class="sq-name">فاتورة '+esc(r.number)+'</span>'+
+      '<span class="sq-meta">'+esc(r.date||'')+' · '+esc(r.customer||'')+'</span>'+
+      '<span class="sq-bal">'+money(r.total)+'</span></button>';
+  }).join('');
+  box.querySelectorAll('.sq-card').forEach(function(b){
+    b.onclick=function(){
+      if(b.dataset.code){if(window.openCustomer)window.openCustomer(b.dataset.code);return;}
+      const n=b.dataset.inv;
+      const inv=(D.invoices||[]).filter(function(v){return String(v.number)===String(n);})[0];
+      if(inv&&window.openInvoiceRecord)window.openInvoiceRecord(inv);
+    };
+  });
+}
 function renderReportCenter(){
   var form=document.getElementById("reportsForm"), target=document.getElementById("reportCenter"), meta=D.meta||{};
   if(!form||!target)return;
@@ -1240,6 +1302,8 @@ window.HSBI_USE_DATA=function(next,source){
   window.dispatchEvent(new Event('hsbi-local-data'));
   if(window.HSBI_APPLY_ROLE_NAV)window.HSBI_APPLY_ROLE_NAV();
 };
+const __salesQ=document.getElementById('salesQ');
+if(__salesQ){let __sqT=null;__salesQ.addEventListener('input',function(){clearTimeout(__sqT);__sqT=setTimeout(renderSalesSearch,140);});}
 const __vaultLink=document.getElementById('openVaultTab');
 if(__vaultLink)__vaultLink.onclick=()=>{const t=document.querySelector('nav .classic-tabs [data-t="vault"]');if(t)t.click();};
 const __nt=document.getElementById('navToggle'), __more=document.getElementById('classicMore');
