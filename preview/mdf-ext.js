@@ -9,6 +9,14 @@
   const PAGE_SIZE = 8192;
   const CHUNK_SIZE = 4 * 1024 * 1024;
   const DEFAULT_MAX_ROWS_PER_TABLE = 250000;
+  /* الجداول اللي بنقرا محتواها فعلًا. أي جدول تاني بنعدّ صفوفه في الفهرس بس
+     من غير ما نفك سجلاته — program_actions لوحده 1.3 مليون صف مش محتاجينه. */
+  const NEEDED_TABLES = {
+    item: 1, invoice: 1, invoice_sale: 1, invoice_buy: 1, supplier: 1, customers: 1,
+    kazna_move: 1, store: 1, unit: 1, categorey: 1, expenses: 1, expenses2: 1,
+    employee: 1, inventory: 1, customerPayment: 1, qyd: 1, qyod: 1, sale_type: 1,
+    company: 1, mycompany: 1, revenue: 1
+  };
   const HIGH_VOLUME_TABLES = {
     program_actions: 250000,
     invoice: 1000000,
@@ -372,6 +380,7 @@
           const mObj = dv.getUint32(24, true);
           const tname = mObjToTable.get(mObj);
           if (!tname) continue;
+          if (!NEEDED_TABLES[tname] && !/item|invoice|supplier|custom|store|unit|categ|expense|employee|invent/i.test(tname)) continue;
           const limit = HIGH_VOLUME_TABLES[tname] || DEFAULT_MAX_ROWS_PER_TABLE;
           if (tables[tname].length >= limit) {
             tableMeta.get(tname).truncated = true;
@@ -839,6 +848,6 @@
   root.HSBI_MDF_EXT = {
     extractFromFile,
     extractFromUint8,
-    version: '3.2.0-returns',
+    version: '3.3.0-needed-tables',
   };
 })(typeof window !== 'undefined' ? window : globalThis);
