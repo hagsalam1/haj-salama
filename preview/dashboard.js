@@ -772,7 +772,7 @@ function renderProfit(){
   box.innerHTML=heading+'<div class="profit-grid">'+kpi('مجمل الربح المحسوب',money(profit))+kpi('صافي البيع المحسوب',money(R.netRevenue))+kpi('هامش الربح',pct)+'</div>'+
     '<p><strong>محسوب على '+profitCount(R.valid)+' سطر من '+profitCount(R.lines)+' (<bdi dir="ltr">'+profitPct(c)+'</bdi> من قيمة البيع والمرتجعات).</strong> <span class="hint">مستبعد '+profitCount(R.placeholder)+' بتكلفة بديلة و'+profitCount(R.missing)+' بلا تكلفة.</span></p>'+
     bridgeLine(R)+
-    '<p class="hint">الفترة دي من أول فاتورة لآخر فاتورة في النسخة، والربح بيتقاس على كل اللي في الملف.</p>'+
+    '<p class="hint">الربح بيتقاس على الفترة المختارة من مركز التقارير (افتراضيًا آخر 30 يوم حركة)، مش على كل الملف.</p>'+
     (pct==='غير متاح'?'<p class="hint">الهامش غير متاح لأن صافي البيع المحسوب ليس أكبر من صفر.</p>':'')+
     '<details class="hint"><summary>مصدر الأرقام وطريقة الحساب</summary><p>صافي البيع المحسوب: مجموع <bdi>قيمة السطر</bdi> للسطور المقبولة بعد خصم المرتجع. مجمل الربح: صافي البيع ناقص مجموع <bdi>الكمية × تكلفة الشراء</bdi> بنفس اتجاه السطر. الهامش: مجمل الربح ÷ صافي البيع المحسوب. التغطية: قيمة السطور المقبولة ÷ قيمة كل السطور، بدون المقاصة بين البيع والمرتجع. تاريخ النهاية: '+arDate(A.to)+'.'+
       (A.future||A.badDate||A.otherKind?' سطور خارج الحساب: '+profitCount(A.future)+' بعد تاريخ النسخة، '+profitCount(A.badDate)+' بدون تاريخ صالح، '+profitCount(A.otherKind)+' ليست حركة بيع أو مرتجع.':'')+'</p></details>';
@@ -959,7 +959,10 @@ function renderSales(){
   var t30=sumKnown(last30,d=>d.total), tPrev=sumKnown(prev30,d=>d.total);
   var invCount30=sum(last30,function(d){return (d.invoices||[]).length;});
   var sold=inv.filter(v=>v.kind==='sale'), gross=sumKnown(sold,v=>v.total);
-  var avgAll=gross==null?null:gross/sold.length;
+  var _WS=(window.HSBI_PERIOD&&window.HSBI_PERIOD.window())||{from:'',to:''};
+  var _winSold=sold.filter(function(v){var k=isoD(v.date);return !k||!(_WS.from&&_WS.to)||(k>=_WS.from&&k<=_WS.to);});
+  var _winGross=sumKnown(_winSold,v=>v.total);
+  var avgAll=_winGross==null?null:(_winSold.length?_winGross/_winSold.length:null);
   /* The home card reports the period; the sales screen has to say the same number
      with the same window, or the two screens look like two different shops. */
   /* نافذة الفترة = آخر 30 يوم حركة فعلية (زي ما اللافتة بتقول)، مش كل تاريخ الملف. */
@@ -982,7 +985,7 @@ function renderSales(){
     {l:"صافي البيع آخر يوم مسجل",v:lastDay?dayTotal(lastDay.date):null,s:lastDay?(arDate(lastDay.date)+" · "+inv.filter(function(v){return isoD(v.date)===isoD(lastDay.date);}).length+" بيع ومرتجع"):"",src:"invoices.total (يوم واحد)"},
     {l:"صافي البيع آخر شهر",v:lastMonth?byM[lastMonth].t:null,s:lastMonth?(monthLabel(lastMonth)+" · "+byM[lastMonth].n+" بيع ومرتجع"):"",src:"invoices.total"},
     {l:"صافي البيع آخر 30 يوم حركة",v:last30.length?t30:null,s:last30.length?("من "+arDate(last30[0].date)+" إلى "+arDate(last30[last30.length-1].date)):"",src:"days.total"},
-    {l:"متوسط قيمة الفاتورة (قبل المرتجع)",v:avgAll,s:(sold.length?sold.length+" فاتورة بيع":"")+" · المجموع ÷ العدد",src:"invoices.total"}
+    {l:"متوسط قيمة الفاتورة (قبل المرتجع)",v:avgAll,s:(_winSold.length?_winSold.length+" فاتورة بيع في الفترة":"")+" · المجموع ÷ العدد",src:"invoices.total"}
   ];
   function dayTotal(dstr){ var k=isoD(dstr); if(!k) return null; return sumKnown(inv.filter(function(v){return isoD(v.date)===k;}),v=>signedSale(v)); }
   document.getElementById("salesKpis").innerHTML=cards.map(function(c){
@@ -1079,17 +1082,18 @@ function renderHome(){
   const sh=D.inventory&&D.inventory.shortages?D.inventory.shortages:null;
   const payOK=!!meta.payments_available;
   const cards=[
-    {label:"صافي البيع",value:sumKnown(days.filter(function(d){var k=isoD(d.date);return !k||(k>=_winFrom&&k<=_winTo);}),d=>d.total),sub:periodLabel(meta)+" · البيع ناقص المرتجع",spark:spark(asc.map(function(d){return d.total;}),"#0f3d5c")},
+    {label:"صافي البيع",value:sumKnown(days.filter(function(d){var k=isoD(d.date);return !k||(k>=_winFrom&&k<=_winTo);}),d=>d.total),sub:((_winFrom&&_winTo)?(_winFrom+" → "+_winTo+" · البيع ناقص المرتجع"):(periodLabel(meta)+" · البيع ناقص المرتجع")),spark:spark(asc.map(function(d){return d.total;}),"#0f3d5c")},
     {label:"أرصدة العملاء",value:debt,sub:book?(book.known+" عميل برصيد محسوب"+(book.unknown?" · "+book.unknown+" رصيدهم غير متاح":"")):"غير متاح"},
     (stockVal!=null?{label:"قيمة المخزون التقديرية",value:stockVal,sub:"الكمية × تكلفة الصنف — تقدير للمقارنة، مش قيمة بيع"}:{label:"قيمة المخزون التقديرية",na:true,sub:"الرصيد × تكلفة الصنف. مش موثوقة: الكميات والوحدات مش متسقة"}),
-    (function(){var pm=(D.payments||[]).filter(function(p){return String(p.date||"").slice(0,7)===monthKey;});
-      var emb=(D.invoices||[]).filter(function(v){return v.kind==='sale'&&String(v.date||"").slice(0,7)===monthKey&&typeof v.creditor==='number';});
+    (function(){var _in=function(dt){var k=isoD(dt);return !k||!(_winFrom&&_winTo)||(k>=_winFrom&&k<=_winTo);};
+      var pm=(D.payments||[]).filter(function(p){return _in(p.date);});
+      var emb=(D.invoices||[]).filter(function(v){return v.kind==='sale'&&_in(v.date)&&typeof v.creditor==='number';});
       var embSum=emb.reduce(function(a,v){return a+v.creditor;},0);
       var stdSum=pm.reduce(function(a,p){return a+Number(p.amount||0);},0);
-      if(!payOK&&!emb.length)return {label:"تحصيلات الشهر",na:true,sub:"جدول السداد غير موجود في هذه النسخة"};
-      return {label:"تحصيلات الشهر",value:embSum+stdSum,sub:"مع الفواتير "+money(embSum)+" · سداد مستقل "+money(stdSum)}; })(),
+      if(!payOK&&!emb.length)return {label:"تحصيلات الفترة",na:true,sub:"جدول السداد غير موجود في هذه النسخة"};
+      return {label:"تحصيلات الفترة",value:embSum+stdSum,sub:"مع الفواتير "+money(embSum)+" · سداد مستقل "+money(stdSum)}; })(),
     {label:"عملاء عليهم رصيد",count:book?book.debtors:null,sub:"من "+cust.length+" عميل · الرصيد موجب"},
-    {label:"صافي البيع في الشهر",value:sumKnown(monthInv.filter(v=>v.kind==='sale'||v.kind==='saleback'),signedSale),sub:monthKey?(monthLabel(monthKey)+" · البيع ناقص المرتجع"):"—",spark:spark(asc.filter(function(d){return String(d.date).slice(0,7)===monthKey;}).map(function(d){return d.total;}),"#0f3d5c")},
+    {label:"صافي البيع في الفترة",value:sumKnown(inv.filter(function(v){var k=isoD(v.date);return (v.kind==='sale'||v.kind==='saleback')&&(!k||!(_winFrom&&_winTo)||(k>=_winFrom&&k<=_winTo));}),signedSale),sub:(_winFrom&&_winTo)?(_winFrom+" → "+_winTo+" · البيع ناقص المرتجع"):"—",spark:spark(asc.filter(function(d){var k=isoD(d.date);return !k||!(_winFrom&&_winTo)||(k>=_winFrom&&k<=_winTo);}).map(function(d){return d.total;}),"#0f3d5c")},
     {label:"صافي البيع آخر يوم مسجل",value:(function(){var k=isoD(lastDay);if(!k)return null;return sumKnown(inv.filter(function(v){return isoD(v.date)===k;}),signedSale);})(),sub:lastDay?(arDate(lastDay)+" · البيع ناقص المرتجع"):"لا توجد بيانات",spark:spark(asc.slice(-14).map(function(d){return d.total;}),"#0f3d5c")},
     (sh&&sh.available)?{label:"أصناف تحت الحد الأدنى",count:sh.count,sub:"من المخزون"}
          :{label:"أصناف تحت الحد الأدنى",na:true,sub:"لا يوجد عمود حد أدنى للأصناف"}
