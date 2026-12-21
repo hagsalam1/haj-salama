@@ -204,6 +204,11 @@
         a = { code, name: String(bl.item_name || it.name || code).trim(), unit: String(bl.unit || it.unit || 'وحدة').trim(), lastBuy: price, lastDate: bl.date || '', sum: 0, count: 0, supplier: bl.supplier_name || '' };
         buyAgg.set(code, a);
       }
+      /* المتوسط مرجّح بالكمية: سطر بكمية كبيرة بيأثر أكتر من سطر بكمية صغيرة. */
+      var _q = Number(bl.qty != null ? bl.qty : (bl.qty_base != null ? bl.qty_base : 0));
+      if (!isFinite(_q) || _q <= 0) _q = 1;
+      a.wsum = (a.wsum || 0) + price * _q;
+      a.wqty = (a.wqty || 0) + _q;
       a.sum += price;
       a.count += 1;
       if ((bl.date || '') >= a.lastDate) {
@@ -222,7 +227,7 @@
         ? round2(packRow.unit1_buy)
         : ((it.cost !== null && it.cost !== undefined && it.cost !== '' && Number(it.cost) > 0) ? round2(it.cost) : null);
       const lastBuy = ba ? round2(ba.lastBuy) : recCost;
-      const avgBuy = ba ? round2(ba.sum / ba.count) : recCost;
+      const avgBuy = ba ? (ba.wqty > 0 ? round2(ba.wsum / ba.wqty) : round2(ba.sum / ba.count)) : recCost;
       purchases[code] = {
         code,
         name: String(it.name || code).trim(),
@@ -509,6 +514,7 @@
           listZone.append(el('p', 'لا توجد أصناف مطابقة للبحث أو الفلتر.', 'note warn'));
           return;
         }
+        if (all.length > 250) listZone.append(el('p', 'بيعرض أول 250 صنف من ' + all.length + ' — استخدم البحث أو الفلتر تشوف الباقي.', 'note'));
         listZone.append(makeTable(
           ['الكود', 'الصنف', 'آخر بيع', 'متوسط البيع', 'آخر شراء', 'الهامش', 'المقترح', 'الحالة'],
           all.slice(0, 250).map(({ s, ev }) => [
@@ -543,6 +549,7 @@
         const rows = Object.values(st.purchases)
           .filter(p => !q || String(p.name).toLowerCase().includes(q) || String(p.code).toLowerCase().includes(q) || String(p.supplier || '').toLowerCase().includes(q))
           .sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
+        if (rows.length > 250) dyn.append(el('p', 'بيعرض أول 250 صنف من ' + rows.length + ' — استخدم البحث تشوف الباقي.', 'note'));
         dyn.append(makeTable(
           ['الكود', 'الصنف', 'الوحدة', 'آخر سعر شراء', 'المتوسط', 'السابق', 'المورد'],
           rows.slice(0, 250).map(p => [p.code, p.name, p.unit, fmtMoney(p.lastBuy), fmtMoney(p.avgBuy), fmtMoney(p.prevBuy), p.supplier || '—']),
