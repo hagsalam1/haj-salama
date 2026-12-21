@@ -38,7 +38,31 @@
     const meta=Object.assign({},raw.meta||{}), summary=raw.summary||{};
     const source=String(meta.source||summary.source||opts.filename||'');
     const cutoff=iso(meta.day)||iso((source.match(/^\d{4}-\d{2}-\d{2}(?=--|[._ ]|$)/)||[])[0]);
-    const invoices=Array.isArray(raw.invoices)?raw.invoices:[];
+    /* استرجاع الرؤوس اللي المستندات ما وصلتش: المستخرج بيقرا رؤوس البيع والشراء كلها
+       (sale_invoices / buy_invoices)، فأي رأس مش موجود في المستندات بنضيفه بدل ما يختفي،
+       وبنعدّ اللي اتضاف واللي اتدمج برقم مكرر — عشان الفرق يبقى مفسّر. */
+    const baseInvoices=Array.isArray(raw.invoices)?raw.invoices:[];
+    const recoveredStats={recovered:0,duplicate:0};
+    const invoices=(function(list){
+      const out=list.slice();
+      const seen=new Map();
+      for(const v of out){if(v&&v.number!=null)seen.set(String(v.number),(seen.get(String(v.number))||0)+1);}
+      const add=(h,kind)=>{
+        if(!h||h.number==null)return;
+        const key=String(h.number);
+        if(seen.has(key)){recoveredStats.duplicate++;return;}
+        out.push({id:'ext-'+kind+'-'+key,number:h.number,date:h.date||'',total:h.total==null?null:Number(h.total),
+          paid:null,discount:h.discount==null?null:Number(h.discount),kind:kind,
+          customer_code:h.customer_code==null?'':h.customer_code,customer_name:h.customer_name||h.customer||'',
+          type_label:h.type_label||h.type||'',debtor:h.debtor==null?null:Number(h.debtor),creditor:h.creditor==null?null:Number(h.creditor),
+          flow:'',lines:[],recovered:true});
+        seen.set(key,1);recoveredStats.recovered++;
+      };
+      const e=raw.ext||{};
+      if(Array.isArray(e.sale_invoices))e.sale_invoices.forEach(h=>add(h,(h&&h.kind==='saleback')?'saleback':'sale'));
+      if(Array.isArray(e.buy_invoices))e.buy_invoices.forEach(h=>add(h,'purchase'));
+      return out;
+    })(baseInvoices);
     const futureInvoices=invoices.filter(v=>iso(v.date)&&cutoff&&v.date>cutoff);
     const invalidDateInvoices=invoices.filter(v=>!iso(v.date));
     const eligible=invoices.filter(v=>iso(v.date)&&(!cutoff||v.date<=cutoff));
@@ -101,7 +125,7 @@
     const dropped=[...new Set(invoices.filter(v=>iso(v.date)&&cutoff&&v.date>cutoff).map(v=>v.date))].sort();
     Object.assign(meta,{ok:true,source:source||'ملف على الجهاز',slot:opts.slot||'',period_from:periodFrom,period_to:periodEnd,backup_cutoff:cutoff||null,warnings,dropped_future_dates:dropped,payments_available:payQualified,
       payments_count:payments.length,payments_total:payQualified?payments.reduce((n,p)=>n+Number(p.amount),0):null,
-      future_invoice_count:futureInvoices.length,invalid_invoice_date_count:invalidDateInvoices.length,date_normalized:dateStats.converted,date_ambiguous_dmy:dateStats.ambiguous,date_excel_serial:dateStats.serial,date_unparsed:dateStats.unparsed,invalid_payment_date_count:invalidDatePayments.length,future_payment_count:futurePayments.length});
+      future_invoice_count:futureInvoices.length,invalid_invoice_date_count:invalidDateInvoices.length,date_normalized:dateStats.converted,date_ambiguous_dmy:dateStats.ambiguous,date_excel_serial:dateStats.serial,date_unparsed:dateStats.unparsed,invoices_recovered_from_ext:recoveredStats.recovered,invoices_merged_duplicate:recoveredStats.duplicate,invoices_source_count:baseInvoices.length,invalid_payment_date_count:invalidDatePayments.length,future_payment_count:futurePayments.length});
     const openings=(raw.openings||[]).map(o=>Object.assign({},o,{customer_code:String(o.customer_code),amount:finite(o.amount)?Number(o.amount):null})).filter(o=>o.customer_code&&o.amount!==null);
     return {meta,days,invoices:rows,allInvoices:eligible,sourceInvoices:invoices,futureInvoices,invalidDateInvoices,
       allPayments:payAll,sourcePayments,invalidDatePayments,futurePayments,customers,items:raw.items||[],movements,inventory:inv,payments,openings,ledgers:ledger,
