@@ -34,32 +34,42 @@
 
   function fileKey(file) { return String(file && file.name || '') + '|' + String(file && file.size || 0); }
 
+  /* الأسماء بتيجي من مسار الاستخراج اللي أنتجت أرقام المبيعات المتحققة
+     (ext.sale_invoices + ext.employees)، مش من قارئ الفهرس: جدول invoice فيه
+     بيطلع صفوف غلط، وأي اسم من هناك يبقى تخمين.
+     وبنقبل كود المندوب بس لو موجود فعلًا في جدول الموظفين — غير كده «بدون مندوب». */
   async function build(file, onProgress) {
-    if (!root.HSBAK) throw new Error('قارئ الفهرس مش محمّل.');
-    onProgress && onProgress('بنجهز فهرس النسخة…');
-    var db = await root.HSBAK.open(file, { onProgress: function (p) { onProgress && onProgress('بنقرأ فهرس القاعدة… ' + Math.round(p * 100) + '%'); } });
-    if (!db.has('invoice')) throw new Error('جدول سطور الفواتير (invoice) مش موجود في النسخة، فمش ممكن نعرف اسم البائع.');
-    onProgress && onProgress('بنقرأ سطور الفواتير وأسماء الموظفين…');
-    var lines = await db.readRows('invoice', { limit: 400000 });
-    var employees = db.has('employee') ? await db.readRows('employee', { limit: 5000 }) : { rows: [] };
-    var numbers = {}, nullCount = 0, counted = 0;
-    for (var i = 0; i < lines.rows.length; i++) {
-      var r = lines.rows[i];
-      var num = r.invoice_number != null ? String(r.invoice_number) : '';
-      if (!num) continue;
-      var code = r.delegate_cod;
-      if (!(num in numbers)) {
-        numbers[num] = (code == null || code === 0) ? null : Number(code);
-        if (numbers[num] == null) nullCount++;
-        counted++;
-      }
-    }
+    onProgress && onProgress('بنقرا أسماء المندوبين من النسخة المستخرجة…');
+    var ext = (root.HSBI_LAST_RAW && root.HSBI_LAST_RAW.ext) || null;
+    if (!ext && root.HSBI_GET_DATA) { var d = root.HSBI_GET_DATA(); ext = d && d.ext ? d.ext : null; }
+    if (!ext) throw new Error('النسخة لسه ما اتقرأتش، فمفيش أسماء مناديب.');
+    var sales = Array.isArray(ext.sale_invoices) ? ext.sale_invoices : [];
+    if (!sales.length) throw new Error('جدول فواتير البيع مش مقروء من النسخة، فمش ممكن نعرف اسم البائع.');
     var names = {};
-    for (var e = 0; e < (employees.rows || []).length; e++) {
-      var emp = employees.rows[e];
-      if (emp && emp.employee_cod != null && emp.employee_name) names[String(emp.employee_cod)] = String(emp.employee_name).trim();
+    var emps = Array.isArray(ext.employees) ? ext.employees : [];
+    for (var e = 0; e < emps.length; e++) {
+      var emp = emps[e];
+      if (emp && emp.code != null && emp.name) names[String(emp.code)] = String(emp.name).trim();
     }
-    var payload = { key: fileKey(file), at: Date.now(), numbers: numbers, names: names, invoicesWithSeller: counted - nullCount, invoicesWithoutSeller: nullCount, rows: lines.rows.length };
+    var known = Object.keys(names).length;
+    var numbers = {}, nullCount = 0, counted = 0, unmatched = 0;
+    for (var i = 0; i < sales.length; i++) {
+      var v = sales[i];
+      if (!v || v.number == null) continue;
+      var num = String(v.number);
+      if (num in numbers) continue;
+      var code = v.delegate_code;
+      var ok = code != null && code !== 0 && names[String(code)] != null;
+      numbers[num] = ok ? Number(code) : null;
+      if (!ok) { nullCount++; if (code != null && code !== 0) unmatched++; }
+      counted++;
+    }
+    var payload = {
+      key: fileKey(file), at: Date.now(), numbers: numbers, names: names,
+      invoicesWithSeller: counted - nullCount, invoicesWithoutSeller: nullCount,
+      unmatchedSellerCodes: unmatched, employeeNames: known,
+      source: 'extractor', rows: sales.length
+    };
     await writeCache(payload);
     return payload;
   }
