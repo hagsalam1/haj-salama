@@ -14,10 +14,21 @@
     const rec=matches[0], amount=num(rec.amount);
     return {available:amount!=null,amount:amount==null?null:round(amount),record:rec,reason:amount==null?'قيمة رصيد أول المدة غير صالحة.':''};
   }
+  /* سطر «رصيد سابق» هو رصيد أول المدة مكتوب كفاتورة. البرنامج بيستثنيه من رصيد العميل
+     وبياخد الافتتاحي من العمود، فلو احنا عدّيناه كان الافتتاحي بيتضاعف. */
+  function isOpeningRow(v){
+    if(!v)return false;
+    if(v.is_opening_row)return true;
+    const t=[v.type_label,v.statement,v.type,v.status].map(x=>String(x==null?'':x));
+    if(t.some(x=>x.indexOf('رصيد سابق')>=0))return true;
+    if(Array.isArray(v.slots)&&v.slots.some(x=>String(x==null?'':x).indexOf('رصيد سابق')>=0))return true;
+    return false;
+  }
   function movements(D,code){
     const out=[];
     for(const v of (D.allInvoices||D.invoices||[])){
       if(normCode(v.customer_code)!==normCode(code)||(v.kind!=='sale'&&v.kind!=='saleback'))continue;
+      if(isOpeningRow(v))continue;
       const debit=num(v.debtor), credit=num(v.creditor);
       out.push({date:iso(v.date)||'',type:v.kind,number:String(v.number),debit:debit==null?null:round(debit),credit:credit==null?null:round(credit),invoice:v});
     }
@@ -169,5 +180,5 @@
     if(debit==null||credit==null)return {available:false,paid:null,remaining:null,over:null};
     return {available:true,paid:round(credit),remaining:round(debit-credit),over:credit>debit?round(credit-debit):0};
   }
-  root.HSBI_ACCOUNTS={normCode,account,statement,closing,totals,settlement,profile,openingOf,isCash,NA};
+  root.HSBI_ACCOUNTS={normCode,account,statement,closing,totals,settlement,profile,openingOf,isCash,isOpeningRow,NA};
 })(typeof window==='undefined'?module.exports:window);
