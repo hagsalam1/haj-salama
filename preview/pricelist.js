@@ -82,7 +82,8 @@
       for (var c in items) { if (items[c] && String(items[c].name || '').trim() === String(name).trim()) { found = c; break; } }
       code = found || key;
       if (month && monthOf(r.date) !== month) return;
-      out.push({ month: monthOf(r.date), date: r.date || '', key: code, name: name, unit: String(r.unit || '').trim() || unitOf({}, code, items), qty: num(r.qty), price: num(r.price), value: num(r.qty) * num(r.price), customer: r.supplier_name || r.customer_name || '' });
+      var dISO = String(r.date || '').replace(/\//g, '-');
+      out.push({ month: monthOf(dISO), date: dISO, key: code, name: name, unit: String(r.unit || '').trim() || unitOf({}, code, items), qty: num(r.qty), price: num(r.price), value: num(r.qty) * num(r.price), customer: r.supplier_name || r.customer_name || '' });
     });
     return out;
   }
