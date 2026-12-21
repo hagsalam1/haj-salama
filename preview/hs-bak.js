@@ -198,15 +198,16 @@
     return 0;
   }
 
-  function scoreLayout(pg, start, lay, cols) {
+  function scoreLayout(pg, start, lay, cols, shift) {
+    shift = shift || 0;
     var score = 0, vi = 0, bitmap = lay.bitmapLen ? pg.subarray(lay.bitmapAt, lay.bitmapAt + lay.bitmapLen) : null;
     for (var c = 0; c < cols.length; c++) {
       var col = cols[c];
       var isNull = bitmap && (bitmap[col.ordinal >> 3] >> (col.ordinal & 7)) & 1;
       if (col.fixedOffset >= 0) {
         if (isNull) continue;
-        if (start + 4 + col.fixedOffset + needBytes(col.type) > pg.length) { score -= 8; continue; }
-        var v = readValue(pg.subarray(start + 4 + col.fixedOffset, Math.min(start + lay.rowLen, pg.length)), 0, col);
+        if (start + 4 + shift + col.fixedOffset + needBytes(col.type) > pg.length) { score -= 8; continue; }
+        var v = readValue(pg.subarray(start + 4 + shift + col.fixedOffset, Math.min(start + lay.rowLen, pg.length)), 0, col);
         score += scoreValue(v, col);
       } else {
         if (isNull) { vi++; continue; }
@@ -223,29 +224,48 @@
 
   /* معايرة الجدول: نجرب إزاحات صغيرة لبداية السجل (بعض الصفحات بتبدأ السطر قبل
      أو بعد الإزاحة المسجّلة بكام بايت) ونختار أفضل تركيبة، وبعدها نستخدمها لكل الصفوف. */
+  /* المعايرة بتحدد حاجتين لكل جدول:
+     - إزاحة بداية السجل (delta) لأن بعض الصفحات بتبدأ السطر قبل/بعد الإزاحة المسجلة بكام بايت،
+     - إزاحة منطقة الأعمدة الثابتة (shift): SQL Server بيحتفظ ببايتات الأعمدة المحذوفة في الصف
+       لكنها مش في فهرس الأعمدة، فمجموع أطوال الأعمدة الباقية أصغر من طول الجزء الثابت في
+       ترويسة الصف. الفرق بيتحسب من الترويسة نفسها وبيتجرب كإزاحة. */
   function calibrate(pg, slots, table) {
     var best = null;
-    var deltas = [0, 2, 4, 1, 3, -2, 6, 8];
+    var deltas = [0, 2, 4, -2];
     var probe = Math.min(slots.length, 6);
+    /* أول حاجة: طول الجزء الثابت من ترويسة أول سطر، ومنه نحسب الفرق عن مجموع الأعمدة. */
+    var surplus = 0;
+    var first = slots[0];
+    if (first && first.off + 4 <= pg.length) {
+      var dvp = new DataView(pg.buffer, pg.byteOffset, PAGE);
+      var hdrFixed = dvp.getUint16(first.off + 2, true);
+      var catSum = (table.fixedBytes || 0);
+      if (hdrFixed > 4 + catSum) surplus = hdrFixed - 4 - catSum;
+    }
+    var shifts = [0];
+    for (var sh = 4; sh <= Math.min(surplus, 96); sh += 4) shifts.push(sh);
     for (var d = 0; d < deltas.length; d++) {
-      var delta = deltas[d], total = 0, used = 0, picks = [];
-      for (var i = 0; i < probe; i++) {
-        var s = slots[i], start = s.off + delta, maxLen = s.end - start;
-        if (maxLen < 8 || start < 0 || start + 8 > pg.length) continue;
-        var cands = layoutCandidates(pg, start, maxLen, table.columns.length, table.varColumns);
-        var bestC = null, bestS = -1e9;
-        for (var ci = 0; ci < cands.length; ci++) {
-          var sc;
-          try { sc = scoreLayout(pg, start, cands[ci], table.columns); } catch (e) { sc = -1e9; }
-          if (cands[ci].full) sc += 1;
-          if (sc > bestS) { bestS = sc; bestC = cands[ci]; }
+      for (var si = 0; si < shifts.length; si++) {
+        var delta = deltas[d], shift = shifts[si], total = 0, used = 0;
+        for (var i = 0; i < probe; i++) {
+          var s = slots[i], start = s.off + delta, maxLen = s.end - start;
+          if (maxLen < 8 || start < 0 || start + 8 > pg.length) continue;
+          var cands = layoutCandidates(pg, start, maxLen, table.columns.length, table.varColumns);
+          var bestS = -1e9;
+          for (var ci = 0; ci < cands.length; ci++) {
+            var sc;
+            try { sc = scoreLayout(pg, start, cands[ci], table.columns, shift); } catch (e) { sc = -1e9; }
+            if (cands[ci].full) sc += 1;
+            if (sc > bestS) bestS = sc;
+          }
+          if (bestS > -1e9) { total += bestS; used++; }
         }
-        if (bestC) { total += bestS; used++; picks.push(bestC); }
+        if (!used) continue;
+        var avg = total / used;
+        if (delta === 0) avg += 0.5;
+        if (shift === 0) avg += 0.5;
+        if (!best || avg > best.avg) best = { delta: delta, shift: shift, avg: avg, surplus: surplus };
       }
-      if (!used) continue;
-      var avg = total / used;
-      if (delta === 0) avg += 0.5; /* الأصل أولًا عند التعادل */
-      if (!best || avg > best.avg) best = { delta: delta, avg: avg };
     }
     if (!best || best.avg < 0) return null;
     return best;
@@ -267,6 +287,7 @@
 
   function decodeRow(pg, start, maxLen, cols, varCols, cal) {
     if (start < 0 || start + 6 > pg.length) return null;
+    var shift = (cal && cal.shift) || 0;
     var lay = pickLayout(pg, start, Math.min(maxLen, pg.length - start), cols, varCols);
     if (!lay) return null;
     var row = {}, vi = 0, bitmap = null;
@@ -275,7 +296,7 @@
       var col = cols[c];
       if (bitmap && (bitmap[col.ordinal >> 3] >> (col.ordinal & 7)) & 1) { row[col.name] = null; continue; }
       if (col.fixedOffset >= 0) {
-        row[col.name] = readValue(pg.subarray(start + 4 + col.fixedOffset, start + lay.rowLen), 0, col);
+        row[col.name] = readValue(pg.subarray(start + 4 + shift + col.fixedOffset, Math.min(start + lay.rowLen, pg.length)), 0, col);
       } else {
         if (vi >= lay.nvar) { row[col.name] = null; continue; }
         var from = vi ? lay.offsets[vi - 1] : lay.varStart;
@@ -425,7 +446,7 @@
         var st = s.off + delta, ml = s.end - st;
         if (ml < 8) continue;
         var row = null;
-        try { row = decodeRow(pg, st, ml, table.columns, table.varColumns); } catch (e) { row = null; }
+        try { row = decodeRow(pg, st, ml, table.columns, table.varColumns, table._cal); } catch (e) { row = null; }
         if (row) rows.push(row); else table._bad = (table._bad || 0) + 1;
       }
     }
@@ -501,7 +522,7 @@
     };
   }
 
-  var api = { open: openFile, openBytes: openBytes, types: T, version: '3.2.1-row-layout-safe', _test: { layoutCandidates: layoutCandidates, pickLayout: pickLayout, decodeRow: decodeRow, scoreLayout: scoreLayout, calibrate: calibrate } };
+  var api = { open: openFile, openBytes: openBytes, types: T, version: '3.3.0-row-layout-dropped-cols', _test: { layoutCandidates: layoutCandidates, pickLayout: pickLayout, decodeRow: decodeRow, scoreLayout: scoreLayout, calibrate: calibrate } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.HSBAK = api;
 })(typeof window !== 'undefined' ? window : globalThis);
