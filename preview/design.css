@@ -365,3 +365,6 @@ header.mast #sub{color:rgba(255,255,255,.74)!important;font-weight:700!important
 header.mast>div:not(.mast-brand):not(.mast-actions){overflow:hidden!important;max-width:100%!important}
 header.mast #sub{max-width:100%!important;overflow:hidden!important;text-overflow:ellipsis!important;display:block!important}
 header.mast #pageTitle{max-width:100%!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}
+
+/* الديسكتوب: سطر الفترة مكانه الكروت والتقارير، مش الهيدر */
+@media(min-width:901px){header.mast #sub{display:none!important}}
