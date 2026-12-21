@@ -777,7 +777,7 @@ function renderProfit(){
   box.innerHTML=heading+'<div class="profit-grid">'+kpi('مجمل الربح المحسوب',money(profit))+kpi('صافي البيع المحسوب',money(R.netRevenue))+kpi('هامش الربح',pct)+'</div>'+
     '<p><strong>محسوب على '+profitCount(R.valid)+' سطر من '+profitCount(R.lines)+' (<bdi dir="ltr">'+profitPct(c)+'</bdi> من قيمة البيع والمرتجعات).</strong> <span class="hint">مستبعد '+profitCount(R.placeholder)+' بتكلفة بديلة و'+profitCount(R.missing)+' بلا تكلفة.</span></p>'+
     bridgeLine(R)+
-    '<p class="hint">الربح بيتقاس على الفترة المختارة من مركز التقارير (افتراضيًا آخر 30 يوم حركة)، مش على كل الملف.</p>'+
+    '<p class="hint">الربح بيتقاس على الفترة المختارة من مركز التقارير (افتراضيًا كل الفترة المسجلة في النسخة)، وتقدر تضيّقها من هناك.</p>'+
     (pct==='غير متاح'?'<p class="hint">الهامش غير متاح لأن صافي البيع المحسوب ليس أكبر من صفر.</p>':'')+
     '<details class="hint"><summary>مصدر الأرقام وطريقة الحساب</summary><p>صافي البيع المحسوب: مجموع <bdi>قيمة السطر</bdi> للسطور المقبولة بعد خصم المرتجع. مجمل الربح: صافي البيع ناقص مجموع <bdi>الكمية × تكلفة الشراء</bdi> بنفس اتجاه السطر. الهامش: مجمل الربح ÷ صافي البيع المحسوب. التغطية: قيمة السطور المقبولة ÷ قيمة كل السطور، بدون المقاصة بين البيع والمرتجع. تاريخ النهاية: '+arDate(A.to)+'.'+
       (A.future||A.badDate||A.otherKind?' سطور خارج الحساب: '+profitCount(A.future)+' بعد تاريخ النسخة، '+profitCount(A.badDate)+' بدون تاريخ صالح، '+profitCount(A.otherKind)+' ليست حركة بيع أو مرتجع.':'')+'</p></details>';
