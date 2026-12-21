@@ -296,6 +296,10 @@
       const structuredBuyInvoices = [];
       const structuredSaleInvoices = [];
       const structuredItemPacking = [];
+      /* سطور الفواتير: جدول invoice هو سطور الأصناف (تاريخ + رقم فاتورة + صنف + وحدة)،
+         والأرقام (كمية/سعر) في الجزء الثابت من السجل. بنجمع كل القيم الرقمية المرشّحة
+         وبعدين نختار الزوج (كمية، سعر) اللي مجموعه يطابق إجمالي الفواتير — مفيش تخمين. */
+      const invoiceLines = [];
       for (const name of tableMeta.keys()) tables[name] = [];
       pageIdx = 0;
       while (pageIdx < nPages) {
@@ -426,6 +430,24 @@
                   });
                 }
               }
+            } else if (tname === 'invoice') {
+              const rLen = sl.endOff - sl.sOff;
+              if (rLen >= 40) {
+                const rdv = new DataView(page.buffer, page.byteOffset + sl.sOff, rLen);
+                const fixedLen = rdv.getUint16(2, true);
+                const num = readVarSlot(page, sl.sOff, sl.endOff, 1, 'cp1256');
+                if (num && fixedLen > 8 && fixedLen < rLen) {
+                  const floats = [];
+                  for (let off = 4; off + 8 <= fixedLen; off += 4) floats.push(rdv.getFloat64(off, true));
+                  invoiceLines.push({
+                    num: String(num).trim(),
+                    date: readVarSlot(page, sl.sOff, sl.endOff, 0, 'cp1256'),
+                    item: readVarSlot(page, sl.sOff, sl.endOff, 3, 'cp1256'),
+                    unit: readVarSlot(page, sl.sOff, sl.endOff, 4, 'cp1256'),
+                    floats
+                  });
+                }
+              }
             }
             const texts = parseRecordStrings(page, sl.sOff, sl.endOff);
             if (texts.length) tables[tname].push(texts);
@@ -447,6 +469,72 @@
       }
       catalog.sort((a, b) => b.rows - a.rows || a.name.localeCompare(b.name));
       const truncatedTables = catalog.filter(t => t.truncated).map(t => ({ name: t.name, estimatedRows: t.rows, extractedRows: t.extractedRows }));
+
+      /* اختيار أعمدة الكمية والسعر: بنجرّب كل زوج مرشّح ونقارن مجموعه بإجمالي الفاتورة
+         من رأس الفاتورة (بيع أو شراء). بنقبل الزوج بس لو التطابق قوي، وإلا بنقول إننا
+         ما قدرناش نحددهم بدل ما نطلّع أرقام غلط. */
+      const headerTotals = new Map();
+      const addHeader = (h) => {
+        if (!h || h.number == null) return;
+        const t = Number(h.total != null ? h.total : h.creditor);
+        if (Number.isFinite(t)) headerTotals.set(String(h.number), (headerTotals.get(String(h.number)) || 0) + t);
+      };
+      structuredSaleInvoices.forEach(addHeader);
+      structuredBuyInvoices.forEach(addHeader);
+      const pickOffsets = () => {
+        if (invoiceLines.length < 20 || headerTotals.size < 10) return null;
+        const sample = invoiceLines.slice(0, 4000);
+        const nf = Math.min.apply(null, sample.map(r => r.floats.length));
+        if (!nf || nf < 2) return null;
+        const plausible = [];
+        for (let i = 0; i < nf; i++) {
+          let ok = 0;
+          for (const r of sample.slice(0, 200)) {
+            const v = r.floats[i];
+            if (Number.isFinite(v) && v > 0 && v < 1e6 && Math.abs(v - Math.round(v)) < 0.001) ok++;
+          }
+          if (ok >= 120) plausible.push(i);
+        }
+        let best = null;
+        for (const qi of plausible) {
+          for (let pi = 0; pi < nf; pi++) {
+            if (pi === qi) continue;
+            const perInv = new Map();
+            let used = 0;
+            for (const r of sample) {
+              const q = r.floats[qi], pr = r.floats[pi];
+              if (!(Number.isFinite(q) && Number.isFinite(pr) && q > 0 && q < 1e6 && pr > 0 && pr < 1e7)) continue;
+              perInv.set(r.num, (perInv.get(r.num) || 0) + q * pr);
+              used++;
+            }
+            if (used < 100) continue;
+            let hit = 0, tot = 0;
+            for (const [num, sum] of perInv) {
+              const h = headerTotals.get(num);
+              if (!Number.isFinite(h) || h <= 0) continue;
+              tot++;
+              if (Math.abs(sum - h) <= Math.max(1, h * 0.02)) hit++;
+            }
+            if (tot < 10) continue;
+            const ratio = hit / tot;
+            if (!best || ratio > best.ratio) best = { qi, pi, ratio, tot };
+          }
+        }
+        return best && best.ratio >= 0.6 ? best : null;
+      };
+      const chosen = pickOffsets();
+      const lineOut = { sale: [], buy: [], confidence: chosen ? chosen.ratio : 0, matchedInvoices: chosen ? chosen.tot : 0 };
+      if (chosen) {
+        const saleNums = new Set(structuredSaleInvoices.map(h => String(h.number)));
+        const buyNums = new Set(structuredBuyInvoices.map(h => String(h.number)));
+        for (const r of invoiceLines) {
+          const q = r.floats[chosen.qi], pr = r.floats[chosen.pi];
+          if (!(Number.isFinite(q) && Number.isFinite(pr) && q > 0 && pr > 0)) continue;
+          const row = { number: r.num, date: r.date, item_name: r.item, unit: r.unit, qty: Math.round(q * 1000) / 1000, price: Math.round(pr * 100) / 100 };
+          if (buyNums.has(r.num)) lineOut.buy.push(row);
+          else if (saleNums.has(r.num)) lineOut.sale.push(row);
+        }
+      }
 
       // Aggregate exact supplier balances = sum(Creditor) - sum(debtor) across ALL decoded invoice_buy rows
       for (const bi of structuredBuyInvoices) {
@@ -538,6 +626,8 @@
         sale_invoices: structuredSaleInvoices,
         sale_summary: saleSummary,
         item_packing: structuredItemPacking,
+        invoice_lines: lineOut,
+        invoice_lines_offsets: chosen ? { qty: chosen.qi, price: chosen.pi, confidence: Math.round(chosen.ratio * 1000) / 1000, invoices: chosen.tot } : null,
         item_packing_summary: { total: structuredItemPacking.length, withPacking: structuredItemPacking.filter(x => x.has_packing).length, withoutPacking: structuredItemPacking.filter(x => !x.has_packing).length },
         note: 'تمت قراءة فهرس النظام الكامل لـ SQL Server (sysschobjs + sysrowsets + sysallocunits) بدون أي أرقام جداول ثابتة. الأعمدة الرقمية غير الموثّقة لا يتم تخمين معناها.',
       };
