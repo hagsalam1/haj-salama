@@ -110,9 +110,16 @@
       return out;
     })(baseInvoices);
     meta.ext_recovery=recoveredStats;
-    const futureInvoices=invoices.filter(v=>iso(v.date)&&cutoff&&v.date>cutoff);
+    /* توحيد شكل التاريخ قبل أي مقارنة: السطور بتيجي "2026/12/07" والمقارنة النصية مع
+       cutoff بصيغة ISO كانت بتعتبر كل تاريخ بالسلاش أكبر من الحد فترميه. بنحوّل مرة واحدة
+       هنا، وكل المقارنات بعد كده على ISO. */
+    for(const v of invoices){ if(v&&v.date){ const d=iso(v.date); if(d) v.date=d; } }
+    for(const m of (raw.movements||[])){ if(m&&m.date){ const d=iso(m.date); if(d) m.date=d; } }
+    for(const p2 of (Array.isArray(raw.payments)?raw.payments:[])){ if(p2&&p2.date){ const d=iso(p2.date); if(d) p2.date=d; } }
+    for(const b of (Array.isArray(raw.buyInvoices)?raw.buyInvoices:[])){ if(b&&b.date){ const d=iso(b.date); if(d) b.date=d; } }
+    const futureInvoices=invoices.filter(v=>{const d=iso(v.date)||v.date;return d&&cutoff&&d>cutoff;});
     const invalidDateInvoices=invoices.filter(v=>!iso(v.date));
-    const eligible=invoices.filter(v=>iso(v.date)&&(!cutoff||v.date<=cutoff));
+    const eligible=invoices.filter(v=>{const d=iso(v.date)||v.date;return d&&(!cutoff||d<=cutoff);});
     const periodEnd=cutoff||eligible.reduce((x,v)=>v.date>x?v.date:x,'');
     /* الفترة = كل اللي في الملف. أول تاريخ موجود فعلًا في الفواتير والحركات والمدفوعات، مش نافذة 90 يوم. */
     const _dates=[];
@@ -121,7 +128,7 @@
     for(const p2 of (Array.isArray(raw.payments)?raw.payments:[])){const d=iso(p2.date);if(d&&(!cutoff||d<=cutoff))_dates.push(d);}
     for(const b of (Array.isArray(raw.buyInvoices)?raw.buyInvoices:[])){const d=iso(b.date);if(d&&(!cutoff||d<=cutoff))_dates.push(d);}
     const periodFrom=_dates.length?_dates.reduce((x,d)=>d<x?d:x,_dates[0]):'';
-    const isWin=r=>iso(r.date)&&(!periodFrom||r.date>=periodFrom)&&(!periodEnd||r.date<=periodEnd);
+    const isWin=r=>{const d=iso(r.date)||r.date;return d&&(!periodFrom||d>=periodFrom)&&(!periodEnd||d<=periodEnd);};
     const rows=eligible.filter(isWin).sort((a,b)=>b.date.localeCompare(a.date)||String(b.number).localeCompare(String(a.number),'en',{numeric:true}));
     /* عدّادات مبنية على المصفوفة النهائية نفسها: أي رأس اتضاف واترمى بعد كده (تاريخ
        غير صالح أو بعد تاريخ النسخة) بيتعدّ لوحده، والمجموع لازم يساوي rows.length. */
