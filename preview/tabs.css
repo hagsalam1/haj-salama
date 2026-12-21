@@ -72,3 +72,21 @@
   .classic-nav .ntab span{font-size:9.5px}
   .classic-nav .ntab .nav-icon{width:17px!important;height:17px!important}
 }
+
+/* ---- الوضع الليلي: العنوان وأزرار الشفاف كانوا غامق على غامق ---- */
+:root[data-theme="dark"] #pageTitle,
+:root[data-theme="dark"] h1,
+:root[data-theme="dark"] h2,
+:root[data-theme="dark"] h3,
+:root[data-theme="dark"] .card>h2,
+:root[data-theme="dark"] .card>h3,
+:root[data-theme="dark"] .panel>h3,
+:root[data-theme="dark"] .area-block h3,
+:root[data-theme="dark"] .area-block>h3,
+:root[data-theme="dark"] .tab-section h3,
+:root[data-theme="dark"] #purchasesArea h3,
+:root[data-theme="dark"] #extraArea h3{color:var(--ink)!important}
+:root[data-theme="dark"] .btn.ghost,
+:root[data-theme="dark"] .btn.gold{background:var(--card)!important;color:var(--ink)!important;border:1px solid var(--line)!important}
+:root[data-theme="dark"] .tab-section>.hint,
+:root[data-theme="dark"] .hint{color:var(--mut)!important}
