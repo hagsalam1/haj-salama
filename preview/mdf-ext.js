@@ -450,7 +450,9 @@
                   for (let vi = 0; vi < 24; vi++) sv.push(String(readVarSlot(page, sl.sOff, sl.endOff, vi, 'cp1256') || ''));
                   const nz = function (x) { const n = Number(String(x).replace(',', '.')); return (isFinite(n) && n > 0) ? Math.round(n * 10000) / 10000 : null; };
                   if (code && name) {
-                    itemPrices.push({ code: String(code).trim(), name: String(name).trim(), category: String(sv[2] || '').trim(), unit1: String(sv[4] || '').trim(), unit2: String(sv[9] || '').trim(), buy_piece: nz(sv[11]), sell_piece: nz(sv[12]), pack: nz(sv[6]), min: nz(sv[10]), raw_slots: sv.slice(0, 20) });
+                    /* الرصيد الافتتاحي double@32 والحد الأدنى double@40 — متأكدين منهم
+                       بمطابقة سطور «رصيد افتتاحي» في جدول invoice (102: 11000، 103: 1500، 151: 10000). */
+                    itemPrices.push({ code: String(code).trim(), name: String(name).trim(), category: String(sv[2] || '').trim(), unit1: String(sv[4] || '').trim(), unit2: String(sv[9] || '').trim(), buy_piece: nz(sv[11]), sell_piece: nz(sv[12]), pack: nz(sv[6]), opening: rawFloat(rdv, 32, rLen), min: rawFloat(rdv, 40, rLen), raw_slots: sv.slice(0, 24) });
                   }
                   const category = readVarSlot(page, sl.sOff, sl.endOff, 2, 'cp1256');
                   const unit1 = readVarSlot(page, sl.sOff, sl.endOff, 9, 'cp1256') || readVarSlot(page, sl.sOff, sl.endOff, 4, 'cp1256');
@@ -765,6 +767,6 @@
   root.HSBI_MDF_EXT = {
     extractFromFile,
     extractFromUint8,
-    version: '2.6.0-verified-line-layout',
+    version: '2.7.0-item-opening-min',
   };
 })(typeof window !== 'undefined' ? window : globalThis);
