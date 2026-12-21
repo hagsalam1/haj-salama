@@ -2,7 +2,10 @@
 (function(root){
   'use strict';
   function summarize(D){
-    const m=D.meta||{}, rows=(D.payments||[]).filter(p=>typeof p.date==='string'&&p.date>=m.period_from&&p.date<=m.period_to);
+    const m=D.meta||{};
+    /* الفترة من الموديل الموحّد (مركز التقارير) مش من مدى الملف كله. */
+    const _in=d=>root.HSBI_PERIOD?root.HSBI_PERIOD.includes(d):(typeof d==='string'&&d>=m.period_from&&d<=m.period_to);
+    const rows=(D.payments||[]).filter(p=>_in(p.date));
     if(!m.payments_available)return null;
     const byCode=new Map();let total=0, valid=0;
     for(const p of rows){
@@ -14,6 +17,7 @@
     const emb=new Map();let embTotal=0,embValid=0;
     for(const v of (D.invoices||[])){
       if(v.kind!=='sale')continue;
+      if(!_in(v.date))continue;
       const val=v.creditor;
       if(val==null||val===''||!Number.isFinite(Number(val)))continue;
       const x=String(v.customer_code||''), k=emb.get(x)||{code:x,count:0,total:0};
