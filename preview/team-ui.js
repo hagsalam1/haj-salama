@@ -19,12 +19,27 @@
     const list=A.node('div');target.append(status,list);
     let rows=[],busy=false;
     const live=()=>list.isConnected&&session()===s;
+    let logins=new Map(), logLimited=false, sortBy='logins';
+    function loginOf(u){ return logins.get(String(u.uid)) || {count:0,last:null}; }
+    function fmtAt(d){ if(!d) return '—'; try{ return d.toLocaleDateString('ar-EG')+' '+d.toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'}); }catch(e){ return String(d); } }
     function render(){
       list.replaceChildren();
       if(!rows.length){list.append(A.node('p','مفيش حسابات مسجلة.','hint'));return;}
-      for(const u of rows){
-        const b=A.block(list,u.name||u.email||u.uid);
-        b.append(A.node('p',T.roleLabel(T.roleOf(u))+' · '+T.statusLabel(T.statusOf(u))+' · '+(u.email||u.phone||'')));
+      const order=rows.slice().sort(function(x,y){
+        const px=T.statusOf(x)==='pending'?0:1, py=T.statusOf(y)==='pending'?0:1;
+        if(px!==py)return px-py;
+        if(sortBy==='logins'){ const d=loginOf(y).count-loginOf(x).count; if(d)return d; }
+        return String(x.name||x.email||'').localeCompare(String(y.name||y.email||''),'ar');
+      });
+      const bar0=A.node('div','','toolbar');
+      bar0.append(A.node('span','الدخول: '+logins.size+' حساب'+(logLimited?' (آخر 50 عملية)':'')+' · '+(T.statusLabel('pending'))+': '+rows.filter(u=>T.statusOf(u)==='pending').length,'hint'));
+      bar0.append(A.action(sortBy==='logins'?'ترتيب: عدد الدخول ✓':'ترتيب: عدد الدخول',function(){sortBy='logins';render();},'ghost'));
+      bar0.append(A.action(sortBy==='name'?'ترتيب: الاسم ✓':'ترتيب: الاسم',function(){sortBy='name';render();},'ghost'));
+      list.append(bar0);
+      for(const u of order){
+        const lg=loginOf(u);
+        const b=A.block(list,(T.statusOf(u)==='pending'?'⏳ ':'')+(u.name||u.email||u.uid));
+        b.append(A.node('p',T.roleLabel(T.roleOf(u))+' · '+T.statusLabel(T.statusOf(u))+' · '+(u.email||u.phone||'')+' · دخول: '+lg.count+' مرة · آخر دخول: '+fmtAt(lg.last)));
         const bar=A.node('div','','toolbar');
         const add=(label,act,cls)=>{
           const g=T.guard(me,u,act);if(!g.ok)return;
@@ -58,6 +73,18 @@
     async function load(){
       try{
         rows=await T.listUsers(s.fb);
+        try{
+          const lg=root.HSBI_OWNER&&root.HSBI_OWNER.readLog?await root.HSBI_OWNER.readLog(s.fb):null;
+          if(lg&&lg.rows){
+            logLimited=!!lg.limited;
+            logins=new Map();
+            for(const r of lg.rows){
+              const k=String(r.uid), cur=logins.get(k)||{count:0,last:null};
+              cur.count++; if(!cur.last||(r.at&&r.at>cur.last))cur.last=r.at;
+              logins.set(k,cur);
+            }
+          }
+        }catch(e){}
         if(!live())return;
         const p=T.pendingCount(rows);
         status.textContent=rows.length?('الحسابات: '+rows.length+(p?' · بانتظار الموافقة: '+p:'')):'مفيش حسابات مسجلة.';
