@@ -30,27 +30,48 @@
   }
 
   function list() {
+    var d = D();
+    var A = window.HSBI_ACCOUNTS;
+    /* خريطة واحدة لكل الفواتير: كل عميل بيتحسب مرة واحدة بدل ما نلف على الفواتير لكل عميل. */
+    var byCode = new Map();
+    (d.invoices || []).forEach(function (v) {
+      if (!v || v.customer_code == null) return;
+      if (v.kind !== 'sale' && v.kind !== 'saleback') return;
+      var k = String(v.customer_code);
+      var t = byCode.get(k);
+      if (!t) { t = { sales: 0, d: 0, cr: 0, last: '', count: 0 }; byCode.set(k, t); }
+      var sign = v.kind === 'saleback' ? -1 : 1;
+      t.sales += sign * num(v.total);
+      t.d += num(v.debtor);
+      t.cr += num(v.creditor);
+      t.count += 1;
+      if (v.date && v.date > t.last) t.last = v.date;
+    });
     var out = [];
-    (D().customers || []).forEach(function (c) {
+    (d.customers || []).forEach(function (c) {
       if (!c || c.code == null) return;
       var code = String(c.code);
-      var invs = invoicesOf(code);
-      var sales = 0, last = '';
-      invs.forEach(function (v) {
-        var t = num(v.total);
-        sales += (v.kind === 'saleback' ? -t : t);
-        if (v.date && v.date > last) last = v.date;
-      });
-      /* رصيد العميل = رصيد أول المدة + مدين − دائن. المدين = المطلوب (بعد الخصم)،
-         والدائن = المدفوع. الخصم مش بيتحسب مرتين لأنه داخل في المطلوب أصلًا.
-         نفس معادلة accounts.js بالظبط عشان الرقم يبقى واحد في كل الشاشات. */
-      var d = 0, cr = 0;
-      invs.forEach(function (v) { d += num(v.debtor); cr += num(v.creditor); });
+      var t = byCode.get(code) || { sales: 0, d: 0, cr: 0, last: '', count: 0 };
+      /* الرصيد من نفس مصدر كشف الحساب (HSBI_ACCOUNTS): لو مش متاح يبقى null
+         وبيتعرض «غير متاح» — مش صفر مخترع. */
       var opening = openingOf(code);
-      var closing = (opening == null ? 0 : opening) + d - cr;
-      out.push({ code: code, name: String(c.name || ('عميل ' + code)), sales: sales, balance: closing, opening: opening, debit: d, credit: cr, last: last, count: invs.length });
+      var closing = null;
+      if (A && A.account) {
+        try {
+          var acc = A.account(d, code);
+          closing = acc && acc.closing != null ? acc.closing : null;
+          if (acc && acc.opening && acc.opening.available) opening = acc.opening.amount;
+          else if (acc && acc.opening && !acc.opening.available) opening = null;
+        } catch (e) { closing = null; }
+      } else if (opening != null) {
+        closing = opening + t.d - t.cr;
+      }
+      out.push({ code: code, name: String(c.name || ('عميل ' + code)), sales: t.sales, balance: closing, opening: opening, debit: t.d, credit: t.cr, last: t.last, count: t.count });
     });
-    out.sort(function (a, b) { return num(b.balance) - num(a.balance) || a.name.localeCompare(b.name, 'ar'); });
+    out.sort(function (a, b) {
+      var x = a.balance == null ? -Infinity : num(a.balance), y = b.balance == null ? -Infinity : num(b.balance);
+      return y - x || a.name.localeCompare(b.name, 'ar');
+    });
     return out;
   }
 
