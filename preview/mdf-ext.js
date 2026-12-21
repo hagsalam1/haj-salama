@@ -555,6 +555,9 @@
                     debtor,
                     statement,
                     type: type || '',
+                    /* سطر «رصيد سابق» = رصيد أول المدة المسجّل كفاتورة. البرنامج بيستثنيه
+                       من رصيد العميل، فلازم نعرفه من النص نفسه في أي سلوت. */
+                    is_opening_row: saleSlots.some(function (x) { return String(x || '').indexOf('رصيد سابق') >= 0; }),
                     slots: saleSlots,
                   });
                 }
