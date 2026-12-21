@@ -3,7 +3,10 @@
   'use strict';
   const N=x=>(typeof x==='number'||(typeof x==='string'&&x.trim()))&&Number.isFinite(Number(x))?Number(x):null;
   function analyze(D){
-    const m=D.meta||{}, A=root.HSBI_ACCOUNTS, rows=(D.invoices||[]).filter(r=>r.date&&r.date>=m.period_from&&r.date<=m.period_to), by=new Map(), cash=new Set((D.customers||[]).filter(c=>A&&A.isCash(c)).map(c=>String(c.code)));
+    const m=D.meta||{}, A=root.HSBI_ACCOUNTS;
+    /* الفترة من الموديل الموحّد (مركز التقارير) مش من مدى الملف كله. */
+    const _in=d=>root.HSBI_PERIOD?root.HSBI_PERIOD.includes(d):(!!d&&d>=m.period_from&&d<=m.period_to);
+    const rows=(D.invoices||[]).filter(r=>_in(r.date)), by=new Map(), cash=new Set((D.customers||[]).filter(c=>A&&A.isCash(c)).map(c=>String(c.code)));
     for(const v of rows){
       if(v.kind!=='sale'&&v.kind!=='saleback')continue;
       if(v.customer_code==null||v.customer_code===''||cash.has(String(v.customer_code)))continue;
