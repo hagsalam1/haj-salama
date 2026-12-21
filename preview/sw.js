@@ -1,8 +1,8 @@
 /* Only deploy-manifest shell files are cached. Not accounts, data, uploads or reports. */
 const BASE=new URL(self.registration.scope);
 const PREFIX='hsbi-shell:'+BASE.pathname+':';
-const CACHE=PREFIX+'haj-salama-fullbak-v172-20261221-1800';
-const assets=["index.html","app.min.css?v=10","app.min.js?v=15","logo.jpg","icon-192.png","manifest.webmanifest"];
+const CACHE=PREFIX+'haj-salama-fullbak-v173-20261221-1803';
+const assets=["index.html","app.min.css?v=10","app.min.js?v=16","logo.jpg","icon-192.png","manifest.webmanifest"];
 const SHELL=new Set(assets.map(p=>new URL(p,BASE).href));
 const INDEX=new URL('index.html',BASE).href;
 self.addEventListener('install',event=>{
