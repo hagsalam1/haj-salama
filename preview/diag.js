@@ -33,6 +33,22 @@
     ].filter(Boolean).join('\n');
   }
 
+  /* سطور «رصيد سابق»: لازم تكون معروفة عشان ما تتعدّش مرتين في رصيد العميل. */
+  function checkOpeningRows(d) {
+    var list = allInvoices(d), n = 0, sum = 0;
+    for (var i = 0; i < list.length; i++) {
+      var v = list[i];
+      var mark = v && (v.is_opening_row || /رصيد سابق/.test(String(v.type_label || v.statement || '')));
+      if (!mark) continue;
+      n++; sum += (Number(v.debtor) || 0) - (Number(v.creditor) || 0);
+    }
+    var openings = (d.openings || []).length;
+    var verdict = n
+      ? ('مستثناة من رصيد العميل (' + n + ' سطر · صافي ' + fmt(sum) + ')، والافتتاحي متاخد من العمود مرة واحدة.')
+      : (openings ? ('مفيش سطر «رصيد سابق» وصلنا، والافتتاحي متاخد من عمود ' + openings + ' عميل. لو النسخة فيها سطور بالحالة دي، محتاجين نوسّع قراءة الحالة.') : 'مفيش سطور رصيد سابق ولا أرصدة افتتاحية في النسخة.');
+    return '٠ب) رصيد سابق: ' + verdict;
+  }
+
   /* ١) إشارة سطور المرتجع: البرنامج بيخزّن المرتجع بالموجب ولا بالسالب؟ */
   function checkReturns(d) {
     var sale = { n: 0, debtor: 0, creditor: 0 }, back = { n: 0, debtor: 0, creditor: 0 };
@@ -114,7 +130,7 @@
     if (!d || !allInvoices(d).length) return 'مفيش نسخة محمّلة على الجهاز. ارفع النسخة الأول من تبويب «رفع النسخة» وبعدها شغّل التشخيص.';
     var head = 'تشخيص النسخة' + (d.meta && d.meta.source ? (' — ' + d.meta.source) : '') + '\n' +
       'الفترة: ' + ((d.meta && d.meta.period_from) || '—') + ' إلى ' + ((d.meta && d.meta.period_to) || '—') + ' · ' + allInvoices(d).length + ' فاتورة';
-    var body = [checkIntegrity(d), checkReturns(d), checkDiscount(d), checkTreasury(d), checkStock(d)];
+    var body = [checkIntegrity(d), checkOpeningRows(d), checkReturns(d), checkDiscount(d), checkTreasury(d), checkStock(d)];
     return head + '\n\n' + body.join('\n\n');
   }
 
