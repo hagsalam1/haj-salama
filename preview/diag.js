@@ -1,0 +1,126 @@
+/* تشخيص النسخة: أربع تحققات على النسخة المحمّلة على الجهاز نفسه.
+   كل حاجة بتتحسب من البيانات المعروضة؛ مفيش أي إرسال لأي مكان. */
+(function (root) {
+  'use strict';
+  function D() { try { return (root.HSBI_GET_DATA && root.HSBI_GET_DATA()) || null; } catch (e) { return null; } }
+  function n(v) { var x = Number(v); return isFinite(x) ? x : 0; }
+  function money(v) { return Math.round(n(v) * 100) / 100; }
+  function fmt(v) { var x = money(v); return x.toLocaleString('en-US', { maximumFractionDigits: 2 }); }
+  function allInvoices(d) { return (d && (d.allInvoices || d.invoices)) || []; }
+
+  /* ١) إشارة سطور المرتجع: البرنامج بيخزّن المرتجع بالموجب ولا بالسالب؟ */
+  function checkReturns(d) {
+    var sale = { n: 0, debtor: 0, creditor: 0 }, back = { n: 0, debtor: 0, creditor: 0 };
+    for (var i = 0; i < allInvoices(d).length; i++) {
+      var v = allInvoices(d)[i];
+      var t = v.kind === 'saleback' ? back : (v.kind === 'sale' ? sale : null);
+      if (!t) continue;
+      t.n++; t.debtor += n(v.debtor); t.creditor += n(v.creditor);
+    }
+    var verdict;
+    if (!back.n) verdict = 'مفيش سطور مرتجع في النسخة.';
+    else if (back.debtor > 0) verdict = 'المرتجع مخزّن بالموجب (debit موجب) — لازم يتعامل بالسالب في الحساب.';
+    else if (back.creditor > 0) verdict = 'المرتجع مخزّن كدائن (credit موجب) — سالب على حساب العميل، وبيتخصم صح.';
+    else verdict = 'سطور المرتجع ملهاش مبالغ مسجلة.';
+    return [
+      '١) إشارة المرتجع: ' + verdict,
+      '   بيع: ' + sale.n + ' فاتورة · مدين ' + fmt(sale.debtor) + ' · دائن ' + fmt(sale.creditor),
+      '   مرتجع: ' + back.n + ' فاتورة · مدين ' + fmt(back.debtor) + ' · دائن ' + fmt(back.creditor)
+    ].join('\n');
+  }
+
+  /* ٢) الخصم: هل debtor قبل الخصم ولا بعده؟ */
+  function checkDiscount(d) {
+    var withDisc = 0, before = 0, after = 0, neither = 0, sample = '';
+    var list = allInvoices(d);
+    for (var i = 0; i < list.length; i++) {
+      var v = list[i];
+      var disc = n(v.discount);
+      if (!(disc > 0.005)) continue;
+      var total = Number(v.total), deb = Number(v.debtor);
+      if (!isFinite(total) || !isFinite(deb)) continue;
+      withDisc++;
+      if (Math.abs(deb - total) <= 0.02) before++;
+      else if (Math.abs(deb - (total - disc)) <= 0.02) after++;
+      else { neither++; if (!sample) sample = 'فاتورة ' + (v.number || '') + ': إجمالي ' + fmt(total) + ' · خصم ' + fmt(disc) + ' · مدين ' + fmt(deb); }
+    }
+    if (!withDisc) return '٢) الخصم: مفيش فواتير فيها خصم في النسخة، فالفرق مش مؤثر.';
+    var verdict = before > after ? 'debtor = الإجمالي قبل الخصم.' : (after > before ? 'debtor = الإجمالي بعد الخصم.' : 'مفيش ترجيح.');
+    return ['٢) الخصم: ' + verdict + ' (' + withDisc + ' فاتورة فيها خصم · قبل ' + before + ' · بعد ' + after + (neither ? (' · مش مطابق ' + neither) : '') + ')',
+      sample ? ('   مثال: ' + sample) : ''].filter(Boolean).join('\n');
+  }
+
+  /* ٣) الخزنة: kazna_move ولا kazna2؟ */
+  function checkTreasury(d) {
+    var t = d && d.treasury;
+    if (!t || !t.blocks) return '٣) الخزنة: جدول الخزنة مش مقروء من النسخة دي (مفيش حركة نقدية).';
+    var a = t.blocks.cash, b = t.blocks.cash2;
+    var line = function (label, x) {
+      if (!x || !x.ok) return label + ': غير موجود.';
+      return label + ': ' + (x.rows || 0) + ' حركة · من ' + (x.first || '—') + ' إلى ' + (x.last || '—');
+    };
+    var verdict;
+    if (a && a.ok && b && b.ok) {
+      var la = String(a.last || ''), lb = String(b.last || '');
+      verdict = la === lb ? 'الاتنين بنفس آخر تاريخ — محتاج مراجعة يدوية.' : ('الأحدث: ' + (la > lb ? 'kazna_move' : 'kazna2') + '. نستخدم الأحدث بس وممنوع جمعهم.');
+    } else if (a && a.ok) verdict = 'الشغّال: kazna_move (kazna2 مش موجود).';
+    else if (b && b.ok) verdict = 'الشغّال: kazna2 (kazna_move مش موجود).';
+    else verdict = 'مفيش جدول خزنة فيه حركة.';
+    return ['٣) الخزنة: ' + verdict, '   ' + line('kazna_move', a), '   ' + line('kazna2', b)].join('\n');
+  }
+
+  /* ٤) المخزون السالب */
+  function checkStock(d) {
+    var b = d && d.inventory && d.inventory.balances;
+    if (!b || !Array.isArray(b.rows)) return '٤) المخزون: أرصدة المخزون مش موجودة في النسخة.';
+    var neg = [], sum = 0;
+    for (var i = 0; i < b.rows.length; i++) {
+      var r = b.rows[i], q = Number(r.qty);
+      if (isFinite(q) && q < 0) { neg.push(r); sum += q; }
+    }
+    neg.sort(function (x, y) { return Number(x.qty) - Number(y.qty); });
+    var top = neg.slice(0, 5).map(function (r) { return (r.name || r.code) + ' ' + fmt(r.qty); }).join(' · ');
+    return ['٤) المخزون السالب: ' + neg.length + ' صنف · إجمالي ' + fmt(sum) + ' وحدة (المصدر: جدول inventory — البرنامج نفسه مش بيقراه).',
+      top ? ('   أولهم: ' + top) : ''].filter(Boolean).join('\n');
+  }
+
+  function report() {
+    var d = D();
+    if (!d || !allInvoices(d).length) return 'مفيش نسخة محمّلة على الجهاز. ارفع النسخة الأول من تبويب «رفع النسخة» وبعدها شغّل التشخيص.';
+    var head = 'تشخيص النسخة' + (d.meta && d.meta.source ? (' — ' + d.meta.source) : '') + '\n' +
+      'الفترة: ' + ((d.meta && d.meta.period_from) || '—') + ' إلى ' + ((d.meta && d.meta.period_to) || '—') + ' · ' + allInvoices(d).length + ' فاتورة';
+    var body = [checkReturns(d), checkDiscount(d), checkTreasury(d), checkStock(d)];
+    return head + '\n\n' + body.join('\n\n');
+  }
+
+  function mount() {
+    var out = document.getElementById('diagOut');
+    if (!out) return;
+    var run = document.getElementById('diagRun'), cp = document.getElementById('diagCopy');
+    if (run && !run.onclick) run.onclick = mount;
+    if (cp && !cp.onclick) cp.onclick = copy;
+    out.textContent = report();
+    out.dataset.ready = '1';
+  }
+
+  function copy() {
+    var out = document.getElementById('diagOut');
+    var note = document.getElementById('diagNote');
+    if (!out) return;
+    var txt = out.textContent || '';
+    function done() { if (note) { note.textContent = 'اتنسخ. ابعته زي ما هو.'; setTimeout(function () { note.textContent = ''; }, 2500); } }
+    function fallback() {
+      try {
+        var r = document.createRange(); r.selectNodeContents(out);
+        var sel = root.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+        document.execCommand('copy');
+        done();
+      } catch (e) { if (note) note.textContent = 'مش قادر أنسخ تلقائيًا — حدّد النص وانسخه بنفسك.'; }
+    }
+    if (root.navigator && navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(done, fallback);
+    } else fallback();
+  }
+
+  root.HSBI_DIAG = { report: report, mount: mount, copy: copy };
+})(typeof window !== 'undefined' ? window : globalThis);
