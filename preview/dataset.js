@@ -55,12 +55,16 @@
         if(t==='sale')return 'sale';
         return t||'other';
       };
-      const keyOf=(kind,num)=>kindKey(kind)+'|'+String(num);
-      for(const v of out){if(v&&v.number!=null){const k=keyOf(v.kind,v.number);seen.set(k,(seen.get(k)||0)+1);}}
+      /* المفتاح = النوع + الرقم + التاريخ. رقم الفاتورة بيتكرر كتير (فروع/سنين مختلفة)،
+         فالمفتاح القديم كان بيدمج فواتير مختلفة ويضيّع رؤوس. التاريخ بيمنع الدمج الغلط
+         وبيخلّي التكرار الحقيقي (نفس الفاتورة مرتين) هو اللي بيتشال. */
+      const normDate=(d)=>{const s=String(d||'').replace(/\//g,'-');const m=s.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);if(!m)return s.slice(0,10);return m[1]+'-'+('0'+m[2]).slice(-2)+'-'+('0'+m[3]).slice(-2);};
+      const keyOf=(kind,num,date)=>kindKey(kind)+'|'+String(num)+'|'+normDate(date);
+      for(const v of out){if(v&&v.number!=null){const k=keyOf(v.kind,v.number,v.date);seen.set(k,(seen.get(k)||0)+1);}}
       const add=(h,kind)=>{
-        if(!h||h.number==null)return;
+        if(!h||h.number==null){recoveredStats.noNumber=(recoveredStats.noNumber||0)+1;return;}
         recoveredStats.headers=(recoveredStats.headers||0)+1;
-        const key=keyOf(kind,h.number);
+        const key=keyOf(kind,h.number,h.date);
         if(seen.has(key)){recoveredStats.present=(recoveredStats.present||0)+1;return;}
         out.push({id:'ext-'+kind+'-'+key,number:h.number,date:h.date||'',total:h.total==null?null:Number(h.total),
           paid:null,discount:h.discount==null?null:Number(h.discount),kind:kind,
@@ -69,6 +73,7 @@
           flow:'',lines:[],recovered:true});
         seen.set(key,1);recoveredStats.recovered++;
       };
+      recoveredStats.baseCount=out.length;
       const e=raw.ext||{};
       if(Array.isArray(e.sale_invoices))e.sale_invoices.forEach(h=>add(h,(h&&h.kind==='saleback')?'saleback':'sale'));
       if(Array.isArray(e.buy_invoices))e.buy_invoices.forEach(h=>add(h,'purchase'));
@@ -92,7 +97,7 @@
         (e.invoice_lines.buy||[]).forEach(r=>pushLine(r,'purchase'));
       }
       groups.forEach(g=>{
-        const key=keyOf(g.kind,g.number);
+        const key=keyOf(g.kind,g.number,g.date);
         if(seen.has(key))return;
         out.push({id:'lines-'+g.kind+'-'+key,number:g.number,date:g.date,total:g.total?Math.round(g.total*100)/100:null,
           paid:null,discount:null,kind:g.kind,customer_code:'',customer_name:g.customer||'',
@@ -100,8 +105,10 @@
           flow:'',lines:[],recovered:true,from_lines:true,line_count:g.count});
         seen.set(key,1);recoveredStats.fromLines=(recoveredStats.fromLines||0)+1;
       });
+      recoveredStats.total=out.length;
       return out;
     })(baseInvoices);
+    meta.ext_recovery=recoveredStats;
     const futureInvoices=invoices.filter(v=>iso(v.date)&&cutoff&&v.date>cutoff);
     const invalidDateInvoices=invoices.filter(v=>!iso(v.date));
     const eligible=invoices.filter(v=>iso(v.date)&&(!cutoff||v.date<=cutoff));
