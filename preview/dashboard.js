@@ -483,7 +483,9 @@ function reportsPeriodLabel(){
   const a=f&&f.value, b=t&&t.value;
   /* تواريخ مركز التقارير بتحكم الفترة في كل المنصة، مش تقرير واحد. */
   if(window.HSBI_PERIOD){
-    if(a&&b){ const w=window.HSBI_PERIOD.set(a,b,'user'); out.textContent='الفترة المختارة: من '+arDate(w.from)+' إلى '+arDate(w.to)+' — سارية على كل الشاشات.'; }
+    if(a&&b){ const w=window.HSBI_PERIOD.set(a,b,'user'); out.textContent='الفترة المختارة: من '+arDate(w.from)+' إلى '+arDate(w.to)+' — سارية على كل الشاشات.';
+      const sb=document.getElementById('sub'); if(sb) sb.textContent='الفترة من '+arDate(w.from)+' إلى '+arDate(w.to)+(w.days?(' · '+w.days+' يوم حركة'):'');
+      try{ if(window.HSBI_REFRESH_PERIOD) window.HSBI_REFRESH_PERIOD(); }catch(e){} }
     else { window.HSBI_PERIOD.reset(); out.textContent=(a?('من '+arDate(a)+' — اختار النهاية'):(b?('إلى '+arDate(b)+' — اختار البداية'):('كل الفترة ('+window.HSBI_PERIOD.label()+').'))); }
   } else {
     out.textContent=(a&&b)?('الفترة المختارة: من '+arDate(a)+' إلى '+arDate(b)):(a?('من '+arDate(a)+' — اختار النهاية'):(b?('إلى '+arDate(b)+' — اختار البداية'):'اختار الفترة اللي عايزها.'));
@@ -1155,7 +1157,15 @@ function renderHome(){
   const pl=document.getElementById("periodLine");
   if(pl)pl.innerHTML="الفترة المعروضة<br><b style='color:#fff'>من "+esc(arDate(meta.period_from))+" إلى "+esc(arDate(meta.period_to))+"</b><br>"+(sourceLabel(meta.source)?("نسخة: "+esc(sourceLabel(meta.source))):"")+(meta.generated?("<br>استُخرجت: "+esc(meta.generated)):"");
   const sub=document.getElementById("sub");
-  if(sub)sub.textContent="الفترة من "+arDate(meta.period_from)+" إلى "+arDate(meta.period_to)+(sourceLabel(meta.source)?" · المصدر "+sourceLabel(meta.source):"")+(meta.demo?" · بيانات تجريبية":"");
+  /* العنوان الفرعي يتبع نفس نافذة الفترة اللي الكروت بتقرأ منها. */
+  var _w=(window.HSBI_PERIOD&&window.HSBI_PERIOD.window())||null;
+  if(sub){
+    if(_w&&_w.from&&_w.to){
+      sub.textContent="الفترة من "+arDate(_w.from)+" إلى "+arDate(_w.to)+(_w.days?(" · "+_w.days+" يوم حركة"):"")+(sourceLabel(meta.source)?" · المصدر "+sourceLabel(meta.source):"")+(meta.demo?" · بيانات تجريبية":"");
+    }else{
+      sub.textContent="الفترة من "+arDate(meta.period_from)+" إلى "+arDate(meta.period_to)+(sourceLabel(meta.source)?" · المصدر "+sourceLabel(meta.source):"")+(meta.demo?" · بيانات تجريبية":"");
+    }
+  }
 }
 
 
