@@ -193,7 +193,7 @@ function invBadge(v){
 }
 function invRow(v,date){
   return `<div class="iv" data-action="invoice" data-number="${esc(v.number)}" data-date="${esc(v.date||date)}" data-customer="${esc(v.customer_code)}" data-kind="${esc(v.kind)}">
-    <div class="ivh"><span>${v.kind==='saleback'?'مرتجع':'فاتورة'} رقم ${esc(v.number)} ${invBadge(v)}</span>
+    <div class="ivh"><span>${v.kind==='saleback'?'مرتجع':'فاتورة'} رقم ${esc(v.number)} ${invBadge(v)}${window.HSBI_INV_NOTES?window.HSBI_INV_NOTES.marker(v):''}</span>
       <span class="hint">${esc(v.customer_name||v.customer_code||"")}</span></div>
     <div class="i3">
       <div><small>قيمتها</small><b>${money(v.total)}</b></div>
@@ -255,6 +255,7 @@ function loadInvoices(reset){
     '<span class="hint" id="invCount">'+(from+1)+'-'+to+' من '+rows.length.toLocaleString("en-US")+'</span>'+
     '<button class="btn ghost" id="invNext"'+(to>=rows.length?' disabled':'')+'>التالي ›</button></div>';
   $("#invList").innerHTML='<div class="day">'+html+'</div>'+pager;
+  if(window.HSBI_INV_NOTES)window.HSBI_INV_NOTES.decorate();
   document.getElementById("invPrev").onclick=function(){ if(INV_PAGE>0){ INV_PAGE--; loadInvoices(); } };
   document.getElementById("invNext").onclick=function(){ if(to<rows.length){ INV_PAGE++; loadInvoices(); } };
 }
@@ -291,6 +292,7 @@ function openInvoiceRecord(v){
       ${hasAmount(v.discount)&&Number(v.discount)>0?`<p class="hint">الخصم المسجل: <bdi>${field(v.discount)}</bdi></p>`:''}
       ${mismatchNote}${checkNote}${content}<div id="invoiceReportActions" aria-label="تنزيل ومشاركة الفاتورة"></div>
     </div>`;
+  if(window.HSBI_INV_NOTES)window.HSBI_INV_NOTES.mount(box,v);
   document.getElementById('invoiceReportActions').append(window.HSBI_REPORT_UI.actions(window.HSBI_REPORT.invoice(v,D.meta||{}),{share:true}));
 }
 
