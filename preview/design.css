@@ -368,3 +368,6 @@ header.mast #pageTitle{max-width:100%!important;overflow:hidden!important;text-o
 
 /* الديسكتوب: سطر الفترة مكانه الكروت والتقارير، مش الهيدر */
 @media(min-width:901px){header.mast #sub{display:none!important}}
+
+/* سطر الفترة في الشريط العلوي: مخفي على الديسكتوب (مكانه الكروت) */
+@media(min-width:901px){#sub{display:none!important}}
