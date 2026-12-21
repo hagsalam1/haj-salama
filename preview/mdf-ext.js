@@ -524,16 +524,26 @@
       };
       const chosen = pickOffsets();
       const lineOut = { sale: [], buy: [], confidence: chosen ? chosen.ratio : 0, matchedInvoices: chosen ? chosen.tot : 0 };
+      const headerInfo = new Map();
+      structuredBuyInvoices.forEach(h => { if (h && h.number != null) headerInfo.set(String(h.number), { kind: 'buy', supplier: h.supplier_name || h.supplier || '', customer: '' }); });
+      structuredSaleInvoices.forEach(h => { if (h && h.number != null && !headerInfo.has(String(h.number))) headerInfo.set(String(h.number), { kind: 'sale', supplier: '', customer: h.customer_name || h.customer || '' }); });
+      const lineStats = { confidence: chosen ? Math.round(chosen.ratio * 1000) / 1000 : 0, invoicesMatched: chosen ? chosen.tot : 0, saleLines: 0, buyLines: 0, unmatchedLines: 0, noNumberLines: 0, saleInvoicesWithLines: 0, buyInvoicesWithLines: 0 };
       if (chosen) {
-        const saleNums = new Set(structuredSaleInvoices.map(h => String(h.number)));
-        const buyNums = new Set(structuredBuyInvoices.map(h => String(h.number)));
+        const saleSeen = new Set(), buySeen = new Set();
         for (const r of invoiceLines) {
           const q = r.floats[chosen.qi], pr = r.floats[chosen.pi];
           if (!(Number.isFinite(q) && Number.isFinite(pr) && q > 0 && pr > 0)) continue;
-          const row = { number: r.num, date: r.date, item_name: r.item, unit: r.unit, qty: Math.round(q * 1000) / 1000, price: Math.round(pr * 100) / 100 };
-          if (buyNums.has(r.num)) lineOut.buy.push(row);
-          else if (saleNums.has(r.num)) lineOut.sale.push(row);
+          const info = headerInfo.get(String(r.num));
+          if (!info) { lineStats.unmatchedLines++; continue; }
+          if (!r.num) { lineStats.noNumberLines++; continue; }
+          const row = { number: r.num, date: r.date, item_name: r.item, unit: r.unit, qty: Math.round(q * 1000) / 1000, price: Math.round(pr * 100) / 100, supplier_name: info.supplier || '', customer_name: info.customer || '' };
+          if (info.kind === 'buy') { lineOut.buy.push(row); buySeen.add(String(r.num)); }
+          else { lineOut.sale.push(row); saleSeen.add(String(r.num)); }
         }
+        lineStats.buyLines = lineOut.buy.length;
+        lineStats.saleLines = lineOut.sale.length;
+        lineStats.buyInvoicesWithLines = buySeen.size;
+        lineStats.saleInvoicesWithLines = saleSeen.size;
       }
 
       // Aggregate exact supplier balances = sum(Creditor) - sum(debtor) across ALL decoded invoice_buy rows
@@ -628,6 +638,7 @@
         item_packing: structuredItemPacking,
         invoice_lines: lineOut,
         invoice_lines_offsets: chosen ? { qty: chosen.qi, price: chosen.pi, confidence: Math.round(chosen.ratio * 1000) / 1000, invoices: chosen.tot } : null,
+        invoice_lines_stats: lineStats,
         item_packing_summary: { total: structuredItemPacking.length, withPacking: structuredItemPacking.filter(x => x.has_packing).length, withoutPacking: structuredItemPacking.filter(x => !x.has_packing).length },
         note: 'تمت قراءة فهرس النظام الكامل لـ SQL Server (sysschobjs + sysrowsets + sysallocunits) بدون أي أرقام جداول ثابتة. الأعمدة الرقمية غير الموثّقة لا يتم تخمين معناها.',
       };
