@@ -383,7 +383,7 @@
       (view.length ? view.map(function (r) {
         var shown = r.manual != null ? r.manual : r.avg;
         return '<div class="pl-row' + (kind === 'sale' ? ' has-cost' : '') + '" data-key="' + esc(r.key) + '">' +
-          '<span class="pl-name">' + esc(r.name) + (r.manual != null ? ' <b class="pl-badge">معدّل يدوي</b>' : '') + '</span>' +
+          '<span class="pl-name">' + esc(r.name) + (r.manual != null ? ' <b class="pl-badge">معدّل يدوي</b>' : '') + (r.manual != null && r.cost != null && r.manual < r.cost ? ' <b class="pl-badge pl-badge-warn">أقل من التكلفة</b>' : '') + '</span>' +
           '<span class="pl-unit">' + esc(r.unit || '—') + '</span>' +
           '<span class="pl-avg">' + (shown == null ? '—' : money(shown)) + '</span>' +
           (kind === 'sale' ? (
@@ -432,8 +432,13 @@
         var price = num(v);
         var floor = minPrice(target.cost);
         if (floor != null && price < floor) {
-          window.alert('مرفوض: السعر أقل من التكلفة.\nالتكلفة: ' + money(target.cost) + '\nأقل سعر مسموح (تكلفة + هامش 10%): ' + money(floor));
-          return;
+          var ok = window.confirm('تحذير: السعر أقل من التكلفة.\nالتكلفة: ' + money(target.cost) + '\nالهامش الأدنى المقترح (تكلفة + 10%): ' + money(floor) + '\n\nتحفظ السعر زي ما هو؟ (هيتسجل إنه اتعدّى تحذير)');
+          if (!ok) return;
+          try {
+            var log = JSON.parse(localStorage.getItem('hsbi:price-warn-log:v1') || '[]');
+            log.push({ at: new Date().toISOString(), kind: kind, month: month, key: key, price: price, cost: target.cost });
+            localStorage.setItem('hsbi:price-warn-log:v1', JSON.stringify(log.slice(-200)));
+          } catch (e) {}
         }
         setOverride(kind, key, price);
         render(kind, hostId);
