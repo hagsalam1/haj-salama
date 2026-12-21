@@ -472,7 +472,7 @@
                     /* ترتيب السلوتات متأكد من صنف 102: 11 شراء القطعة · 12 بيع القطعة ·
                        13 شراء الجملة · 14 بيع الجملة · 15 اسم الوحدة التانية · 16 عدد القطع في الكرتونة ·
                        17 شراء الكرتونة · 18 بيع الكرتونة. */
-                    itemPrices.push({ code: String(code).trim(), name: String(name).trim(), category: String(sv[2] || '').trim(), unit1: String(sv[4] || '').trim(), unit2: String(sv[15] || sv[9] || '').trim(), buy_piece: nz(sv[11]), sell_piece: nz(sv[12]), buy_bulk: nz(sv[13]), sell_bulk: nz(sv[14]), pack: nz(sv[16]), buy_carton: nz(sv[17]), sell_carton: nz(sv[18]), opening: rawFloat(rdv, 32, rLen), min: rawFloat(rdv, 40, rLen), raw_slots: sv.slice(0, 24) });
+                    itemPrices.push({ code: String(code).trim(), name: String(name).trim(), category: String(sv[2] || '').trim(), unit1: String(sv[4] || '').trim(), unit2: String(sv[15] || sv[9] || '').trim(), buy_piece: nz(sv[11]), sell_piece: nz(sv[12]), buy_bulk: nz(sv[13]), sell_bulk: nz(sv[14]), pack: nz(sv[16]), buy_carton: nz(sv[17]), sell_carton: nz(sv[18]), opening: rawFloat(rdv, 32, rLen), min: nz(sv[3]), min_flag: rawFloat(rdv, 40, rLen), raw_slots: sv.slice(0, 24) });
                   }
                   const category = readVarSlot(page, sl.sOff, sl.endOff, 2, 'cp1256');
                   const unit1 = readVarSlot(page, sl.sOff, sl.endOff, 9, 'cp1256') || readVarSlot(page, sl.sOff, sl.endOff, 4, 'cp1256');
@@ -516,6 +516,13 @@
                   const date = readVarSlot(page, sl.sOff, sl.endOff, 0, 'cp1256');
                   const statement = readVarSlot(page, sl.sOff, sl.endOff, 6, 'cp1256');
                   const type = readVarSlot(page, sl.sOff, sl.endOff, 7, 'cp1256');
+                  /* كل السلوتات النصية محفوظة زي ما هي — منها عمود nots (ملاحظات الفاتورة). */
+                  const saleSlots = [];
+                  for (let _si = 0; _si < 14; _si++) {
+                    let _sv = '';
+                    try { _sv = readVarSlot(page, sl.sOff, sl.endOff, _si, 'cp1256') || ''; } catch (e) { _sv = ''; }
+                    saleSlots.push(_sv);
+                  }
                   structuredSaleInvoices.push({
                     id: invId,
                     number: (invNum > 0 && invNum < 10000000) ? String(invNum) : (statement || String(invId)),
@@ -528,6 +535,7 @@
                     debtor,
                     statement,
                     type: type || '',
+                    slots: saleSlots,
                   });
                 }
               }
@@ -551,6 +559,10 @@
                   const partyCode = rdv.getInt32(16, true);
                   const itemCode = rdv.getInt32(24, true);
                   const unitCode = rdv.getInt32(28, true);
+                  /* أسماء الأعمدة الحقيقية من كتالوج القاعدة: supplier_cod ثم customer_cod.
+                     في سطور الشراء الطرف هو المورد (@12)، وفي البيع هو العميل (@16). */
+                  const supCode = rdv.getInt32(12, true);
+                  const custCode = rdv.getInt32(16, true);
                   const qty = rawFloat(rdv, 112, rLen);
                   const price = rawFloat(rdv, 120, rLen);
                   const lineTotal = rawFloat(rdv, 128, rLen);
@@ -565,7 +577,7 @@
                       : (/buy|شراء/i.test(typeRaw) ? 'buy'
                         : (/sale|بيع/i.test(typeRaw) ? 'sale' : '')));
                   if (invNum > 0) {
-                    invoiceLines.push({ line_id: lineId, num: String(invNum), date, type_raw: typeRaw, kind, party_code: partyCode, item_code: itemCode, item_name: itemName, unit: unitName, unit_code: unitCode, qty, price, total: lineTotal, qty_base: qtyBase });
+                    invoiceLines.push({ line_id: lineId, num: String(invNum), date, type_raw: typeRaw, kind, supplier_code: supCode, customer_code: custCode, party_code: partyCode, item_code: itemCode, item_name: itemName, unit: unitName, unit_code: unitCode, qty, price, total: lineTotal, qty_base: qtyBase });
                     if (String(invNum) === '19134' && lineDiag.fixtureLines.length < 12) {
                       lineDiag.fixtureLines.push({ number: String(invNum), item_code: itemCode, item_name: itemName, unit: unitName, qty, price, total: lineTotal, qty_base: qtyBase, type: typeRaw });
                     }
@@ -695,7 +707,7 @@
         const saleSeen = new Set(), buySeen = new Set();
         for (const r of invoiceLines) {
           if (!(Number.isFinite(r.qty) && Number.isFinite(r.price))) continue;
-          const row = { number: r.num, date: r.date, item_code: r.item_code, item_name: r.item_name, unit: r.unit, party_code: r.party_code, qty: Math.round(r.qty * 1000) / 1000, price: Math.round(r.price * 100) / 100, total: Number.isFinite(r.total) ? Math.round(r.total * 100) / 100 : null, qty_base: Number.isFinite(r.qty_base) ? Math.round(r.qty_base * 1000) / 1000 : null, statement: r.type_raw || '' };
+          const row = { number: r.num, date: r.date, item_code: r.item_code, item_name: r.item_name, unit: r.unit, party_code: r.party_code, qty: Math.round(r.qty * 1000) / 1000, price: Math.round(r.price * 100) / 100, total: Number.isFinite(r.total) ? Math.round(r.total * 100) / 100 : null, qty_base: Number.isFinite(r.qty_base) ? Math.round(r.qty_base * 1000) / 1000 : null, supplier_code: r.supplier_code, customer_code: r.customer_code, statement: r.type_raw || '' };
           if (r.kind === 'opening') { lineOut.opening.push(row); continue; }
           if (r.kind === 'buy') { lineOut.buy.push(row); buySeen.add(String(r.num)); continue; }
           if (r.kind === 'sale') { lineOut.sale.push(row); saleSeen.add(String(r.num)); continue; }
@@ -856,6 +868,6 @@
   root.HSBI_MDF_EXT = {
     extractFromFile,
     extractFromUint8,
-    version: '3.5.0-expense-diag',
+    version: '3.6.0-real-columns',
   };
 })(typeof window !== 'undefined' ? window : globalThis);
