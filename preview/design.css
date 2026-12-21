@@ -344,3 +344,19 @@ header.mast .mast-actions{flex:0 0 auto!important}
   header.mast .mast-name{font-size:14.5px!important}
   #pageTitle{font-size:clamp(19px,5vw,24px)!important}
 }
+
+/* السايدبار الديسكتوب: تبويبات شفافة على الكحلي، والنشط بلمسة ذهبية */
+@media(min-width:901px){
+  .classic-nav{background:#0B2E4F!important}
+  .classic-nav .ntab{background:transparent!important;color:rgba(255,255,255,.82)!important;border:0!important;box-shadow:none!important;font-weight:800!important}
+  .classic-nav .ntab:hover:not(.on){background:rgba(255,255,255,.08)!important;color:#fff!important}
+  .classic-nav .ntab.on{background:rgba(201,154,46,.18)!important;color:#fff!important;box-shadow:inset -3px 0 var(--dn-gold)!important}
+  .classic-nav .ntab.on .nav-icon{opacity:1}
+  .classic-nav .ntab .nav-icon{opacity:.9}
+  .classic-nav .srow,#moreAnalyticsNav button{color:rgba(255,255,255,.82)!important;background:transparent!important}
+  .classic-nav .srow.on,#moreAnalyticsNav button.on{background:rgba(201,154,46,.18)!important;color:#fff!important;box-shadow:inset -3px 0 var(--dn-gold)!important}
+}
+/* عنوان الهيدر: مساحة كافية لسطر الفترة، ومن غير تداخل */
+header.mast>div:not(.mast-brand):not(.mast-actions){display:flex!important;flex-direction:column!important;justify-content:center!important;gap:2px!important;padding-block:2px!important}
+header.mast #sub{color:rgba(255,255,255,.74)!important;font-weight:700!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;line-height:1.35!important}
+@media(max-width:900px){header.mast #sub{display:none!important}}
