@@ -300,6 +300,7 @@
          والأرقام (كمية/سعر) في الجزء الثابت من السجل. بنجمع كل القيم الرقمية المرشّحة
          وبعدين نختار الزوج (كمية، سعر) اللي مجموعه يطابق إجمالي الفواتير — مفيش تخمين. */
       const invoiceLines = [];
+      const lineDiag = { seen: 0, short: 0, noNum: 0, sample: [] };
       for (const name of tableMeta.keys()) tables[name] = [];
       pageIdx = 0;
       while (pageIdx < nPages) {
@@ -432,20 +433,31 @@
               }
             } else if (tname === 'invoice') {
               const rLen = sl.endOff - sl.sOff;
-              if (rLen >= 40) {
+              lineDiag.seen++;
+              if (rLen < 24) { lineDiag.short++; }
+              else {
                 const rdv = new DataView(page.buffer, page.byteOffset + sl.sOff, rLen);
                 const fixedLen = rdv.getUint16(2, true);
-                const num = readVarSlot(page, sl.sOff, sl.endOff, 1, 'cp1256');
-                if (num && fixedLen > 8 && fixedLen < rLen) {
+                /* رقم الفاتورة مش مضمون في سلوت واحد: بنجرّب 1 ثم 2 ثم 0. */
+                let num = readVarSlot(page, sl.sOff, sl.endOff, 1, 'cp1256');
+                if (!num) num = readVarSlot(page, sl.sOff, sl.endOff, 2, 'cp1256');
+                if (!num) num = readVarSlot(page, sl.sOff, sl.endOff, 0, 'cp1256');
+                const fixedOk = fixedLen > 8 && fixedLen < rLen;
+                if (num && fixedOk) {
                   const floats = [];
                   for (let off = 4; off + 8 <= fixedLen; off += 4) floats.push(rdv.getFloat64(off, true));
                   invoiceLines.push({
                     num: String(num).trim(),
                     date: readVarSlot(page, sl.sOff, sl.endOff, 0, 'cp1256'),
-                    item: readVarSlot(page, sl.sOff, sl.endOff, 3, 'cp1256'),
-                    unit: readVarSlot(page, sl.sOff, sl.endOff, 4, 'cp1256'),
+                    item: readVarSlot(page, sl.sOff, sl.endOff, 3, 'cp1256') || readVarSlot(page, sl.sOff, sl.endOff, 2, 'cp1256'),
+                    unit: readVarSlot(page, sl.sOff, sl.endOff, 4, 'cp1256') || readVarSlot(page, sl.sOff, sl.endOff, 3, 'cp1256'),
                     floats
                   });
+                } else {
+                  lineDiag.noNum++;
+                  if (lineDiag.sample.length < 3) {
+                    lineDiag.sample.push({ rLen, fixedLen, num: num ? String(num).slice(0, 12) : '', s0: String(readVarSlot(page, sl.sOff, sl.endOff, 0, 'cp1256') || '').slice(0, 12) });
+                  }
                 }
               }
             }
@@ -527,7 +539,7 @@
       const headerInfo = new Map();
       structuredBuyInvoices.forEach(h => { if (h && h.number != null) headerInfo.set(String(h.number), { kind: 'buy', supplier: h.supplier_name || h.supplier || '', customer: '' }); });
       structuredSaleInvoices.forEach(h => { if (h && h.number != null && !headerInfo.has(String(h.number))) headerInfo.set(String(h.number), { kind: 'sale', supplier: '', customer: h.customer_name || h.customer || '' }); });
-      const lineStats = { confidence: chosen ? Math.round(chosen.ratio * 1000) / 1000 : 0, invoicesMatched: chosen ? chosen.tot : 0, saleLines: 0, buyLines: 0, unmatchedLines: 0, noNumberLines: 0, saleInvoicesWithLines: 0, buyInvoicesWithLines: 0 };
+      const lineStats = { rowsSeen: lineDiag.seen, rowsShort: lineDiag.short, rowsNoNumber: lineDiag.noNum, sample: lineDiag.sample, confidence: chosen ? Math.round(chosen.ratio * 1000) / 1000 : 0, invoicesMatched: chosen ? chosen.tot : 0, saleLines: 0, buyLines: 0, unmatchedLines: 0, noNumberLines: 0, saleInvoicesWithLines: 0, buyInvoicesWithLines: 0 };
       if (chosen) {
         const saleSeen = new Set(), buySeen = new Set();
         for (const r of invoiceLines) {
