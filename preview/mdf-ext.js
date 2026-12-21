@@ -351,10 +351,11 @@
          والأرقام (كمية/سعر) في الجزء الثابت من السجل. بنجمع كل القيم الرقمية المرشّحة
          وبعدين نختار الزوج (كمية، سعر) اللي مجموعه يطابق إجمالي الفواتير — مفيش تخمين. */
       const invoiceLines = [];
-      const lineDiag = { seen: 0, short: 0, noNum: 0, sample: [], sampleOk: [], fixture: null, fixtureLines: [] };
+      const lineDiag = { seen: 0, short: 0, noNum: 0, sample: [], sampleOk: [], fixture: null, fixtureLines: [], shortSamples: [] };
       const itemDiag = [];
       const fixtureHits = [];
       const itemSlotSample = [];
+      const invoiceHunt = [];
       const itemPrices = [];
       const fixturePerTable = {};
       for (const name of tableMeta.keys()) tables[name] = [];
@@ -452,7 +453,10 @@
                   if (code && name) {
                     /* الرصيد الافتتاحي double@32 والحد الأدنى double@40 — متأكدين منهم
                        بمطابقة سطور «رصيد افتتاحي» في جدول invoice (102: 11000، 103: 1500، 151: 10000). */
-                    itemPrices.push({ code: String(code).trim(), name: String(name).trim(), category: String(sv[2] || '').trim(), unit1: String(sv[4] || '').trim(), unit2: String(sv[9] || '').trim(), buy_piece: nz(sv[11]), sell_piece: nz(sv[12]), pack: nz(sv[6]), opening: rawFloat(rdv, 32, rLen), min: rawFloat(rdv, 40, rLen), raw_slots: sv.slice(0, 24) });
+                    /* ترتيب السلوتات متأكد من صنف 102: 11 شراء القطعة · 12 بيع القطعة ·
+                       13 شراء الجملة · 14 بيع الجملة · 15 اسم الوحدة التانية · 16 عدد القطع في الكرتونة ·
+                       17 شراء الكرتونة · 18 بيع الكرتونة. */
+                    itemPrices.push({ code: String(code).trim(), name: String(name).trim(), category: String(sv[2] || '').trim(), unit1: String(sv[4] || '').trim(), unit2: String(sv[15] || sv[9] || '').trim(), buy_piece: nz(sv[11]), sell_piece: nz(sv[12]), buy_bulk: nz(sv[13]), sell_bulk: nz(sv[14]), pack: nz(sv[16]), buy_carton: nz(sv[17]), sell_carton: nz(sv[18]), opening: rawFloat(rdv, 32, rLen), min: rawFloat(rdv, 40, rLen), raw_slots: sv.slice(0, 24) });
                   }
                   const category = readVarSlot(page, sl.sOff, sl.endOff, 2, 'cp1256');
                   const unit1 = readVarSlot(page, sl.sOff, sl.endOff, 9, 'cp1256') || readVarSlot(page, sl.sOff, sl.endOff, 4, 'cp1256');
@@ -519,11 +523,11 @@
                  في 11000×26=286000 و1500×120=180000 و10000×44=440000. */
               const rLen = sl.endOff - sl.sOff;
               lineDiag.seen++;
-              if (rLen < 160) { lineDiag.short++; }
+              if (rLen < 160) { lineDiag.short++; if (lineDiag.shortSamples.length < 6) lineDiag.shortSamples.push({ why: 'rLen', rLen, fixedLen: rLen >= 4 ? new DataView(page.buffer, page.byteOffset + sl.sOff, rLen).getUint16(2, true) : 0 }); }
               else {
                 const rdv = new DataView(page.buffer, page.byteOffset + sl.sOff, rLen);
                 const fixedLen = rdv.getUint16(2, true);
-                if (fixedLen < 152) { lineDiag.short++; }
+                if (fixedLen < 152) { lineDiag.short++; if (lineDiag.shortSamples.length < 6) lineDiag.shortSamples.push({ why: 'fixedLen', rLen, fixedLen }); }
                 else {
                   const num = rdv.getInt32(4, true);
                   const itemCode = rdv.getInt32(24, true);
@@ -536,6 +540,28 @@
                   const statement = readVarSlot(page, sl.sOff, sl.endOff, 3, 'cp1256');
                   const itemName = readVarSlot(page, sl.sOff, sl.endOff, 4, 'cp1256');
                   const unitName = readVarSlot(page, sl.sOff, sl.endOff, 5, 'cp1256');
+                  /* صيّاد السطور الحقيقية: بندوّر على 19134 في أي int32 من 4 لـ 44
+                     (مش @4 بس) — عشان نلاقي سطور فاتورة 19134 مهما كانت إزاحتها. */
+                  if (invoiceHunt.length < 16) {
+                    const ints = [];
+                    let hit = false;
+                    for (let o = 4; o + 4 <= Math.min(48, rLen); o += 4) {
+                      const v = rdv.getInt32(o, true);
+                      ints.push([o, v]);
+                      if (v === 19134) hit = true;
+                    }
+                    const isOpening = String(statement || '').indexOf('رصيد افتتاحي') >= 0;
+                    if (hit || (!isOpening && invoiceHunt.length < 8)) {
+                      const dbl = [];
+                      for (let o = 8; o + 8 <= Math.min(fixedLen, rLen); o += 8) {
+                        const v = rdv.getFloat64(o, true);
+                        if (Number.isFinite(v) && Math.abs(v) > 0.0001 && Math.abs(v) < 1e9) dbl.push([o, Math.round(v * 1000) / 1000]);
+                      }
+                      const vs = [];
+                      for (let vi = 0; vi < 9; vi++) vs.push(String(readVarSlot(page, sl.sOff, sl.endOff, vi, 'cp1256') || ''));
+                      invoiceHunt.push({ hit19134: hit, fixedLen, rLen, ints, doubles: dbl, vars: vs });
+                    }
+                  }
                   if (num > 0) {
                     invoiceLines.push({ num: String(num), date, statement, item_code: itemCode, item_name: itemName, unit: unitName, unit_code: unitCode, qty, price, total: lineTotal, qty2 });
                     if (String(num) === '19134' && lineDiag.fixtureLines.length < 8) {
@@ -625,7 +651,7 @@
         const c = sameDate.length ? sameDate[0] : cands[0];
         return { kind: c.kind, supplier: c.kind === 'buy' ? (c.h.supplier_name || c.h.supplier || '') : '', customer: c.kind === 'sale' ? (c.h.customer_name || c.h.customer || '') : '' };
       };
-      const lineStats = { rowsSeen: lineDiag.seen, rowsShort: lineDiag.short, rowsNoNumber: lineDiag.noNum, sample: lineDiag.sample, sampleOk: lineDiag.sampleOk, confidence: verify.ratio, invoicesMatched: vTot, saleLines: 0, buyLines: 0, unmatchedLines: 0, noNumberLines: 0, saleInvoicesWithLines: 0, buyInvoicesWithLines: 0, fixtureLines: lineDiag.fixtureLines };
+      const lineStats = { rowsSeen: lineDiag.seen, rowsShort: lineDiag.short, rowsNoNumber: lineDiag.noNum, sample: lineDiag.sample, sampleOk: lineDiag.sampleOk, shortSamples: lineDiag.shortSamples, confidence: verify.ratio, invoicesMatched: vTot, saleLines: 0, buyLines: 0, unmatchedLines: 0, noNumberLines: 0, saleInvoicesWithLines: 0, buyInvoicesWithLines: 0, fixtureLines: lineDiag.fixtureLines };
       {
         const saleSeen = new Set(), buySeen = new Set();
         for (const r of invoiceLines) {
@@ -752,6 +778,7 @@
         invoice_line_fixture: lineDiag.fixture,
         fixture_records: fixtureHits,
         item_slot_sample: itemSlotSample,
+        invoice_line_hunt: invoiceHunt,
         item_prices: itemPrices,
         item_stats: { records: itemDiag, tables: catalog.filter(function (c) { return /item|asnaf|sanf|goods|stock/i.test(c.name || ''); }) },
         item_packing_summary: { total: structuredItemPacking.length, withPacking: structuredItemPacking.filter(x => x.has_packing).length, withoutPacking: structuredItemPacking.filter(x => !x.has_packing).length },
@@ -779,6 +806,6 @@
   root.HSBI_MDF_EXT = {
     extractFromFile,
     extractFromUint8,
-    version: '2.8.0-date-matched-lines',
+    version: '2.9.1-line-hunter',
   };
 })(typeof window !== 'undefined' ? window : globalThis);
