@@ -300,7 +300,7 @@
          والأرقام (كمية/سعر) في الجزء الثابت من السجل. بنجمع كل القيم الرقمية المرشّحة
          وبعدين نختار الزوج (كمية، سعر) اللي مجموعه يطابق إجمالي الفواتير — مفيش تخمين. */
       const invoiceLines = [];
-      const lineDiag = { seen: 0, short: 0, noNum: 0, sample: [] };
+      const lineDiag = { seen: 0, short: 0, noNum: 0, sample: [], sampleOk: [] };
       for (const name of tableMeta.keys()) tables[name] = [];
       pageIdx = 0;
       while (pageIdx < nPages) {
@@ -446,13 +446,21 @@
                 if (num && fixedOk) {
                   const floats = [];
                   for (let off = 4; off + 8 <= fixedLen; off += 4) floats.push(rdv.getFloat64(off, true));
-                  invoiceLines.push({
+                  const rec = {
                     num: String(num).trim(),
                     date: readVarSlot(page, sl.sOff, sl.endOff, 0, 'cp1256'),
                     item: readVarSlot(page, sl.sOff, sl.endOff, 3, 'cp1256') || readVarSlot(page, sl.sOff, sl.endOff, 2, 'cp1256'),
                     unit: readVarSlot(page, sl.sOff, sl.endOff, 4, 'cp1256') || readVarSlot(page, sl.sOff, sl.endOff, 3, 'cp1256'),
                     floats
-                  });
+                  };
+                  invoiceLines.push(rec);
+                  /* تشخيص: أول 5 سجلات مقبولة بقيمها الخام — عشان نشوف الأرقام موجودة ولا لأ. */
+                  if (lineDiag.sampleOk.length < 5) {
+                    lineDiag.sampleOk.push({
+                      num: rec.num, date: rec.date, item: rec.item, unit: rec.unit,
+                      rLen, fixedLen, floats: floats.slice(0, 12)
+                    });
+                  }
                 } else {
                   lineDiag.noNum++;
                   if (lineDiag.sample.length < 3) {
@@ -545,7 +553,7 @@
       const headerInfo = new Map();
       structuredBuyInvoices.forEach(h => { if (h && h.number != null) headerInfo.set(String(h.number), { kind: 'buy', supplier: h.supplier_name || h.supplier || '', customer: '' }); });
       structuredSaleInvoices.forEach(h => { if (h && h.number != null && !headerInfo.has(String(h.number))) headerInfo.set(String(h.number), { kind: 'sale', supplier: '', customer: h.customer_name || h.customer || '' }); });
-      const lineStats = { rowsSeen: lineDiag.seen, rowsShort: lineDiag.short, rowsNoNumber: lineDiag.noNum, sample: lineDiag.sample, confidence: chosen ? Math.round(chosen.ratio * 1000) / 1000 : 0, invoicesMatched: chosen ? chosen.tot : 0, saleLines: 0, buyLines: 0, unmatchedLines: 0, noNumberLines: 0, saleInvoicesWithLines: 0, buyInvoicesWithLines: 0 };
+      const lineStats = { rowsSeen: lineDiag.seen, rowsShort: lineDiag.short, rowsNoNumber: lineDiag.noNum, sample: lineDiag.sample, sampleOk: lineDiag.sampleOk, confidence: chosen ? Math.round(chosen.ratio * 1000) / 1000 : 0, invoicesMatched: chosen ? chosen.tot : 0, saleLines: 0, buyLines: 0, unmatchedLines: 0, noNumberLines: 0, saleInvoicesWithLines: 0, buyInvoicesWithLines: 0 };
       if (chosen && chosen.accepted) {
         const saleSeen = new Set(), buySeen = new Set();
         for (const r of invoiceLines) {
