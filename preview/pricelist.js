@@ -174,6 +174,7 @@
 
   function mount() {
     var sales = document.getElementById('t-sales');
+    if (sales && document.getElementById('salesPriceList')) { render('sale', 'salesPriceListBody'); }
     if (sales && !document.getElementById('salesPriceList')) {
       var box = document.createElement('details');
       box.id = 'salesPriceList';
@@ -183,6 +184,7 @@
       render('sale', 'salesPriceListBody');
     }
     var buy = document.getElementById('t-purchases');
+    if (buy && document.getElementById('buyPriceList')) { render('buy', 'buyPriceListBody'); }
     if (buy && !document.getElementById('buyPriceList')) {
       var b2 = document.createElement('details');
       b2.id = 'buyPriceList';
@@ -194,6 +196,10 @@
   }
 
   window.HSBI_PRICELIST = { mount: mount, salesLines: salesLines, buyLines: buyLines, build: build, overrides: overrides };
+  document.addEventListener('click', function (e) {
+    var t = e.target && e.target.closest ? e.target.closest('.ntab[data-t="sales"],.ntab[data-t="purchases"]') : null;
+    if (t) setTimeout(mount, 250);
+  });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(mount, 400); });
   else setTimeout(mount, 400);
 })();
