@@ -516,61 +516,42 @@
                 }
               }
             } else if (tname === 'invoice') {
-              /* جدول invoice = سطور الفواتير. التخطيط اتأكد من سجلات حقيقية (بنود رصيد افتتاحي):
-                 رقم الفاتورة int32@4 · كود الصنف int32@24 · كود الوحدة int32@28 ·
-                 الكمية double@112 · السعر double@120 · إجمالي السطر double@128 ·
-                 الكمية بالمخزن double@144. التحقق: الكمية × السعر = الإجمالي بالظبط
-                 في 11000×26=286000 و1500×120=180000 و10000×44=440000. */
+              /* جدول invoice = سطور الفواتير. التخطيط اتأكد من 15 سجل حقيقي (منهم فاتورة 19134):
+                 معرّف السطر int32@4 · رقم الفاتورة int32@8 · كود العميل/المورد int32@16 ·
+                 كود الصنف int32@24 · كود الوحدة int32@28 ·
+                 الكمية double@112 · السعر double@120 · إجمالي السطر double@128 · الكمية بالوحدة الأساسية double@152.
+                 السلوتات: 0 التاريخ · 3 النوع (sale/buy/رصيد افتتاحي) · 4 اسم الصنف · 5 اسم الوحدة.
+                 اختبار القبول: فاتورة 19134 = 7 سطور مجموعها 6476.25 بالظبط. */
               const rLen = sl.endOff - sl.sOff;
               lineDiag.seen++;
-              if (rLen < 160) { lineDiag.short++; if (lineDiag.shortSamples.length < 6) lineDiag.shortSamples.push({ why: 'rLen', rLen, fixedLen: rLen >= 4 ? new DataView(page.buffer, page.byteOffset + sl.sOff, rLen).getUint16(2, true) : 0 }); }
+              if (rLen < 168) { lineDiag.short++; if (lineDiag.shortSamples.length < 6) lineDiag.shortSamples.push({ why: 'rLen', rLen }); }
               else {
                 const rdv = new DataView(page.buffer, page.byteOffset + sl.sOff, rLen);
                 const fixedLen = rdv.getUint16(2, true);
-                if (fixedLen < 152) { lineDiag.short++; if (lineDiag.shortSamples.length < 6) lineDiag.shortSamples.push({ why: 'fixedLen', rLen, fixedLen }); }
+                if (fixedLen < 168) { lineDiag.short++; if (lineDiag.shortSamples.length < 6) lineDiag.shortSamples.push({ why: 'fixedLen', rLen, fixedLen }); }
                 else {
-                  const num = rdv.getInt32(4, true);
+                  const lineId = rdv.getInt32(4, true);
+                  const invNum = rdv.getInt32(8, true);
+                  const partyCode = rdv.getInt32(16, true);
                   const itemCode = rdv.getInt32(24, true);
                   const unitCode = rdv.getInt32(28, true);
                   const qty = rawFloat(rdv, 112, rLen);
                   const price = rawFloat(rdv, 120, rLen);
                   const lineTotal = rawFloat(rdv, 128, rLen);
-                  const qty2 = rawFloat(rdv, 144, rLen);
+                  const qtyBase = rawFloat(rdv, 152, rLen);
                   const date = readVarSlot(page, sl.sOff, sl.endOff, 0, 'cp1256');
-                  const statement = readVarSlot(page, sl.sOff, sl.endOff, 3, 'cp1256');
+                  const typeRaw = String(readVarSlot(page, sl.sOff, sl.endOff, 3, 'cp1256') || '').trim();
                   const itemName = readVarSlot(page, sl.sOff, sl.endOff, 4, 'cp1256');
                   const unitName = readVarSlot(page, sl.sOff, sl.endOff, 5, 'cp1256');
-                  /* صيّاد السطور الحقيقية: بندوّر على 19134 في أي int32 من 4 لـ 44
-                     (مش @4 بس) — عشان نلاقي سطور فاتورة 19134 مهما كانت إزاحتها. */
-                  if (invoiceHunt.length < 16) {
-                    const ints = [];
-                    let hit = false;
-                    for (let o = 4; o + 4 <= Math.min(48, rLen); o += 4) {
-                      const v = rdv.getInt32(o, true);
-                      ints.push([o, v]);
-                      if (v === 19134) hit = true;
-                    }
-                    const isOpening = String(statement || '').indexOf('رصيد افتتاحي') >= 0;
-                    if (hit || (!isOpening && invoiceHunt.length < 8)) {
-                      const dbl = [];
-                      for (let o = 8; o + 8 <= Math.min(fixedLen, rLen); o += 8) {
-                        const v = rdv.getFloat64(o, true);
-                        if (Number.isFinite(v) && Math.abs(v) > 0.0001 && Math.abs(v) < 1e9) dbl.push([o, Math.round(v * 1000) / 1000]);
-                      }
-                      const vs = [];
-                      for (let vi = 0; vi < 9; vi++) vs.push(String(readVarSlot(page, sl.sOff, sl.endOff, vi, 'cp1256') || ''));
-                      invoiceHunt.push({ hit19134: hit, fixedLen, rLen, ints, doubles: dbl, vars: vs });
-                    }
-                  }
-                  if (num > 0) {
-                    invoiceLines.push({ num: String(num), date, statement, item_code: itemCode, item_name: itemName, unit: unitName, unit_code: unitCode, qty, price, total: lineTotal, qty2 });
-                    if (String(num) === '19134' && lineDiag.fixtureLines.length < 8) {
-                      lineDiag.fixtureLines.push({ num: String(num), item_code: itemCode, item_name: itemName, unit: unitName, qty, price, total: lineTotal, statement });
+                  const isOpening = typeRaw.indexOf('رصيد افتتاحي') >= 0;
+                  const kind = isOpening ? 'opening' : (/buy|شراء/i.test(typeRaw) ? 'buy' : (/sale|بيع|back/i.test(typeRaw) ? 'sale' : ''));
+                  if (invNum > 0) {
+                    invoiceLines.push({ line_id: lineId, num: String(invNum), date, type_raw: typeRaw, kind, party_code: partyCode, item_code: itemCode, item_name: itemName, unit: unitName, unit_code: unitCode, qty, price, total: lineTotal, qty_base: qtyBase });
+                    if (String(invNum) === '19134' && lineDiag.fixtureLines.length < 12) {
+                      lineDiag.fixtureLines.push({ number: String(invNum), item_code: itemCode, item_name: itemName, unit: unitName, qty, price, total: lineTotal, qty_base: qtyBase, type: typeRaw });
                     }
                   } else lineDiag.noNum++;
-                  if (lineDiag.sampleOk.length < 3) {
-                    lineDiag.sampleOk.push({ num: String(num), date, item: itemName, unit: unitName, qty, price, total: lineTotal, rLen, fixedLen });
-                  }
+                  if (lineDiag.sampleOk.length < 3) lineDiag.sampleOk.push({ number: String(invNum), date, type: typeRaw, item: itemName, unit: unitName, qty, price, total: lineTotal });
                 }
               }
             }
@@ -656,15 +637,18 @@
         const saleSeen = new Set(), buySeen = new Set();
         for (const r of invoiceLines) {
           if (!(Number.isFinite(r.qty) && Number.isFinite(r.price))) continue;
-          const row = { number: r.num, date: r.date, item_code: r.item_code, item_name: r.item_name, unit: r.unit, qty: Math.round(r.qty * 1000) / 1000, price: Math.round(r.price * 100) / 100, total: Number.isFinite(r.total) ? Math.round(r.total * 100) / 100 : null, statement: r.statement || '' };
-          if (String(r.statement || '').indexOf('رصيد افتتاحي') >= 0) { lineOut.opening.push(row); continue; }
+          const row = { number: r.num, date: r.date, item_code: r.item_code, item_name: r.item_name, unit: r.unit, qty: Math.round(r.qty * 1000) / 1000, price: Math.round(r.price * 100) / 100, total: Number.isFinite(r.total) ? Math.round(r.total * 100) / 100 : null, qty_base: Number.isFinite(r.qty_base) ? Math.round(r.qty_base * 1000) / 1000 : null, statement: r.type_raw || '' };
+          if (r.kind === 'opening') { lineOut.opening.push(row); continue; }
+          if (r.kind === 'buy') { lineOut.buy.push(row); buySeen.add(String(r.num)); continue; }
+          if (r.kind === 'sale') { lineOut.sale.push(row); saleSeen.add(String(r.num)); continue; }
           const info = pickHeader(r);
           if (!info) { lineStats.unmatchedLines++; continue; }
-          row.supplier_name = info.supplier || '';
-          row.customer_name = info.customer || '';
           if (info.kind === 'buy') { lineOut.buy.push(row); buySeen.add(String(r.num)); }
           else { lineOut.sale.push(row); saleSeen.add(String(r.num)); }
         }
+        const fx = lineOut.sale.filter(r => String(r.number) === '19134');
+        const fxSum = fx.reduce((a, r) => a + (r.total != null ? r.total : r.qty * r.price), 0);
+        lineStats.acceptance_19134 = { lines: fx.length, sum: Math.round(fxSum * 100) / 100, expected: 6476.25, pass: Math.abs(fxSum - 6476.25) < 0.02 };
         lineStats.buyLines = lineOut.buy.length;
         lineStats.saleLines = lineOut.sale.length;
         lineStats.openingLines = lineOut.opening.length;
@@ -772,7 +756,7 @@
         sale_summary: saleSummary,
         item_packing: structuredItemPacking,
         invoice_lines: lineOut,
-        invoice_lines_layout: { qty: 112, price: 120, total: 128, qty2: 144, item_code: 24, unit_code: 28, number: 4, verify: verify },
+        invoice_lines_layout: { qty: 112, price: 120, total: 128, qty_base: 152, item_code: 24, unit_code: 28, number: 8, line_id: 4, party_code: 16, verify: verify },
         item_opening: Object.keys(itemOpening).map(function (k) { return itemOpening[k]; }),
         invoice_lines_stats: lineStats,
         invoice_line_fixture: lineDiag.fixture,
@@ -780,6 +764,11 @@
         item_slot_sample: itemSlotSample,
         invoice_line_hunt: invoiceHunt,
         item_prices: itemPrices,
+        acceptance_item_102: (function () {
+          const it = itemPrices.filter(function (x) { return String(x.code) === '102'; })[0];
+          if (!it) return { found: false };
+          return { found: true, buy: [it.buy_piece, it.buy_bulk, it.buy_carton], sell: [it.sell_piece, it.sell_bulk, it.sell_carton], pack: it.pack, min: it.min, opening: it.opening };
+        })(),
         item_stats: { records: itemDiag, tables: catalog.filter(function (c) { return /item|asnaf|sanf|goods|stock/i.test(c.name || ''); }) },
         item_packing_summary: { total: structuredItemPacking.length, withPacking: structuredItemPacking.filter(x => x.has_packing).length, withoutPacking: structuredItemPacking.filter(x => !x.has_packing).length },
         note: 'تمت قراءة فهرس النظام الكامل لـ SQL Server (sysschobjs + sysrowsets + sysallocunits) بدون أي أرقام جداول ثابتة. الأعمدة الرقمية غير الموثّقة لا يتم تخمين معناها.',
@@ -806,6 +795,6 @@
   root.HSBI_MDF_EXT = {
     extractFromFile,
     extractFromUint8,
-    version: '2.9.1-line-hunter',
+    version: '3.0.1-acceptance',
   };
 })(typeof window !== 'undefined' ? window : globalThis);
