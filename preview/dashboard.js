@@ -56,6 +56,57 @@ function applyRoleNav(){
   const note=document.getElementById('repScopeNote');
   if(note)note.classList.toggle('hide',!rep);
 }
+/* ---------- الحالة الفاضية: كل تبويب بيفتح ويعرض شكله حتى من غير بيانات ---------- */
+const EMPTY_TITLES={home:"الرئيسية",sales:"المبيعات",purchases:"المشتريات",inventory:"المخازن",reports:"التقارير",customers:"العملاء",invoices:"الفواتير",profit:"الربحية",ageing:"أعمار الديون",treasury:"الخزنة والبنوك",notes:"الملاحظات",extra:"المراكز التحليلية"};
+const EMPTY_LINES={
+  sales:"مبيعات الشهور والمندوبين هتظهر هنا أول ما تفتح نسخة.",
+  purchases:"فواتير الشراء وأسعار الشراء مقابل البيع وأرصدة الموردين هتظهر هنا.",
+  inventory:"أرصدة الأصناف والنواقص والراكد هتظهر هنا.",
+  reports:"تقرير المبيعات والمرتجعات بالفترة اللي تختارها هيتولد هنا.",
+  customers:"أرصدة العملاء وكشوف الحساب هتظهر هنا.",
+  invoices:"فواتير البيع والمرتجعات هتظهر هنا.",
+  profit:"الربحية لكل صنف وعميل هتظهر هنا.",
+  ageing:"أعمار الديون لكل عميل هتظهر هنا.",
+  treasury:"الخزنة والبنوك والتحويلات هتظهر هنا.",
+  notes:"ملاحظاتك على حسابات العملاء هتظهر هنا.",
+  home:"نظرة سريعة على الأرقام المهمة هتظهر هنا.",
+  extra:"الأقسام التحليلية هتشتغل أول ما تفتح نسخة."
+};
+const EMPTY_NEEDS_DATA={home:1,sales:1,purchases:1,inventory:1,reports:1,customers:1,invoices:1,profit:1,ageing:1,treasury:1,notes:1,extra:1};
+function emptyIcon(){
+  const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");
+  svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("class","empty-icon");svg.setAttribute("aria-hidden","true");
+  const p1=document.createElementNS(ns,"path");p1.setAttribute("d","M4 7.5 12 3l8 4.5v9L12 21l-8-4.5z");
+  const p2=document.createElementNS(ns,"path");p2.setAttribute("d","M4 7.5 12 12l8-4.5M12 12v9");
+  svg.append(p1,p2);return svg;
+}
+function buildEmpty(id){
+  const box=document.createElement("div");box.className="empty-state";box.dataset.emptyFor=id;
+  box.append(emptyIcon());
+  const h=document.createElement("h2");h.textContent=EMPTY_TITLES[id]||"القسم";
+  const p=document.createElement("p");p.textContent=EMPTY_LINES[id]||"افتح نسخة عشان القسم ده يشتغل.";
+  const hint=document.createElement("p");hint.className="empty-hint";hint.textContent="مفيش نسخة مفتوحة على الجهاز ده لحد دلوقتي.";
+  const b=document.createElement("button");b.type="button";b.className="btn gold empty-cta";b.textContent="ارفع النسخة";
+  b.onclick=()=>{const t=document.querySelector('nav .classic-tabs [data-t="upload"]');if(t)t.click();};
+  box.append(h,p,hint,b);
+  return box;
+}
+function applyEmptyStates(){
+  SECTIONS.forEach(id=>{
+    const el=document.getElementById("t-"+id);if(!el)return;
+    const needs=!!EMPTY_NEEDS_DATA[id];
+    const show=needs&&!window.HSBI_HAS_DATA;
+    const existing=el.querySelector(":scope > .empty-state");
+    if(show){
+      if(!existing)el.prepend(buildEmpty(id));
+      el.classList.add("is-empty");
+    }else{
+      el.classList.remove("is-empty");
+      if(existing)existing.remove();
+    }
+  });
+}
+window.HSBI_APPLY_EMPTY=applyEmptyStates;
 function showSection(name){
   if(!canOpenSection(name)){
     const target=document.getElementById('extraArea')||document.getElementById('t-extra');
@@ -70,11 +121,8 @@ function showSection(name){
   }
   if(typeof restoreProfitPeriod==="function"&&name!=="profit")restoreProfitPeriod();
   if(name!=="extra")document.querySelectorAll("#moreAnalyticsNav button").forEach(b=>b.classList.remove("on"));
-  if(!window.HSBI_HAS_DATA && name!=="upload" && name!=="loginlog" && name!=="vault"){
-    name="upload";
-    const sub=document.getElementById("sub");if(sub)sub.textContent="مفيش بيانات بعد. افتح نسخة عشان تبدأ.";
-  }
   SECTIONS.forEach(id=>{const el=$("#t-"+id);if(el)el.classList.toggle("hide",id!==name);});
+  applyEmptyStates();
   const navTarget={invoice:'invoices',customer:'customers',item:'inventory'}[name]||name;
   $$("nav [data-t]").forEach(x=>{
     const active=x.dataset.t===navTarget;x.classList.toggle('on',active);
@@ -133,9 +181,19 @@ function invoiceSettlement(v){
     : '<div><small>الباقي على الفاتورة</small><b><bdi>'+money(s.remaining)+'</bdi></b></div>';
   return '<div><small>'+label+'</small><b><bdi>'+money(s.paid)+'</bdi></b></div>'+tail;
 }
+function invBadge(v){
+  const A=window.HSBI_ACCOUNTS;
+  if(!A||!A.settlement)return '';
+  let st=null;
+  try{st=A.settlement(v);}catch(e){return '';}
+  if(!st||!st.available)return '';
+  if(Number(st.remaining)<=0)return '<span class="badge ok">مدفوعة</span>';
+  if(Number(st.paid)>0)return '<span class="badge part">جزئي</span>';
+  return '<span class="badge bad">غير مدفوعة</span>';
+}
 function invRow(v,date){
   return `<div class="iv" data-action="invoice" data-number="${esc(v.number)}" data-date="${esc(v.date||date)}" data-customer="${esc(v.customer_code)}" data-kind="${esc(v.kind)}">
-    <div class="ivh"><span>${v.kind==='saleback'?'مرتجع':'فاتورة'} رقم ${esc(v.number)}</span>
+    <div class="ivh"><span>${v.kind==='saleback'?'مرتجع':'فاتورة'} رقم ${esc(v.number)} ${invBadge(v)}</span>
       <span class="hint">${esc(v.customer_name||v.customer_code||"")}</span></div>
     <div class="i3">
       <div><small>قيمتها</small><b>${money(v.total)}</b></div>
@@ -247,6 +305,19 @@ function blockSection(key,target){
   var x=document.getElementById('customerExcel');if(x&&key==='customers')x.replaceChildren();
   return true;
 }
+/* شارة حالة العميل: متأخر لو عليه رصيد ومفيش سداد في آخر 30 يوم، منتظم لو بيسدد،
+   وله رصيد لو الرصيد بالسالب (سداد أكبر من المبيعات). */
+function custStatus(c,balance){
+  if(balance==null)return '<span class="badge na">رصيد غير متاح</span>';
+  if(Number(balance)<0)return '<span class="badge ok">له رصيد</span>';
+  if(Number(balance)===0)return '<span class="badge ok">مسدَّد</span>';
+  const last=c.last_payment?Date.parse(c.last_payment+'T00:00:00Z'):NaN;
+  const end=D&&D.meta&&D.meta.period_to?Date.parse(D.meta.period_to+'T00:00:00Z'):NaN;
+  if(!Number.isFinite(last))return '<span class="badge bad">متأخر</span>';
+  const days=Number.isFinite(end)?Math.round((end-last)/86400000):null;
+  if(days!=null&&days<=30)return '<span class="badge part">منتظم</span>';
+  return '<span class="badge bad">متأخر</span>';
+}
 function loadCustomers(){
   if(schemaBlocked('customers'))return blockSection('customers','#custBox');
   const q=$("#custQ").value.trim();
@@ -270,8 +341,8 @@ function loadCustomers(){
   }
   $("#custBox").innerHTML=cashNote+why+matchNote+(rows.length?`<div style="overflow:auto"><table>
     <thead><tr><th>الكود</th><th>الاسم</th><th>رصيد أول المدة</th><th>الرصيد المحسوب</th><th>الهاتف</th></tr></thead>
-    <tbody>${rows.map(c=>`<tr style="cursor:pointer" data-action="customer" data-code="${esc(c.code)}">
-      <td>${esc(c.code)}</td><td>${esc(c.name||"—")}${dups.has(String(c.code))?'<span class="badge" title="فيه عميل تاني بنفس الاسم بعد التطبيع: '+esc(dups.get(String(c.code)).codes.join(' · '))+'">اسم متكرر</span>':''}</td><td><bdi>${money(c.balance)}</bdi></td><td><bdi>${bal(c)==null?'غير متاح':money(bal(c))}</bdi></td><td>${esc(c.phone||"—")}</td></tr>`).join("")}
+    <tbody>${rows.map(c=>{const v=bal(c);const st=custStatus(c,v);return `<tr style="cursor:pointer" data-action="customer" data-code="${esc(c.code)}">
+      <td data-label="الكود">${esc(c.code)}</td><td data-label="الاسم">${esc(c.name||"—")}${dups.has(String(c.code))?'<span class="badge" title="فيه عميل تاني بنفس الاسم بعد التطبيع: '+esc(dups.get(String(c.code)).codes.join(' · '))+'">اسم متكرر</span>':''}${st}</td><td data-label="رصيد أول المدة"><bdi>${money(c.balance)}</bdi></td><td data-label="الرصيد" class="bal">${v==null?'<span class="mut">غير متاح</span>':'<bdi>'+money(v)+'</bdi>'}</td><td data-label="الهاتف">${esc(c.phone||"—")}</td></tr>`;}).join("")}
     </tbody></table></div>`:'<div class="note warn">لا يوجد عميل مطابق.</div>');
 }
 function custMetrics(code){
@@ -1165,6 +1236,7 @@ window.HSBI_USE_DATA=function(next,source){
       banner.className='hide';banner.innerHTML='';
     }else{banner.className='hide';banner.innerHTML='';}
   }catch(e){}
+  applyEmptyStates();
   window.dispatchEvent(new Event('hsbi-local-data'));
   if(window.HSBI_APPLY_ROLE_NAV)window.HSBI_APPLY_ROLE_NAV();
 };
@@ -1178,10 +1250,9 @@ if(__nt&&__more){
 $$("nav [data-t]").forEach(b=>b.onclick=()=>{
   if(b.dataset.t==="loginlog"&&(document.body.dataset.mode==="owner"||document.body.dataset.mode==="manager")){showSection("loginlog");if(window.HSBI_OPEN_LOGIN_LOG)window.HSBI_OPEN_LOGIN_LOG();return;}
   if(b.dataset.t==="vault"){showSection("vault");if(window.HSBI_VAULT_REFRESH)window.HSBI_VAULT_REFRESH();return;}
-  if(!window.HSBI_HAS_DATA&&b.dataset.t!=="upload"){showSection("upload");return;}
   if(b.dataset.t==="home"){renderHome();showSection("home");}
   if(b.dataset.t==="sales"){renderSales();showSection("sales");}
-  if(b.dataset.t==="reports"){showSection("reports");renderReportCenter();}
+  if(b.dataset.t==="reports"){showSection("reports");renderReportCenter();if(window.HSBI_FOLLOWUPS)window.HSBI_FOLLOWUPS.render(document.getElementById("followupReports"));}
   if(b.dataset.t==="purchases"){showSection("purchases");if(window.HSBI_AREAS&&window.HSBI_AREAS.mount)window.HSBI_AREAS.mount("purchases","purchasesArea");}
   if(b.dataset.t==="treasury"){showSection("treasury");if(window.HSBI_TREASURY)window.HSBI_TREASURY.render(document.getElementById("treasuryArea"));}
   if(b.dataset.t==="profit"){showSection("profit");renderProfit();}
