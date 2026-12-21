@@ -17,6 +17,15 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); }
   function monthOf(d) { return String(d || '').slice(0, 7); }
 
+
+  function closedMonths() {
+    var d = D();
+    var a = d.closed_months || (d.meta && d.meta.closed_months) || [];
+    return Array.isArray(a) ? a.map(String) : [];
+  }
+  function isClosed(month) { return closedMonths().indexOf(String(month)) >= 0; }
+  function minPrice(cost) { return cost == null ? null : cost * 1.10; }
+
   function overrides() { try { return JSON.parse(localStorage.getItem(OVR_KEY) || '{}') || {}; } catch (e) { return {}; } }
   function setOverride(kind, key, price) {
     var all = overrides();
@@ -58,7 +67,28 @@
     }
     return '—';
   }
+  function extInvoiceLines(kind, month) {
+    var e = extData() || {};
+    var box = e.invoice_lines;
+    if (!box || !Array.isArray(box[kind]) || !box[kind].length) return null;
+    var items = itemsMap();
+    var out = [];
+    box[kind].forEach(function (r) {
+      var key = String(r.item_code != null ? r.item_code : r.item_name || '');
+      var name = r.item_name || (items[key] && items[key].name) || key;
+      var code = null;
+      /* invoice_lines مفيهاش كود صنف — بنربطه بالاسم على جدول الأصناف */
+      var found = null;
+      for (var c in items) { if (items[c] && String(items[c].name || '').trim() === String(name).trim()) { found = c; break; } }
+      code = found || key;
+      if (month && monthOf(r.date) !== month) return;
+      out.push({ month: monthOf(r.date), date: r.date || '', key: code, name: name, unit: String(r.unit || '').trim() || unitOf({}, code, items), qty: num(r.qty), price: num(r.price), value: num(r.qty) * num(r.price), customer: r.supplier_name || r.customer_name || '' });
+    });
+    return out;
+  }
   function salesLines(month) {
+    var viaExt = extInvoiceLines('sale', month);
+    if (viaExt && viaExt.length) return viaExt;
     var out = [];
     var items = itemsMap();
     (D().invoices || []).forEach(function (v) {
@@ -80,6 +110,8 @@
     return {};
   }
   function buyLines(month) {
+    var viaExt = extInvoiceLines('buy', month);
+    if (viaExt && viaExt.length) return viaExt;
     var e = extData() || {};
     var rows = Array.isArray(e.buy_invoices) ? e.buy_invoices : [];
     var items = itemsMap();
@@ -168,30 +200,95 @@
     return Object.keys(m).sort().reverse();
   }
 
-  function build(lines, month) {
-    var cur = {}, prev = {};
-    var prevMonth = null;
+  var MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+  function monthLabel(m) {
+    var p = String(m || '').split('-');
+    var i = Number(p[1]) - 1;
+    return (MONTH_NAMES[i] || '') + ' ' + (p[0] || '');
+  }
+
+  /* كل الأصناف تظهر: اللي اتباع في الشهر بمتوسطه، واللي ما اتباعش بمتوسط آخر شهر اتباع فيه،
+     واللي عمره ما اتباع → «لسه ما اتباعش» من غير سعر مخترع. */
+
+  /* التوازن: مجموع قيم سطور الفواتير مقابل إجماليات الفواتير لنفس الشهر — الفرق يظهر مش يتخفي. */
+  function diffLine(lines, month) {
+    var invs = (D().invoices || []).filter(function (v) { return v && v.kind !== 'purchase' && monthOf(v.date) === month; });
+    if (!invs.length) return '';
+    var total = 0, linesSum = 0;
+    invs.forEach(function (v) {
+      total += num(v.total);
+      var s = 0;
+      (v.lines || []).forEach(function (l) { s += num(l.total) || (num(l.qty) * num(l.price)); });
+      linesSum += s;
+    });
+    if (!total && !linesSum) return '';
+    var diff = total - linesSum;
+    if (Math.abs(diff) < 1) return '';
+    return 'إجمالي الفواتير ' + money(total) + ' · مجموع السطور ' + money(linesSum) + ' · الفرق ' + money(diff);
+  }
+
+  function build(lines, month, kind) {
+    var per = {};
+    lines.forEach(function (l) {
+      var k = String(l.key == null ? '' : l.key);
+      if (!k) return;
+      var it = per[k] || (per[k] = { key: k, name: l.name, unit: l.unit, by: {} });
+      if (l.name && (!it.name || it.name === '—')) it.name = l.name;
+      if (l.unit && (!it.unit || it.unit === '—')) it.unit = l.unit;
+      var b = it.by[l.month] || (it.by[l.month] = { qty: 0, value: 0, min: Infinity, max: -Infinity, invoices: {}, lastDate: '', sup: '' });
+      if (l.customer && !b.sup) b.sup = l.customer;
+      b.qty += l.qty; b.value += l.value;
+      b.min = Math.min(b.min, l.price); b.max = Math.max(b.max, l.price);
+      b.invoices[l.date] = true;
+      if (l.date > b.lastDate) b.lastDate = l.date;
+    });
+    var items = itemsMap();
+    Object.keys(items).forEach(function (c) {
+      if (per[c]) return;
+      var it = items[c] || {};
+      per[c] = { key: c, name: it.name || ('صنف ' + c), unit: String(it.unit || it.unit1 || '').trim() || '—', by: {} };
+    });
     var ms = months(lines);
     var idx = ms.indexOf(month);
-    if (idx >= 0 && idx + 1 < ms.length) prevMonth = ms[idx + 1];
-    lines.forEach(function (l) {
-      if (l.month === month) {
-        var c = cur[l.key] || (cur[l.key] = { key: l.key, name: l.name, unit: l.unit, qty: 0, value: 0, min: Infinity, max: -Infinity, invoices: {}, lastDate: '' });
-        c.qty += l.qty; c.value += l.value; c.min = Math.min(c.min, l.price); c.max = Math.max(c.max, l.price);
-        c.invoices[l.date] = true; if (l.date > c.lastDate) c.lastDate = l.date;
-      } else if (prevMonth && l.month === prevMonth) {
-        var p = prev[l.key] || (prev[l.key] = { qty: 0, value: 0 });
-        p.qty += l.qty; p.value += l.value;
+    var prevMonth = (idx >= 0 && idx + 1 < ms.length) ? ms[idx + 1] : null;
+    var word = kind === 'buy' ? 'شراء' : 'بيع';
+    var rows = Object.keys(per).map(function (k) {
+      var it = per[k];
+      var cur = it.by[month] || null;
+      var avg = null, src = 'none', srcMonth = '', min = null, max = null, count = 0, lastDate = '', qty = 0;
+      if (cur && cur.qty) {
+        avg = cur.value / cur.qty; src = 'month'; srcMonth = month;
+        min = cur.min; max = cur.max; count = Object.keys(cur.invoices).length; lastDate = cur.lastDate;
+        qty = cur.qty;
+      } else {
+        var all = Object.keys(it.by).sort();
+        var earlier = all.filter(function (m) { return m < month; });
+        var last = earlier.length ? earlier[earlier.length - 1] : (all.length ? all[all.length - 1] : '');
+        var b = last ? it.by[last] : null;
+        if (b && b.qty) {
+          avg = b.value / b.qty; src = 'last'; srcMonth = last;
+          min = b.min; max = b.max; count = Object.keys(b.invoices).length; lastDate = b.lastDate;
+        }
       }
+      var pv = prevMonth ? it.by[prevMonth] : null;
+      var pAvg = pv && pv.qty ? pv.value / pv.qty : null;
+      var delta = (avg != null && pAvg != null && src === 'month') ? avg - pAvg : null;
+      var label = src === 'month' ? 'الشهر المختار' : (src === 'last' ? ('آخر ' + word + ': ' + monthLabel(srcMonth)) : 'لسه ما اتباعش');
+      return {
+        key: k, name: it.name, unit: it.unit, avg: avg, qty: qty, src: src, srcMonth: srcMonth, srcLabel: label,
+        cat: (function () { try { return window.HSBI_CATS ? window.HSBI_CATS.of({ name: it.name, category: (itemsMap()[k] || {}).category }) : 'أخرى'; } catch (e) { return 'أخرى'; } })(),
+        min: min, max: max, invoices: count, lastDate: lastDate,
+        prevAvg: pAvg, delta: delta, pct: (delta != null && pAvg) ? (delta / pAvg) * 100 : null,
+        supplier: (cur && cur.sup) || ''
+      };
     });
-    return Object.keys(cur).map(function (k) {
-      var c = cur[k];
-      var avg = c.qty ? c.value / c.qty : null;
-      var p = prev[k];
-      var pAvg = p && p.qty ? p.value / p.qty : null;
-      var delta = (avg != null && pAvg != null) ? avg - pAvg : null;
-      return { key: k, name: c.name, unit: c.unit, avg: avg, min: c.min === Infinity ? null : c.min, max: c.max === -Infinity ? null : c.max, invoices: Object.keys(c.invoices).length, lastDate: c.lastDate, prevAvg: pAvg, delta: delta, pct: (delta != null && pAvg) ? (delta / pAvg) * 100 : null };
-    }).sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'ar'); });
+    var rank = { month: 0, last: 1, none: 2 };
+    rows.sort(function (a, b) {
+      var ra = rank[a.src], rb = rank[b.src];
+      if (ra !== rb) return ra - rb;
+      return String(a.name).localeCompare(String(b.name), 'ar');
+    });
+    return rows;
   }
 
   function arrow(delta) {
@@ -214,8 +311,29 @@
     var month = (sel && sel.value) || host.dataset.month || ms[0];
     if (ms.indexOf(month) < 0) month = ms[0];
     host.dataset.month = month;
-    var rows = build(lines, month);
+    var rows = build(lines, month, kind);
     var ovr = overrides()[kind] || {};
+    var costMap = null;
+    if (kind === 'sale') {
+      var bl = buyLines().length ? buyLines() : buyLinesFromTables();
+      costMap = {};
+      if (bl.length) {
+        build(bl, month, 'buy').forEach(function (r) { if (r.avg != null) costMap[r.key] = r.avg; });
+      }
+    }
+    var underCount = 0, underTotal = 0, weakCount = 0, noCost = 0;
+    if (costMap) {
+      rows.forEach(function (r) {
+        var price = r.manual != null ? r.manual : r.avg;
+        r.cost = costMap[r.key] != null ? costMap[r.key] : null;
+        if (r.cost == null) { r.margin = null; r.marginPct = null; if (price != null) noCost++; return; }
+        if (price == null) { r.margin = null; r.marginPct = null; return; }
+        r.margin = price - r.cost;
+        r.marginPct = r.cost ? (r.margin / r.cost) * 100 : null;
+        if (r.margin < -0.005) { r.under = true; underCount++; underTotal += r.margin * (r.qty || 0); }
+        else if (r.marginPct != null && r.marginPct < 10) { r.weak = true; weakCount++; }
+      });
+    }
     var packs = packingMap();
     rows.forEach(function (r) {
       if (ovr[r.key] != null) r.manual = ovr[r.key];
@@ -228,16 +346,32 @@
     });
     var q = ((host.querySelector('.pl-q') || {}).value || '').trim();
     var onlyUp = host.dataset.up === '1';
+    var pick = host.dataset.pick || 'all';
+    var pickCat = host.dataset.cat || '';
+    var mobile = (window.innerWidth || 900) <= 520;
+    var catSet = {};
+    rows.forEach(function (r) { if (r.cat) catSet[r.cat] = true; });
+    var catNames = Object.keys(catSet).sort();
     var upCount = rows.filter(function (r) { return r.delta != null && r.delta > 0.005; }).length;
+    var withPrice = rows.filter(function (r) { return r.avg != null; }).length;
     var view = rows.filter(function (r) {
       if (q && String(r.name).indexOf(q) < 0 && String(r.key).indexOf(q) < 0) return false;
       if (onlyUp && !(r.delta != null && r.delta > 0.005)) return false;
+      if (pick === 'sold' && r.src !== 'month') return false;
+      if (pick === 'notsold' && r.src === 'month') return false;
+      if (pickCat && r.cat !== pickCat) return false;
       return true;
     });
     host.innerHTML =
       '<div class="pl-bar">' +
       '<select class="pl-month">' + ms.map(function (m) { return '<option value="' + m + '"' + (m === month ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select>' +
       '<input type="search" class="pl-q" placeholder="فلتر بالصنف" value="' + esc(q) + '" maxlength="60">' +
+      (catNames.length > 1 ? '<select class="pl-cat"><option value="">كل الأنواع</option>' + catNames.map(function (c) { return '<option value="' + esc(c) + '"' + (c === pickCat ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>' : '') +
+      '<select class="pl-pick">' +
+      '<option value="all"' + (pick === 'all' ? ' selected' : '') + '>كل الأصناف (' + rows.length + ')</option>' +
+      '<option value="sold"' + (pick === 'sold' ? ' selected' : '') + '>' + (kind === 'buy' ? 'اللي اتشرى الشهر ده' : 'اللي اتباع الشهر ده') + '</option>' +
+      '<option value="notsold"' + (pick === 'notsold' ? ' selected' : '') + '>' + (kind === 'buy' ? 'اللي ما اتشراش الشهر ده' : 'اللي ما اتباعش الشهر ده') + '</option>' +
+      '</select>' +
       '<button type="button" class="btn ghost pl-up-btn' + (onlyUp ? ' on' : '') + '">أصناف زاد سعرها: ' + upCount + '</button>' +
       '<button type="button" class="btn primary pl-cust">طباعة للعميل</button>' +
       '<button type="button" class="btn ghost pl-print">نسخة داخلية</button>' +
@@ -245,24 +379,37 @@
       '<button type="button" class="btn ghost pl-wa">واتساب</button>' +
       '</div>' +
       '<div class="pl-table" id="' + hostId + '-table">' +
-      '<div class="pl-head"><span>الصنف</span><span>الوحدة</span><span>متوسط ' + (kind === 'buy' ? 'الشراء' : 'البيع') + '</span><span>التغير</span><span>فواتير</span><span>أقل</span><span>أعلى</span></div>' +
+      '<div class="pl-head' + (kind === 'sale' ? ' has-cost' : '') + '"><span>الصنف</span><span>الوحدة</span><span>متوسط ' + (kind === 'buy' ? 'الشراء' : 'البيع') + '</span>' + (kind === 'sale' ? '<span>التكلفة</span><span>الهامش</span>' : '') + '<span>مصدر السعر</span><span>التغير</span><span>فواتير</span><span>أقل</span><span>أعلى</span></div>' +
       (view.length ? view.map(function (r) {
         var shown = r.manual != null ? r.manual : r.avg;
-        return '<div class="pl-row" data-key="' + esc(r.key) + '">' +
+        return '<div class="pl-row' + (kind === 'sale' ? ' has-cost' : '') + '" data-key="' + esc(r.key) + '">' +
           '<span class="pl-name">' + esc(r.name) + (r.manual != null ? ' <b class="pl-badge">معدّل يدوي</b>' : '') + '</span>' +
           '<span class="pl-unit">' + esc(r.unit || '—') + '</span>' +
-          '<span class="pl-avg">' + money(shown) + '</span>' +
-          '<span class="pl-delta">' + (r.delta == null ? '<span class="pl-flat">مفيش مقارنة</span>' : arrow(r.delta) + (r.pct != null ? ' <small>' + r.pct.toFixed(1) + '%</small>' : '')) + '</span>' +
-          '<span class="pl-cnt">' + r.invoices + '</span>' +
-          '<span class="pl-min">' + money(r.min) + '</span>' +
-          '<span class="pl-max">' + money(r.max) + '</span>' +
+          '<span class="pl-avg">' + (shown == null ? '—' : money(shown)) + '</span>' +
+          (kind === 'sale' ? (
+            '<span class="pl-cost">' + (r.cost == null ? '<i class="pl-nocost">تكلفة غير متاحة</i>' : money(r.cost)) + '</span>' +
+            '<span class="pl-margin' + (r.under ? ' is-under' : (r.weak ? ' is-weak' : '')) + '">' +
+              (r.cost == null ? '—' : (r.margin == null ? '—' : (money(r.margin) + (r.marginPct != null ? ' <small>' + r.marginPct.toFixed(1) + '%</small>' : '') + (r.under ? ' <b>تحت التكلفة</b>' : (r.weak ? ' <b>هامش ضعيف</b>' : ''))))) +
+            '</span>'
+          ) : '') +
+          (mobile ? '' : ('<span class="pl-src' + (r.src === 'month' ? ' is-now' : '') + '">' + esc(r.srcLabel) + '</span>')) +
+          '<span class="pl-meta">' + esc(r.srcLabel) + (r.delta != null ? ' · ' + (r.delta > 0 ? '▲' : '▼') + ' ' + money(Math.abs(r.delta)) : '') + (mobile && r.min != null ? ' · أقل ' + money(r.min) + ' · أعلى ' + money(r.max) : '') + '</span>' +
+          (mobile ? '' : ('<span class="pl-delta">' + (r.delta == null ? '<span class="pl-flat">مفيش مقارنة</span>' : arrow(r.delta) + (r.pct != null ? ' <small>' + r.pct.toFixed(1) + '%</small>' : '')) + '</span>')) +
+          (mobile ? '' : ('<span class="pl-cnt">' + (r.invoices || '—') + '</span>' +
+          '<span class="pl-min">' + (r.min == null ? '—' : money(r.min)) + '</span>' +
+          '<span class="pl-max">' + (r.max == null ? '—' : money(r.max)) + '</span>')) +
           '</div>';
       }).join('') : '<p class="hint">مفيش أصناف مطابقة.</p>') +
       '</div>' +
-      '<p class="pl-note">المتوسط مرجّح بالكمية: إجمالي قيمة الصنف ÷ إجمالي كميته في الشهر المختار. التعديل اليدوي بيتخزن على الجهاز بس وله أولوية.</p>';
+      (isClosed(month) ? '<p class="pl-closed">🔒 الشهر ' + esc(month) + ' مقفول — العرض للقراءة فقط وممنوع تعديل أسعاره.</p>' : '') +
+      (kind === 'sale' && diffLine(lines, month) ? '<p class="pl-diff">فرق غير مفسّر: ' + esc(diffLine(lines, month)) + '</p>' : '') +
+      '<p class="pl-note">عدد الأصناف: ' + rows.length + ' · اللي ليه سعر: ' + withPrice + ' · معروض: ' + view.length + '. المتوسط مرجّح بالكمية: إجمالي قيمة الصنف ÷ إجمالي كميته. اللي ما اتباعش في الشهر بياخد متوسط آخر شهر اتباع فيه. التعديل اليدوي بيتخزن على الجهاز بس وله أولوية.</p>';
 
     host.querySelector('.pl-month').onchange = function () { host.dataset.month = this.value; render(kind, hostId); };
     host.querySelector('.pl-q').oninput = function () { render(kind, hostId); };
+    host.querySelector('.pl-pick').onchange = function () { host.dataset.pick = this.value; render(kind, hostId); };
+    var catSel = host.querySelector('.pl-cat');
+    if (catSel) catSel.onchange = function () { host.dataset.cat = this.value; render(kind, hostId); };
     host.querySelector('.pl-up-btn').onclick = function () { host.dataset.up = host.dataset.up === '1' ? '0' : '1'; render(kind, hostId); };
     host.querySelector('.pl-print').onclick = function () { printOnly(host.querySelector('.pl-table')); };
     host.querySelector('.pl-cust').onclick = function () { printCustomer(kind, view, month); };
@@ -275,10 +422,20 @@
     };
     Array.prototype.forEach.call(host.querySelectorAll('.pl-row'), function (row) {
       row.ondblclick = function () {
-        var cur = ovr[row.dataset.key];
+        var key = row.dataset.key;
+        var target = rows.filter(function (x) { return String(x.key) === String(key); })[0] || {};
+        if (isClosed(month)) { window.alert('الشهر ' + month + ' مقفول — ممنوع تعديل أسعاره. أي تعديل يكون على الشهر الحالي.'); return; }
+        var cur = ovr[key];
         var v = window.prompt('سعر يدوي للصنف (فاضي = رجوع للمحسوب):', cur != null ? cur : '');
         if (v === null) return;
-        setOverride(kind, row.dataset.key, v.trim() === '' ? null : v);
+        if (v.trim() === '') { setOverride(kind, key, null); render(kind, hostId); return; }
+        var price = num(v);
+        var floor = minPrice(target.cost);
+        if (floor != null && price < floor) {
+          window.alert('مرفوض: السعر أقل من التكلفة.\nالتكلفة: ' + money(target.cost) + '\nأقل سعر مسموح (تكلفة + هامش 10%): ' + money(floor));
+          return;
+        }
+        setOverride(kind, key, price);
         render(kind, hostId);
       };
     });
@@ -290,7 +447,8 @@
     var logo = (document.querySelector('header.mast img') || {}).src || 'logo.jpg';
     var old = document.getElementById('custSheet');
     if (old) old.remove();
-    var body = rows.map(function (r) {
+    var priced = rows.filter(function (r) { return r.manual != null || r.avg != null; });
+    var body = priced.map(function (r) {
       var unitPrice = r.manual != null ? r.manual : r.avg;
       var pack = (r.pack != null && isFinite(Number(r.pack))) ? money(r.pack) : 'غير متاح';
       return '<tr><td>' + esc(r.name) + '</td><td>' + esc(r.unit || '—') + '</td><td class="num">' + money(unitPrice) + '</td><td class="num">' + pack + '</td></tr>';
@@ -324,6 +482,50 @@
     w.print();
   }
 
+
+  /* بلوك الرئيسية: زيادة أسعار الشراء مقارنة بالشهر السابق — من نفس بيانات قائمة المشتريات */
+  function mountBuyAlert() {
+    var home = document.getElementById('t-home');
+    if (!home) return;
+    var host = document.getElementById('dnBuyAlert');
+    if (!host) {
+      host = document.createElement('section');
+      host.id = 'dnBuyAlert';
+      host.className = 'dn-buyalert';
+      home.insertBefore(host, home.firstChild ? home.firstChild.nextSibling : null);
+    }
+    var lines = buyLines().length ? buyLines() : buyLinesFromTables();
+    var ms = months(lines);
+    if (!ms.length) { host.innerHTML = '<div class="dn-ba-h">زيادة أسعار الشراء</div><p class="hint">مفيش سطور شراء في النسخة دي.</p>'; return; }
+    var month = ms[0];
+    var rows = build(lines, month, 'buy');
+    var ups = rows.filter(function (r) { return r.delta != null && r.delta > 0.005; })
+      .sort(function (a, b) { return b.delta - a.delta; });
+    var head = '<div class="dn-ba-h">زيادة أسعار الشراء <small>' + esc(monthLabel(month)) + ' مقابل ' + esc(monthLabel(ms[1] || '')) + '</small></div>';
+    if (!ups.length) {
+      host.innerHTML = head + '<p class="dn-ba-empty">مفيش زيادات في أسعار الشراء الشهر ده.</p>';
+      return;
+    }
+    var shown = ups.slice(0, 5);
+    host.innerHTML = head +
+      '<div class="dn-ba-list">' + shown.map(function (r) {
+        return '<div class="dn-ba-row">' +
+          '<div class="dn-ba-name">' + esc(r.name) + '<small>' + esc(r.unit || '—') + (r.supplier ? ' · ' + esc(r.supplier) : '') + '</small></div>' +
+          '<div class="dn-ba-num"><small>' + money(r.prevAvg) + ' → ' + money(r.avg) + '</small><b>+' + money(r.delta) + '</b>' +
+          (r.pct != null ? '<span class="pl-up">▲ ' + r.pct.toFixed(1) + '%</span>' : '') + '</div>' +
+          '</div>';
+      }).join('') + '</div>' +
+      (ups.length > 5 ? '<button type="button" class="dn-kpi-toggle" id="dnBaMore">اعرض الكل (' + ups.length + ')</button>' : '');
+    var more = document.getElementById('dnBaMore');
+    if (more) more.onclick = function () {
+      host.innerHTML = head + '<div class="dn-ba-list">' + ups.map(function (r) {
+        return '<div class="dn-ba-row"><div class="dn-ba-name">' + esc(r.name) + '<small>' + esc(r.unit || '—') + (r.supplier ? ' · ' + esc(r.supplier) : '') + '</small></div>' +
+          '<div class="dn-ba-num"><small>' + money(r.prevAvg) + ' → ' + money(r.avg) + '</small><b>+' + money(r.delta) + '</b>' +
+          (r.pct != null ? '<span class="pl-up">▲ ' + r.pct.toFixed(1) + '%</span>' : '') + '</div></div>';
+      }).join('') + '</div>';
+    };
+  }
+
   function mount() {
     var sales = document.getElementById('t-sales');
     if (sales && document.getElementById('salesPriceList')) { render('sale', 'salesPriceListBody'); }
@@ -347,11 +549,22 @@
     }
   }
 
-  window.HSBI_PRICELIST = { mount: mount, salesLines: salesLines, buyLines: buyLines, buyDiscovery: buyDiscovery, buyLinesFromTables: buyLinesFromTables, build: build, overrides: overrides };
+  window.HSBI_PRICELIST = { mount: mount, mountBuyAlert: mountBuyAlert, salesLines: salesLines, buyLines: buyLines, buyDiscovery: buyDiscovery, buyLinesFromTables: buyLinesFromTables, build: build, overrides: overrides };
   document.addEventListener('click', function (e) {
     var t = e.target && e.target.closest ? e.target.closest('.ntab[data-t="sales"],.ntab[data-t="purchases"]') : null;
     if (t) setTimeout(mount, 250);
   });
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(mount, 400); });
-  else setTimeout(mount, 400);
+  function boot() { try { mount(); } catch (e) {} try { mountBuyAlert(); } catch (e) {} }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(boot, 400); });
+  else setTimeout(boot, 400);
+  document.addEventListener('click', function (e) {
+    var t = e.target && e.target.closest ? e.target.closest('.ntab[data-t="home"],.ntab[data-t="purchases"]') : null;
+    if (t) setTimeout(function () { try { mountBuyAlert(); } catch (e) {} }, 400);
+  });
+  var rz = null;
+  window.addEventListener('resize', function () {
+    clearTimeout(rz);
+    rz = setTimeout(function () { try { mount(); } catch (e) {} }, 300);
+  });
+  if (window.HSBI_LIVE) window.HSBI_LIVE.on(function () { try { mount(); } catch (e) {} try { mountBuyAlert(); } catch (e) {} });
 })();
