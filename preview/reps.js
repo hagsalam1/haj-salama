@@ -49,7 +49,7 @@
     var invoices = (d.invoices || []).filter(function (v) { return v && v.kind === 'sale'; });
     var reps = new Map();
     function bucket(name) {
-      var k = String(name || 'غير محدد');
+      var k = String(name || 'بلا مندوب');
       if (!reps.has(k)) reps.set(k, { name: k, sales: 0, invoices: 0, customers: {}, collected: 0 });
       return reps.get(k);
     }
@@ -57,7 +57,7 @@
       var name = map ? (map[String(v.number)] || map[String(v.number).replace(/\D/g, '')] || '') : '';
       if (!name && v.delegate_name) name = v.delegate_name;
       if (!name && v.rep_name) name = v.rep_name;
-      var r = bucket(name || 'غير محدد');
+      var r = bucket(name || 'بلا مندوب');
       r.sales += num(v.total);
       r.invoices += 1;
       if (v.customer_code != null) r.customers[String(v.customer_code)] = true;
