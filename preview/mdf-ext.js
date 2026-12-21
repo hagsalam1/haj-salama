@@ -688,7 +688,7 @@
         const saleSeen = new Set(), buySeen = new Set();
         for (const r of invoiceLines) {
           if (!(Number.isFinite(r.qty) && Number.isFinite(r.price))) continue;
-          const row = { number: r.num, date: r.date, item_code: r.item_code, item_name: r.item_name, unit: r.unit, qty: Math.round(r.qty * 1000) / 1000, price: Math.round(r.price * 100) / 100, total: Number.isFinite(r.total) ? Math.round(r.total * 100) / 100 : null, qty_base: Number.isFinite(r.qty_base) ? Math.round(r.qty_base * 1000) / 1000 : null, statement: r.type_raw || '' };
+          const row = { number: r.num, date: r.date, item_code: r.item_code, item_name: r.item_name, unit: r.unit, party_code: r.party_code, qty: Math.round(r.qty * 1000) / 1000, price: Math.round(r.price * 100) / 100, total: Number.isFinite(r.total) ? Math.round(r.total * 100) / 100 : null, qty_base: Number.isFinite(r.qty_base) ? Math.round(r.qty_base * 1000) / 1000 : null, statement: r.type_raw || '' };
           if (r.kind === 'opening') { lineOut.opening.push(row); continue; }
           if (r.kind === 'buy') { lineOut.buy.push(row); buySeen.add(String(r.num)); continue; }
           if (r.kind === 'sale') { lineOut.sale.push(row); saleSeen.add(String(r.num)); continue; }
@@ -848,6 +848,6 @@
   root.HSBI_MDF_EXT = {
     extractFromFile,
     extractFromUint8,
-    version: '3.3.0-needed-tables',
+    version: '3.4.0-line-party',
   };
 })(typeof window !== 'undefined' ? window : globalThis);
