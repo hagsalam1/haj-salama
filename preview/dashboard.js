@@ -1327,3 +1327,14 @@ $$("nav [data-t]").forEach(b=>b.onclick=()=>{
   if(b.dataset.t==="notes"){renderLocalNotes();showSection("notes");}
   if(b.dataset.t==="upload"){showSection("upload");}
 });
+
+
+/* آخر تحديث في الهيدر */
+(function(){
+  var el=document.getElementById('mastUpdated');
+  if(!el) return;
+  try{
+    var d=new Date();
+    el.textContent='آخر تحديث '+d.toLocaleDateString('ar-EG',{day:'numeric',month:'long',year:'numeric'});
+  }catch(e){}
+})();
