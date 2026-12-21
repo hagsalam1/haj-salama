@@ -427,3 +427,9 @@ header.mast #pageTitle{max-width:100%!important;overflow:hidden!important;text-o
 .pl-badge{font-size:10px;font-weight:900;background:rgba(201,154,46,.2);color:#7A5A12;border-radius:6px;padding:1px 6px}
 .pl-note{font-size:11.5px;color:var(--dn-mut);font-weight:700;margin:10px 0 0}
 @media(max-width:520px){.pl-head,.pl-row{grid-template-columns:1.7fr .6fr .9fr 1fr .5fr;font-size:11.5px}.pl-min,.pl-max{display:none}}
+
+/* المناديب */
+.reps-head{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 8px}
+.reps-head b{font-size:15px;font-weight:900;color:var(--dn-ink)}
+.reps-list{display:grid;gap:10px}
+@media(min-width:701px){.reps-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
