@@ -96,6 +96,24 @@
       if (!rows.length) out.notes.push('جدول حركة الخزنة موجود في النسخة بس مفيهوش أي حركة مسجلة.');
     }
 
+    /* ---------- الخزنة التانية (kazna2) ---------- */
+    /* البرنامج بيقرا من كذا جدول خزنة في شاشات مختلفة. بنقرا الاتنين وبنقول
+       أنهي واحد فيهم أحدث حركة، وممنوع نجمعهم. */
+    var mv2 = readTable(db, ['kazna2', 'kzna2', 'cash_move2']);
+    if (!mv2) {
+      out.blocks.cash2 = empty('جدول kazna2 مش موجود في النسخة دي.');
+    } else {
+      var rows2 = mv2.rows || [], d2 = [], t2 = 0;
+      for (var j = 0; j < rows2.length; j++) {
+        var r2 = rows2[j];
+        var dd = String(pick(r2, ['kz_date', 'date']) || '');
+        if (dd) d2.push(dd);
+        t2 += num(pick(r2, ['kz_wared', 'wared', 'cash_in', 'in'])) - num(pick(r2, ['kz_sader', 'sader', 'cash_out', 'out']));
+      }
+      d2.sort();
+      out.blocks.cash2 = { ok: true, table: mv2.name, rows: rows2.length, first: d2[0] || '', last: d2[d2.length - 1] || '', net: t2 };
+    }
+
     /* ---------- أسماء الخزن ---------- */
     var vz = readTable(db, ['kzna', 'kazna', 'vaults', 'cash_box']);
     if (!vz) out.blocks.vaults = empty('جدول أسماء الخزن (kzna) مش موجود في النسخة دي.');
