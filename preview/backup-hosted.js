@@ -115,7 +115,23 @@
       if(!Number.isInteger(next.documentCount)||next.documentCount<1||!['meta','invoices','customers','items'].every(name=>next.tables.includes(name))){
         next.dispose();throw new Error('الملف مفيهوش كل الجداول الأساسية للحفظ.');
       }
-      try{if(window.HSBI_MDF_EXT&&typeof window.HSBI_MDF_EXT.extractFromFile==='function'){next.ext=await window.HSBI_MDF_EXT.extractFromFile(file,next.summary&&next.summary.source_tables||[]);}}
+
+  /* تحميل كسول لمحرّك قراءة الباك: 46 كيلو مش محتاجينهم غير وقت الرفع. */
+  function lazyScript(src) {
+    return new Promise(function (res, rej) {
+      var s = document.createElement('script');
+      s.src = src;
+      s.onload = function () { res(true); };
+      s.onerror = function () { rej(new Error('failed: ' + src)); };
+      document.head.appendChild(s);
+    });
+  }
+  async function ensureMdf() {
+    if (window.HSBI_MDF_EXT && typeof window.HSBI_MDF_EXT.extractFromFile === 'function') return true;
+    try { await lazyScript('mdf-ext.js'); } catch (e) { return false; }
+    return !!(window.HSBI_MDF_EXT && typeof window.HSBI_MDF_EXT.extractFromFile === 'function');
+  }
+      try{await ensureMdf();if(window.HSBI_MDF_EXT&&typeof window.HSBI_MDF_EXT.extractFromFile==='function'){next.ext=await window.HSBI_MDF_EXT.extractFromFile(file,next.summary&&next.summary.source_tables||[]);}}
       catch(extErr){next.ext=null;next.extError=extErr&&extErr.message?extErr.message:'تعذر تشغيل مستخرج MDF الإضافي.';}
       if(next.ext&&next.ext.ok===true){
         next.summary=Object.assign({},next.summary||{},{extractionComplete:next.ext.extractionComplete!==false,truncatedTables:next.ext.truncatedTables||[]});
