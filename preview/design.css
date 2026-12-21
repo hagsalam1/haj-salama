@@ -568,3 +568,6 @@ body.cust-open{overflow:hidden}
 .cov-head{font-weight:900;color:var(--dn-mut)}
 .cov-st.ok{color:#067647;font-weight:900}
 .cov-st.bad{color:#B42318;font-weight:900}
+
+.pl-master{display:block;font-size:11px;color:#7b8794;margin-top:2px;font-weight:600}
+html[data-theme="dark"] .pl-master{color:#9aa7b4}
