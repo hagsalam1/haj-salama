@@ -149,13 +149,32 @@
     box.scrollTop = box.scrollHeight;
   }
 
+  function logAnswer(text, openKey) {
+    var box = document.getElementById('aiLog');
+    if (!box) return;
+    var el = document.createElement('div');
+    el.className = 'ai-msg ai-bot';
+    el.textContent = text;
+    if (openKey && root.HSBI_GO) {
+      var b = document.createElement('button');
+      b.className = 'btn ghost';
+      b.type = 'button';
+      b.style.marginTop = '8px';
+      b.textContent = 'افتح الشاشة';
+      b.onclick = function () { root.HSBI_GO(openKey); };
+      el.appendChild(b);
+    }
+    box.appendChild(el);
+    box.scrollTop = box.scrollHeight;
+  }
+
   function submit(q) {
     log('ai-user', q);
     var D = data();
     var local = null;
     try { local = root.HSBI_ASK ? root.HSBI_ASK.answer(D, q) : null; } catch (e) { local = null; }
     var weak = !local || !local.body || local.blocked || /مش فاهم|مش متأكد|مفيش/.test(String(local.body).slice(0, 40));
-    if (!weak) { log('ai-bot', String(local.body)); return; }
+    if (!weak) { logAnswer(String(local.body), local.open); return; }
     if (!hasKey()) {
       log('ai-bot', local && local.body ? String(local.body) + '\n(للأسئلة الأوسع: حط مفتاح Gemini من الإعدادات)' : 'مش قادر أجاوب ده من بياناتك المحلية. حط مفتاح Gemini من الإعدادات وأنا أجاوب.');
       return;
@@ -166,7 +185,7 @@
       if (box && box.lastChild) box.removeChild(box.lastChild);
       if (!res) { log('ai-bot', local && local.body ? String(local.body) : 'الموديل مرجّعش إجابة. جرّب سؤال تاني.'); return; }
       if (res.blocked) { log('ai-bot', res.text); return; }
-      log('ai-bot', res.text);
+      logAnswer(res.text);
     }).catch(function (e) {
       var box = document.getElementById('aiLog');
       if (box && box.lastChild) box.removeChild(box.lastChild);
