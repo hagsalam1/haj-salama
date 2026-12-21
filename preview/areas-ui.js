@@ -29,7 +29,6 @@
     {
       key: 'sales', title: 'قسم المبيعات',
       links: [
-        { tab: 'sales', label: 'المبيعات اليومية والشهرية' },
         { tab: 'customers', label: 'العملاء وكشف حساب عميل' },
         { tab: 'invoices', label: 'فواتير البيع والمرتجعات' },
         { tab: 'profit', label: 'الربحية' },
@@ -38,15 +37,13 @@
       ids: ['collections','activity','rfm-pro','forecast-pro','periods-pro','receipts-pro','compare']
     },
     {
-      key: 'purchases', title: 'قسم المشتريات والخزنة',
+      key: 'purchases', title: 'قسم الخزنة والبنوك والمصروفات',
       links: [],
       ids: ['suppliers','purchases','expenses','treasury','employees','solf','advances','accounting-suppliers','accounting-purchases','accounting-expenses','accounting-treasury','accounting-employees','accounting-banks','accounting-checks','accounting-solf','opening-balances']
     },
     {
       key: 'inventory', title: 'قسم المخزون',
-      links: [
-        { tab: 'inventory', label: 'الأصناف والأرصدة' },
-      ],
+      links: [],
       ids: ['price-lists','abc-rop-pro','prices','halek','stores','branches','accounting-stores','accounting-branches','accounting-units','accounting-categories','accounting-halek']
     },
     {
@@ -56,9 +53,7 @@
     },
     {
       key: 'admin', title: 'النسخ والإدارة',
-      links: [
-        { tab: 'upload', label: 'قراءة نسخة .bak' },
-      ],
+      links: [],
       ids: ['backup-policy','source-updates','excel','workboard','team','messages','settings-pro']
     }
   ];
@@ -127,7 +122,14 @@
     return nav;
   }
 
-  function add(id,title,description,render){
+  /* أقسام ليها تبويب مستقل في الشريط السفلي (زي المشتريات) بتتسجل هنا،
+     وبترسم جوه حاوية القسم نفسها بدل «مراكز التحليل». */
+  const TAB_SECTIONS = {};
+  function add(id,title,description,render,opts){
+    if(opts&&opts.tab){
+      (TAB_SECTIONS[opts.tab]=TAB_SECTIONS[opts.tab]||[]).push({id,title,description,render});
+      return;
+    }
     const nav = ensureGroupsContainer();
     if(!nav) return;
     const gKey = classifyGroup(id, title);
@@ -159,5 +161,30 @@
     body.append(b);
   }
 
-  root.HSBI_AREAS={add,node,block,warn,open,period,model,table,action};
+  /* يرسم كل بلوكات التبويب في حاويته. بيرجع false لو التبويب مفيهوش محتوى مسجل. */
+  function mount(tab,targetId){
+    const list=TAB_SECTIONS[tab]||[];
+    const target=$(targetId);
+    if(!list.length||!target) return false;
+    if(!root.HSBI_HAS_DATA){open('upload');return false;}
+    if(root.canOpenSection&&!root.canOpenSection(tab)){
+      target.replaceChildren();
+      const w=node('section',null,'area-block');
+      w.append(node('h3','حساب مندوب'),node('p','الشاشة دي للمالك والمدير بس.','hint'));
+      target.append(w);return false;
+    }
+    const D=root.HSBI_GET_DATA();
+    target.replaceChildren();
+    for(const m of list){
+      const sec=node('section',null,'tab-section');
+      if(m.description) sec.append(node('p',m.description,'hint'));
+      target.append(sec);
+      m.render(sec,D,root.HSBI_AREAS);
+    }
+    stripProvenance(target);
+    if(root.HSBI_FIT) setTimeout(root.HSBI_FIT.run,60);
+    return true;
+  }
+  function hasTab(tab){return !!(TAB_SECTIONS[tab]&&TAB_SECTIONS[tab].length);}
+  root.HSBI_AREAS={add,node,block,warn,open,period,model,table,action,mount,hasTab};
 })(window);

@@ -8,9 +8,9 @@
   const fmtMoney = (v) => (root.HSBI_FMT_MONEY ? root.HSBI_FMT_MONEY(v) : (Number.isFinite(Number(v)) ? String(Number(v)) : '—'));
 
   const modules = [
-    { id: 'purchases', title: 'المشتريات', desc: 'فواتير الشراء والموردون والإجمالي والمدفوع والباقي.', tables: ['invoice_buy', 'invoice'], extKey: 'invoice_buy',
+    { id: 'purchases', tab: 'purchases', title: 'فواتير الشراء والمدفوعات', desc: 'أسعار الشراء مقابل سعر البيع لكل صنف، وفواتير الشراء والإجمالي والمدفوع والباقي.', tables: ['invoice_buy', 'invoice'], extKey: 'invoice_buy',
       note: 'تم فك تخطيط السجلات الثنائي لجدول invoice_buy بالكامل واستخراج رقم الفاتورة، التاريخ، المورد، الإجمالي، المدفوع، والباقي مباشرةً من الباك أب.' },
-    { id: 'suppliers', title: 'الموردون', desc: 'دليل الموردين والأرصدة (المشتريات − المدفوعات) والحركة.', tables: ['supplier', 'invoice_buy'], extKey: 'supplier',
+    { id: 'suppliers', tab: 'purchases', title: 'أرصدة الموردين', desc: 'دليل الموردين والأرصدة (المشتريات − المدفوعات) والحركة.', tables: ['supplier', 'invoice_buy'], extKey: 'supplier',
       note: 'تم حساب رصيد كل مورد مباشرةً من جدول invoice_buy بالمعادلة: الرصيد = المشتريات (Creditor) − المدفوعات (debtor).' },
     { id: 'warehouses', title: 'المخازن والفروع', desc: 'المخازن والفروع والتصنيفات ووحدات القياس.', tables: ['store', 'branch', 'inventory', 'categorey', 'unit', 'invoice_conversion'], extKey: 'store',
       note: 'يتم استخراج أسماء المخازن والفروع والتصنيفات ووحدات القياس فعليًا من الباك أب. مطابقة معادلة أول المدة + الوارد − المنصرف = الختامي تنتظر ربط التحويلات والوحدات المؤكدة.' },
@@ -41,7 +41,7 @@
       const suppliersList = ext && Array.isArray(ext.suppliers) ? ext.suppliers : [];
       const buySummary = ext && ext.buy_summary ? ext.buy_summary : null;
 
-      const b = A.block(target, 'حالة بيانات القسم', item.note);
+      const b = A.block(target, 'حالة بيانات: ' + item.title, item.note);
 
       if (item.id === 'purchases') {
         /* أسعار الشراء مقابل البيع — من نفس سطور الفواتير (price_buy مقابل price).
@@ -103,7 +103,10 @@
             u.style.fontSize = '12px';
             left.append(u);
           }
-          const sub = A.node('span', 'شراء ' + money2(r.avgBuy) + ' · بيع ' + money2(r.avgSale) + (r.lastDate && root.HSBI_REPORT && root.HSBI_REPORT.date ? ' · آخر حركة ' + root.HSBI_REPORT.date(r.lastDate) : ''), 'mut');
+          const sub = A.node('span', 'شراء ' + money2(r.avgBuy) + ' · بيع ' + money2(r.avgSale)
+            + (r.lastBuy != null ? ' · آخر سعر شراء ' + money2(r.lastBuy) : '')
+            + (r.lastSale != null ? ' · آخر سعر بيع ' + money2(r.lastSale) : '')
+            + (r.lastDate && root.HSBI_REPORT && root.HSBI_REPORT.date ? ' · آخر حركة ' + root.HSBI_REPORT.date(r.lastDate) : ''), 'mut');
           sub.style.display = 'block';
           sub.style.fontSize = '12px';
           left.append(sub);
@@ -262,6 +265,6 @@
           { notes: ['البيانات مستخرجة مباشرةً من ملف الباك أب عند الرفع.'] }
         ));
       }
-    });
+    }, { tab: item.tab });
   }
 })(window);

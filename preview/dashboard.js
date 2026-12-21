@@ -26,22 +26,28 @@ function sourceLabel(src){
   return "";
 }
 const SETTLEMENT_REASON='السداد بيتسجل مع الفاتورة نفسها في عمود Creditor، والسداد النقدي المستقل صف منفصل.';
-const SECTIONS=["home","search","sales","profit","invoices","invoice","customers","customer","ageing","reports","inventory","item","extra","treasury","loginlog","notes","upload"];
+const SECTIONS=["home","search","sales","purchases","profit","invoices","invoice","customers","customer","ageing","reports","inventory","item","extra","treasury","loginlog","notes","upload","vault"];
 /* المندوب بيشوف حسابات العملاء بس: القائمة والملف والكشف. الباقي للمالك والمدير،
    والقراءة من ملف على الجهاز (بدون جلسة) بتفتح كل حاجة لأنها على موبايله هو. */
 /* قرار المالك: المندوب بيشوف كل الشاشات، والرفع والقراءة من ملف للمالك والمدير بس. */
-const REP_BLOCKED=["upload"];
+const REP_BLOCKED=["upload","vault","loginlog"];
 function sessionRole(){try{return (window.HSBI_SESSION_ROLE&&window.HSBI_SESSION_ROLE())||'local';}catch{return 'local';}}
 function repRestricted(){return sessionRole()==='rep';}
 function canOpenSection(name){return !repRestricted()||REP_BLOCKED.indexOf(name)<0;}
 window.canOpenSection=canOpenSection;
 window.HSBI_APPLY_ROLE_NAV=applyRoleNav;
+/* الدخول للمالك والمدير بس، ورفع النسخة والنسخة المشفرة للمالك والمدير (مش للمندوب). */
+function canSeeTab(key){
+  if(key==='loginlog'){const m=document.body.dataset.mode;return m==='owner'||m==='manager';}
+  return !repRestricted()||REP_BLOCKED.indexOf(key)<0;
+}
+window.HSBI_CAN_SEE_TAB=canSeeTab;
 function applyRoleNav(){
   const rep=repRestricted();
   document.querySelectorAll('nav [data-t],nav [data-extra]').forEach(b=>{
     const key=b.dataset.t||b.dataset.extra;
     if(!key)return;
-    const ok=!rep||REP_BLOCKED.indexOf(key)<0;
+    const ok=canSeeTab(key);
     b.classList.toggle('hide',!ok);
     b.setAttribute('aria-hidden',String(!ok));
   });
@@ -64,7 +70,7 @@ function showSection(name){
   }
   if(typeof restoreProfitPeriod==="function"&&name!=="profit")restoreProfitPeriod();
   if(name!=="extra")document.querySelectorAll("#moreAnalyticsNav button").forEach(b=>b.classList.remove("on"));
-  if(!window.HSBI_HAS_DATA && name!=="upload" && name!=="loginlog"){
+  if(!window.HSBI_HAS_DATA && name!=="upload" && name!=="loginlog" && name!=="vault"){
     name="upload";
     const sub=document.getElementById("sub");if(sub)sub.textContent="مفيش بيانات بعد. افتح نسخة عشان تبدأ.";
   }
@@ -74,10 +80,11 @@ function showSection(name){
     const active=x.dataset.t===navTarget;x.classList.toggle('on',active);
     if(active)x.setAttribute('aria-current','page');else x.removeAttribute('aria-current');
   });
-  const T={search:"البحث",home:"الرئيسية",sales:"المبيعات",profit:"الربحية",invoices:"الفواتير",invoice:"فاتورة",customers:"العملاء",customer:"حساب العميل",ageing:"أعمار الديون",reports:"التقارير",inventory:"المخزون",item:"صنف",extra:"مراكز التحليل",loginlog:"سجل الدخول",notes:"الملاحظات",treasury:"الخزنة والبنوك",upload:"ارفع نسخة"};
+  const T={search:"البحث",home:"الرئيسية",sales:"المبيعات",purchases:"المشتريات",profit:"الربحية",invoices:"الفواتير",invoice:"فاتورة",customers:"العملاء",customer:"حساب العميل",ageing:"أعمار الديون",reports:"التقارير",inventory:"المخازن",item:"صنف",extra:"مراكز التحليل",loginlog:"الدخول",notes:"الملاحظات",treasury:"الخزنة والبنوك",upload:"رفع النسخة",vault:"النسخة المشفرة"};
   const pt=document.getElementById("pageTitle");if(pt)pt.textContent=T[name]||"الرئيسية";
   const menu=document.getElementById('classicMore'), more=document.getElementById('navToggle');
   if(more&&menu){menu.hidden=true;more.setAttribute('aria-expanded','false');more.classList.toggle('on',name==='extra'||!!menu.querySelector('[data-t].on'));}
+  if(window.HSBI_FIT)setTimeout(window.HSBI_FIT.run,80);
   window.scrollTo({top:0,behavior:"smooth"});
   /* رسم اتعمل والقسم مخفي بيطلع كانفس 0×0 ومش بيرسم لحد ما يحصل resize.
      بنعيد القياس بعد ما القسم يظهر، فالرسم يبان على طول. */
@@ -832,7 +839,7 @@ function renderReps(){
   window.HSBI_REPS.cached().then(function(cached){
     const file=window.HSBI_LAST_FILE;
     if(cached&&(!file||cached.key===window.HSBI_REPS.key(file))){draw(cached);return;}
-    box.innerHTML='<div class="note warn">أسماء البائعين لسه ما اتقروش من النسخة دي. الاستخراج بيقرأ سطور الفواتير مرة واحدة وبيتحفظ على الجهاز.</div>'+
+    box.innerHTML='<div class="note warn">أسماء البائعين لسه ما اتقروش من النسخة دي. اضغط «استخرج أسماء البائعين» مرة واحدة، والمنصة هتقرأ الفواتير وتسمّي البائع في كل فاتورة.</div>'+
       (file?'<div class="toolbar"><button class="btn primary" type="button" id="repsBuild">استخرج أسماء البائعين</button></div><div id="repsMsg" class="hint"></div>'
            :'<div class="hint">افتح النسخة من جديد من قسم «ارفع نسخة» عشان نقدر نقرأ الأسماء.</div>');
     const b=document.getElementById('repsBuild');
@@ -962,11 +969,8 @@ function renderHome(){
   const sh=D.inventory&&D.inventory.shortages?D.inventory.shortages:null;
   const payOK=!!meta.payments_available;
   const cards=[
-    {label:"صافي البيع آخر يوم مسجل",value:days.length?days[0].total:null,sub:lastDay?(arDate(lastDay)+" · البيع ناقص المرتجع"):"لا توجد بيانات",spark:spark(asc.slice(-14).map(function(d){return d.total;}),"#0f3d5c")},
-    {label:"صافي البيع في الشهر",value:sumKnown(monthInv.filter(v=>v.kind==='sale'||v.kind==='saleback'),signedSale),sub:monthKey?(monthLabel(monthKey)+" · البيع ناقص المرتجع"):"—",spark:spark(asc.filter(function(d){return String(d.date).slice(0,7)===monthKey;}).map(function(d){return d.total;}),"#0f3d5c")},
-    {label:"صافي البيع في الفترة",value:sumKnown(days,d=>d.total),sub:periodLabel(meta)+" · كل اللي في النسخة",spark:spark(asc.map(function(d){return d.total;}),"#c8a24a")},
-    {label:"إجمالي أرصدة العملاء",value:debt,sub:book?(book.known+" عميل برصيد محسوب"+(book.unknown?" · "+book.unknown+" رصيدهم غير متاح":"")):"غير متاح"},
-    {label:"عملاء عليهم رصيد",count:book?book.debtors:null,sub:"من "+cust.length+" عميل · الرصيد موجب"},
+    {label:"صافي البيع",value:sumKnown(days,d=>d.total),sub:periodLabel(meta)+" · البيع ناقص المرتجع",spark:spark(asc.map(function(d){return d.total;}),"#0f3d5c")},
+    {label:"أرصدة العملاء",value:debt,sub:book?(book.known+" عميل برصيد محسوب"+(book.unknown?" · "+book.unknown+" رصيدهم غير متاح":"")):"غير متاح"},
     (stockVal!=null?{label:"قيمة المخزون التقديرية",value:stockVal,sub:"الكمية × تكلفة الصنف — تقدير للمقارنة، مش قيمة بيع"}:{label:"قيمة المخزون التقديرية",na:true,sub:"الرصيد × تكلفة الصنف. مش موثوقة: الكميات والوحدات مش متسقة"}),
     (function(){var pm=(D.payments||[]).filter(function(p){return String(p.date||"").slice(0,7)===monthKey;});
       var emb=(D.invoices||[]).filter(function(v){return v.kind==='sale'&&String(v.date||"").slice(0,7)===monthKey&&typeof v.creditor==='number';});
@@ -974,6 +978,9 @@ function renderHome(){
       var stdSum=pm.reduce(function(a,p){return a+Number(p.amount||0);},0);
       if(!payOK&&!emb.length)return {label:"تحصيلات الشهر",na:true,sub:"جدول السداد غير موجود في هذه النسخة"};
       return {label:"تحصيلات الشهر",value:embSum+stdSum,sub:"مع الفواتير "+money(embSum)+" · سداد مستقل "+money(stdSum)}; })(),
+    {label:"عملاء عليهم رصيد",count:book?book.debtors:null,sub:"من "+cust.length+" عميل · الرصيد موجب"},
+    {label:"صافي البيع في الشهر",value:sumKnown(monthInv.filter(v=>v.kind==='sale'||v.kind==='saleback'),signedSale),sub:monthKey?(monthLabel(monthKey)+" · البيع ناقص المرتجع"):"—",spark:spark(asc.filter(function(d){return String(d.date).slice(0,7)===monthKey;}).map(function(d){return d.total;}),"#0f3d5c")},
+    {label:"صافي البيع آخر يوم مسجل",value:days.length?days[0].total:null,sub:lastDay?(arDate(lastDay)+" · البيع ناقص المرتجع"):"لا توجد بيانات",spark:spark(asc.slice(-14).map(function(d){return d.total;}),"#0f3d5c")},
     (sh&&sh.available)?{label:"أصناف تحت الحد الأدنى",count:sh.count,sub:"من المخزون"}
          :{label:"أصناف تحت الحد الأدنى",na:true,sub:"لا يوجد عمود حد أدنى للأصناف"}
   ];
@@ -1161,6 +1168,8 @@ window.HSBI_USE_DATA=function(next,source){
   window.dispatchEvent(new Event('hsbi-local-data'));
   if(window.HSBI_APPLY_ROLE_NAV)window.HSBI_APPLY_ROLE_NAV();
 };
+const __vaultLink=document.getElementById('openVaultTab');
+if(__vaultLink)__vaultLink.onclick=()=>{const t=document.querySelector('nav .classic-tabs [data-t="vault"]');if(t)t.click();};
 const __nt=document.getElementById('navToggle'), __more=document.getElementById('classicMore');
 if(__nt&&__more){
   __nt.onclick=()=>{__more.hidden=!__more.hidden;__nt.setAttribute('aria-expanded',String(!__more.hidden));};
@@ -1168,9 +1177,12 @@ if(__nt&&__more){
 }
 $$("nav [data-t]").forEach(b=>b.onclick=()=>{
   if(b.dataset.t==="loginlog"&&(document.body.dataset.mode==="owner"||document.body.dataset.mode==="manager")){showSection("loginlog");if(window.HSBI_OPEN_LOGIN_LOG)window.HSBI_OPEN_LOGIN_LOG();return;}
+  if(b.dataset.t==="vault"){showSection("vault");if(window.HSBI_VAULT_REFRESH)window.HSBI_VAULT_REFRESH();return;}
   if(!window.HSBI_HAS_DATA&&b.dataset.t!=="upload"){showSection("upload");return;}
   if(b.dataset.t==="home"){renderHome();showSection("home");}
   if(b.dataset.t==="sales"){renderSales();showSection("sales");}
+  if(b.dataset.t==="reports"){showSection("reports");renderReportCenter();}
+  if(b.dataset.t==="purchases"){showSection("purchases");if(window.HSBI_AREAS&&window.HSBI_AREAS.mount)window.HSBI_AREAS.mount("purchases","purchasesArea");}
   if(b.dataset.t==="treasury"){showSection("treasury");if(window.HSBI_TREASURY)window.HSBI_TREASURY.render(document.getElementById("treasuryArea"));}
   if(b.dataset.t==="profit"){showSection("profit");renderProfit();}
   if(b.dataset.t==="ageing"){renderAgeing();showSection("ageing");}

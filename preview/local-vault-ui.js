@@ -45,5 +45,6 @@
     if(!confirm('تمسح النسخة المشفرة من المتصفح ده؟ مش هينفع ترجعها بعد كده، والنسخ المحفوظة على المنصة مش هتتغير.'))return;
     busy(true);try{await fx.remove();note('اتمسحت النسخة من التخزين المحلي.');}catch{note('النسخة لم تُمسح. حاول تاني.');}finally{busy(false);draw();}
   };
+  root.HSBI_VAULT_REFRESH=draw;
   addEventListener('hsbi-local-data',draw);draw();
 })(window);
