@@ -79,14 +79,15 @@
   function ask(question) {
     var key = getKey();
     if (!key) return Promise.resolve(null);
-    if (remaining() <= 0) return Promise.resolve({ blocked: true, text: 'خلص حد الأسئلة النهاردة (' + CAP + ' سؤال لكل مستخدم). المساعد المحلي شغال عادي، والحد بيتجدد بكره.' });
+
     var g = root.HSBI_GUARD ? root.HSBI_GUARD.inspect(question) : { safe: true, text: question };
     if (!g.safe) return Promise.resolve({ blocked: true, text: g.text });
     var body = { contents: [{ parts: [{ text: prompt(g.text, summary()) }] }], generationConfig: { temperature: 0.2, maxOutputTokens: 400 } };
     return fetch(ENDPOINT + '?key=' + encodeURIComponent(key), {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body)
     }).then(function (r) {
-      if (!r.ok) throw new Error('HTTP ' + r.status);
+      if (r.status === 429) { var e = new Error('quota'); e.quota = true; throw e; }
+      if (!r.ok) { var e2 = new Error('HTTP ' + r.status); e2.status = r.status; throw e2; }
       return r.json();
     }).then(function (j) {
       bump();
@@ -120,7 +121,7 @@
       mode.textContent = hasKey() ? 'مفتاح مفعّل' : 'محلي بدون مفتاح';
       mode.className = 'ai-mode' + (hasKey() ? ' on' : '');
       var q = d.querySelector('#aiQuota');
-      if (q) q.textContent = 'باقي لك النهاردة: ' + remaining() + ' من ' + CAP + ' سؤال.';
+      if (q) q.textContent = 'استخدمت النهاردة: ' + used() + ' سؤال (مفتوح بدون حد).';
       var ks = d.querySelector('#aiKeyState');
       if (ks) ks.textContent = shared.loaded ? (shared.key ? 'المفتاح المشترك محمّل من المنصة.' : 'مفيش مفتاح مشترك محفوظ.') : (shared.error ? ('تعذر قراءة المفتاح المشترك: ' + shared.error) : '');
     }
@@ -169,12 +170,44 @@
     }).catch(function (e) {
       var box = document.getElementById('aiLog');
       if (box && box.lastChild) box.removeChild(box.lastChild);
+      if (e && e.quota) { log('ai-bot', 'الحصة المجانية للموديل خلصت دلوقتي. المساعد المحلي شغال عادي من بياناتك، وجرّب تاني بعد شوية.'); return; }
+      if (e && e.status === 401) { log('ai-bot', 'المفتاح مرفوض من جوجل. راجع المفتاح في الإعدادات.'); return; }
       log('ai-bot', 'تعذر الوصول للموديل (' + (e && e.message || 'خطأ') + '). الإجابة المحلية شغالة عادي.');
     });
   }
 
   function open() { build(); var p = document.getElementById('aiPanel'); if (p) { p.classList.remove('hide'); if (root.HSBI_AI._paint) root.HSBI_AI._paint(); var i = document.getElementById('aiQ'); if (i) i.focus(); } }
   function close() { var p = document.getElementById('aiPanel'); if (p) p.classList.add('hide'); }
+
+
+  /* بلوك المساعد على الرئيسية */
+  function homeAnswer(q) {
+    var out = document.getElementById('aiHomeOut');
+    if (!out) return;
+    var D = data(), res = null;
+    try { res = root.HSBI_ASK ? root.HSBI_ASK.answer(D, q) : null; } catch (e) { res = null; }
+    var body = res && res.body ? String(res.body) : 'مش قادر أجاوب ده من بياناتك المحلية. جرّب صيغة تانية أو افتح المساعد الكامل.';
+    var period = (root.HSBI_PERIOD && root.HSBI_PERIOD.label) ? root.HSBI_PERIOD.label() : '';
+    out.innerHTML = '<div class="ai-home-a">' + esc(body) + '</div>' +
+      (period ? '<div class="hint" style="margin:6px 0 0">الفترة: ' + esc(period) + '</div>' : '') +
+      '<div class="toolbar" style="margin:8px 0 0"><button class="btn ghost" type="button" data-ai-open="1">المساعد الكامل</button>' +
+      (res && res.open ? '<button class="btn ghost" type="button" data-ai-go="' + esc(res.open) + '">افتح الشاشة</button>' : '') + '</div>';
+    var b = out.querySelector('[data-ai-open]'); if (b) b.onclick = open;
+    var g = out.querySelector('[data-ai-go]'); if (g) g.onclick = function () { var t = g.getAttribute('data-ai-go'); if (root.HSBI_GO) root.HSBI_GO(t); };
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    var f = document.getElementById('aiHomeForm');
+    if (f) f.onsubmit = function (ev) { ev.preventDefault(); var i = document.getElementById('aiHomeQ'); var q = (i && i.value || '').trim(); if (!q) return; homeAnswer(q); };
+    var chips = document.getElementById('aiChips');
+    if (chips) chips.addEventListener('click', function (ev) {
+      var b = ev.target && ev.target.closest ? ev.target.closest('.ai-chip') : null;
+      if (!b) return;
+      var q = b.textContent.trim();
+      var i = document.getElementById('aiHomeQ'); if (i) i.value = q;
+      homeAnswer(q);
+    });
+  });
 
   root.HSBI_AI = { getKey: getKey, setKey: setKey, hasKey: hasKey, summary: summary, ask: ask, open: open, close: close, loadSharedKey: loadSharedKey, saveSharedKey: saveSharedKey, remaining: remaining, cap: CAP, _log: log, _submit: submit };
 
