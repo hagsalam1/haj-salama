@@ -8,7 +8,7 @@
   const round=x=>x==null?null:Math.round(x*100)/100;
   const iso=x=>{if(typeof x!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(x))return '';const t=Date.parse(x+'T00:00:00Z');return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===x?x:'';};
   function openingOf(D,code){
-    const matches=(D.openings||[]).filter(o=>String(o.customer_code)===String(code));
+    const matches=(D.openings||[]).filter(o=>normCode(o.customer_code)===normCode(code));
     if(!matches.length)return {available:false,amount:null,record:null,reason:'سجل رصيد أول المدة غير موجود.'};
     if(matches.length!==1)return {available:false,amount:null,record:null,reason:'يوجد أكثر من سجل رصيد أول مدة لنفس كود العميل.'};
     const rec=matches[0], amount=num(rec.amount);
@@ -17,12 +17,12 @@
   function movements(D,code){
     const out=[];
     for(const v of (D.allInvoices||D.invoices||[])){
-      if(String(v.customer_code)!==String(code)||(v.kind!=='sale'&&v.kind!=='saleback'))continue;
+      if(normCode(v.customer_code)!==normCode(code)||(v.kind!=='sale'&&v.kind!=='saleback'))continue;
       const debit=num(v.debtor), credit=num(v.creditor);
       out.push({date:iso(v.date)||'',type:v.kind,number:String(v.number),debit:debit==null?null:round(debit),credit:credit==null?null:round(credit),invoice:v});
     }
     for(const p of (D.allPayments||D.payments||[])){
-      if(String(p.customer_code)!==String(code))continue;
+      if(normCode(p.customer_code)!==normCode(code))continue;
       const amount=num(p.amount);
       out.push({date:iso(p.date)||'',type:'receipt',number:'',debit:null,credit:amount==null?null:round(amount),payment:p});
     }
@@ -32,12 +32,12 @@
   function unresolvedDateRows(D,code){
     const out=[];
     for(const v of (D.invalidDateInvoices||[])){
-      if(String(v.customer_code)!==String(code)||(v.kind!=='sale'&&v.kind!=='saleback'))continue;
+      if(normCode(v.customer_code)!==normCode(code)||(v.kind!=='sale'&&v.kind!=='saleback'))continue;
       const debit=num(v.debtor),credit=num(v.creditor);
       out.push({date:'',type:'unresolved',number:String(v.number||''),debit:debit==null?null:round(debit),credit:credit==null?null:round(credit),invoice:v,reason:'تاريخ الفاتورة غير صالح'});
     }
     for(const p of (D.invalidDatePayments||[])){
-      if(String(p.customer_code)!==String(code))continue;
+      if(normCode(p.customer_code)!==normCode(code))continue;
       const amount=num(p.amount);
       out.push({date:'',type:'unresolved',number:'',debit:null,credit:amount==null?null:round(amount),payment:p,reason:'تاريخ السداد غير صالح'});
     }
@@ -47,7 +47,7 @@
      missing rows are counted instead. */
   function sum(list,key,only){let t=0,n=0,missing=0;for(const r of list){if(only&&r.type!==only)continue;if(r[key]==null){missing++;continue;}t+=r[key];n++;}return {total:n?round(t):null,missing};}
   function account(D,code){
-    const matches=(D.customers||[]).filter(c=>String(c.code)===String(code));
+    const matches=(D.customers||[]).filter(c=>normCode(c.code)===normCode(code));
     const customer=matches.length===1?matches[0]:null;
     const opening=openingOf(D,code), rows=movements(D,code), unresolved=unresolvedDateRows(D,code);
     if(matches.length!==1)return {customer:null,opening,rows,debit:null,credit:null,missing:0,closing:null,count:rows.length,reason:matches.length?'كود العميل مكرر في جدول العملاء.':'العميل غير موجود في النسخة.'};
@@ -99,6 +99,15 @@
   function closing(D,code){return account(D,code).closing;}
   /* One pass for the whole book: opening + sales − credits − receipts per customer. */
   /* A walk-in cash bucket is not a receivable: its rows are cash taken, not debt. */
+  /* الأكواد بتيجي من الإكسل بأشكال مختلفة: رقم 444، نص '444'، '444.0'، أو أرقام عربية.
+     نوحّدها قبل أي مقارنة عشان ما نضيّعش عميل زي كود 444. */
+  function normCode(v){
+    let s=String(v==null?'':v).trim();
+    s=s.replace(/[\u0660-\u0669]/g,d=>String(d.charCodeAt(0)-0x0660));
+    s=s.replace(/[\u06F0-\u06F9]/g,d=>String(d.charCodeAt(0)-0x06F0));
+    if(/^-?\d+\.0+$/.test(s))s=s.replace(/\.0+$/,'');
+    return s;
+  }
   function isCash(c){const name=String(c&&c.name||'').trim().replace(/[\u064B-\u065F\u0670]/g,'').replace(/ى/g,'ي').replace(/\s+/g,' ');return name==='عميل نقدي';}
   function totals(D){
     const customers=D.customers||[], byCode=new Map(), codeCounts=new Map();
@@ -160,5 +169,5 @@
     if(debit==null||credit==null)return {available:false,paid:null,remaining:null,over:null};
     return {available:true,paid:round(credit),remaining:round(debit-credit),over:credit>debit?round(credit-debit):0};
   }
-  root.HSBI_ACCOUNTS={account,statement,closing,totals,settlement,profile,openingOf,isCash,NA};
+  root.HSBI_ACCOUNTS={normCode,account,statement,closing,totals,settlement,profile,openingOf,isCash,NA};
 })(typeof window==='undefined'?module.exports:window);
