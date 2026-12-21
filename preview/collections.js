@@ -39,7 +39,7 @@
     const F=root.HSBI_REPORT.fmt;
     const q=A.block(target,'المحصّل في الفترة');
     q.append(A.node('p','إجمالي المحصّل '+F(x.collected,'money')+'، منه '+F(x.embedded.total,'money')+' مسجّل مع الفواتير ('+x.embedded.valid.toLocaleString('en-US')+' فاتورة)، و'+total+' سداد نقدي مستقل ('+x.valid.toLocaleString('en-US')+' عملية).','big'));
-    q.append(A.node('p',A.period(D.meta),'hint'));
+    q.append(A.node('p',root.HSBI_PERIOD?('الفترة: من '+root.HSBI_PERIOD.window().from+' إلى '+root.HSBI_PERIOD.window().to):A.period(D.meta),'hint'));
     q.append(A.node('p','السداد اللي بيتسجّل جوّه فاتورة قديمة بيتأرخ يوم الفاتورة مش يوم القبض، فممكن شهر يبان فيه تحصيل أقل أو أكتر من اللي اتحصّل فعلاً. الإجمالي كله مش بيتأثر.','hint'));
     if(x.missing)A.warn(q,x.missing+' عملية غير داخلة في الإجمالي لأن قيمتها غير مسجلة.');
     const A2=root.HSBI_ACCOUNTS, cash=new Set((D.customers||[]).filter(c=>A2&&A2.isCash(c)).map(c=>String(c.code)));
