@@ -496,8 +496,12 @@
       const pickOffsets = () => {
         if (invoiceLines.length < 20 || headerTotals.size < 10) return null;
         const sample = invoiceLines.slice(0, 4000);
-        const nf = Math.min.apply(null, sample.map(r => r.floats.length));
-        if (!nf || nf < 2) return null;
+        /* طول الجزء الثابت بيختلف من سجل لسجل؛ بنستخدم الوسيط مش الأقل عشان سجل شاذ
+           واحد ما يوقفش التحليل كله. */
+        const lens = sample.map(r => r.floats.length).filter(n => n > 0).sort((a, b) => a - b);
+        if (!lens.length) return null;
+        const nf = lens[Math.floor(lens.length / 2)];
+        if (nf < 2) return null;
         const plausible = [];
         for (let i = 0; i < nf; i++) {
           let ok = 0;
@@ -532,7 +536,9 @@
             if (!best || ratio > best.ratio) best = { qi, pi, ratio, tot };
           }
         }
-        return best && best.ratio >= 0.6 ? best : null;
+        /* بنرجّع أفضل زوج حتى لو تحت الحد، ونعلّم accepted:false — عشان نسبة التطابق
+           تبان بدل ما تختفي. */
+        return best ? { qi: best.qi, pi: best.pi, ratio: best.ratio, tot: best.tot, accepted: best.ratio >= 0.6 } : null;
       };
       const chosen = pickOffsets();
       const lineOut = { sale: [], buy: [], confidence: chosen ? chosen.ratio : 0, matchedInvoices: chosen ? chosen.tot : 0 };
@@ -540,7 +546,7 @@
       structuredBuyInvoices.forEach(h => { if (h && h.number != null) headerInfo.set(String(h.number), { kind: 'buy', supplier: h.supplier_name || h.supplier || '', customer: '' }); });
       structuredSaleInvoices.forEach(h => { if (h && h.number != null && !headerInfo.has(String(h.number))) headerInfo.set(String(h.number), { kind: 'sale', supplier: '', customer: h.customer_name || h.customer || '' }); });
       const lineStats = { rowsSeen: lineDiag.seen, rowsShort: lineDiag.short, rowsNoNumber: lineDiag.noNum, sample: lineDiag.sample, confidence: chosen ? Math.round(chosen.ratio * 1000) / 1000 : 0, invoicesMatched: chosen ? chosen.tot : 0, saleLines: 0, buyLines: 0, unmatchedLines: 0, noNumberLines: 0, saleInvoicesWithLines: 0, buyInvoicesWithLines: 0 };
-      if (chosen) {
+      if (chosen && chosen.accepted) {
         const saleSeen = new Set(), buySeen = new Set();
         for (const r of invoiceLines) {
           const q = r.floats[chosen.qi], pr = r.floats[chosen.pi];
@@ -649,7 +655,7 @@
         sale_summary: saleSummary,
         item_packing: structuredItemPacking,
         invoice_lines: lineOut,
-        invoice_lines_offsets: chosen ? { qty: chosen.qi, price: chosen.pi, confidence: Math.round(chosen.ratio * 1000) / 1000, invoices: chosen.tot } : null,
+        invoice_lines_offsets: chosen ? { qty: chosen.qi, price: chosen.pi, confidence: Math.round(chosen.ratio * 1000) / 1000, invoices: chosen.tot, accepted: !!chosen.accepted } : null,
         invoice_lines_stats: lineStats,
         item_packing_summary: { total: structuredItemPacking.length, withPacking: structuredItemPacking.filter(x => x.has_packing).length, withoutPacking: structuredItemPacking.filter(x => !x.has_packing).length },
         note: 'تمت قراءة فهرس النظام الكامل لـ SQL Server (sysschobjs + sysrowsets + sysallocunits) بدون أي أرقام جداول ثابتة. الأعمدة الرقمية غير الموثّقة لا يتم تخمين معناها.',
