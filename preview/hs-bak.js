@@ -103,43 +103,99 @@
   /* رأس السجل: 2 بايت حالة، 2 بايت طول الجزء الثابت، بعده الجزء الثابت،
      ثم خريطة الفراغات (لو موجودة)، ثم عدد أعمدة المتغيّر وإزاحاتها (مطلقة من أول السجل).
      طول السجل = آخر إزاحة. */
-  function recordLayout(pg, start, maxLen, colCount, varColCount) {
-    if (maxLen < 6) return null;
+  /* تخطيط الصف في SQL Server: 2 بايت حالة + 2 بايت طول الجزء الثابت (بيشمل الترويسة)،
+     بعدهم الجزء الثابت، بعدهم خريطة الفراغات (بايت لكل 8 أعمدة)، بعدهم عدّاد أعمدة
+     المتغيّر وإزاحاته. الشكل القديم كان بيفترض إن الطول مش شامل الترويسة، فبعض الجداول
+     (زي invoice_sale) كانت بتتقرا بإزاحة غلط وترجع أصفار وأرقام مش معقولة.
+     بنولّد كل الاحتمالات ونختار الأنسب بدرجة معقولية على القيم نفسها. */
+  function layoutCandidates(pg, start, maxLen, colCount, varColCount) {
+    if (maxLen < 6) return [];
     var dv = new DataView(pg.buffer, pg.byteOffset, PAGE);
     var fixedLen = dv.getUint16(start + 2, true);
-    if (4 + fixedLen + 2 > maxLen) return null;
-    var maxBitmap = Math.ceil((colCount || 0) / 8) + 4;
-    /* ترويسة الصف في SQL Server: حجم البيانات الثابتة في البايتين 2-3 بيشمل الترويسة
-       نفسها (4 بايت). فمكان خريطة الفراغات هو start+fixedLen، وبعض الجداول كانت
-       بتتقرأ غلط لما نحسب start+4+fixedLen. بنجرب المكانين والصح بيفوز. */
-    /* الترتيب: الشكل القديم الأول (جداول كتير بتتقرأ صح بيه)، وبعده الشكل الصح
-       في SQL Server. عدد بايتات خريطة الفراغات مش دايمًا ceil(cols/8): فيه حشو
-       لحد ما ييجي العدّاد، فبنجرب لحد +4 بايت. */
-    var bases = [start + 4 + fixedLen, start + fixedLen];
-    for (var bi = 0; bi < bases.length; bi++)
-    for (var nb = 0; nb <= maxBitmap; nb++) {
-      var base = bases[bi] + nb;
-      if (base + 2 > start + maxLen) break;
-      var nvar = dv.getUint16(base, true);
-      if (nvar > varColCount + 1 || nvar > 400) continue;
-      var varStart = base + 2 + 2 * nvar;
-      if (varStart > start + maxLen) continue;
-      var offs = [], prev = varStart - start, ok = true;
-      for (var i = 0; i < nvar; i++) {
-        var e = dv.getUint16(base + 2 + 2 * i, true) & 0x7fff;
-        if (e < prev || e > maxLen) { ok = false; break; }
-        offs.push(e); prev = e;
+    if (!fixedLen || 4 + fixedLen + 2 > maxLen + 4) return [];
+    var bitmapFull = Math.ceil((colCount || 0) / 8);
+    var maxBitmap = bitmapFull + 2;
+    /* أول مكانين محتملين لبداية خريطة الفراغات: الشامل للترويسة (الصح في SQL Server)
+       والشكل القديم. بنجرب الاتنين وكل أحجام خريطة الفراغات المعقولة. */
+    var bases = [start + fixedLen, start + 4 + fixedLen];
+    var out = [];
+    for (var bi = 0; bi < bases.length; bi++) {
+      for (var nb = 0; nb <= maxBitmap; nb++) {
+        var base = bases[bi] + nb;
+        if (base + 2 > start + maxLen) break;
+        var nvar = dv.getUint16(base, true);
+        if (nvar > varColCount + 1 || nvar > 400) continue;
+        var varStart = base + 2 + 2 * nvar;
+        if (varStart > start + maxLen) continue;
+        var offs = [], prev = varStart - start, ok = true;
+        for (var i = 0; i < nvar; i++) {
+          var e = dv.getUint16(base + 2 + 2 * i, true) & 0x7fff;
+          if (e < prev || e > maxLen) { ok = false; break; }
+          offs.push(e); prev = e;
+        }
+        if (!ok) continue;
+        var rowLen = nvar ? offs[offs.length - 1] : varStart - start;
+        if (rowLen < 4 + fixedLen) continue;
+        out.push({ fixedLen: fixedLen, bitmapLen: nb, nvar: nvar, varStart: varStart - start, offsets: offs, bitmapAt: bases[bi], rowLen: rowLen, base: bi, full: nb === bitmapFull });
       }
-      if (!ok) continue;
-      var rowLen = nvar ? offs[offs.length - 1] : varStart - start;
-      if (rowLen < 4 + fixedLen) continue;
-      return { fixedLen: fixedLen, bitmapLen: nb, nvar: nvar, varStart: varStart - start, offsets: offs, bitmapAt: start + 4 + fixedLen, rowLen: rowLen };
     }
-    return null;
+    return out;
+  }
+
+  /* درجة معقولية: الأرقام لازم تبقى في مدى منطقي، والتواريخ في مدى عمر الشركة،
+     والكسور العشرية الصغيرة جدًا (denormal) علامة إزاحة غلط. */
+  function scoreValue(v, col) {
+    var t = col.type, n = String(col.name || '').toLowerCase();
+    if (t === T.INT || t === T.SMALLINT || t === T.TINYINT) {
+      if (typeof v !== 'number' || !isFinite(v)) return -3;
+      if (/(cod|_id|^id|number|num|shift|count)/.test(n)) return (v >= 0 && v <= 2000000000) ? 2 : -5;
+      return (v >= -1000000 && v <= 2000000000) ? 1 : -3;
+    }
+    if (t === T.FLOAT || t === T.MONEY || t === T.SMALLMONEY || t === T.REAL) {
+      if (typeof v !== 'number' || !isFinite(v)) return -3;
+      var a = Math.abs(v);
+      if (a === 0) return 1;
+      if (a < 1e-6) return -8;
+      if (a > 1e13) return -8;
+      return 2;
+    }
+    if (t === T.DATETIME || t === T.SMALLDATETIME || t === T.DATE) {
+      if (v == null) return 0;
+      var y = Number(String(v).slice(0, 4));
+      return (y >= 1990 && y <= 2045) ? 2 : -8;
+    }
+    if (t === T.BIT) return (v === true || v === false) ? 1 : -1;
+    return 0;
+  }
+
+  function scoreLayout(pg, start, lay, cols) {
+    var score = 0, bitmap = lay.bitmapLen ? pg.subarray(lay.bitmapAt, lay.bitmapAt + lay.bitmapLen) : null;
+    for (var c = 0; c < cols.length; c++) {
+      var col = cols[c];
+      if (col.fixedOffset < 0) continue;
+      if (bitmap && (bitmap[col.ordinal >> 3] >> (col.ordinal & 7)) & 1) continue;
+      var v = readValue(pg.subarray(start + 4 + col.fixedOffset, start + lay.rowLen), 0, col);
+      score += scoreValue(v, col);
+    }
+    return score;
+  }
+
+  function pickLayout(pg, start, maxLen, cols, varCols) {
+    var cands = layoutCandidates(pg, start, maxLen, cols.length, varCols);
+    if (!cands.length) return null;
+    var best = null, bestScore = -1e9;
+    for (var i = 0; i < cands.length; i++) {
+      var sc = scoreLayout(pg, start, cands[i], cols);
+      if (cands[i].full) sc += 1; /* خريطة الفراغات بحجمها الكامل أوضح */
+      if (sc > bestScore) { bestScore = sc; best = cands[i]; }
+    }
+    /* كل الاحتمالات غير معقولة = الصف مش مقروء. ما نرجّعش أرقام مخترعة. */
+    if (!best || bestScore < 0) return null;
+    return best;
   }
 
   function decodeRow(pg, start, maxLen, cols, varCols) {
-    var lay = recordLayout(pg, start, maxLen, cols.length, varCols);
+    var lay = pickLayout(pg, start, maxLen, cols, varCols);
     if (!lay) return null;
     var row = {}, vi = 0, bitmap = null;
     if (lay.bitmapLen) bitmap = pg.subarray(lay.bitmapAt, lay.bitmapAt + lay.bitmapLen);
@@ -364,7 +420,7 @@
     };
   }
 
-  var api = { open: openFile, openBytes: openBytes, types: T, version: '3.0.0-name-based' };
+  var api = { open: openFile, openBytes: openBytes, types: T, version: '3.1.0-row-layout', _test: { layoutCandidates: layoutCandidates, pickLayout: pickLayout, decodeRow: decodeRow, scoreLayout: scoreLayout } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.HSBAK = api;
 })(typeof window !== 'undefined' ? window : globalThis);
