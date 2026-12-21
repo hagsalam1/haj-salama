@@ -594,6 +594,8 @@ function renderInvSummary(){
   const totalQty=items.reduce((a,i)=>a+qty(i),0);
   let value=items.reduce((a,i)=>a+qty(i)*cost(i),0);
   if(D.inventory&&D.inventory.estimated_value!=null)value=Number(D.inventory.estimated_value);
+  /* لو الأرصدة بقت من سطور الحركة والقيمة مش محسوبة، ممنوع نرجع لمجموع من مصدر تاني. */
+  if(D.inventory&&D.inventory.value_source==='unavailable')value=null;
   const zero=items.filter(i=>qty(i)===0).length;
   const neg=items.filter(i=>qty(i)<0).length;
   const stale=(D.inventory&&D.inventory.stale&&D.inventory.stale.rows)?D.inventory.stale.rows.length:null;
@@ -607,7 +609,7 @@ function renderInvSummary(){
       '</tbody></table></div></div>';
   };
   box.innerHTML='<div class="grid" style="margin-bottom:10px">'+
-    card('قيمة المخزون (تقديرية)',money(value),'الكمية × التكلفة — للمقارنة مش للجرد')+
+    card('قيمة المخزون (تقديرية)',value==null?'غير متاح':money(value),value==null?((D.inventory&&D.inventory.value_reason)||'مفيش مصدر واحد للكمية والتكلفة'):'الكمية × التكلفة — للمقارنة مش للجرد')+
     card('إجمالي الكميات',totalQty.toLocaleString('en-US',{maximumFractionDigits:2}),items.length+' صنف')+
     card('أصناف رصيدها صفر',String(zero),neg?neg+' صنف رصيده سالب':'مفيش رصيد سالب')+
     (stale==null?'':card('أصناف راكدة',String(stale),'من غير بيع في آخر 60 يوم'))+
@@ -662,7 +664,7 @@ function loadInventory(group){
       <div class="kpi"><div class="lab">عدد الأصناف</div><div class="val">${esc(inv.item_count||0)}</div></div>
       <div class="kpi"><div class="lab">قيمة المخزون بالتكلفة المسجلة</div><div class="val">غير متاح</div><div class="src">الكميات والوحدات مش متسقة</div></div>
     </div>
-    <p class="hint" style="margin:0 0 12px">لو ضربت رصيد كل صنف في تكلفته المسجلة يطلع ${money(inv.estimated_value)}، ومش بنعرضه كقيمة مخزون لأن الكميات أو الوحدات مش متسقة: مثلاً 4,320 قطعة لانشون بتكلفة 1,080 للقطعة. راجع الوحدة والتكلفة قبل أي استخدام.</p>`:"";
+    <p class="hint" style="margin:0 0 12px">${inv.estimated_value==null?esc(inv.value_reason||'قيمة المخزون مش محسوبة.'):('لو ضربت رصيد كل صنف في تكلفته المسجلة يطلع '+money(inv.estimated_value)+'، ومش بنعرضه كقيمة مخزون لأن الكميات أو الوحدات مش متسقة: مثلاً 4,320 قطعة لانشون بتكلفة 1,080 للقطعة. راجع الوحدة والتكلفة قبل أي استخدام.')}</p>`:"";
   $("#invBox").innerHTML=kpis+(rows.length?`<div style="overflow:auto"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`:
     `<div class="note warn">${IGROUP==="shortages"?"لا توجد أصناف تحت الحد الأدنى المسجّل.":IGROUP==="stale"?"لا توجد أصناف راكدة خلال المدة المحددة.":"لا توجد حركة مسجّلة."}</div>`)+extra;
 }
@@ -1089,7 +1091,7 @@ function renderHome(){
   const cards=[
     {label:"صافي البيع",value:sumKnown(days.filter(function(d){var k=isoD(d.date);return !k||(k>=_winFrom&&k<=_winTo);}),d=>d.total),sub:((_winFrom&&_winTo)?(arDate(_winFrom)+" إلى "+arDate(_winTo)+" · البيع ناقص المرتجع"):(periodLabel(meta)+" · البيع ناقص المرتجع")),spark:spark(asc.filter(function(d){var k=isoD(d.date);return !k||!(_winFrom&&_winTo)||(k>=_winFrom&&k<=_winTo);}).map(function(d){return d.total;}),"#0f3d5c")},
     {label:"أرصدة العملاء",value:debt,sub:book?(book.known+" عميل برصيد محسوب"+(book.unknown?" · "+book.unknown+" رصيدهم غير متاح":"")):"غير متاح"},
-    (stockVal!=null?{label:"قيمة المخزون التقديرية",value:stockVal,sub:"الكمية × تكلفة الصنف — تقدير للمقارنة، مش قيمة بيع"}:{label:"قيمة المخزون التقديرية",na:true,sub:"الرصيد × تكلفة الصنف. مش موثوقة: الكميات والوحدات مش متسقة"}),
+    (stockVal!=null?{label:"قيمة المخزون التقديرية",value:stockVal,sub:"الكمية × تكلفة الصنف — تقدير للمقارنة، مش قيمة بيع"}:{label:"قيمة المخزون التقديرية",na:true,sub:(D.inventory&&D.inventory.value_reason)||"الرصيد × تكلفة الصنف. مش موثوقة: الكميات والوحدات مش متسقة"}),
     (function(){var _in=function(dt){var k=isoD(dt);return !k||!(_winFrom&&_winTo)||(k>=_winFrom&&k<=_winTo);};
       var pm=(D.payments||[]).filter(function(p){return _in(p.date);});
       var emb=(D.invoices||[]).filter(function(v){return v.kind==='sale'&&_in(v.date)&&typeof v.creditor==='number';});
