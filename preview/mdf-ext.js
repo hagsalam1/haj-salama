@@ -456,9 +456,21 @@
                   invoiceLines.push(rec);
                   /* تشخيص: أول 5 سجلات مقبولة بقيمها الخام — عشان نشوف الأرقام موجودة ولا لأ. */
                   if (lineDiag.sampleOk.length < 5) {
+                    /* نجرّب كل ترميزات SQL Server الممكنة على نفس البايتات:
+                       double (8) · int32 (4) · money (8 بايت: high int32 + low uint32 / 10000). */
+                    const ints = [];
+                    for (let off = 4; off + 4 <= fixedLen; off += 4) ints.push(rdv.getInt32(off, true));
+                    const moneys = [];
+                    for (let off = 4; off + 8 <= fixedLen; off += 8) {
+                      const hi = rdv.getInt32(off, true), lo = rdv.getUint32(off + 4, true);
+                      moneys.push(Math.round(((hi * 4294967296) + lo) / 10000 * 100) / 100);
+                    }
                     lineDiag.sampleOk.push({
                       num: rec.num, date: rec.date, item: rec.item, unit: rec.unit,
-                      rLen, fixedLen, floats: floats.slice(0, 12)
+                      rLen, fixedLen,
+                      floats: floats.slice(0, 12),
+                      ints: ints.slice(0, 12),
+                      moneys: moneys.slice(0, 8)
                     });
                   }
                 } else {
