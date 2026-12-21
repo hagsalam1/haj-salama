@@ -33,7 +33,7 @@
     var inv = D().inventory || {};
     var b = inv.balances;
     if (!b || b.available === false) return { ok: false, reason: (b && b.reason) || 'أرصدة المخزون غير موجودة في النسخة.' };
-    return { ok: true, rows: Array.isArray(b.rows) ? b.rows : [] };
+    return { ok: true, rows: Array.isArray(b.rows) ? b.rows : [], source: b.source || 'inventory', note: b.note || '', services: b.services_excluded || 0 };
   }
   function movements() {
     var mv = Array.isArray(D().movements) ? D().movements : [];
