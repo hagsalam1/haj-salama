@@ -16,13 +16,31 @@
   }
   /* سطر «رصيد سابق» هو رصيد أول المدة مكتوب كفاتورة. البرنامج بيستثنيه من رصيد العميل
      وبياخد الافتتاحي من العمود، فلو احنا عدّيناه كان الافتتاحي بيتضاعف. */
+  /* سطر الافتتاحي شكله بنيوي: رأس فاتورة بمبلغ ومفيش عليه أي سطر صنف. النص لوحده
+     مش دليل كفاية — فاتورة حقيقية ممكن يكون في وصفها «رصيد سابق» فتتشال بالغلط. */
   function isOpeningRow(v){
     if(!v)return false;
-    if(v.is_opening_row)return true;
-    const t=[v.type_label,v.statement,v.type,v.status].map(x=>String(x==null?'':x));
-    if(t.some(x=>x.indexOf('رصيد سابق')>=0))return true;
-    if(Array.isArray(v.slots)&&v.slots.some(x=>String(x==null?'':x).indexOf('رصيد سابق')>=0))return true;
-    return false;
+    const hasLines=Array.isArray(v.lines)&&v.lines.length>0;
+    const textMark=(function(){
+      const t=[v.type_label,v.statement,v.type,v.status].map(x=>String(x==null?'':x));
+      if(t.some(x=>x.indexOf('رصيد سابق')>=0))return true;
+      if(Array.isArray(v.slots)&&v.slots.some(x=>String(x==null?'':x).indexOf('رصيد سابق')>=0))return true;
+      return false;
+    })();
+    if(v.is_opening_row&&!hasLines)return true;
+    return textMark&&!hasLines;
+  }
+  /* إحصاء السطور المستثناة: عدد وقيمة — عشان تظهر في التشخيص وما تتشالش في صمت. */
+  function openingRowsStats(D){
+    const out={count:0,value:0,rows:[]};
+    for(const v of ((D&&(D.allInvoices||D.invoices))||[])){
+      if(v&&(v.kind==='sale'||v.kind==='saleback')&&isOpeningRow(v)){
+        out.count++;out.value+=(Number(v.debtor)||0)-(Number(v.creditor)||0);
+        if(out.rows.length<5)out.rows.push({number:v.number,date:v.date,customer:v.customer_name||v.customer_code});
+      }
+    }
+    out.value=Math.round(out.value*100)/100;
+    return out;
   }
   function movements(D,code){
     const out=[];
@@ -180,5 +198,5 @@
     if(debit==null||credit==null)return {available:false,paid:null,remaining:null,over:null};
     return {available:true,paid:round(credit),remaining:round(debit-credit),over:credit>debit?round(credit-debit):0};
   }
-  root.HSBI_ACCOUNTS={normCode,account,statement,closing,totals,settlement,profile,openingOf,isCash,isOpeningRow,NA};
+  root.HSBI_ACCOUNTS={normCode,account,statement,closing,totals,settlement,profile,openingOf,isCash,isOpeningRow,openingRowsStats,NA};
 })(typeof window==='undefined'?module.exports:window);
