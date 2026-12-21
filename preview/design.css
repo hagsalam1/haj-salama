@@ -329,3 +329,18 @@ main>section:not(.hide),.dash-kpis,.empty-state{animation:dnEnter 240ms cubic-be
   .classic-nav{border-radius:20px!important}
   .classic-nav .ntab.on::after{display:block}
 }
+
+/* الهيدر: الهوية تفضل كاملة، والعنوان ياخد المساحة الفاضية */
+header.mast{display:flex!important;align-items:center!important;gap:14px!important;min-height:84px!important;height:auto!important;padding-block:12px!important}
+header.mast .mast-brand{flex:0 0 auto!important;min-width:0!important;display:flex!important;align-items:center!important;gap:11px!important}
+header.mast .mast-brand-copy{display:flex!important;flex-direction:column!important;justify-content:center!important;min-width:0!important;width:auto!important;gap:1px}
+header.mast .mast-name,header.mast .mast-caption,header.mast .mast-updated{white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;height:auto!important;max-height:none!important}
+header.mast .mast-name{line-height:1.25!important}
+header.mast>div:not(.mast-brand):not(.mast-actions){flex:1 1 auto!important;min-width:0!important}
+header.mast .mast-actions{flex:0 0 auto!important}
+@media(max-width:900px){
+  header.mast{min-height:0!important}
+  header.mast .mast-caption,header.mast .mast-updated{display:none!important}
+  header.mast .mast-name{font-size:14.5px!important}
+  #pageTitle{font-size:clamp(19px,5vw,24px)!important}
+}
