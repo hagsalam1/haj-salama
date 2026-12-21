@@ -400,3 +400,30 @@ header.mast #pageTitle{max-width:100%!important;overflow:hidden!important;text-o
 .sup-row-b{color:var(--dn-navy);font-weight:900}
 :root[data-theme="dark"] .sup-row-b{color:var(--dn-gold-2)}
 @media(max-width:520px){.sup-st-kpis{grid-template-columns:1fr 1fr}.sup-row{grid-template-columns:1.2fr .8fr .8fr .8fr .9fr;font-size:11.5px}}
+
+/* ================= قوائم الأسعار ================= */
+.pl-wrap{margin:16px 0 0;background:var(--dn-card);border:1px solid var(--dn-line);border-radius:18px;padding:12px 14px;box-shadow:var(--dn-shadow)}
+.pl-wrap>summary{cursor:pointer;font-weight:900;font-size:15px;color:var(--dn-ink);list-style:none}
+.pl-wrap>summary::-webkit-details-marker{display:none}
+.pl-wrap>summary::before{content:"▾";color:var(--dn-gold);margin-inline-end:8px}
+.pl-wrap[open]>summary::before{content:"▴"}
+.pl-body{margin-top:12px}
+.pl-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.pl-bar select,.pl-bar input{min-height:40px;border-radius:12px;border:1px solid var(--dn-line);background:var(--dn-card);color:var(--dn-ink);font:inherit;font-weight:700;padding:6px 10px}
+.pl-bar input{flex:1 1 160px;min-width:120px}
+.pl-up-btn.on{background:rgba(214,69,69,.14)!important;color:#B3261E!important;border-color:rgba(214,69,69,.35)!important}
+.pl-head,.pl-row{display:grid;grid-template-columns:2.2fr .7fr 1fr 1.2fr .6fr .9fr .9fr;gap:6px;align-items:center;padding:9px 2px;border-bottom:1px solid var(--dn-line)}
+.pl-head{font-size:11.5px;font-weight:900;color:var(--dn-mut)}
+.pl-row{font-size:12.5px}
+.pl-name{font-weight:800;color:var(--dn-ink)}
+.pl-unit,.pl-cnt{color:var(--dn-mut);font-weight:700}
+.pl-avg,.pl-min,.pl-max{font-variant-numeric:tabular-nums;font-weight:900;color:var(--dn-ink);direction:ltr;text-align:start}
+.pl-avg{color:var(--dn-navy);font-size:14px}
+:root[data-theme="dark"] .pl-avg{color:#F3F8FF}
+.pl-delta{font-weight:800;font-size:12px}
+.pl-up{color:#B3261E}
+.pl-down{color:#146C47}
+.pl-flat{color:var(--dn-mut);font-weight:700}
+.pl-badge{font-size:10px;font-weight:900;background:rgba(201,154,46,.2);color:#7A5A12;border-radius:6px;padding:1px 6px}
+.pl-note{font-size:11.5px;color:var(--dn-mut);font-weight:700;margin:10px 0 0}
+@media(max-width:520px){.pl-head,.pl-row{grid-template-columns:1.7fr .6fr .9fr 1fr .5fr;font-size:11.5px}.pl-min,.pl-max{display:none}}
