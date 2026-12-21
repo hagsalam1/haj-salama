@@ -26,7 +26,7 @@ function sourceLabel(src){
   return "";
 }
 const SETTLEMENT_REASON='السداد بيتسجل مع الفاتورة نفسها في عمود Creditor، والسداد النقدي المستقل صف منفصل.';
-const SECTIONS=["home","search","sales","purchases","profit","invoices","invoice","customers","customer","ageing","reports","inventory","item","extra","treasury","loginlog","notes","upload","vault"];
+const SECTIONS=["home","search","sales","purchases","profit","invoices","invoice","customers","customer","ageing","reports","inventory","item","extra","treasury","loginlog","notes","upload","vault","diag"];
 /* المندوب بيشوف حسابات العملاء بس: القائمة والملف والكشف. الباقي للمالك والمدير،
    والقراءة من ملف على الجهاز (بدون جلسة) بتفتح كل حاجة لأنها على موبايله هو. */
 /* قرار المالك: المندوب بيشوف كل الشاشات، والرفع والقراءة من ملف للمالك والمدير بس. */
@@ -123,12 +123,13 @@ function showSection(name){
   if(name!=="extra")document.querySelectorAll("#moreAnalyticsNav button").forEach(b=>b.classList.remove("on"));
   SECTIONS.forEach(id=>{const el=$("#t-"+id);if(el)el.classList.toggle("hide",id!==name);});
   applyEmptyStates();
+  if(name==='diag'&&window.HSBI_DIAG)window.HSBI_DIAG.mount();
   const navTarget={invoice:'invoices',customer:'customers',item:'inventory'}[name]||name;
   $$("nav [data-t]").forEach(x=>{
     const active=x.dataset.t===navTarget;x.classList.toggle('on',active);
     if(active)x.setAttribute('aria-current','page');else x.removeAttribute('aria-current');
   });
-  const T={search:"البحث",home:"الرئيسية",sales:"المبيعات",purchases:"المشتريات",profit:"الربحية",invoices:"الفواتير",invoice:"فاتورة",customers:"العملاء",customer:"حساب العميل",ageing:"أعمار الديون",reports:"التقارير",inventory:"المخازن",item:"صنف",extra:"مراكز التحليل",loginlog:"الدخول",notes:"الملاحظات",treasury:"الخزنة والبنوك",upload:"رفع النسخة",vault:"النسخة المشفرة"};
+  const T={search:"البحث",home:"الرئيسية",sales:"المبيعات",purchases:"المشتريات",profit:"الربحية",invoices:"الفواتير",invoice:"فاتورة",customers:"العملاء",customer:"حساب العميل",ageing:"أعمار الديون",reports:"التقارير",inventory:"المخازن",item:"صنف",extra:"مراكز التحليل",loginlog:"الدخول",notes:"الملاحظات",treasury:"الخزنة والبنوك",upload:"رفع النسخة",vault:"النسخة المشفرة",diag:"تشخيص النسخة"};
   const pt=document.getElementById("pageTitle");if(pt)pt.textContent=T[name]||"الرئيسية";
   const menu=document.getElementById('classicMore'), more=document.getElementById('navToggle');
   if(more&&menu){menu.hidden=true;more.setAttribute('aria-expanded','false');more.classList.toggle('on',name==='extra'||!!menu.querySelector('[data-t].on'));}
@@ -1381,6 +1382,7 @@ $$("nav [data-t]").forEach(b=>b.onclick=()=>{
   if(b.dataset.t==="inventory"){loadInventory(IGROUP);}
   if(b.dataset.t==="notes"){renderLocalNotes();showSection("notes");}
   if(b.dataset.t==="upload"){showSection("upload");}
+  if(b.dataset.t==="diag"){showSection("diag");if(window.HSBI_DIAG)window.HSBI_DIAG.mount();}
 });
 
 
