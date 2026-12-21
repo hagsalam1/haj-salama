@@ -248,7 +248,9 @@
      «نسبة غير مؤكدة» — مفيش اختراع سعر. النسبة قابلة للتعديل من الإعدادات. */
   var MARKUP_KEY = 'hsbi:price-markup:v1';
   function markupPct() {
-    var v = Number(localStorage.getItem(MARKUP_KEY));
+    var raw = localStorage.getItem(MARKUP_KEY);
+    if (raw == null || raw === '') return 2.5;
+    var v = Number(raw);
     return (isFinite(v) && v >= 0 && v < 100) ? v : 2.5;
   }
   function setMarkupPct(v) { try { localStorage.setItem(MARKUP_KEY, String(v)); } catch (e) {} }
