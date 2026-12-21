@@ -38,8 +38,14 @@
     });
     return out;
   }
+  function extData() {
+    var d = D();
+    if (d && d.ext) return d.ext;
+    if (window.HSBI_LAST_RAW && window.HSBI_LAST_RAW.ext) return window.HSBI_LAST_RAW.ext;
+    return {};
+  }
   function buyLines() {
-    var e = (D().ext) || {};
+    var e = extData() || {};
     var rows = Array.isArray(e.buy_invoices) ? e.buy_invoices : [];
     var out = [];
     rows.forEach(function (b) {
@@ -119,7 +125,8 @@
       '<select class="pl-month">' + ms.map(function (m) { return '<option value="' + m + '"' + (m === month ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select>' +
       '<input type="search" class="pl-q" placeholder="فلتر بالصنف" value="' + esc(q) + '" maxlength="60">' +
       '<button type="button" class="btn ghost pl-up-btn' + (onlyUp ? ' on' : '') + '">أصناف زاد سعرها: ' + upCount + '</button>' +
-      '<button type="button" class="btn ghost pl-print">طباعة</button>' +
+      '<button type="button" class="btn primary pl-cust">طباعة للعميل</button>' +
+      '<button type="button" class="btn ghost pl-print">نسخة داخلية</button>' +
       '<button type="button" class="btn ghost pl-pdf">PDF</button>' +
       '<button type="button" class="btn ghost pl-wa">واتساب</button>' +
       '</div>' +
@@ -144,6 +151,7 @@
     host.querySelector('.pl-q').oninput = function () { render(kind, hostId); };
     host.querySelector('.pl-up-btn').onclick = function () { host.dataset.up = host.dataset.up === '1' ? '0' : '1'; render(kind, hostId); };
     host.querySelector('.pl-print').onclick = function () { printOnly(host.querySelector('.pl-table')); };
+    host.querySelector('.pl-cust').onclick = function () { printCustomer(kind, view, month); };
     host.querySelector('.pl-pdf').onclick = function () { printOnly(host.querySelector('.pl-table')); };
     host.querySelector('.pl-wa').onclick = function () {
       var txt = 'قائمة أسعار ' + (kind === 'buy' ? 'المشتريات' : 'المبيعات') + ' — ' + month + '\n' + view.slice(0, 40).map(function (r) {
@@ -160,6 +168,33 @@
         render(kind, hostId);
       };
     });
+  }
+
+  /* كشف أسعار للعميل: الصنف والوحدة وسعر الوحدة وسعر الكرتونة وبس — مفيش أي رقم داخلي */
+  function printCustomer(kind, rows, month) {
+    var logo = (document.querySelector('header.mast img') || {}).src || 'logo.jpg';
+    var body = rows.map(function (r) {
+      var unitPrice = r.manual != null ? r.manual : r.avg;
+      var pack = (r.pack != null && isFinite(Number(r.pack))) ? money(r.pack) : 'غير متاح';
+      return '<tr><td>' + esc(r.name) + '</td><td>' + esc(r.unit || '—') + '</td><td class="num">' + money(unitPrice) + '</td><td class="num">' + pack + '</td></tr>';
+    }).join('');
+    var today = new Date().toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' });
+    var w = window.open('', '_blank');
+    if (!w) return;
+    w.document.write('<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>كشف أسعار — الحاج سلامة للمجمدات</title>' +
+      '<style>@page{size:A4;margin:14mm}body{font-family:"Segoe UI",Tahoma,sans-serif;color:#0F172A;margin:0}' +
+      '.hd{display:flex;align-items:center;gap:12px;border-bottom:2px solid #C99A2E;padding-bottom:10px;margin-bottom:14px}' +
+      '.hd img{width:56px;height:56px;border-radius:50%;object-fit:cover}.hd h1{font-size:20px;margin:0;font-weight:900}' +
+      '.hd .sub{font-size:12px;color:#64748B;font-weight:700;margin-top:2px}' +
+      'table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:9px 8px;border-bottom:1px solid #E2E8F0;text-align:right}' +
+      'th{background:#F6F8FB;font-weight:900;font-size:13px}.num{direction:ltr;text-align:left;font-variant-numeric:tabular-nums;font-weight:800}' +
+      '.ft{margin-top:16px;font-size:11.5px;color:#64748B}</style></head><body>' +
+      '<div class="hd"><img src="' + logo + '" alt=""><div><h1>الحاج سلامة للمجمدات</h1><div class="sub">كشف أسعار البيع — ' + esc(month) + ' · تاريخ الإصدار: ' + today + '</div></div></div>' +
+      '<table><thead><tr><th>الصنف</th><th>الوحدة</th><th>سعر الوحدة</th><th>سعر الكرتونة</th></tr></thead><tbody>' + body + '</tbody></table>' +
+      '<div class="ft">الأسعار سارية حتى إشعار آخر. للاستفسار: الحاج سلامة للمجمدات.</div></body></html>');
+    w.document.close();
+    w.focus();
+    setTimeout(function () { try { w.print(); } catch (e) {} }, 400);
   }
 
   function printOnly(el) {
