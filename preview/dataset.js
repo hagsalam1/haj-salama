@@ -118,9 +118,10 @@
     for(const m of (raw.movements||[])){ if(m&&m.date){ const d=iso(m.date); if(d) m.date=d; } }
     for(const p2 of (Array.isArray(raw.payments)?raw.payments:[])){ if(p2&&p2.date){ const d=iso(p2.date); if(d) p2.date=d; } }
     for(const b of (Array.isArray(raw.buyInvoices)?raw.buyInvoices:[])){ if(b&&b.date){ const d=iso(b.date); if(d) b.date=d; } }
-    const futureInvoices=invoices.filter(v=>{const d=iso(v.date)||v.date;return d&&cutoff&&d>cutoff;});
+    /* تاريخ غير صالح (زي 2026-13-40) ميتحسبش «مستقبلي»: لازم iso() ترجّع تاريخ سليم. */
+    const futureInvoices=invoices.filter(v=>{const d=iso(v.date);return d&&cutoff&&d>cutoff;});
     const invalidDateInvoices=invoices.filter(v=>!iso(v.date));
-    const eligible=invoices.filter(v=>{const d=iso(v.date)||v.date;return d&&(!cutoff||d<=cutoff);});
+    const eligible=invoices.filter(v=>{const d=iso(v.date);return d&&(!cutoff||d<=cutoff);});
     const periodEnd=cutoff||eligible.reduce((x,v)=>v.date>x?v.date:x,'');
     /* الفترة = كل اللي في الملف. أول تاريخ موجود فعلًا في الفواتير والحركات والمدفوعات، مش نافذة 90 يوم. */
     const _dates=[];
@@ -203,7 +204,9 @@
     if(!cutoff)warnings.push('تاريخ الباك أب غير موجود في اسم الملف؛ نهاية الفترة من آخر تاريخ فاتورة مسجل، ولا يمكن التحقق من السطور بعد تاريخ النسخة.');
     warnings.push('الأرصدة محسوبة من الملف: رصيد أول المدة + المبيعات − السداد المسجّل (داخل الفواتير وصفوف «سداد نقدي»). أي سداد مسجّل في البرنامج ومش موجود في الملف يخلّي الرصيد أعلى من الحقيقي، فالأرصدة للمراجعة مش مطابقة نهائية.');
     const dropped=[...new Set(invoices.filter(v=>iso(v.date)&&cutoff&&v.date>cutoff).map(v=>v.date))].sort();
-    Object.assign(meta,{ok:true,source:source||'ملف على الجهاز',slot:opts.slot||'',period_from:periodFrom,period_to:periodEnd,backup_cutoff:cutoff||null,warnings,dropped_future_dates:dropped,payments_available:payQualified,
+    /* تواريخ الفترة لازم تكون ISO عشان كل فلتر نصي يشتغل صح. */
+    const _isoFrom=iso(periodFrom)||periodFrom||'', _isoTo=iso(periodEnd)||periodEnd||'';
+    Object.assign(meta,{ok:true,source:source||'ملف على الجهاز',slot:opts.slot||'',period_from:_isoFrom,period_to:_isoTo,backup_cutoff:cutoff||null,warnings,dropped_future_dates:dropped,payments_available:payQualified,
       payments_count:payments.length,payments_total:payQualified?payments.reduce((n,p)=>n+Number(p.amount),0):null,
       future_invoice_count:futureInvoices.length,invalid_invoice_date_count:invalidDateInvoices.length,date_normalized:dateStats.converted,date_ambiguous_dmy:dateStats.ambiguous,date_excel_serial:dateStats.serial,date_unparsed:dateStats.unparsed,invoices_recovered_from_ext:recoveredStats.recovered,invoices_recovered_from_lines:recoveredStats.fromLines,invoices_merged_duplicate:recoveredStats.present,invoices_headers_in_ext:recoveredStats.headers,invoices_headers_already_present:recoveredStats.present,invoices_final:rows.length,invoices_recovered_in_final:recInRows,invoices_recovered_dropped_no_date:recNoDate,invoices_recovered_dropped_future:recFuture,invoices_source_count:baseInvoices.length,ext_recovery_recon:recon,invalid_payment_date_count:invalidDatePayments.length,future_payment_count:futurePayments.length});
     const openings=(raw.openings||[]).map(o=>Object.assign({},o,{customer_code:String(o.customer_code),amount:finite(o.amount)?Number(o.amount):null})).filter(o=>o.customer_code&&o.amount!==null);
