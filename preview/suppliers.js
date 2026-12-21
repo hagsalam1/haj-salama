@@ -42,9 +42,11 @@
       var it = add(s.code != null ? s.code : s.id, s.name || s.supplier_name || s.title, 'table');
       /* رصيد أول المدة من جدول الموردين نفسه — مصدر واحد، ومفيش «غير متاح» لو موجود. */
       /* رصيد أول المدة من عمود supplier_sabq بس. عمود الرصيد المحسوب مش افتتاحي:
-         استخدامه كافتتاحي بيضاعف المشتريات والمدفوع. لو العمود مش موجود، الافتتاحي صفر. */
-      var op = (s.opening != null) ? Number(s.opening) : 0;
-      if (isFinite(op)) it.opening = op;
+         استخدامه كافتتاحي بيضاعف المشتريات والمدفوع.
+         لو الافتتاحي مش موجود خالص بنعلّم المورد «بدون رصيد أول المدة» — ما بنخترعش صفر. */
+      var known = (s.openingKnown != null) ? !!s.openingKnown : (s.opening != null);
+      if (known && s.opening != null && isFinite(Number(s.opening))) { it.opening = Number(s.opening); it.openingKnown = true; }
+      else if (!it.openingKnown) it.openingKnown = false;
     });
     /* سطر «رصيد سابق» = رصيد أول المدة، وبيتحسب مرة واحدة من العمود. */
     function isSabq(b) { return String(b && (b.statement || b.type) || '').indexOf('رصيد سابق') >= 0; }
@@ -65,6 +67,7 @@
       /* زي استعلام برنامج حساباتي نفسه: supplier_sabq + sum(Creditor) − sum(debtor).
          الخصم بيتعرض تحت الفاتورة ومش بينزل من الرصيد، عشان الرقم يطابق البرنامج. */
       v.balance = num(v.opening) + v.purchases - v.paid;
+      v.noOpening = !v.openingKnown;
       out.push(v);
     });
     out.sort(function (a, b) { return b.balance - a.balance || String(a.name).localeCompare(String(b.name), 'ar'); });
@@ -82,9 +85,10 @@
       if (code) return String(x.code).trim() === String(code).trim();
       return String(x.name || '').trim() === String(name || '').replace(/\(مورد\)/g, '').trim();
     })[0];
-    var run = sup && sup.opening != null ? num(sup.opening) : 0;
+    var run = sup && sup.openingKnown ? num(sup.opening) : 0;
     var outRows = [];
-    if (sup && sup.opening != null) outRows.push({ opening: true, number: '', date: '', credit: null, debit: null, discount: null, balance: run, label: 'رصيد أول المدة' });
+    if (sup && sup.openingKnown) outRows.push({ opening: true, number: '', date: '', credit: null, debit: null, discount: null, balance: run, label: 'رصيد أول المدة' });
+    else outRows.push({ missingOpening: true, number: '', date: '', credit: null, debit: null, discount: null, balance: null, label: 'رصيد أول المدة غير موجود في النسخة' });
     rows.forEach(function (b) {
       var credit = num(b.creditor != null ? b.creditor : b.total);
       var debit = num(b.debit != null ? b.debit : (b.debtor != null ? b.debtor : b.paid));
@@ -119,7 +123,7 @@
       return '<button type="button" class="sq-card sup-card" data-code="' + esc(s.code) + '" data-name="' + esc(s.name) + '">' +
         '<span class="sq-name">' + esc(s.name) + ' ' + badge(s.balance) + '</span>' +
         '<span class="sq-meta">كود ' + esc(s.code || '—') + ' · مشتريات ' + money(s.purchases) + ' · مدفوع ' + money(s.paid) + '</span>' +
-        '<span class="sq-bal">' + money(s.balance) + '</span></button>';
+        '<span class="sq-bal">' + money(s.balance) + (s.noOpening ? '<small class="sup-noop">بدون رصيد أول المدة</small>' : '') + '</span></button>';
     }).join('');
     Array.prototype.forEach.call(wrap.querySelectorAll('.sup-card'), function (b) {
       b.onclick = function () { openStatement(b.dataset.code, b.dataset.name); };
@@ -140,16 +144,16 @@
       '<div class="sup-st-kpis">' +
       '<div><span>إجمالي المشتريات</span><b>' + money(purchases) + '</b></div>' +
       '<div><span>إجمالي المدفوع</span><b>' + money(paid) + '</b></div>' +
-      '<div><span>الرصيد الجاري</span><b>' + money(bal) + '</b></div></div>' +
+      '<div><span>الرصيد الجاري</span><b>' + money(bal) + (rows.some(function (r) { return r.missingOpening; }) ? ' <small class="sup-noop">بدون رصيد أول المدة</small>' : '') + '</b></div></div>' +
       '<p class="hint sup-sign">الرصيد = رصيد أول المدة + مشتريات − مدفوع، زي استعلام برنامج حساباتي. الخصم معروض تحت الفاتورة ومش بينزل من الرصيد. رصيد أول المدة بإشارته زي ما هي في الملف.</p>' +
       (rows.length ? '<div class="sup-st-rows">' + rows.map(function (r) {
-        var nm = r.opening ? 'رصيد أول المدة' : ('فاتورة ' + esc(r.number));
+        var nm = r.opening ? 'رصيد أول المدة' : (r.missingOpening ? 'رصيد أول المدة غير موجود في النسخة' : ('فاتورة ' + esc(r.number)));
         var disc = (!r.opening && r.discount) ? (' <small class="sup-disc">خصم ' + money(r.discount) + '</small>') : '';
         return '<div class="sup-row"><span class="sup-row-n">' + nm + disc + '</span>' +
           '<span class="sup-row-d">' + esc(r.date) + '</span>' +
           '<span class="sup-row-v">' + (r.credit == null ? '—' : money(r.credit)) + '</span>' +
           '<span class="sup-row-v">' + (r.debit == null ? '—' : money(r.debit)) + '</span>' +
-          '<span class="sup-row-b">' + money(r.balance) + '</span></div>';
+          '<span class="sup-row-b">' + (r.missingOpening ? 'غير متاح' : money(r.balance)) + '</span></div>';
       }).join('') + '</div>' : '<p class="hint">مفيش حركات شراء مسجلة للمورد ده.</p>');
     var close = document.getElementById('supClose');
     if (close) close.onclick = function () { box.hidden = true; };
