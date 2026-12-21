@@ -1,6 +1,12 @@
 /* «اسأل عن الأرقام»: أسئلة عربية بإجابات محسوبة من النسخة المعروضة.
    كل حاجة على الجهاز؛ مفيش خدمة خارجية ولا إرسال للسؤال. */
 (function(root){
+  function winRange(){
+    var w=root.HSBI_PERIOD&&root.HSBI_PERIOD.window?root.HSBI_PERIOD.window():null;
+    if(w&&w.from&&w.to)return w;
+    var m=(D.meta||{});
+    return {from:m.period_from||'',to:m.period_to||''};
+  }
   'use strict';
   const NA='غير متاح';
   /* Fold the Arabic letters people type differently, whether or not the name
@@ -158,15 +164,17 @@
       const no=invoiceFrom(q);
       if(!no){
         if(/كام|كم|عدد/.test(fold(q))){
-          const n=(D.invoices||[]).filter(v=>v.kind==='sale'||v.kind==='saleback').length;
-          return out(count(n)+' فاتورة ومرتجع في الفترة ('+date(m.period_from)+' → '+date(m.period_to)+').','من عدد الفواتير','invoices');
+          const _wr=winRange();
+          const n=(D.invoices||[]).filter(v=>(v.kind==='sale'||v.kind==='saleback')&&(!_wr.from||!root.HSBI_PERIOD||root.HSBI_PERIOD.includes(v.date))).length;
+          return out(count(n)+' فاتورة ومرتجع في الفترة ('+date(winRange().from)+' → '+date(winRange().to)+').','من عدد الفواتير','invoices');
         }
         return out('اكتب رقم الفاتورة بعد كلمة «فاتورة».','');
       }
       const v=(D.allInvoices||D.invoices||[]).find(x=>String(x.number)===no);
       if(!v)return out('مفيش فاتورة برقم '+no+' في النسخة المعروضة.','');
       const A=root.HSBI_ACCOUNTS, s=A&&A.settlement?A.settlement(v):null;
-      const body='فاتورة '+no+' — '+(v.customer_name||v.customer_code||'')+' · '+date(v.date)+' · '+date(m.period_from)+' → '+date(m.period_to)+
+      const _wr2=winRange();
+      const body='فاتورة '+no+' — '+(v.customer_name||v.customer_code||'')+' · '+date(v.date)+' · '+date(_wr2.from)+' → '+date(_wr2.to)+
         ' · قيمتها '+money(v.total)+(s&&s.available?(' · المدفوع معها '+money(s.paid)+' · '+(s.remaining<0?'زيادة سداد '+money(-s.remaining):'الباقي '+money(s.remaining))):' · المدفوع '+NA);
       return out(body,'من إجمالي الفاتورة والمدفوع معها والباقي','invoice');
     }
@@ -305,7 +313,8 @@
         const total=days.reduce((n,d)=>n+Number(d.total),0);
         return out('صافي بيع '+mo.label+': '+money(total)+' في '+count(days.length)+' يوم حركة.','من أيام البيع بعد استبعاد المرتجعات','sales');
       }
-      const x=root.HSBI_COMPARE&&root.HSBI_COMPARE.summarize(D,m.period_from,m.period_to);
+      const _wr3=winRange();
+      const x=root.HSBI_COMPARE&&root.HSBI_COMPARE.summarize(D,_wr3.from,_wr3.to);
       if(!x||x.sales==null)return out(NA+': مفيش بيانات مبيعات كاملة للفترة.','');
       return out(money(x.sales)+' صافي بيع بعد المرتجعات في '+count(x.count)+' فاتورة، بمتوسط '+money(x.perDay)+' في اليوم.','من فواتير الفترة بعد استبعاد المرتجعات','sales');
     }
