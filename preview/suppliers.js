@@ -133,6 +133,7 @@
       '<div><span>إجمالي المشتريات</span><b>' + money(purchases) + '</b></div>' +
       '<div><span>إجمالي المدفوع</span><b>' + money(paid) + '</b></div>' +
       '<div><span>الرصيد الجاري</span><b>' + money(bal) + '</b></div></div>' +
+      '<p class="hint sup-sign">الرصيد = رصيد أول المدة + مشتريات − مدفوع − خصم. رصيد أول المدة بإشارته زي ما هي في الملف.</p>' +
       (rows.length ? '<div class="sup-st-rows">' + rows.map(function (r) {
         var nm = r.opening ? 'رصيد أول المدة' : ('فاتورة ' + esc(r.number));
         var disc = (!r.opening && r.discount) ? (' <small class="sup-disc">خصم ' + money(r.discount) + '</small>') : '';
