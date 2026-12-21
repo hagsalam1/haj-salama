@@ -227,6 +227,16 @@
     return 'إجمالي الفواتير ' + money(total) + ' · مجموع السطور ' + money(linesSum) + ' · الفرق ' + money(diff);
   }
 
+
+  /* اختبار قبول لفاتورة بعينها: يعرض سطورها ومجموعها عشان نقارنها بشاشة البرنامج الأصلي. */
+  function checkInvoice(number) {
+    var e = extData() || {};
+    var lines = (e.invoice_lines && (e.invoice_lines.sale || []).concat(e.invoice_lines.buy || [])) || [];
+    var hit = lines.filter(function (r) { return String(r.number) === String(number); });
+    var sum = 0;
+    hit.forEach(function (r) { sum += num(r.qty) * num(r.price); });
+    return { number: String(number), lines: hit.map(function (r) { return { item: r.item_name, unit: r.unit, qty: num(r.qty), price: num(r.price), total: Math.round(num(r.qty) * num(r.price) * 100) / 100 }; }), count: hit.length, sum: Math.round(sum * 100) / 100 };
+  }
   function build(lines, month, kind) {
     var per = {};
     lines.forEach(function (l) {
@@ -554,7 +564,7 @@
     }
   }
 
-  window.HSBI_PRICELIST = { mount: mount, mountBuyAlert: mountBuyAlert, salesLines: salesLines, buyLines: buyLines, buyDiscovery: buyDiscovery, buyLinesFromTables: buyLinesFromTables, build: build, overrides: overrides };
+  window.HSBI_PRICELIST = { checkInvoice: checkInvoice, mount: mount, mountBuyAlert: mountBuyAlert, salesLines: salesLines, buyLines: buyLines, buyDiscovery: buyDiscovery, buyLinesFromTables: buyLinesFromTables, build: build, overrides: overrides };
   document.addEventListener('click', function (e) {
     var t = e.target && e.target.closest ? e.target.closest('.ntab[data-t="sales"],.ntab[data-t="purchases"]') : null;
     if (t) setTimeout(mount, 250);
