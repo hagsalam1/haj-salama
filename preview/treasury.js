@@ -368,7 +368,8 @@
         gl.append(r);
       });
       c2.append(gl);
-      c2.append(note('الرصيد المسجل لكل خزنة صفر في النسخة دي، فأرصدة الخزن مش معروضة كأرقام.'));
+      var anyBal = vz.items.some(function (v) { return v.balance != null && Number(v.balance) !== 0; });
+      if (!anyBal) c2.append(note('الرصيد المسجل لكل خزنة صفر في النسخة دي، فأرصدة الخزن مش معروضة كأرقام.'));
       target.append(c2);
     }
 
@@ -442,16 +443,33 @@
     if (!ex.ok) c5.append(note(ex.reason || 'المصروفات مش متاحة.'));
     else if (!ex.rows) c5.append(note('جدول المصروفات موجود بس مفيهوش حركات مسجلة.', 'ok'));
     else {
+      /* المصروفات بتتحسب على نفس فترة المبيعات، مش على كل الفترات. */
+      var _meta = {};
+      try { _meta = (window.HSBI_GET_DATA && window.HSBI_GET_DATA().meta) || {}; } catch (e) { _meta = {}; }
+      var _from = _meta.period_from || '', _to = _meta.period_to || '';
+      var _inWin = function (dt) { if (!_from || !_to) return true; if (!dt) return false; return String(dt) >= _from && String(dt) <= _to; };
+      var _items = (ex.items || []).filter(function (x) { return _inWin(x.date); });
+      var _total = _items.reduce(function (a, x) { return a + (Number(x.amount) || 0); }, 0);
+      var _byType = [];
+      var _map = new Map();
+      _items.forEach(function (x) {
+        var k = String(x.type == null ? '' : x.type);
+        if (!_map.has(k)) _map.set(k, { code: k, name: k, amount: 0, n: 0 });
+        var b = _map.get(k); b.amount += Number(x.amount) || 0; b.n += 1;
+      });
+      _map.forEach(function (v) { _byType.push(v); });
+      _byType.sort(function (a, b) { return b.amount - a.amount; });
       var g4 = statsWrap();
-      g4.append(stat('إجمالي المصروفات', money(ex.total)), stat('عدد الحركات', count(ex.rows)));
+      g4.append(stat('إجمالي المصروفات', money(_total)), stat('عدد الحركات', count(_items)));
       c5.append(g4);
+      if (_from && _to) c5.append(note('المصروفات محسوبة على نفس الفترة (' + _from + ' إلى ' + _to + ') — ' + _items.length + ' من ' + (ex.items || []).length + ' حركة.'));
       var tl = el('div', 'loglist');
-      ex.byType.forEach(function (t) {
+      _byType.forEach(function (t) {
         var row = el('button', 'logrow logbtn');
         row.type = 'button';
         var top = el('div', 'logtop');
         top.append(el('span', 'logname', t.name), el('span', 'logcount', money(t.amount)));
-        var meta = metaLine([count(t.n) + ' حركة · ', (ex.total ? Math.round(t.amount / ex.total * 1000) / 10 : 0) + '% من المصروفات']);
+        var meta = metaLine([count(t.n) + ' حركة · ', (_total ? Math.round(t.amount / _total * 1000) / 10 : 0) + '% من المصروفات']);
         row.append(top, meta);
         var box = el('div', 'logdetail hide');
         row.addEventListener('click', function () {
