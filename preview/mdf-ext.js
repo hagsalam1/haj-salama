@@ -610,9 +610,21 @@
       const verify = { invoicesChecked: vTot, invoicesMatched: vHit, ratio: vTot ? Math.round(vHit / vTot * 1000) / 1000 : 0 };
       const chosen = { accepted: verify.ratio >= 0.6, ratio: verify.ratio, tot: vTot };
       const lineOut = { sale: [], buy: [], opening: [], confidence: verify.ratio, matchedInvoices: vTot, verify: verify };
-      const headerInfo = new Map();
-      structuredBuyInvoices.forEach(h => { if (h && h.number != null) headerInfo.set(String(h.number), { kind: 'buy', supplier: h.supplier_name || h.supplier || '', customer: '' }); });
-      structuredSaleInvoices.forEach(h => { if (h && h.number != null && !headerInfo.has(String(h.number))) headerInfo.set(String(h.number), { kind: 'sale', supplier: '', customer: h.customer_name || h.customer || '' }); });
+      /* أرقام الفواتير ممكن تتكرر بين البيع والشراء، فبنرجّح اللي تاريخه مطابق لتاريخ السطر. */
+      const normDate = (d) => String(d || '').replace(/\//g, '-').slice(0, 10);
+      const buyByNum = new Map(), saleByNum = new Map();
+      structuredBuyInvoices.forEach(h => { if (!h || h.number == null) return; const k = String(h.number); if (!buyByNum.has(k)) buyByNum.set(k, []); buyByNum.get(k).push(h); });
+      structuredSaleInvoices.forEach(h => { if (!h || h.number == null) return; const k = String(h.number); if (!saleByNum.has(k)) saleByNum.set(k, []); saleByNum.get(k).push(h); });
+      const pickHeader = (r) => {
+        const k = String(r.num), d = normDate(r.date);
+        const cands = [];
+        (buyByNum.get(k) || []).forEach(h => cands.push({ kind: 'buy', h }));
+        (saleByNum.get(k) || []).forEach(h => cands.push({ kind: 'sale', h }));
+        if (!cands.length) return null;
+        const sameDate = cands.filter(c => normDate(c.h.date) === d);
+        const c = sameDate.length ? sameDate[0] : cands[0];
+        return { kind: c.kind, supplier: c.kind === 'buy' ? (c.h.supplier_name || c.h.supplier || '') : '', customer: c.kind === 'sale' ? (c.h.customer_name || c.h.customer || '') : '' };
+      };
       const lineStats = { rowsSeen: lineDiag.seen, rowsShort: lineDiag.short, rowsNoNumber: lineDiag.noNum, sample: lineDiag.sample, sampleOk: lineDiag.sampleOk, confidence: verify.ratio, invoicesMatched: vTot, saleLines: 0, buyLines: 0, unmatchedLines: 0, noNumberLines: 0, saleInvoicesWithLines: 0, buyInvoicesWithLines: 0, fixtureLines: lineDiag.fixtureLines };
       {
         const saleSeen = new Set(), buySeen = new Set();
@@ -620,7 +632,7 @@
           if (!(Number.isFinite(r.qty) && Number.isFinite(r.price))) continue;
           const row = { number: r.num, date: r.date, item_code: r.item_code, item_name: r.item_name, unit: r.unit, qty: Math.round(r.qty * 1000) / 1000, price: Math.round(r.price * 100) / 100, total: Number.isFinite(r.total) ? Math.round(r.total * 100) / 100 : null, statement: r.statement || '' };
           if (String(r.statement || '').indexOf('رصيد افتتاحي') >= 0) { lineOut.opening.push(row); continue; }
-          const info = headerInfo.get(String(r.num));
+          const info = pickHeader(r);
           if (!info) { lineStats.unmatchedLines++; continue; }
           row.supplier_name = info.supplier || '';
           row.customer_name = info.customer || '';
@@ -767,6 +779,6 @@
   root.HSBI_MDF_EXT = {
     extractFromFile,
     extractFromUint8,
-    version: '2.7.0-item-opening-min',
+    version: '2.8.0-date-matched-lines',
   };
 })(typeof window !== 'undefined' ? window : globalThis);
