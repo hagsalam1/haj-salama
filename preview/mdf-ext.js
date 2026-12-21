@@ -364,6 +364,7 @@
       const fixtureHits = [];
       const itemSlotSample = [];
       const invoiceHunt = [];
+      const expenseDiag = [];
       const itemPrices = [];
       const fixturePerTable = {};
       for (const name of tableMeta.keys()) tables[name] = [];
@@ -432,6 +433,12 @@
                     type: type || (statement && statement.includes('سداد') ? 'payment' : ''),
                   });
                 }
+              }
+            } else if (/expense/i.test(tname)) {
+              /* تشخيص جدول المصروفات: عايزين نفك المبلغ من السجل عشان صافي الربح. */
+              if (expenseDiag.length < 6) {
+                const d = recordDiag(page, sl.sOff, sl.endOff);
+                if (d) { d.table = tname; expenseDiag.push(d); }
               }
             } else if (/^(item|items|asnaf|sanf|goods|stock|store_item|inventory|inventor)$/i.test(tname)) {
               const rLen = sl.endOff - sl.sOff;
@@ -816,6 +823,7 @@
         fixture_records: fixtureHits,
         item_slot_sample: itemSlotSample,
         invoice_line_hunt: invoiceHunt,
+        expense_stats: expenseDiag,
         item_prices: itemPrices,
         acceptance_item_102: (function () {
           const it = itemPrices.filter(function (x) { return String(x.code) === '102'; })[0];
@@ -848,6 +856,6 @@
   root.HSBI_MDF_EXT = {
     extractFromFile,
     extractFromUint8,
-    version: '3.4.0-line-party',
+    version: '3.5.0-expense-diag',
   };
 })(typeof window !== 'undefined' ? window : globalThis);
