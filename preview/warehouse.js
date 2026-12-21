@@ -26,7 +26,7 @@
     return '';
   }
   function lastBuyPrice(code) {
-    var e = D().ext || {};
+    var e = (D().ext) || (window.HSBI_LAST_RAW && window.HSBI_LAST_RAW.ext) || {};
     var buys = Array.isArray(e.buy_invoices) ? e.buy_invoices : [];
     var best = null;
     buys.forEach(function (b) {
