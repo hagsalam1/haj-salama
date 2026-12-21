@@ -41,12 +41,13 @@
         sales += (v.kind === 'saleback' ? -t : t);
         if (v.date && v.date > last) last = v.date;
       });
-      /* رصيد العميل = (−رصيد أول المدة) + مدين − دائن. المدين = المطلوب (بعد الخصم)،
-         والدائن = المدفوع. الخصم مش بيتحسب مرتين لأنه داخل في المطلوب أصلًا. */
+      /* رصيد العميل = رصيد أول المدة + مدين − دائن. المدين = المطلوب (بعد الخصم)،
+         والدائن = المدفوع. الخصم مش بيتحسب مرتين لأنه داخل في المطلوب أصلًا.
+         نفس معادلة accounts.js بالظبط عشان الرقم يبقى واحد في كل الشاشات. */
       var d = 0, cr = 0;
       invs.forEach(function (v) { d += num(v.debtor); cr += num(v.creditor); });
       var opening = openingOf(code);
-      var closing = (opening == null ? 0 : -opening) + d - cr;
+      var closing = (opening == null ? 0 : opening) + d - cr;
       out.push({ code: code, name: String(c.name || ('عميل ' + code)), sales: sales, balance: closing, opening: opening, debit: d, credit: cr, last: last, count: invs.length });
     });
     out.sort(function (a, b) { return num(b.balance) - num(a.balance) || a.name.localeCompare(b.name, 'ar'); });
@@ -57,7 +58,7 @@
   function statement(code) {
     var invs = invoicesOf(code).slice().sort(function (x, y) { return String(x.date || '').localeCompare(String(y.date || '')) || (num(x.number) - num(y.number)); });
     var opening = openingOf(code);
-    var run = opening == null ? 0 : -opening;
+    var run = opening == null ? 0 : opening;
     var rows = [];
     if (opening != null) rows.push({ opening: true, number: '', date: '', gross: null, discount: null, debit: null, credit: null, balance: run, label: 'رصيد أول المدة' });
     invs.forEach(function (v) {
