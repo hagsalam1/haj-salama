@@ -102,6 +102,7 @@
       '<div><span>إجمالي المبيعات</span><b>' + money(c.sales) + '</b></div>' +
       '<div><span>عدد الفواتير</span><b>' + rows.filter(function (r) { return !r.opening; }).length + '</b></div>' +
       '<div><span>الرصيد الجاري</span><b>' + money(c.balance) + '</b></div></div>' +
+      '<p class="hint sup-sign">الرصيد = رصيد أول المدة + مدين − دائن. رصيد أول المدة محسوب بإشارته زي ما هي في الملف (موجب = عليه).</p>' +
       (rows.length ? '<div class="sup-st-rows">' + rows.map(function (r) {
         var name = r.opening ? 'رصيد أول المدة' : ('فاتورة ' + esc(r.number));
         var disc = (!r.opening && r.discount) ? (' <small class="sup-disc">خصم ' + money(r.discount) + '</small>') : '';
