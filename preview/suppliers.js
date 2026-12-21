@@ -154,4 +154,5 @@
     var t = e.target && e.target.closest ? e.target.closest('.ntab[data-t="purchases"]') : null;
     if (t) setTimeout(function () { mount(); renderList(); }, 250);
   });
+  if (window.HSBI_LIVE) window.HSBI_LIVE.on(function () { try { mount(); } catch (e) {} });
 })();
