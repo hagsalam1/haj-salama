@@ -46,7 +46,10 @@
       var op = (s.opening != null) ? Number(s.opening) : 0;
       if (isFinite(op)) it.opening = op;
     });
+    /* سطر «رصيد سابق» = رصيد أول المدة، وبيتحسب مرة واحدة من العمود. */
+    function isSabq(b) { return String(b && (b.statement || b.type) || '').indexOf('رصيد سابق') >= 0; }
     buyRows().forEach(function (b) {
+      if (isSabq(b)) { add(b.supplier_code, b.supplier_name, 'buy'); return; }
       var it = add(b.supplier_code, b.supplier_name, 'buy');
       it.purchases += num(b.creditor != null ? b.creditor : b.total);
       it.paid += num(b.debtor != null ? b.debtor : b.paid);
@@ -70,6 +73,7 @@
 
   function statement(code, name) {
     var rows = buyRows().filter(function (b) {
+      if (String(b && (b.statement || b.type) || '').indexOf('رصيد سابق') >= 0) return false;
       if (code) return String(b.supplier_code == null ? '' : b.supplier_code).trim() === String(code).trim();
       return String(b.supplier_name || '').replace(/\(مورد\)/g, '').trim() === String(name || '').trim();
     }).slice().sort(function (x, y) { return String(x.date || '').localeCompare(String(y.date || '')) || (num(x.id) - num(y.id)); });
