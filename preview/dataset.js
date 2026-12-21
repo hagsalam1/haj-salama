@@ -83,11 +83,12 @@
       const pushLine=(r,kind)=>{
         if(!r||r.number==null)return;
         const k=String(r.number);
-        const g=groups.get(k)||{number:r.number,kind:kind,date:'',total:0,count:0,customer:'',supplier:''};
+        const g=groups.get(k)||{number:r.number,kind:kind,date:'',total:0,count:0,customer:'',supplier:'',party:null};
         const q=Number(r.qty),pr=Number(r.price);
         if(Number.isFinite(q)&&Number.isFinite(pr))g.total+=q*pr;
         g.count++;
         if(r.date&&(!g.date||String(r.date)<g.date))g.date=String(r.date);
+        if(g.party==null&&r.party_code!=null&&r.party_code>0)g.party=String(r.party_code);
         if(!g.customer&&r.customer_name)g.customer=r.customer_name;
         if(!g.supplier&&r.supplier_name)g.supplier=r.supplier_name;
         groups.set(k,g);
@@ -100,7 +101,7 @@
         const key=keyOf(g.kind,g.number,g.date);
         if(seen.has(key))return;
         out.push({id:'lines-'+g.kind+'-'+key,number:g.number,date:g.date,total:g.total?Math.round(g.total*100)/100:null,
-          paid:null,discount:null,kind:g.kind,customer_code:'',customer_name:g.customer||'',
+          paid:null,discount:null,kind:g.kind,customer_code:(g.kind==='sale'||g.kind==='saleback')?(g.party||''):'',supplier_code:(g.kind==='purchase')?(g.party||''):'',customer_name:g.customer||'',
           type_label:'',debtor:g.kind==='sale'?(Math.round(g.total*100)/100):null,creditor:null,
           flow:'',lines:[],recovered:true,from_lines:true,line_count:g.count});
         seen.set(key,1);recoveredStats.fromLines=(recoveredStats.fromLines||0)+1;
