@@ -237,6 +237,44 @@
     hit.forEach(function (r) { sum += num(r.qty) * num(r.price); });
     return { number: String(number), lines: hit.map(function (r) { return { item: r.item_name, unit: r.unit, qty: num(r.qty), price: num(r.price), total: Math.round(num(r.qty) * num(r.price) * 100) / 100 }; }), count: hit.length, sum: Math.round(sum * 100) / 100 };
   }
+
+  /* أسعار الصنف الرسمية من تعريف الصنف في البرنامج: قطعة / جملة / كرتونة + عدد القطع
+     في الكرتونة + الحد الأدنى + الرصيد الافتتاحي. لو التعريف ما اتقراش بعد، بنرجّع null
+     وبنعرض «غير متاح» — مفيش رقم مخترع. */
+  function nn(v) { var n = Number(v); return (isFinite(n) && n !== 0) ? n : null; }
+  function itemMaster() {
+    var e = extData() || {};
+    var m = {};
+    (Array.isArray(e.item_prices) ? e.item_prices : []).forEach(function (x) {
+      var c = String(x && x.code || '').trim();
+      if (!c) return;
+      m[c] = {
+        buy_piece: nn(x.buy_piece), buy_bulk: nn(x.buy_bulk), buy_carton: nn(x.buy_carton),
+        sell_piece: nn(x.sell_piece), sell_bulk: nn(x.sell_bulk), sell_carton: nn(x.sell_carton),
+        pack: nn(x.pack), min: nn(x.min), opening: nn(x.opening), stock: nn(x.stock),
+        category: String(x.category || '')
+      };
+    });
+    (Array.isArray(e.item_packing) ? e.item_packing : []).forEach(function (x) {
+      var c = String(x && x.code || '').trim();
+      if (!c || m[c]) return;
+      m[c] = {
+        buy_piece: nn(x.unit1_buy), buy_bulk: null, buy_carton: nn(x.unit2_buy),
+        sell_piece: nn(x.unit1_sale), sell_bulk: null, sell_carton: nn(x.unit2_sale),
+        pack: nn(x.pack_factor), min: null, opening: null, stock: null, category: String(x.category || '')
+      };
+    });
+    return m;
+  }
+  function masterLine(m, kind) {
+    if (!m) return '';
+    var p = kind === 'buy' ? [m.buy_piece, m.buy_bulk, m.buy_carton] : [m.sell_piece, m.sell_bulk, m.sell_carton];
+    if (p[0] == null && p[1] == null && p[2] == null) return '';
+    var t = 'قطعة ' + (p[0] == null ? '—' : money(p[0])) + ' · جملة ' + (p[1] == null ? '—' : money(p[1])) + ' · كرتونة ' + (p[2] == null ? '—' : money(p[2]));
+    if (m.pack) t += ' · الكرتونة ' + m.pack + ' قطعة';
+    return t;
+  }
+
   function build(lines, month, kind) {
     var per = {};
     lines.forEach(function (l) {
@@ -262,6 +300,7 @@
     var idx = ms.indexOf(month);
     var prevMonth = (idx >= 0 && idx + 1 < ms.length) ? ms[idx + 1] : null;
     var word = kind === 'buy' ? 'شراء' : 'بيع';
+    var MASTER = itemMaster();
     var rows = Object.keys(per).map(function (k) {
       var it = per[k];
       var cur = it.by[month] || null;
@@ -289,7 +328,8 @@
         cat: (function () { try { return window.HSBI_CATS ? window.HSBI_CATS.of({ name: it.name, category: (itemsMap()[k] || {}).category }) : 'أخرى'; } catch (e) { return 'أخرى'; } })(),
         min: min, max: max, invoices: count, lastDate: lastDate,
         prevAvg: pAvg, delta: delta, pct: (delta != null && pAvg) ? (delta / pAvg) * 100 : null,
-        supplier: (cur && cur.sup) || ''
+        supplier: (cur && cur.sup) || '',
+        master: MASTER[k] || null
       };
     });
     var rank = { month: 0, last: 1, none: 2 };
@@ -393,7 +433,7 @@
       (view.length ? view.map(function (r) {
         var shown = r.manual != null ? r.manual : r.avg;
         return '<div class="pl-row' + (kind === 'sale' ? ' has-cost' : '') + '" data-key="' + esc(r.key) + '">' +
-          '<span class="pl-name">' + esc(r.name) + (r.manual != null ? ' <b class="pl-badge">معدّل يدوي</b>' : '') + (r.manual != null && r.cost != null && r.manual < r.cost ? ' <b class="pl-badge pl-badge-warn">أقل من التكلفة</b>' : '') + '</span>' +
+          '<span class="pl-name">' + esc(r.name) + (r.manual != null ? ' <b class="pl-badge">معدّل يدوي</b>' : '') + (masterLine(r.master, kind) ? '<small class="pl-master">' + esc(masterLine(r.master, kind)) + '</small>' : '') + (r.manual != null && r.cost != null && r.manual < r.cost ? ' <b class="pl-badge pl-badge-warn">أقل من التكلفة</b>' : '') + '</span>' +
           '<span class="pl-unit">' + esc(r.unit || '—') + '</span>' +
           '<span class="pl-avg">' + (shown == null ? '—' : money(shown)) + '</span>' +
           (kind === 'sale' ? (
@@ -457,16 +497,22 @@
   }
 
   /* كشف أسعار للعميل: معاينة على الشاشة بنفس ورقة A4، والطباعة تطبع الورقة دي بس.
-     الأعمدة: الصنف | الوحدة | سعر الوحدة | سعر الكرتونة — مفيش أي رقم داخلي. */
+     الأعمدة: الصنف | الوحدة | سعر القطعة | سعر الجملة | سعر الكرتونة — من تعريف الصنف، مفيش أي رقم داخلي. */
   function printCustomer(kind, rows, month) {
     var logo = (document.querySelector('header.mast img') || {}).src || 'logo.jpg';
     var old = document.getElementById('custSheet');
     if (old) old.remove();
-    var priced = rows.filter(function (r) { return r.manual != null || r.avg != null; });
+    var priced = rows.filter(function (r) {
+      var m = r.master || {};
+      return m.sell_piece != null || m.sell_carton != null || r.manual != null || r.avg != null;
+    });
     var body = priced.map(function (r) {
-      var unitPrice = r.manual != null ? r.manual : r.avg;
-      var pack = (r.pack != null && isFinite(Number(r.pack))) ? money(r.pack) : 'غير متاح';
-      return '<tr><td>' + esc(r.name) + '</td><td>' + esc(r.unit || '—') + '</td><td class="num">' + money(unitPrice) + '</td><td class="num">' + pack + '</td></tr>';
+      var m = r.master || {};
+      var piece = m.sell_piece != null ? m.sell_piece : (r.manual != null ? r.manual : r.avg);
+      return '<tr><td>' + esc(r.name) + (m.pack ? '<br><small>الكرتونة ' + m.pack + ' قطعة</small>' : '') + '</td><td>' + esc(r.unit || '—') + '</td>' +
+        '<td class="num">' + (piece == null ? '—' : money(piece)) + '</td>' +
+        '<td class="num">' + (m.sell_bulk == null ? '—' : money(m.sell_bulk)) + '</td>' +
+        '<td class="num">' + (m.sell_carton == null ? '—' : money(m.sell_carton)) + '</td></tr>';
     }).join('');
     var today = new Date().toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' });
     var box = document.createElement('div');
@@ -478,7 +524,7 @@
       '<div class="cust-page" id="custPage">' +
       '<div class="cust-hd"><img src="' + logo + '" alt=""><div><h1>الحاج سلامة للمجمدات</h1>' +
       '<div class="cust-sub">كشف أسعار البيع — ' + esc(month) + ' · تاريخ الإصدار: ' + today + '</div></div></div>' +
-      '<table><thead><tr><th>الصنف</th><th>الوحدة</th><th>سعر الوحدة</th><th>سعر الكرتونة</th></tr></thead><tbody>' + body + '</tbody></table>' +
+      '<table><thead><tr><th>الصنف</th><th>الوحدة</th><th>سعر القطعة</th><th>سعر الجملة</th><th>سعر الكرتونة</th></tr></thead><tbody>' + body + '</tbody></table>' +
       '<div class="cust-ft">الأسعار سارية حتى إشعار آخر. للاستفسار: الحاج سلامة للمجمدات.</div>' +
       '</div>';
     document.body.appendChild(box);
