@@ -33,20 +33,25 @@
     ].filter(Boolean).join('\n');
   }
 
-  /* سطور «رصيد سابق»: لازم تكون معروفة عشان ما تتعدّش مرتين في رصيد العميل. */
+  /* سطور «رصيد سابق» المستثناة من رصيد العميل: عدد وقيمة وتحذير ظاهر.
+     الاستثناء بنيوي (رأس بمبلغ بلا سطور أصناف) + نص مطابق، ولو الرقم كبير بيظهر تنبيه. */
   function checkOpeningRows(d) {
-    var list = allInvoices(d), n = 0, sum = 0;
-    for (var i = 0; i < list.length; i++) {
-      var v = list[i];
-      var mark = v && (v.is_opening_row || /رصيد سابق/.test(String(v.type_label || v.statement || '')));
-      if (!mark) continue;
-      n++; sum += (Number(v.debtor) || 0) - (Number(v.creditor) || 0);
+    var A = root.HSBI_ACCOUNTS;
+    var st = A && A.openingRowsStats ? A.openingRowsStats(d) : { count: 0, value: 0, rows: [] };
+    var gross = 0;
+    var list = allInvoices(d);
+    for (var i = 0; i < list.length; i++) { var t = Number(list[i].total); if (isFinite(t)) gross += t; }
+    var pct = gross > 0 ? Math.abs(st.value) / gross * 100 : 0;
+    var big = st.count > 50 || pct > 1;
+    var head = st.count
+      ? ('مستثناة من رصيد العميل: ' + st.count + ' سطر · صافي ' + fmt(st.value) + (pct ? (' (' + (Math.round(pct * 10) / 10) + '% من إجمالي المبالغ)') : '') + '. الافتتاحي متاخد من العمود مرة واحدة.')
+      : ((d.openings || []).length ? 'مفيش سطر «رصيد سابق» اتعرّف عليه، والافتتاحي متاخد من عمود ' + (d.openings || []).length + ' عميل.' : 'مفيش سطور رصيد سابق ولا أرصدة افتتاحية في النسخة.');
+    var lines = ['٠ب) رصيد سابق: ' + head];
+    if (st.count && st.rows.length) {
+      lines.push('   أمثلة: ' + st.rows.map(function (r) { return 'فاتورة ' + (r.number || '—') + (r.date ? (' · ' + r.date) : '') + (r.customer ? (' · ' + r.customer) : ''); }).join(' · '));
     }
-    var openings = (d.openings || []).length;
-    var verdict = n
-      ? ('مستثناة من رصيد العميل (' + n + ' سطر · صافي ' + fmt(sum) + ')، والافتتاحي متاخد من العمود مرة واحدة.')
-      : (openings ? ('مفيش سطر «رصيد سابق» وصلنا، والافتتاحي متاخد من عمود ' + openings + ' عميل. لو النسخة فيها سطور بالحالة دي، محتاجين نوسّع قراءة الحالة.') : 'مفيش سطور رصيد سابق ولا أرصدة افتتاحية في النسخة.');
-    return '٠ب) رصيد سابق: ' + verdict;
+    if (big) lines.push('   تنبيه: الرقم كبير — راجع إن دي سطور افتتاحية فعلًا (رأس بمبلغ ومفيش أصناف) قبل ما تعتمد أرصدة العملاء.');
+    return lines.join('\n');
   }
 
   /* ١) إشارة سطور المرتجع: البرنامج بيخزّن المرتجع بالموجب ولا بالسالب؟ */
