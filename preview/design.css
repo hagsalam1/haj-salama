@@ -560,3 +560,4 @@ body.cust-open{overflow:hidden}
 .pl-diff{margin:8px 0;padding:9px 12px;border-radius:10px;background:#FFF7ED;border:1px solid #FDBA74;font-size:12px;font-weight:800;color:#9A3412}
 
 .pl-meta{display:none}
+.pl-badge-warn{background:#FEE4E2;color:#B42318}
