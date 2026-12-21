@@ -115,6 +115,37 @@
     return ['٣) الخزنة: ' + verdict, '   ' + line('kazna_move', a), '   ' + line('kazna2', b)].join('\n');
   }
 
+  /* ٥) التكلفة والربح: هل السطور جايبة price_buy المسجّل؟ وهل معادلة الربح متحققة؟ */
+  function checkCostProfit(d) {
+    var ext = (d && d.ext) || {};
+    var cal = ext.price_buy_calibration || null;
+    var withCost = 0, total = 0, profit = 0, unknown = 0;
+    var list = allInvoices(d);
+    for (var i = 0; i < list.length; i++) {
+      var v = list[i];
+      if (!v || (v.kind !== 'sale' && v.kind !== 'saleback') || !Array.isArray(v.lines)) continue;
+      for (var j = 0; j < v.lines.length; j++) {
+        var l = v.lines[j];
+        total++;
+        var pb = Number(l.price_buy);
+        if (!isFinite(pb) || pb <= 0) { unknown++; continue; }
+        withCost++;
+        var amt = Number(l.line_total != null ? l.line_total : (Number(l.qty) || 0) * (Number(l.price) || 0));
+        if (isFinite(amt)) profit += (v.kind === 'saleback' ? -1 : 1) * (amt - pb * (Number(l.qty) || 0));
+      }
+    }
+    var pct = total ? Math.round(withCost / total * 1000) / 10 : 0;
+    var calTxt = cal
+      ? (cal.confident ? ('معادلة الربح متحققة على ' + cal.matched + ' من ' + cal.total + ' سطر (' + Math.round((cal.rate || 0) * 100) + '%) — التكلفة مقروءة من السطر.')
+        : ('معادلة الربح مش متحققة (' + (cal.total || 0) + ' سطر متاح) — التكلفة مش مؤكدة.'))
+      : 'مفيش معايرة تكلفة في النسخة دي.';
+    return [
+      '٥) التكلفة والربح: ' + calTxt,
+      '   سطور بيع بتكلفة مسجّلة: ' + withCost + ' من ' + total + ' (' + pct + '%)' + (unknown ? (' · ' + unknown + ' سطر تكلفته غير متاحة') : ''),
+      withCost ? ('   مجمل الربح من التكلفة المسجّلة: ' + fmt(profit) + ' (قبل خصم الفاتورة، والمرتجعات بالسالب)') : ''
+    ].filter(Boolean).join('\n');
+  }
+
   /* ٤) المخزون السالب */
   function checkStock(d) {
     var b = d && d.inventory && d.inventory.balances;
@@ -126,7 +157,10 @@
     }
     neg.sort(function (x, y) { return Number(x.qty) - Number(y.qty); });
     var top = neg.slice(0, 5).map(function (r) { return (r.name || r.code) + ' ' + fmt(r.qty); }).join(' · ');
-    return ['٤) المخزون السالب: ' + neg.length + ' صنف · إجمالي ' + fmt(sum) + ' وحدة (المصدر: جدول inventory — البرنامج نفسه مش بيقراه).',
+    var src = b.source === 'movement'
+      ? 'المصدر: سطور الحركة (افتتاحي + داخل − خارج) مع استثناء «خدمة»'
+      : 'المصدر: جدول inventory — البرنامج نفسه مش بيقراه، فالأرقام للمراجعة بس';
+    return ['٤) المخزون السالب: ' + neg.length + ' صنف · إجمالي ' + fmt(sum) + ' وحدة (' + src + ').',
       top ? ('   أولهم: ' + top) : ''].filter(Boolean).join('\n');
   }
 
@@ -135,7 +169,7 @@
     if (!d || !allInvoices(d).length) return 'مفيش نسخة محمّلة على الجهاز. ارفع النسخة الأول من تبويب «رفع النسخة» وبعدها شغّل التشخيص.';
     var head = 'تشخيص النسخة' + (d.meta && d.meta.source ? (' — ' + d.meta.source) : '') + '\n' +
       'الفترة: ' + ((d.meta && d.meta.period_from) || '—') + ' إلى ' + ((d.meta && d.meta.period_to) || '—') + ' · ' + allInvoices(d).length + ' فاتورة';
-    var body = [checkIntegrity(d), checkOpeningRows(d), checkReturns(d), checkDiscount(d), checkTreasury(d), checkStock(d)];
+    var body = [checkIntegrity(d), checkOpeningRows(d), checkReturns(d), checkDiscount(d), checkTreasury(d), checkStock(d), checkCostProfit(d)];
     return head + '\n\n' + body.join('\n\n');
   }
 
