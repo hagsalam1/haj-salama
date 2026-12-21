@@ -216,7 +216,8 @@
     if (!invs.length) return '';
     var total = 0, linesSum = 0;
     invs.forEach(function (v) {
-      total += num(v.total);
+      /* المبلغ المعتمد = المطلوب (الإجمالي − الخصم) */
+      total += num(v.debtor != null ? v.debtor : (num(v.total) - num(v.discount)));
       var s = 0;
       (v.lines || []).forEach(function (l) { s += num(l.total) || (num(l.qty) * num(l.price)); });
       linesSum += s;
@@ -241,6 +242,25 @@
   /* أسعار الصنف الرسمية من تعريف الصنف في البرنامج: قطعة / جملة / كرتونة + عدد القطع
      في الكرتونة + الحد الأدنى + الرصيد الافتتاحي. لو التعريف ما اتقراش بعد، بنرجّع null
      وبنعرض «غير متاح» — مفيش رقم مخترع. */
+
+  /* نسبة مضافة على الأسعار: البرنامج بيخزّن سعر البيع شامل نسبة (2.5% مثلًا).
+     بنعرض السعر الصافي لو القسمة طلعت رقم نضيف (بالقرش)، وإلا بنعرض الخام ونعلّمه
+     «نسبة غير مؤكدة» — مفيش اختراع سعر. النسبة قابلة للتعديل من الإعدادات. */
+  var MARKUP_KEY = 'hsbi:price-markup:v1';
+  function markupPct() {
+    var v = Number(localStorage.getItem(MARKUP_KEY));
+    return (isFinite(v) && v >= 0 && v < 100) ? v : 2.5;
+  }
+  function setMarkupPct(v) { try { localStorage.setItem(MARKUP_KEY, String(v)); } catch (e) {} }
+  function netPrice(raw) {
+    if (raw == null) return { show: null, clean: false };
+    var pct = markupPct();
+    if (!pct) return { show: raw, clean: true };
+    var x = raw / (1 + pct / 100);
+    var r = Math.round(x * 100) / 100;
+    var clean = Math.abs(x * 100 - Math.round(x * 100)) < 0.01;
+    return { show: clean ? r : raw, clean: clean, raw: raw };
+  }
   function nn(v) { var n = Number(v); return (isFinite(n) && n !== 0) ? n : null; }
   function itemMaster() {
     var e = extData() || {};
@@ -252,7 +272,9 @@
         buy_piece: nn(x.buy_piece), buy_bulk: nn(x.buy_bulk), buy_carton: nn(x.buy_carton),
         sell_piece: nn(x.sell_piece), sell_bulk: nn(x.sell_bulk), sell_carton: nn(x.sell_carton),
         pack: nn(x.pack), min: nn(x.min), opening: nn(x.opening), stock: nn(x.stock),
-        category: String(x.category || '')
+        category: String(x.category || ''),
+        sell_piece_net: netPrice(nn(x.sell_piece)), sell_bulk_net: netPrice(nn(x.sell_bulk)),
+        sell_carton_net: netPrice(nn(x.sell_carton))
       };
     });
     (Array.isArray(e.item_packing) ? e.item_packing : []).forEach(function (x) {
@@ -268,9 +290,12 @@
   }
   function masterLine(m, kind) {
     if (!m) return '';
-    var p = kind === 'buy' ? [m.buy_piece, m.buy_bulk, m.buy_carton] : [m.sell_piece, m.sell_bulk, m.sell_carton];
-    if (p[0] == null && p[1] == null && p[2] == null) return '';
-    var t = 'قطعة ' + (p[0] == null ? '—' : money(p[0])) + ' · جملة ' + (p[1] == null ? '—' : money(p[1])) + ' · كرتونة ' + (p[2] == null ? '—' : money(p[2]));
+    var p = kind === 'buy'
+      ? [{ show: m.buy_piece }, { show: m.buy_bulk }, { show: m.buy_carton }]
+      : [m.sell_piece_net || { show: m.sell_piece }, m.sell_bulk_net || { show: m.sell_bulk }, m.sell_carton_net || { show: m.sell_carton }];
+    if (p[0].show == null && p[1].show == null && p[2].show == null) return '';
+    var mark = (kind === 'sale' && (p[0].clean || p[2].clean)) ? ' (+' + markupPct() + '%)' : '';
+    var t = 'قطعة ' + (p[0].show == null ? '—' : money(p[0].show)) + ' · جملة ' + (p[1].show == null ? '—' : money(p[1].show)) + ' · كرتونة ' + (p[2].show == null ? '—' : money(p[2].show)) + mark;
     if (m.pack) t += ' · الكرتونة ' + m.pack + ' قطعة';
     return t;
   }
@@ -291,10 +316,17 @@
       if (l.date > b.lastDate) b.lastDate = l.date;
     });
     var items = itemsMap();
+    var master = itemMaster();
     Object.keys(items).forEach(function (c) {
       if (per[c]) return;
       var it = items[c] || {};
       per[c] = { key: c, name: it.name || ('صنف ' + c), unit: String(it.unit || it.unit1 || '').trim() || '—', by: {} };
+    });
+    /* كل الأصناف من تعريف الصنف نفسه، حتى اللي ما اتحركش في الفترة. */
+    Object.keys(master).forEach(function (c) {
+      if (per[c]) return;
+      var m = master[c] || {};
+      per[c] = { key: c, name: m.name || ('صنف ' + c), unit: String(m.unit1 || '').trim() || '—', by: {} };
     });
     var ms = months(lines);
     var idx = ms.indexOf(month);
@@ -371,6 +403,11 @@
         build(bl, month, 'buy').forEach(function (r) { if (r.avg != null) costMap[r.key] = r.avg; });
       }
     }
+    var mkTotal = 0, mkClean = 0;
+    rows.forEach(function (r) {
+      var m = r.master; if (!m) return;
+      [m.sell_piece_net, m.sell_carton_net].forEach(function (n) { if (n && n.raw != null) { mkTotal++; if (n.clean) mkClean++; } });
+    });
     var underCount = 0, underTotal = 0, weakCount = 0, noCost = 0;
     if (costMap) {
       rows.forEach(function (r) {
@@ -427,6 +464,7 @@
       '<button type="button" class="btn ghost pl-print">نسخة داخلية</button>' +
       '<button type="button" class="btn ghost pl-pdf">PDF</button>' +
       '<button type="button" class="btn ghost pl-wa">واتساب</button>' +
+      '<label class="pl-mk">نسبة مضافة % <input type="number" step="0.1" min="0" max="50" class="pl-mk-in" value="' + markupPct() + '"></label>' +
       '</div>' +
       '<div class="pl-table" id="' + hostId + '-table">' +
       '<div class="pl-head' + (kind === 'sale' ? ' has-cost' : '') + '"><span>الصنف</span><span>الوحدة</span><span>متوسط ' + (kind === 'buy' ? 'الشراء' : 'البيع') + '</span>' + (kind === 'sale' ? '<span>التكلفة</span><span>الهامش</span>' : '') + '<span>مصدر السعر</span><span>التغير</span><span>فواتير</span><span>أقل</span><span>أعلى</span></div>' +
@@ -453,11 +491,14 @@
       '</div>' +
       (isClosed(month) ? '<p class="pl-closed">🔒 الشهر ' + esc(month) + ' مقفول — العرض للقراءة فقط وممنوع تعديل أسعاره.</p>' : '') +
       (kind === 'sale' && diffLine(lines, month) ? '<p class="pl-diff">فرق غير مفسّر: ' + esc(diffLine(lines, month)) + '</p>' : '') +
-      '<p class="pl-note">عدد الأصناف: ' + rows.length + ' · اللي ليه سعر: ' + withPrice + ' · معروض: ' + view.length + '. المتوسط مرجّح بالكمية: إجمالي قيمة الصنف ÷ إجمالي كميته. اللي ما اتباعش في الشهر بياخد متوسط آخر شهر اتباع فيه. التعديل اليدوي بيتخزن على الجهاز بس وله أولوية.</p>';
+      '<p class="pl-note">عدد الأصناف: ' + rows.length + ' · اللي ليه سعر: ' + withPrice + ' · معروض: ' + view.length +
+      (kind === 'sale' ? (' · أسعار البيع المؤكدة بعد خصم النسبة: ' + mkClean + ' من ' + mkTotal) : '') + '. المتوسط مرجّح بالكمية: إجمالي قيمة الصنف ÷ إجمالي كميته. اللي ما اتباعش في الشهر بياخد متوسط آخر شهر اتباع فيه. التعديل اليدوي بيتخزن على الجهاز بس وله أولوية.</p>';
 
     host.querySelector('.pl-month').onchange = function () { host.dataset.month = this.value; render(kind, hostId); };
     host.querySelector('.pl-q').oninput = function () { render(kind, hostId); };
     host.querySelector('.pl-pick').onchange = function () { host.dataset.pick = this.value; render(kind, hostId); };
+    var mkIn = host.querySelector('.pl-mk-in');
+    if (mkIn) mkIn.onchange = function () { setMarkupPct(Number(this.value) || 0); render(kind, hostId); };
     var catSel = host.querySelector('.pl-cat');
     if (catSel) catSel.onchange = function () { host.dataset.cat = this.value; render(kind, hostId); };
     host.querySelector('.pl-up-btn').onclick = function () { host.dataset.up = host.dataset.up === '1' ? '0' : '1'; render(kind, hostId); };
@@ -508,11 +549,14 @@
     });
     var body = priced.map(function (r) {
       var m = r.master || {};
-      var piece = m.sell_piece != null ? m.sell_piece : (r.manual != null ? r.manual : r.avg);
+      var netP = m.sell_piece_net || netPrice(m.sell_piece);
+      var netC = m.sell_carton_net || netPrice(m.sell_carton);
+      var netB = m.sell_bulk_net || netPrice(m.sell_bulk);
+      var piece = netP.show != null ? netP.show : (r.manual != null ? r.manual : r.avg);
       return '<tr><td>' + esc(r.name) + (m.pack ? '<br><small>الكرتونة ' + m.pack + ' قطعة</small>' : '') + '</td><td>' + esc(r.unit || '—') + '</td>' +
         '<td class="num">' + (piece == null ? '—' : money(piece)) + '</td>' +
-        '<td class="num">' + (m.sell_bulk == null ? '—' : money(m.sell_bulk)) + '</td>' +
-        '<td class="num">' + (m.sell_carton == null ? '—' : money(m.sell_carton)) + '</td></tr>';
+        '<td class="num">' + (netB.show == null ? '—' : money(netB.show)) + '</td>' +
+        '<td class="num">' + (netC.show == null ? '—' : money(netC.show)) + '</td></tr>';
     }).join('');
     var today = new Date().toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' });
     var box = document.createElement('div');
