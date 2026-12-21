@@ -24,6 +24,11 @@
 
   /* الأنواع المدعومة. الترتيب مهم: الأخص قبل الأعم. */
   const TYPES=[
+    ['ageing',/اعمار\s*(الديون|ديون)|اعمار|قديم\s*الدين|اكتر\s*من\s*\d+\s*يوم/],
+    ['reps',/مندوب|مندوبين|بائع|بائعين/],
+    ['negstock',/سالب|بالسالب|رصيد\s*سالب|اصناف\s*سالب/],
+    ['why',/^\s*(ليه|لماذا|ازاي|اشرح|فسر)\b/],
+    ['prevperiod',/الفتره\s*السابقه|الشهر\s*السابق|مقارنه\s*بالفتره|قبل\s*كده/],
     ['invoice',/فاتوره|فاتورة\s*رقم|رقم\s*الفاتوره|رقم\s*الفاتورة/],
     ['customer',/رصيد\s+.{2,}|حساب\s+.{2,}|كشف\s+.{2,}/],
     ['topdebtor',/اكبر\s*(مديون|مديونيه|مديونية|عميل)|مين\s*عليه\s*اكتر|اكتر\s*واحد\s*عليه|اكبر\s*رصيد/],
@@ -304,6 +309,60 @@
       const rows=topItems(D,5);
       if(!rows)return out(NA+': مفيش قيم مبيعات مسجلة للأصناف في النسخة.','');
       return out('أكبر 5 أصناف بالقيمة: '+rows.map((r,i)=>(i+1)+'. '+r.name+' — '+money(r.value)).join(' · '),'من أصناف الفواتير وقيمتها','prices');
+    }
+    if(key==='ageing'){
+      const A=root.HSBI_ACCOUNTS, D2=D;
+      const last=(D2.invoices||[]).reduce(function(m,v){if(v&&v.customer_code!=null){var k=String(v.customer_code);if(!m[k]||String(v.date)>m[k])m[k]=String(v.date);}return m;},{});
+      const book=A&&A.totals?A.totals(D2):null;
+      const rows=(D2.customers||[]).map(function(c){
+        var k=String(c.code), acc=A&&A.account?A.account(D2,k):null;
+        var bal=acc&&acc.closing!=null?acc.closing:null;
+        return {code:k,name:c.name||k,balance:bal,last:last[k]||c.last_purchase||''};
+      }).filter(function(r){return r.balance!=null&&r.balance>0;});
+      var end=String((D.meta||{}).period_to||'');
+      var buckets=[['0–30',0,30,0,0],['31–60',31,60,0,0],['61–90',61,90,0,0],['أكتر من 90',91,100000,0,0]];
+      rows.forEach(function(r){
+        var d=r.last?Math.round((Date.parse(end+'T00:00:00Z')-Date.parse(r.last+'T00:00:00Z'))/86400000):null;
+        var b=buckets[buckets.length-1];
+        for(var i=0;i<buckets.length;i++){if(d!=null&&d>=buckets[i][1]&&d<=buckets[i][2]){b=buckets[i];break;}}
+        b[3]++; b[4]+=r.balance;
+      });
+      var txt=buckets.map(function(b){return b[0]+' يوم: '+count(b[3])+' عميل · '+money(b[4]);}).join('\n');
+      return out('أعمار ديون العملاء (الرصيد الموجب فقط):\n'+txt,'من آخر تاريخ شراء لكل عميل ورصيده المحسوب','ageing');
+    }
+    if(key==='reps'){
+      var R=root.HSBI_REPS&&root.HSBI_REPS.cached?root.HSBI_REPS.cached():null;
+      if(R&&R.then)return out('أسماء المناديب بتتقري من النسخة. افتح شاشة المناديب وهتلاقي الترتيب كامل بالأرقام.','من عمود البائع في سطور الفواتير','sales');
+      var agg=root.HSBI_REPS&&root.HSBI_REPS.aggregate?root.HSBI_REPS.aggregate():null;
+      if(!agg||!agg.rows||!agg.rows.length)return out('مفيش أسماء مناديب مقروءة من النسخة دي. افتح شاشة المبيعات ← تحليل المندوبين واضغط «استخرج أسماء البائعين».','','sales');
+      var top=agg.rows.slice(0,5).map(function(r,i){return (i+1)+'. '+r.name+' — '+money(r.sales)+' في '+count(r.invoices)+' فاتورة';}).join('\n');
+      return out('أداء المناديب (صافي البيع):\n'+top,'من سطور الفواتير بعد خصم المرتجع','sales');
+    }
+    if(key==='negstock'){
+      var inv2=D.inventory||{}, src=(inv2.balances&&Array.isArray(inv2.balances.rows))?inv2.balances.rows:(inv2.rows||inv2.items||[]);
+      var rows2=src.filter(function(r){return Number(r.qty)<0;});
+      if(!rows2.length)return out('مفيش أصناف برصيد سالب في النسخة المعروضة.','من حركة المخزون','inventory');
+      var head=rows2.slice(0,6).map(function(r){return (r.name||r.code)+': '+money(r.qty);}).join('\n');
+      return out('أصناف برصيد سالب: '+count(rows2.length)+'\n'+head+(rows2.length>6?'\n…والباقي في شاشة المخازن':'')+'','من حركة المخزون (افتتاحي + شراء − بيع + مرتجع)','inventory');
+    }
+    if(key==='prevperiod'){
+      var W=winRange(), D3=D;
+      if(!W.from||!W.to)return out('مفيش فترة محددة أقارن بيها. اختار فترة من مركز التقارير الأول.','');
+      var days=Math.max(1,Math.round((Date.parse(W.to+'T00:00:00Z')-Date.parse(W.from+'T00:00:00Z'))/86400000)+1);
+      var prevTo=new Date(Date.parse(W.from+'T00:00:00Z')-86400000).toISOString().slice(0,10);
+      var prevFrom=new Date(Date.parse(prevTo+'T00:00:00Z')-(days-1)*86400000).toISOString().slice(0,10);
+      function sumWin(f,t){var s=0;(D3.invoices||[]).forEach(function(v){if(v.date>=f&&v.date<=t)s+=(v.kind==='saleback'?-1:1)*(Number(v.total)||0);});return s;}
+      var cur=sumWin(W.from,W.to), prev=sumWin(prevFrom,prevTo);
+      var diff=cur-prev, pct=prev?Math.round(diff/prev*1000)/10:null;
+      return out('الفترة الحالية ('+W.from+' → '+W.to+'): '+money(cur)+'\nالفترة السابقة ('+prevFrom+' → '+prevTo+'): '+money(prev)+'\nالفرق: '+money(diff)+(pct!=null?' ('+pct+'%)':''),'من فواتير النسخة بعد خصم المرتجع','sales');
+    }
+    if(key==='why'){
+      var DE=root.HSBI_DECISION_ENGINE;
+      var list=DE&&DE.analyze?DE.analyze(D):null;
+      if(list&&list.items)list=list.items;
+      if(!list||!list.length)return out('مفيش قرار محسوب أفتكره. افتح «مركز القرارات» على الرئيسية وهتلاقي الأسباب والأرقام ورا كل قرار.','','home');
+      var one=list[0];
+      return out((one.title||'')+'\nالسبب: '+((one.evidence||[]).join(' · ')||one.summary||'')+'\nالإجراء المقترح: '+(one.action||'راجع الشاشة'),'من محرك القرارات على نفس النسخة','home');
     }
     if(key==='sales'){
       const mo=monthFrom(q,D);
