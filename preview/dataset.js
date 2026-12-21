@@ -176,30 +176,6 @@
     if(!inv.shortages)inv.shortages={available:false,reason:'الحد الأدنى للمخزون غير موجود في النسخة.'};
     if(!inv.stale)inv.stale={available:false,reason:'لا توجد بيانات راكد في النسخة.'};
     inv.movements={available:!!raw.movements,rows:movements,count:movements.length,reason:'حركات المخزون غير موجودة في النسخة.'};
-    /* الراكد بيتحسب من آخر بيع فعلي لكل صنف في الفواتير، مش من عدّاد المستخرج. */
-    if(inv.balances&&Array.isArray(inv.balances.rows)){
-      const lastSale=new Map();
-      for(const v of eligible){
-        if(v.kind!=='sale')continue;
-        for(const l of (v.lines||[])){
-          const c=String(l.item_code);
-          if(v.date>(lastSale.get(c)||''))lastSale.set(c,v.date);
-        }
-      }
-      const endTs=periodEnd?Date.parse(periodEnd+'T00:00:00Z'):NaN;
-      const rows=[];
-      for(const b of inv.balances.rows){
-        const qty=Number(b.qty);
-        if(!Number.isFinite(qty)||qty<=0)continue;
-        const last=lastSale.get(String(b.code))||'';
-        const days=last&&Number.isFinite(endTs)?Math.round((endTs-Date.parse(last+'T00:00:00Z'))/86400000):null;
-        if(!last)rows.push(Object.assign({},b,{last_sale:'',days:null,reason:'مفيش بيع مسجّل للصنف ده في الفواتير'}));
-        else if(days>60)rows.push(Object.assign({},b,{last_sale:last,days}));
-      }
-      rows.sort((a,b)=>(b.days==null?99999:b.days)-(a.days==null?99999:a.days));
-      inv.stale={available:true,rows,count:rows.length,window_days:60,
-        note:'الراكد: صنف عنده رصيد ومفيش له بيع في آخر 60 يوم، أو مفيش له بيع مسجّل خالص.'};
-    }
     /* ---------- المخزون من جدول الحركة (زي برنامج حساباتي) ----------
        البرنامج: رصيد الصنف = item.OpeningBalance + Σ(item_in − item_oute) من جدول invoice،
        مع استثناء الأصناف الخدمية (item_categorey = «خدمة»). بنحسبه من سطور الحركة المستخرجة:
@@ -235,6 +211,58 @@
         note:'الرصيد = افتتاحي الصنف + Σ(داخل − خارج) من سطور الحركة، مع استثناء الأصناف الخدمية. مجمّع على كل الفروع لأن سطر الحركة في النسخة مفيهوش فرع.'};
     })();
 
+    /* ---------- النواقص من نفس مصدر الأرصدة ----------
+       الحد الأدنى بييجي من بطاقة الصنف (item_prices.min). الكمية من نفس أرصدة الحركة،
+       فمستحيل يظهر صنف بكمية في «الأرصدة» وكمية تانية في «النواقص». */
+    (function alignShortages(){
+      const bals=inv.balances;
+      if(!bals||bals.source!=='movement'||!Array.isArray(bals.rows))return;
+      const ext=raw.ext||{}, ip=Array.isArray(ext.item_prices)?ext.item_prices:[];
+      const byCode=new Map();bals.rows.forEach(r=>byCode.set(String(r.code),r));
+      const limits=new Map();
+      ip.forEach(p=>{ if(p&&p.code!=null&&p.min!=null){ const m=Number(p.min); if(Number.isFinite(m)&&m>0)limits.set(String(p.code),m); } });
+      if(!limits.size){ inv.shortages={available:false,reason:'مفيش حد أدنى مسجّل لأي صنف في النسخة.'}; return; }
+      const rows=[];
+      limits.forEach((lim,code)=>{ const b=byCode.get(code); if(!b)return; const q=Number(b.qty); if(!Number.isFinite(q)||q>=lim)return;
+        rows.push({code:b.code,name:b.name,unit:b.unit,qty:q,limit:lim,gap:Math.round((lim-q)*1000)/1000}); });
+      rows.sort((a,b)=>b.gap-a.gap);
+      inv.shortages={available:true,rows,count:rows.length,source:'movement',
+        note:'النقص = الحد الأدنى المسجّل − الرصيد من سطور الحركة (نفس مصدر الأرصدة).'};
+    })();
+    /* ---------- قيمة المخزون: ممنوع رقمين من مصدرين على نفس الشاشة ----------
+       لما الأرصدة تبقى من سطور الحركة، القيمة القديمة (من جدول inventory) بتبقى من
+       مصدر تاني، وتكلفة الصنف مش مسجّلة على سطر الحركة ووحدات الأصناف مختلفة.
+       فبنشيل الرقم بدل ما نعرض تقدير مبني على خلط مصدرين. */
+    if(inv.balances&&inv.balances.source==='movement'){
+      inv.estimated_value=null;
+      inv.value_source='unavailable';
+      inv.value_reason='قيمة المخزون مش محسوبة: الكميات بقت من سطور الحركة، وتكلفة الصنف مش مسجّلة على السطر، ووحدات الأصناف مختلفة (كيس/قطعة/كيلو) — فمفيش مصدر واحد للكمية والتكلفة.';
+      inv.item_count=inv.balances.count;
+    }
+    /* الراكد بيتحسب من آخر بيع فعلي لكل صنف في الفواتير، مش من عدّاد المستخرج. */
+    if(inv.balances&&Array.isArray(inv.balances.rows)){
+      const lastSale=new Map();
+      for(const v of eligible){
+        if(v.kind!=='sale')continue;
+        for(const l of (v.lines||[])){
+          const c=String(l.item_code);
+          if(v.date>(lastSale.get(c)||''))lastSale.set(c,v.date);
+        }
+      }
+      const endTs=periodEnd?Date.parse(periodEnd+'T00:00:00Z'):NaN;
+      const rows=[];
+      for(const b of inv.balances.rows){
+        const qty=Number(b.qty);
+        if(!Number.isFinite(qty)||qty<=0)continue;
+        const last=lastSale.get(String(b.code))||'';
+        const days=last&&Number.isFinite(endTs)?Math.round((endTs-Date.parse(last+'T00:00:00Z'))/86400000):null;
+        if(!last)rows.push(Object.assign({},b,{last_sale:'',days:null,reason:'مفيش بيع مسجّل للصنف ده في الفواتير'}));
+        else if(days>60)rows.push(Object.assign({},b,{last_sale:last,days}));
+      }
+      rows.sort((a,b)=>(b.days==null?99999:b.days)-(a.days==null?99999:a.days));
+      inv.stale={available:true,rows,count:rows.length,window_days:60,
+        note:'الراكد: صنف عنده رصيد ومفيش له بيع في آخر 60 يوم، أو مفيش له بيع مسجّل خالص.'};
+    }
     /* ---------- التكلفة المسجّلة على سطر البيع ----------
        البرنامج بيخزّن price_buy وقت الحفظ، والربح بيتحسب بيه مش بسعر النهارده.
        لو سطر من المستندات مش جاي بتكلفة، وبنكملها من سطر الحركة اللي اتأكد
