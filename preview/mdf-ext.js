@@ -347,6 +347,8 @@
       const invoiceLines = [];
       const lineDiag = { seen: 0, short: 0, noNum: 0, sample: [], sampleOk: [], fixture: null };
       const itemDiag = [];
+      const fixtureHits = [];
+      const fixturePerTable = {};
       for (const name of tableMeta.keys()) tables[name] = [];
       pageIdx = 0;
       while (pageIdx < nPages) {
@@ -413,7 +415,7 @@
                   });
                 }
               }
-            } else if (/^(item|items|asnaf|sanf|goods|stock|store_item)$/i.test(tname)) {
+            } else if (/^(item|items|asnaf|sanf|goods|stock|store_item|inventory|inventor)$/i.test(tname)) {
               const rLen = sl.endOff - sl.sOff;
               /* تشخيص الأصناف: بنمسك سجلات فيها «الفيروز» أو كود 102 لأنها نقطة القبول المعروفة. */
               if (itemDiag.length < 14) {
@@ -552,6 +554,19 @@
             }
             const texts = parseRecordStrings(page, sl.sOff, sl.endOff);
             if (texts.length) tables[tname].push(texts);
+            /* صيّاد نقطة القبول: أي سجل في أي جدول فيه اسم «الفيروز» أو رقم الفاتورة 19134
+               بنحتفظ بتخطيطه الكامل — كده نلاقي جدول الأصناف الحقيقي وأعمدته بالأرقام،
+               من غير أي تخمين لأسماء الجداول. */
+            if (fixtureHits.length < 24 && texts.length) {
+              const joined = texts.join(' ');
+              if (joined.indexOf('الفيروز') >= 0 || joined.indexOf('19134') >= 0) {
+                const per = fixturePerTable[tname] || 0;
+                if (per < 3) {
+                  const d = recordDiag(page, sl.sOff, sl.endOff);
+                  if (d) { d.table = tname; d.texts = texts.slice(0, 10); fixtureHits.push(d); fixturePerTable[tname] = per + 1; }
+                }
+              }
+            }
           }
         }
         pageIdx += take;
@@ -747,6 +762,7 @@
         invoice_lines_offsets: chosen ? { qty: chosen.qi, price: chosen.pi, confidence: Math.round(chosen.ratio * 1000) / 1000, invoices: chosen.tot, accepted: !!chosen.accepted } : null,
         invoice_lines_stats: lineStats,
         invoice_line_fixture: lineDiag.fixture,
+        fixture_records: fixtureHits,
         item_stats: { records: itemDiag, tables: catalog.filter(function (c) { return /item|asnaf|sanf|goods|stock/i.test(c.name || ''); }) },
         item_packing_summary: { total: structuredItemPacking.length, withPacking: structuredItemPacking.filter(x => x.has_packing).length, withoutPacking: structuredItemPacking.filter(x => !x.has_packing).length },
         note: 'تمت قراءة فهرس النظام الكامل لـ SQL Server (sysschobjs + sysrowsets + sysallocunits) بدون أي أرقام جداول ثابتة. الأعمدة الرقمية غير الموثّقة لا يتم تخمين معناها.',
@@ -773,6 +789,6 @@
   root.HSBI_MDF_EXT = {
     extractFromFile,
     extractFromUint8,
-    version: '2.4.0-record-layout-diag',
+    version: '2.5.0-fixture-hunter',
   };
 })(typeof window !== 'undefined' ? window : globalThis);
