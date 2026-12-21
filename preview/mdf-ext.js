@@ -812,22 +812,32 @@
         let best = null;
         for (const pk of keys) for (const fk of keys) {
           if (pk === fk) continue;
-          let ok = 0, seen = 0;
+          let ok = 0, seen = 0, plausible = 0;
+          const distinct = new Set();
           for (const r of sample) {
             const pb = r.cand[pk], prof = r.cand[fk];
             if (!Number.isFinite(pb) || !Number.isFinite(prof)) continue;
             seen++;
             const expect = (r.price - pb) * r.qty;
-            if (Math.abs(expect - prof) <= 0.05 + Math.abs(prof) * 1e-6) ok++;
+            if (Math.abs(expect - prof) <= 0.05 + Math.abs(prof) * 1e-6) {
+              ok++;
+              /* التكلفة لازم تبقى رقم حقيقي بين صفر وسعر البيع. عمود أصفاره ثابتة
+                 (أو مساوي للسعر) بيحقق المعادلة بالرياضة ومالوش معنى كتكلفة. */
+              if (pb > 0 && pb < r.price) { plausible++; distinct.add(Math.round(pb * 100) / 100); }
+            }
           }
           const rate = seen ? ok / seen : 0;
-          result.tried.push({ pb: pk, profit: fk, ok, seen, rate: Math.round(rate * 1000) / 1000 });
-          if (!best || rate > best.rate) best = { pb: pk, profit: fk, ok, seen, rate };
+          const plausibleRate = ok ? plausible / ok : 0;
+          result.tried.push({ pb: pk, profit: fk, ok, seen, rate: Math.round(rate * 1000) / 1000, plausible: Math.round(plausibleRate * 1000) / 1000 });
+          if (!best || rate > best.rate || (rate === best.rate && plausibleRate > best.plausibleRate)) best = { pb: pk, profit: fk, ok, seen, rate, plausibleRate, distinct: distinct.size };
         }
         if (best) {
           result.matched = best.ok; result.pb = best.pb; result.profit = best.profit;
           result.rate = Math.round(best.rate * 1000) / 1000;
-          result.confident = best.rate >= 0.9 && best.ok >= 10;
+          result.plausible_rate = Math.round(best.plausibleRate * 1000) / 1000;
+          result.distinct_costs = best.distinct;
+          result.confident = best.rate >= 0.9 && best.ok >= 10 && best.plausibleRate >= 0.5;
+          if (!result.confident && best.plausibleRate < 0.5) result.reject = 'أغلب السطور المطابقة تكلفتها صفر أو أكبر من سعر البيع — العمود مش تكلفة حقيقية.';
         }
         return result;
       })();
