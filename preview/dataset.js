@@ -70,6 +70,7 @@
           paid:null,discount:h.discount==null?null:Number(h.discount),kind:kind,
           customer_code:h.customer_code==null?'':h.customer_code,customer_name:h.customer_name||h.customer||'',
           type_label:h.type_label||h.type||'',debtor:h.debtor==null?null:Number(h.debtor),creditor:h.creditor==null?null:Number(h.creditor),
+          is_opening_row:!!h.is_opening_row,
           flow:'',lines:[],recovered:true});
         seen.set(key,1);recoveredStats.recovered++;
       };
