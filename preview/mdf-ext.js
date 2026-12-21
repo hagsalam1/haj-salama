@@ -401,7 +401,7 @@
                 const name = readVarSlot(page, sl.sOff, sl.endOff, 0, 'cp1256');
                 if (code > 0 && name) {
                   const opening = safeFloat(rdv, 12, rLen);
-                  structuredSuppliers.set(code, { code, name, opening: opening == null ? 0 : opening, purchases: 0, paid: 0, discount: 0, balance: 0, rows: 0, incomplete: false });
+                  structuredSuppliers.set(code, { code, name, opening: opening == null ? 0 : opening, openingKnown: opening != null, purchases: 0, paid: 0, discount: 0, balance: 0, rows: 0, incomplete: false });
                 }
               }
             } else if (tname === 'invoice_buy') {
@@ -750,7 +750,7 @@
       // Aggregate exact supplier balances = sum(Creditor) - sum(debtor) across ALL decoded invoice_buy rows
       for (const bi of structuredBuyInvoices) {
         if (!structuredSuppliers.has(bi.supplier_code)) {
-          structuredSuppliers.set(bi.supplier_code, { code: bi.supplier_code, name: 'مورد ' + bi.supplier_code, purchases: 0, paid: 0, discount: 0, balance: 0, rows: 0, incomplete: false });
+          structuredSuppliers.set(bi.supplier_code, { code: bi.supplier_code, name: 'مورد ' + bi.supplier_code, openingKnown: false, purchases: 0, paid: 0, discount: 0, balance: 0, rows: 0, incomplete: false });
         }
         const s = structuredSuppliers.get(bi.supplier_code);
         /* الرصيد محتاج المشتريات والمدفوع بس. الخصم مش شرط: لو ناقص في مستند
@@ -767,12 +767,13 @@
       }
       for (const [code, val] of sabqOf) {
         const s = structuredSuppliers.get(code);
-        if (s && (!s.opening || Math.abs(s.opening) < 0.005)) s.opening = val;
+        if (s && (!s.opening || Math.abs(s.opening) < 0.005)) { s.opening = val; s.openingKnown = true; }
       }
       const suppliersList = Array.from(structuredSuppliers.values()).map(s => ({
         code: s.code,
         name: s.name,
         opening: Math.round((s.opening || 0) * 100) / 100,
+        openingKnown: !!s.openingKnown,
         purchases: Math.round(s.purchases * 100) / 100,
         paid: Math.round(s.paid * 100) / 100,
         discount: Math.round(s.discount * 100) / 100,
