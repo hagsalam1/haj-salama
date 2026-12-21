@@ -96,6 +96,72 @@
     return out;
   }
 
+
+  /* استكشاف سطور فواتير الشراء: بنبص في ext.catalog على جدول تفاصيل الشراء
+     ونقرأ أعمدته، وبعدها بنبني منه buy lines بنفس منطق المبيعات. مفيش اختراع. */
+  function catalogList() {
+    var e = extData() || {};
+    var cat = e.catalog;
+    if (!cat) return [];
+    if (Array.isArray(cat)) return cat;
+    if (typeof cat === 'object') return Object.keys(cat).map(function (k) { var v = cat[k] || {}; v = Object.assign({}, v); v.name = v.name || k; return v; });
+    return [];
+  }
+  function colsOf(t) {
+    var c = t.columns || t.fields || t.cols || [];
+    if (Array.isArray(c)) return c.map(function (x) { return String((x && (x.name || x.column || x)) || '').toLowerCase(); });
+    if (c && typeof c === 'object') return Object.keys(c).map(function (k) { return k.toLowerCase(); });
+    return [];
+  }
+  function pickIdx(cols, names) {
+    for (var i = 0; i < cols.length; i++) { for (var j = 0; j < names.length; j++) { if (cols[i] === names[j] || cols[i].indexOf(names[j]) >= 0) return i; } }
+    return -1;
+  }
+  function buyDiscovery() {
+    var e = extData() || {};
+    var out = [];
+    catalogList().forEach(function (t) {
+      var name = String(t.name || t.table || '');
+      if (!name) return;
+      var cols = colsOf(t);
+      var hay = (name + ' ' + cols.join(' ')).toLowerCase();
+      if (!/buy|purch|شراء|مشتريات|supplier/.test(hay)) return;
+      var rows = (e.tables && (e.tables[name] || e.tables[name.toLowerCase()])) || [];
+      out.push({ name: name, rows: rows.length, cols: cols.slice(0, 24) });
+    });
+    return out;
+  }
+  function buyLinesFromTables(month) {
+    var e = extData() || {};
+    var items = itemsMap();
+    var headers = Array.isArray(e.buy_invoices) ? e.buy_invoices : [];
+    var byId = {};
+    headers.forEach(function (h) { if (h && h.id != null) byId[String(h.id)] = h; });
+    var found = buyDiscovery().filter(function (t) { return t.rows > 0 && t.cols.length > 3; });
+    var out = [];
+    found.forEach(function (t) {
+      var rows = (e.tables && (e.tables[t.name] || e.tables[t.name.toLowerCase()])) || [];
+      var cols = t.cols;
+      var iInv = pickIdx(cols, ['invoice_id', 'invoiceid', 'invoice', 'buy_id', 'buyid', 'bill_id']);
+      var iCode = pickIdx(cols, ['item_code', 'itemcode', 'item_id', 'code', 'item']);
+      var iQty = pickIdx(cols, ['qty', 'quantity', 'amount_qty', 'count']);
+      var iPrice = pickIdx(cols, ['price', 'unit_price', 'unitprice', 'cost', 'price_buy']);
+      var iUnit = pickIdx(cols, ['unit', 'unit_name', 'unitname']);
+      if (iInv < 0 || iCode < 0 || iQty < 0 || iPrice < 0) return;
+      rows.forEach(function (r) {
+        if (!Array.isArray(r)) return;
+        var h = byId[String(r[iInv])] || {};
+        var code = String(r[iCode] || '').trim();
+        var q = Number(String(r[iQty]).replace(/[^0-9.\-]/g, ''));
+        var pr = Number(String(r[iPrice]).replace(/[^0-9.\-]/g, ''));
+        if (!code || !isFinite(q) || !isFinite(pr) || q <= 0 || pr <= 0) return;
+        if (month && monthOf(h.date) !== month) return;
+        out.push({ month: monthOf(h.date), date: h.date || '', key: code, name: (items[code] && items[code].name) || ('صنف ' + code), unit: (iUnit >= 0 && String(r[iUnit] || '').trim()) || unitOf({}, code, items), qty: q, price: pr, value: q * pr, customer: h.supplier_name || '' });
+      });
+    });
+    return out;
+  }
+
   function months(lines) {
     var m = {};
     lines.forEach(function (l) { if (l.month) m[l.month] = true; });
@@ -138,7 +204,7 @@
   function render(kind, hostId) {
     var host = document.getElementById(hostId);
     if (!host) return;
-    var lines = kind === 'buy' ? buyLines() : salesLines();
+    var lines = kind === 'buy' ? (buyLines().length ? buyLines() : buyLinesFromTables()) : salesLines();
     var ms = months(lines);
     if (!ms.length) {
       host.innerHTML = '<p class="hint" style="margin:0">' + (kind === 'buy' ? 'مفيش سطور فواتير شراء في النسخة دي.' : 'مفيش سطور فواتير مبيعات في النسخة دي.') + '</p>';
@@ -281,7 +347,7 @@
     }
   }
 
-  window.HSBI_PRICELIST = { mount: mount, salesLines: salesLines, buyLines: buyLines, build: build, overrides: overrides };
+  window.HSBI_PRICELIST = { mount: mount, salesLines: salesLines, buyLines: buyLines, buyDiscovery: buyDiscovery, buyLinesFromTables: buyLinesFromTables, build: build, overrides: overrides };
   document.addEventListener('click', function (e) {
     var t = e.target && e.target.closest ? e.target.closest('.ntab[data-t="sales"],.ntab[data-t="purchases"]') : null;
     if (t) setTimeout(mount, 250);
