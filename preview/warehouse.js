@@ -11,6 +11,24 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); }
   function cat(item) { try { return window.HSBI_CATS ? window.HSBI_CATS.of(item) : 'أخرى'; } catch (e) { return 'أخرى'; } }
 
+
+  /* الكمية من المستخرج نفسه: افتتاحي + مشتريات − مبيعات + مرتجعات، بالوحدة الأساسية. */
+  function extQty() {
+    var e = (D().ext) || (window.HSBI_LAST_RAW && window.HSBI_LAST_RAW.ext) || {};
+    var ip = Array.isArray(e.item_prices) ? e.item_prices : [];
+    if (!ip.length) return null;
+    var m = {};
+    ip.forEach(function (x) {
+      var k = String(x.code);
+      m[k] = { code: k, name: x.name, unit: x.unit1 || '—', opening: num(x.opening), qty: num(x.opening), min: (x.min == null ? null : Number(x.min)), pack: x.pack, unit1: x.unit1, unit2: x.unit2, buy: 0, sale: 0, ret: 0 };
+    });
+    var L = e.invoice_lines || {};
+    (L.buy || []).forEach(function (r) { var o = m[String(r.item_code)]; if (o) { var q = num(r.qty_base != null ? r.qty_base : r.qty); o.buy += q; o.qty += q; } });
+    (L.sale || []).forEach(function (r) { var o = m[String(r.item_code)]; if (o) { var q = num(r.qty_base != null ? r.qty_base : r.qty); o.sale += q; o.qty -= q; } });
+    (L.returns || []).forEach(function (r) { var o = m[String(r.item_code)]; if (o) { var q = num(r.qty_base != null ? r.qty_base : r.qty); o.ret += q; o.qty += q; } });
+    return m;
+  }
+
   function balances() {
     var inv = D().inventory || {};
     var b = inv.balances;
@@ -53,6 +71,14 @@
 
   function buckets() {
     var b = balances();
+    var eq = extQty();
+    if (eq) {
+      var rows = Object.keys(eq).map(function (k) {
+        var o = eq[k];
+        return { code: o.code, name: o.name, unit: o.unit, qty: Math.round(o.qty * 1000) / 1000, store: 'المخزن الرئيسي', value: null, limit: o.min, opening: o.opening, buy: o.buy, sale: o.sale, ret: o.ret };
+      });
+      b = { ok: true, rows: rows, from: 'ext' };
+    }
     if (!b.ok) return { ok: false, reason: b.reason };
     var lm = lastMoveMap();
     var ref = maxDate();
@@ -61,7 +87,7 @@
       var q = num(r.qty);
       var limit = r.limit != null ? Number(r.limit) : (r.min != null ? Number(r.min) : null);
       var last = lm[String(r.code)] || '';
-      var row = { code: r.code, name: r.name || r.code, unit: r.unit || '—', qty: q, store: r.store || 'بدون مخزن', value: r.value == null ? null : Number(r.value), last: last, limit: limit, cat: cat(r) };
+      var row = { code: r.code, name: r.name || r.code, unit: r.unit || '—', qty: q, store: r.store || 'بدون مخزن', value: r.value == null ? null : Number(r.value), last: last, limit: limit, cat: cat(r), opening: r.opening, buy: r.buy, sale: r.sale, ret: r.ret };
       if (q < 0) neg.push(row);
       else if (q === 0 || (limit != null && isFinite(limit) && q < limit)) missing.push(row);
       if (q > 0 && last) {
@@ -74,7 +100,7 @@
     stale.sort(function (a, b) { return String(a.last).localeCompare(String(b.last)); });
     missing.sort(function (a, b) { return a.qty - b.qty; });
     neg.sort(function (a, b) { return a.qty - b.qty; });
-    return { ok: true, missing: missing, stale: stale, rest: rest, neg: neg, movements: movements(), ref: ref };
+    return { ok: true, missing: missing, stale: stale, rest: rest, neg: neg, movements: movements(), ref: ref, from: b.from || 'dataset' };
   }
 
   /* القيمة بالفلوس بتتجمع زي ما هي (العملة واحدة). الكمية بس هي اللي محتاجة تحويل
