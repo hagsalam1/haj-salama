@@ -12,6 +12,23 @@
       return v && String(v.customer_code) === String(code) && (v.kind === 'sale' || v.kind === 'saleback');
     });
   }
+
+  /* رصيد أول المدة للعميل: من بيانات الافتتاحيات لو موجودة، وإلا صفر معلن. */
+  function openingOf(code) {
+    var d = D();
+    var arr = d.openings || d.customer_openings || (d.ext && d.ext.customer_openings) || [];
+    var k = String(code);
+    var v = null;
+    (Array.isArray(arr) ? arr : []).forEach(function (o) {
+      if (!o) return;
+      var c = String(o.code != null ? o.code : (o.customer_code != null ? o.customer_code : o.id));
+      if (c !== k) return;
+      var a = (o.amount != null ? o.amount : (o.opening != null ? o.opening : o.value));
+      if (a != null) v = num(a);
+    });
+    return v;
+  }
+
   function list() {
     var out = [];
     (D().customers || []).forEach(function (c) {
@@ -24,28 +41,34 @@
         sales += (v.kind === 'saleback' ? -t : t);
         if (v.date && v.date > last) last = v.date;
       });
-      var closing = null;
-      try { if (window.HSBI_ACCOUNTS && window.HSBI_ACCOUNTS.closing) closing = window.HSBI_ACCOUNTS.closing(D(), code); } catch (e) {}
-      if (closing == null) {
-        var d = 0, cr = 0;
-        invs.forEach(function (v) { d += num(v.debtor); cr += num(v.creditor); });
-        closing = d - cr;
-      }
-      out.push({ code: code, name: String(c.name || ('عميل ' + code)), sales: sales, balance: closing, last: last, count: invs.length });
+      /* رصيد العميل = (−رصيد أول المدة) + مدين − دائن. المدين = المطلوب (بعد الخصم)،
+         والدائن = المدفوع. الخصم مش بيتحسب مرتين لأنه داخل في المطلوب أصلًا. */
+      var d = 0, cr = 0;
+      invs.forEach(function (v) { d += num(v.debtor); cr += num(v.creditor); });
+      var opening = openingOf(code);
+      var closing = (opening == null ? 0 : -opening) + d - cr;
+      out.push({ code: code, name: String(c.name || ('عميل ' + code)), sales: sales, balance: closing, opening: opening, debit: d, credit: cr, last: last, count: invs.length });
     });
     out.sort(function (a, b) { return num(b.balance) - num(a.balance) || a.name.localeCompare(b.name, 'ar'); });
     return out;
   }
 
+  /* كشف الحساب: رصيد أول المدة سطر لوحده، وكل فاتورة بتفصيل (إجمالي · خصم · مطلوب · مدفوع). */
   function statement(code) {
     var invs = invoicesOf(code).slice().sort(function (x, y) { return String(x.date || '').localeCompare(String(y.date || '')) || (num(x.number) - num(y.number)); });
-    var run = 0;
-    return invs.map(function (v) {
-      var debit = num(v.debtor != null ? v.debtor : v.total);
+    var opening = openingOf(code);
+    var run = opening == null ? 0 : -opening;
+    var rows = [];
+    if (opening != null) rows.push({ opening: true, number: '', date: '', gross: null, discount: null, debit: null, credit: null, balance: run, label: 'رصيد أول المدة' });
+    invs.forEach(function (v) {
+      var gross = num(v.total);
+      var disc = num(v.discount);
+      var net = v.debtor != null ? num(v.debtor) : (gross - disc);
       var credit = num(v.creditor);
-      run += debit - credit;
-      return { number: v.number, date: v.date, debit: debit, credit: credit, balance: run };
+      run += net - credit;
+      rows.push({ number: v.number, date: v.date, gross: gross, discount: disc, debit: net, credit: credit, balance: run, label: '' });
     });
+    return rows;
   }
 
   function renderList() {
@@ -76,13 +99,15 @@
       '<button type="button" class="btn ghost" id="custClose">إغلاق</button></div>' +
       '<div class="sup-st-kpis">' +
       '<div><span>إجمالي المبيعات</span><b>' + money(c.sales) + '</b></div>' +
-      '<div><span>عدد الفواتير</span><b>' + rows.length + '</b></div>' +
+      '<div><span>عدد الفواتير</span><b>' + rows.filter(function (r) { return !r.opening; }).length + '</b></div>' +
       '<div><span>الرصيد الجاري</span><b>' + money(c.balance) + '</b></div></div>' +
       (rows.length ? '<div class="sup-st-rows">' + rows.map(function (r) {
-        return '<div class="sup-row"><span class="sup-row-n">فاتورة ' + esc(r.number) + '</span>' +
+        var name = r.opening ? 'رصيد أول المدة' : ('فاتورة ' + esc(r.number));
+        var disc = (!r.opening && r.discount) ? (' <small class="sup-disc">خصم ' + money(r.discount) + '</small>') : '';
+        return '<div class="sup-row"><span class="sup-row-n">' + name + disc + '</span>' +
           '<span class="sup-row-d">' + esc(r.date || '') + '</span>' +
-          '<span class="sup-row-v">' + money(r.debit) + '</span>' +
-          '<span class="sup-row-v">' + money(r.credit) + '</span>' +
+          '<span class="sup-row-v">' + (r.debit == null ? '—' : money(r.debit)) + '</span>' +
+          '<span class="sup-row-v">' + (r.credit == null ? '—' : money(r.credit)) + '</span>' +
           '<span class="sup-row-b">' + money(r.balance) + '</span></div>';
       }).join('') + '</div>' : '<p class="hint">مفيش فواتير مسجلة للعميل ده في النسخة.</p>');
     var close = document.getElementById('custClose');
@@ -146,7 +171,7 @@
           stEl.innerHTML = '<div class="sup-st-head"><div><b>' + esc(c ? c.name : code) + '</b><span class="sup-st-sub">كود ' + esc(code) + ' · ' + rows.length + ' حركة</span></div>' +
             '<button type="button" class="btn ghost cust-close">إغلاق</button></div>' +
             '<div class="sup-st-kpis"><div><span>إجمالي المبيعات</span><b>' + money(c ? c.sales : null) + '</b></div>' +
-            '<div><span>عدد الفواتير</span><b>' + rows.length + '</b></div>' +
+            '<div><span>عدد الفواتير</span><b>' + rows.filter(function (r) { return !r.opening; }).length + '</b></div>' +
             '<div><span>الرصيد الجاري</span><b>' + money(c ? c.balance : null) + '</b></div></div>' +
             (rows.length ? '<div class="sup-st-rows">' + rows.map(function (r) {
               return '<div class="sup-row"><span class="sup-row-n">فاتورة ' + esc(r.number) + '</span><span class="sup-row-d">' + esc(r.date || '') + '</span>' +
