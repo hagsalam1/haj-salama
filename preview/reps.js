@@ -46,7 +46,8 @@
 
   function aggregate() {
     var d = D(), map = repMap();
-    var invoices = (d.invoices || []).filter(function (v) { return v && v.kind === 'sale'; });
+    /* صافي البيع: البيع ناقص المرتجع، مش البيع بس. */
+    var invoices = (d.invoices || []).filter(function (v) { return v && (v.kind === 'sale' || v.kind === 'saleback'); });
     var reps = new Map();
     function bucket(name) {
       var k = String(name || 'بلا مندوب');
@@ -58,7 +59,7 @@
       if (!name && v.delegate_name) name = v.delegate_name;
       if (!name && v.rep_name) name = v.rep_name;
       var r = bucket(name || 'بلا مندوب');
-      r.sales += num(v.total);
+      r.sales += (v.kind === 'saleback' ? -1 : 1) * num(v.total);
       r.invoices += 1;
       if (v.customer_code != null) r.customers[String(v.customer_code)] = true;
     });
