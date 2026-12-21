@@ -32,13 +32,16 @@
 
   /* الافتراضي = كل الفترة اللي في النسخة (أول يوم حركة لآخر يوم)، مش آخر 30 يوم.
      صاحب المنصة عايز يفتح ويلاقي كل بياناته، والتضييق من مركز التقارير. */
+  /* مصدر واحد للفترة: فترة النسخة المسجلة في الملف (meta) — هي نفسها اللي بتظهر في
+     اللافتة وفي كل الشاشات. لو مش مسجلة، بنرجع لأيام الحركة الفعلية. */
   function fullRange() {
     var D = data();
-    var days = (D.days || []).map(function (d) { return iso(d.date); }).filter(Boolean).sort();
-    if (days.length) return { from: days[0], to: days[days.length - 1], days: days.length };
     var m = D.meta || {};
     var f = iso(m.period_from), t = iso(m.period_to);
-    return { from: f, to: t, days: null };
+    var days = (D.days || []).map(function (d) { return iso(d.date); }).filter(Boolean).sort();
+    if (f && t) return { from: f, to: t, days: days.length || null, source: 'file' };
+    if (days.length) return { from: days[0], to: days[days.length - 1], days: days.length, source: 'movement' };
+    return { from: '', to: '', days: null, source: 'none' };
   }
 
   function window_() {
