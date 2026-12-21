@@ -93,9 +93,19 @@
       '<div style="overflow:auto"><table><thead><tr><th>القسم</th><th>الحالة</th><th>التفاصيل</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+okNote+msg+'</div>';
   }
   async function parse(){
-    const file=el('bakFile').files[0], fb=FB;
-    if(!file||busy)return;
-    if(!/\.bak$/i.test(file.name)){err(new Error('اختار ملف .bak بعد فك الضغط.'));return;}
+    const chosen=el('bakFile').files[0], fb=FB;
+    if(!chosen||busy)return;
+    /* الملف ممكن يكون .bak أو النسخة المضغوطة زي ما نزلت. بنتعرّف عليه من أول
+       بايتاته مش من امتداده، ولو zip بنفك الضغط في المتصفح ونقرا اللي جواه. */
+    let file=chosen;
+    try{
+      if(window.HSBI_ZIP&&window.HSBI_ZIP.resolve){
+        el('bakStage').textContent='بنفحص الملف: نسخة ولا مضغوط…';
+        const resolved=await window.HSBI_ZIP.resolve(chosen);
+        file=resolved.file;
+        if(resolved.note)el('bakStage').textContent=resolved.note;
+      }
+    }catch(zipErr){err(zipErr);busy=false;controls();return;}
     reset();busy=true;controls();show('bakBarWrap',true);
     const stage=el('bakStage'), bar=el('bakBar');
     stage.textContent='بنجهز محرّك القراءة…';bar.style.width='2%';

@@ -9,6 +9,7 @@
 <link rel="icon" type="image/jpeg" href="logo.jpg">
 <link rel="stylesheet" href="fonts.css">
 <script src="numfmt.js"></script>
+<script src="zip-inspect.js"></script>
 <script src="theme.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>الحاج سلامة للمجمدات — التحليلات</title>
@@ -606,7 +607,7 @@ body:not([data-mode="owner"]) .owner-online-only{display:none!important}
       <p class="hint" style="margin:0 0 14px">ابدأ بملف النسخة الاحتياطية اللي البرنامج بيعمله كل يوم: اختاره، اضغط «ابدأ القراءة»، وبعدها الشاشات كلها هتشتغل على أرقام النسخة دي.</p>
 
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px">
-        <input type="file" id="bakFile" accept=".bak,application/octet-stream" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden">
+        <input type="file" id="bakFile" accept=".bak,.zip,application/octet-stream,application/zip,application/x-zip-compressed,*/*" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden">
         <label for="bakFile" class="btn ghost" style="padding:10px 16px;cursor:pointer;display:inline-block">اختار ملف النسخة الاحتياطية</label>
         <span class="hint" id="bakName" style="margin:0">مافيش ملف مختار</span>
         <button class="btn primary" id="bakGo" style="padding:10px 16px" disabled>ابدأ القراءة</button>
