@@ -26,14 +26,49 @@
     try { localStorage.setItem(OVR_KEY, JSON.stringify(all)); } catch (e) {}
   }
 
-  function salesLines() {
+  function itemsMap() {
+    var m = {};
+    (D().items || []).forEach(function (it) {
+      var c = String(it && it.code || '').trim();
+      if (c) m[c] = it;
+    });
+    return m;
+  }
+  function packingMap() {
+    var e = (D().ext) || (window.HSBI_LAST_RAW && window.HSBI_LAST_RAW.ext) || {};
+    var m = {};
+    (Array.isArray(e.item_packing) ? e.item_packing : []).forEach(function (x) {
+      var c = String(x && x.code || '').trim();
+      if (c) m[c] = x;
+    });
+    return m;
+  }
+  function unitOf(l, code, items) {
+    var u = String(l.unit || '').trim();
+    if (u) return u;
+    var it = items[code];
+    if (it) {
+      u = String(it.unit || it.unit1 || '').trim();
+      if (u) return u;
+    }
+    var pk = packingMap()[code];
+    if (pk) {
+      u = String(pk.unit1 || '').trim();
+      if (u) return u;
+    }
+    return '—';
+  }
+  function salesLines(month) {
     var out = [];
+    var items = itemsMap();
     (D().invoices || []).forEach(function (v) {
+      if (month && monthOf(v.date) !== month) return;
       if (!v || v.kind !== 'sale') return;
       (v.lines || []).forEach(function (l) {
         var qty = num(l.qty), price = num(l.price);
-        if (!qty) return;
-        out.push({ month: monthOf(v.date), date: v.date || '', key: String(l.item_code != null ? l.item_code : l.item_name), name: l.item_name || ('صنف ' + (l.item_code || '')), unit: l.unit || '', qty: qty, price: price, value: num(l.total) || qty * price, customer: v.customer_name || '' });
+        if (!qty || !price) return;
+        var key = String(l.item_code != null ? l.item_code : l.item_name);
+        out.push({ month: monthOf(v.date), date: v.date || '', key: key, name: l.item_name || (items[key] && items[key].name) || ('صنف ' + (l.item_code || '')), unit: unitOf(l, key, items), qty: qty, price: price, value: num(l.total) || num(l.line_total) || qty * price, customer: v.customer_name || '' });
       });
     });
     return out;
@@ -44,15 +79,18 @@
     if (window.HSBI_LAST_RAW && window.HSBI_LAST_RAW.ext) return window.HSBI_LAST_RAW.ext;
     return {};
   }
-  function buyLines() {
+  function buyLines(month) {
     var e = extData() || {};
     var rows = Array.isArray(e.buy_invoices) ? e.buy_invoices : [];
+    var items = itemsMap();
     var out = [];
     rows.forEach(function (b) {
+      if (month && monthOf(b.date) !== month) return;
       (b.lines || []).forEach(function (l) {
         var qty = num(l.qty), price = num(l.price);
-        if (!qty) return;
-        out.push({ month: monthOf(b.date), date: b.date || '', key: String(l.item_code != null ? l.item_code : l.item_name), name: l.item_name || ('صنف ' + (l.item_code || '')), unit: l.unit || '', qty: qty, price: price, value: num(l.total) || qty * price, customer: b.supplier_name || '' });
+        if (!qty || !price) return;
+        var key = String(l.item_code != null ? l.item_code : l.item_name);
+        out.push({ month: monthOf(b.date), date: b.date || '', key: key, name: l.item_name || (items[key] && items[key].name) || ('صنف ' + (l.item_code || '')), unit: unitOf(l, key, items), qty: qty, price: price, value: num(l.total) || num(l.line_total) || qty * price, customer: b.supplier_name || '' });
       });
     });
     return out;
@@ -108,10 +146,20 @@
     }
     var sel = host.querySelector('.pl-month');
     var month = (sel && sel.value) || host.dataset.month || ms[0];
+    if (ms.indexOf(month) < 0) month = ms[0];
     host.dataset.month = month;
     var rows = build(lines, month);
     var ovr = overrides()[kind] || {};
-    rows.forEach(function (r) { if (ovr[r.key] != null) { r.manual = ovr[r.key]; } });
+    var packs = packingMap();
+    rows.forEach(function (r) {
+      if (ovr[r.key] != null) r.manual = ovr[r.key];
+      var pk = packs[r.key];
+      if (pk) {
+        if (pk.unit2_sale != null && isFinite(Number(pk.unit2_sale))) r.pack = Number(pk.unit2_sale);
+        else if (pk.pack_factor && r.avg != null) r.pack = r.avg * Number(pk.pack_factor);
+        if (r.unit === '—' && pk.unit1) r.unit = pk.unit1;
+      }
+    });
     var q = ((host.querySelector('.pl-q') || {}).value || '').trim();
     var onlyUp = host.dataset.up === '1';
     var upCount = rows.filter(function (r) { return r.delta != null && r.delta > 0.005; }).length;
