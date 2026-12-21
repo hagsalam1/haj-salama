@@ -166,7 +166,8 @@
     const list=TAB_SECTIONS[tab]||[];
     const target=$(targetId);
     if(!list.length||!target) return false;
-    if(!root.HSBI_HAS_DATA){open('upload');return false;}
+    /* مفيش بيانات: سيب القسم يعرض حالته الفاضية بدل ما يحوّل لشاشة الرفع */
+    if(!root.HSBI_HAS_DATA){target.replaceChildren();return false;}
     if(root.canOpenSection&&!root.canOpenSection(tab)){
       target.replaceChildren();
       const w=node('section',null,'area-block');
