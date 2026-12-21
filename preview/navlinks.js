@@ -18,7 +18,18 @@
     if (!b) return false;
     b.click();
     try { localStorage.setItem(LAST, t); } catch (e) {}
-    try { document.getElementById('t-' + t).scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) {}
+    /* لو القسم لسه مخفي بعد الضغط، بنفتحه إحنا وبنقفل الباقي — التنقل ما يوقفش. */
+    setTimeout(function () {
+      var sec = document.getElementById('t-' + t);
+      if (!sec) return;
+      if (sec.classList.contains('hide') || getComputedStyle(sec).display === 'none') {
+        var secs = document.querySelectorAll('[id^="t-"]');
+        for (var i = 0; i < secs.length; i++) secs[i].classList.add('hide');
+        sec.classList.remove('hide');
+        sec.style.display = '';
+      }
+      try { sec.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) {}
+    }, 60);
     return true;
   }
   function guess(el) {
