@@ -3,7 +3,9 @@
 (function (root) {
   'use strict';
   /* مفتاح واحد للسلوك ده: شغّال على نسخة الاختبار بس، ومقفول في الإنتاج. */
-  const WORKING_COPY_ENABLED = (typeof location !== 'undefined' && /\/preview\//.test(location.pathname)) || window.HSBI_WORKING_COPY === true;
+  /* نسخة العمل شغالة في كل مكان: لو الجهاز فيه نسخة محفوظة، التطبيق يفتح عليها
+     بدل ما يطلب رفع الملف كل مرة. */
+  const WORKING_COPY_ENABLED = true;
   const DB = 'hsbi-working-copy', STORE = 'dataset', KEY = 'current', VERSION = 1;
   const api = {};
 
