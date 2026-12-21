@@ -52,6 +52,8 @@
       const d=date(inv.date);
       if (!d) { out.badDate += inv.lines.length; continue; }
       if (d>cutoff) { out.future += inv.lines.length; continue; }
+      /* الفترة المختارة من مركز التقارير بتحكم الربحية كمان. */
+      if (root.HSBI_PERIOD && !root.HSBI_PERIOD.includes(d)) { out.outOfPeriod=(out.outOfPeriod||0)+inv.lines.length; continue; }
       if (inv.kind !== 'sale' && inv.kind !== 'saleback') { out.otherKind += inv.lines.length; continue; }
       if (!inv.lines.length) continue;
       if (!out.from || d<out.from) out.from=d;
