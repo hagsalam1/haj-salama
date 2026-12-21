@@ -103,15 +103,17 @@
     if (!mv2) {
       out.blocks.cash2 = empty('جدول kazna2 مش موجود في النسخة دي.');
     } else {
-      var rows2 = mv2.rows || [], d2 = [], t2 = 0;
+      var rows2 = mv2.rows || [], d2 = [], t2 = 0, bad2 = 0;
+      var isoDate = function (x) { var t = String(x || '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(t) && Number.isFinite(Date.parse(t + 'T00:00:00Z')) ? t : ''; };
       for (var j = 0; j < rows2.length; j++) {
         var r2 = rows2[j];
-        var dd = String(pick(r2, ['kz_date', 'date']) || '');
-        if (dd) d2.push(dd);
+        var dd = isoDate(pick(r2, ['kz_date', 'date']));
+        if (dd) d2.push(dd); else bad2++;
         t2 += num(pick(r2, ['kz_wared', 'wared', 'cash_in', 'in'])) - num(pick(r2, ['kz_sader', 'sader', 'cash_out', 'out']));
       }
       d2.sort();
-      out.blocks.cash2 = { ok: true, table: mv2.name, rows: rows2.length, first: d2[0] || '', last: d2[d2.length - 1] || '', net: t2 };
+      /* سطور التاريخ فيها غير مقروء = السجل اتقرا غلط، فما نعتمدش عليه. */
+      out.blocks.cash2 = { ok: bad2 < rows2.length && rows2.length > 0, table: mv2.name, rows: rows2.length, unreadable: bad2, first: d2[0] || '', last: d2[d2.length - 1] || '', net: t2 };
     }
 
     /* ---------- أسماء الخزن ---------- */
