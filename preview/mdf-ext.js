@@ -590,6 +590,12 @@
                   const price = rawFloat(rdv, 120, rLen);
                   const lineTotal = rawFloat(rdv, 128, rLen);
                   const qtyBase = rawFloat(rdv, 152, rLen);
+                  /* مرشّحات إضافية للأعمدة اللي البرنامج بيحسب بيها التكلفة والربح:
+                     price_buy وitem_Profit. مش بنعتمد على واحدة منهم غير لما تتأكد
+                     من معادلة الربح نفسها: profit = (price − price_buy) × qty. */
+                  const cand136 = rawFloat(rdv, 136, rLen);
+                  const cand144 = rawFloat(rdv, 144, rLen);
+                  const cand160 = rawFloat(rdv, 160, rLen);
                   const date = readVarSlot(page, sl.sOff, sl.endOff, 0, 'cp1256');
                   const typeRaw = String(readVarSlot(page, sl.sOff, sl.endOff, 3, 'cp1256') || '').trim();
                   const itemName = readVarSlot(page, sl.sOff, sl.endOff, 4, 'cp1256');
@@ -600,7 +606,7 @@
                       : (/buy|شراء/i.test(typeRaw) ? 'buy'
                         : (/sale|بيع/i.test(typeRaw) ? 'sale' : '')));
                   if (invNum > 0) {
-                    invoiceLines.push({ line_id: lineId, num: String(invNum), date, type_raw: typeRaw, kind, supplier_code: supCode, customer_code: custCode, party_code: partyCode, item_code: itemCode, item_name: itemName, unit: unitName, unit_code: unitCode, qty, price, total: lineTotal, qty_base: qtyBase });
+                    invoiceLines.push({ line_id: lineId, num: String(invNum), date, type_raw: typeRaw, kind, supplier_code: supCode, customer_code: custCode, party_code: partyCode, item_code: itemCode, item_name: itemName, unit: unitName, unit_code: unitCode, qty, price, total: lineTotal, qty_base: qtyBase, cand: { d136: cand136, d144: cand144, d160: cand160 } });
                     if (String(invNum) === '19134' && lineDiag.fixtureLines.length < 12) {
                       lineDiag.fixtureLines.push({ number: String(invNum), item_code: itemCode, item_name: itemName, unit: unitName, qty, price, total: lineTotal, qty_base: qtyBase, type: typeRaw });
                     }
@@ -792,6 +798,48 @@
         const s = structuredSuppliers.get(code);
         if (s && (!s.opening || Math.abs(s.opening) < 0.005)) { s.opening = val; s.openingKnown = true; }
       }
+      /* ---------- معايرة التكلفة والربح ----------
+         البرنامج بيخزّن على سطر البيع: price_buy وitem_Profit، والعلاقة بينهم
+         profit = (price − price_buy) × qty. بنجرّب كل الأزواج المرشّحة على سطور البيع
+         الحقيقية، والزوج اللي بيحقق العلاقة على أغلب السطور هو الصح. مفيش تخمين:
+         لو مفيش زوج بيحققها، بنسيب الحقول غير متاحة. */
+      const pbCal = (function () {
+        const sales = lineOut.sale.filter(r => Number.isFinite(r.qty) && r.qty > 0 && Number.isFinite(r.total) && Number.isFinite(r.price) && r.cand);
+        const keys = ['d136', 'd144', 'd160'];
+        const result = { matched: 0, total: sales.length, pb: null, profit: null, confident: false, tried: [] };
+        if (sales.length < 10) return result;
+        const sample = sales.slice(0, Math.min(sales.length, 3000));
+        let best = null;
+        for (const pk of keys) for (const fk of keys) {
+          if (pk === fk) continue;
+          let ok = 0, seen = 0;
+          for (const r of sample) {
+            const pb = r.cand[pk], prof = r.cand[fk];
+            if (!Number.isFinite(pb) || !Number.isFinite(prof)) continue;
+            seen++;
+            const expect = (r.price - pb) * r.qty;
+            if (Math.abs(expect - prof) <= 0.05 + Math.abs(prof) * 1e-6) ok++;
+          }
+          const rate = seen ? ok / seen : 0;
+          result.tried.push({ pb: pk, profit: fk, ok, seen, rate: Math.round(rate * 1000) / 1000 });
+          if (!best || rate > best.rate) best = { pb: pk, profit: fk, ok, seen, rate };
+        }
+        if (best) {
+          result.matched = best.ok; result.pb = best.pb; result.profit = best.profit;
+          result.rate = Math.round(best.rate * 1000) / 1000;
+          result.confident = best.rate >= 0.9 && best.ok >= 10;
+        }
+        return result;
+      })();
+      if (pbCal.confident) {
+        for (const r of lineOut.sale.concat(lineOut.returns || [])) {
+          if (!r.cand) continue;
+          const pb = r.cand[pbCal.pb], prof = r.cand[pbCal.profit];
+          if (Number.isFinite(pb) && pb >= 0) r.price_buy = Math.round(pb * 10000) / 10000;
+          if (Number.isFinite(prof)) r.item_profit = Math.round(prof * 100) / 100;
+        }
+      }
+
       const suppliersList = Array.from(structuredSuppliers.values()).map(s => ({
         code: s.code,
         name: s.name,
@@ -872,6 +920,7 @@
         invoice_lines_layout: { qty: 112, price: 120, total: 128, qty_base: 152, item_code: 24, unit_code: 28, number: 8, line_id: 4, party_code: 16, verify: verify },
         invoice_summary: invSummary,
         item_opening: Object.keys(itemOpening).map(function (k) { return itemOpening[k]; }),
+        price_buy_calibration: pbCal,
         invoice_lines_stats: lineStats,
         invoice_line_fixture: lineDiag.fixture,
         fixture_records: fixtureHits,
