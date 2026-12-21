@@ -11,7 +11,7 @@
     [/مبيعات|بيع|مرتجع/, 'sales'],
     [/خزنة|بنك|شيك/, 'treasury']
   ];
-  function btn(t) { return document.querySelector('.ntab[data-t="' + t + '"]'); }
+  function btn(t) { return document.querySelector('.ntab[data-t="' + t + '"]') || document.querySelector('button[data-t="' + t + '"]') || document.querySelector('[data-t="' + t + '"]'); }
   function go(t) {
     if (!t) return false;
     var b = btn(t);
