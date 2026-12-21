@@ -1084,7 +1084,7 @@ function renderHome(){
   const sh=D.inventory&&D.inventory.shortages?D.inventory.shortages:null;
   const payOK=!!meta.payments_available;
   const cards=[
-    {label:"صافي البيع",value:sumKnown(days.filter(function(d){var k=isoD(d.date);return !k||(k>=_winFrom&&k<=_winTo);}),d=>d.total),sub:((_winFrom&&_winTo)?(_winFrom+" → "+_winTo+" · البيع ناقص المرتجع"):(periodLabel(meta)+" · البيع ناقص المرتجع")),spark:spark(asc.map(function(d){return d.total;}),"#0f3d5c")},
+    {label:"صافي البيع",value:sumKnown(days.filter(function(d){var k=isoD(d.date);return !k||(k>=_winFrom&&k<=_winTo);}),d=>d.total),sub:((_winFrom&&_winTo)?(arDate(_winFrom)+" إلى "+arDate(_winTo)+" · البيع ناقص المرتجع"):(periodLabel(meta)+" · البيع ناقص المرتجع")),spark:spark(asc.filter(function(d){var k=isoD(d.date);return !k||!(_winFrom&&_winTo)||(k>=_winFrom&&k<=_winTo);}).map(function(d){return d.total;}),"#0f3d5c")},
     {label:"أرصدة العملاء",value:debt,sub:book?(book.known+" عميل برصيد محسوب"+(book.unknown?" · "+book.unknown+" رصيدهم غير متاح":"")):"غير متاح"},
     (stockVal!=null?{label:"قيمة المخزون التقديرية",value:stockVal,sub:"الكمية × تكلفة الصنف — تقدير للمقارنة، مش قيمة بيع"}:{label:"قيمة المخزون التقديرية",na:true,sub:"الرصيد × تكلفة الصنف. مش موثوقة: الكميات والوحدات مش متسقة"}),
     (function(){var _in=function(dt){var k=isoD(dt);return !k||!(_winFrom&&_winTo)||(k>=_winFrom&&k<=_winTo);};
