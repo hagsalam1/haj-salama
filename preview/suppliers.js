@@ -31,7 +31,7 @@
       name = String(name || '').replace(/\(مورد\)/g, '').trim();
       var k = key(code, name);
       var it = map.get(k);
-      if (!it) { it = { code: code == null ? '' : String(code).trim(), name: name || ('مورد ' + (code || '')), purchases: 0, paid: 0, rows: 0, sources: {} }; map.set(k, it); }
+      if (!it) { it = { code: code == null ? '' : String(code).trim(), name: name || ('مورد ' + (code || '')), opening: null, purchases: 0, paid: 0, discount: 0, rows: 0, sources: {} }; map.set(k, it); }
       if (!it.name && name) it.name = name;
       it.sources[src] = true;
       return it;
@@ -39,12 +39,16 @@
     var e = ext();
     (Array.isArray(e.suppliers) ? e.suppliers : []).forEach(function (s) {
       if (!s) return;
-      add(s.code != null ? s.code : s.id, s.name || s.supplier_name || s.title, 'table');
+      var it = add(s.code != null ? s.code : s.id, s.name || s.supplier_name || s.title, 'table');
+      /* رصيد أول المدة من جدول الموردين نفسه — مصدر واحد، ومفيش «غير متاح» لو موجود. */
+      var op = (s.opening != null) ? Number(s.opening) : (s.balance != null ? Number(s.balance) : null);
+      if (op != null && isFinite(op)) it.opening = op;
     });
     buyRows().forEach(function (b) {
       var it = add(b.supplier_code, b.supplier_name, 'buy');
       it.purchases += num(b.creditor != null ? b.creditor : b.total);
       it.paid += num(b.debtor != null ? b.debtor : b.paid);
+      it.discount += num(b.discount);
       it.rows += 1;
     });
     (D().customers || []).forEach(function (c) {
@@ -52,7 +56,8 @@
     });
     var out = [];
     map.forEach(function (v) {
-      v.balance = v.purchases - v.paid;
+      /* رصيد المورد = افتتاحي + مشتريات − مدفوع − خصم. */
+      v.balance = num(v.opening) + v.purchases - v.paid - v.discount;
       out.push(v);
     });
     out.sort(function (a, b) { return b.balance - a.balance || String(a.name).localeCompare(String(b.name), 'ar'); });
@@ -64,13 +69,22 @@
       if (code) return String(b.supplier_code == null ? '' : b.supplier_code).trim() === String(code).trim();
       return String(b.supplier_name || '').replace(/\(مورد\)/g, '').trim() === String(name || '').trim();
     }).slice().sort(function (x, y) { return String(x.date || '').localeCompare(String(y.date || '')) || (num(x.id) - num(y.id)); });
-    var run = 0;
-    return rows.map(function (b) {
+    /* رصيد أول المدة أول سطر، وبعده كل حركة (مشتريات دائن · مدفوع مدين · خصم مدين). */
+    var sup = suppliers().filter(function (x) {
+      if (code) return String(x.code).trim() === String(code).trim();
+      return String(x.name || '').trim() === String(name || '').replace(/\(مورد\)/g, '').trim();
+    })[0];
+    var run = sup && sup.opening != null ? num(sup.opening) : 0;
+    var outRows = [];
+    if (sup && sup.opening != null) outRows.push({ opening: true, number: '', date: '', credit: null, debit: null, discount: null, balance: run, label: 'رصيد أول المدة' });
+    rows.forEach(function (b) {
       var credit = num(b.creditor != null ? b.creditor : b.total);
-      var debit = num(b.debtor != null ? b.debtor : b.paid);
-      run += credit - debit;
-      return { number: b.number || String(b.id || ''), date: b.date || '', credit: credit, debit: debit, balance: run };
+      var debit = num(b.debit != null ? b.debit : (b.debtor != null ? b.debtor : b.paid));
+      var disc = num(b.discount);
+      run += credit - debit - disc;
+      outRows.push({ number: b.number || String(b.id || ''), date: b.date || '', credit: credit, debit: debit, discount: disc, balance: run });
     });
+    return outRows;
   }
 
   function badge(bal) {
@@ -120,10 +134,12 @@
       '<div><span>إجمالي المدفوع</span><b>' + money(paid) + '</b></div>' +
       '<div><span>الرصيد الجاري</span><b>' + money(bal) + '</b></div></div>' +
       (rows.length ? '<div class="sup-st-rows">' + rows.map(function (r) {
-        return '<div class="sup-row"><span class="sup-row-n">فاتورة ' + esc(r.number) + '</span>' +
+        var nm = r.opening ? 'رصيد أول المدة' : ('فاتورة ' + esc(r.number));
+        var disc = (!r.opening && r.discount) ? (' <small class="sup-disc">خصم ' + money(r.discount) + '</small>') : '';
+        return '<div class="sup-row"><span class="sup-row-n">' + nm + disc + '</span>' +
           '<span class="sup-row-d">' + esc(r.date) + '</span>' +
-          '<span class="sup-row-v">' + money(r.credit) + '</span>' +
-          '<span class="sup-row-v">' + money(r.debit) + '</span>' +
+          '<span class="sup-row-v">' + (r.credit == null ? '—' : money(r.credit)) + '</span>' +
+          '<span class="sup-row-v">' + (r.debit == null ? '—' : money(r.debit)) + '</span>' +
           '<span class="sup-row-b">' + money(r.balance) + '</span></div>';
       }).join('') + '</div>' : '<p class="hint">مفيش حركات شراء مسجلة للمورد ده.</p>');
     var close = document.getElementById('supClose');
