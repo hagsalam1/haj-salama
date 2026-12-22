@@ -35,7 +35,15 @@
     sdk = { app: app, au: au, fs: fs, instance: a };
     auth = au.getAuth(a);
     db = fs.getFirestore(a);
-    au.onAuthStateChanged(auth, function (u) { user = u; render(); });
+    au.onAuthStateChanged(auth, function (u) {
+      user = u; render();
+      if (u) {
+        profile().then(function (p) {
+          var st = p && !p._error ? (p.status || (p.active === true ? 'approved' : 'pending')) : 'pending';
+          if (st === 'approved' && document.getElementById('view-test-x') && document.getElementById('view-test-x').classList.contains('active')) goHome();
+        });
+      }
+    });
     return sdk;
   }
   function say(msg) { var el = $('hsxTestMsg'); if (el) el.textContent = msg; }
@@ -89,10 +97,14 @@
         await load();
         if (kind === 'up') {
           var r = await sdk.au.createUserWithEmailAndPassword(auth, c.email, c.pass);
-          say('الحساب اتعمل: ' + r.user.email + ' — هتلاقيه «بانتظار الموافقة» لحد ما المالك يفعّله.');
+          say('الحساب اتعمل: ' + r.user.email + ' — بانتظار موافقة المالك.');
         } else {
-          var s = await sdk.au.signInWithEmailAndPassword(auth, c.email, c.pass);
-          say('دخلت: ' + s.user.email);
+          var s2 = await sdk.au.signInWithEmailAndPassword(auth, c.email, c.pass);
+          var pr = await profile();
+          var st = pr && !pr._error ? (pr.status || (pr.active === true ? 'approved' : 'pending')) : (pr && pr._error ? 'error' : 'pending');
+          if (st === 'approved') { say('دخلت: ' + s2.user.email); goHome(); return; }
+          if (st === 'error') { say('دخلت، بس مش قادر أقرأ الصلاحيات: ' + pr._error); return; }
+          say('دخلت: ' + s2.user.email + ' — الحساب لسه بانتظار موافقة المالك، مش هيفتح الرئيسية لحد ما يتفعّل.');
         }
       } catch (e) {
         var m = e && e.code || '';
@@ -110,6 +122,12 @@
     if (upBtn) upBtn.onclick = function () { run('up'); };
   }
 
+  function goHome() {
+    var ui = root.HSBI_UI;
+    if (ui && typeof ui.go === 'function') { try { ui.go('home'); return; } catch (e) {} }
+    var b = document.querySelector('[data-go="home"]');
+    if (b) b.click();
+  }
   function showTest() {
     var v = document.getElementById('view-test-x');
     if (!v) {
@@ -149,6 +167,10 @@
   function init() {
     badge('نسخة اختبار · ' + cfg.projectId);
     addEntry();
+    /* المنصة تفتح على شاشة الدخول، وبعد الدخول على الرئيسية. */
+    load().then(function () {
+      if (!user) showTest();
+    }).catch(function () { showTest(); });
     var n = 0;
     (function loop() { addEntry(); if (n++ < 20) setTimeout(loop, 300); })();
     load().then(function () {
