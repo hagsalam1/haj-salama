@@ -184,6 +184,76 @@
     return '';
   }
 
+
+  /* ===== سطور جدول invoice =====
+     خريطة الأعمدة الحقيقية (من برنامج حساباتي نفسه — 39 عمودًا: 18 ثابت + 21 نص):
+     ثابت (من بداية البيانات بعد ترويسة السجل): invoice_id@0 · store_cod@4 · supplier_cod@8 ·
+     customer_cod@12 · delegate_cod@16 · item_cod@20 · branch_cod@24 · link_buy@28 · link_sale@32 ·
+     fifo@36 · syanh1@40 · syanh2@44 · tored@48 · wazn@56 · ksm2@64 · point@72 · avg_buyprice@80 ·
+     ex_datetime@88 (96 بايت).
+     نص (بالترتيب): invoice_number · invoice_date · sale_type · invoice_type · item_name ·
+     item_unit · item_quantity · item_price · item_total · price_buy · item_Profit · item_in ·
+     item_oute · item_categorey · color · size · username · ksm · Expiration · Extra · itemNotes.
+     الأرقام في هذا الجدول نصوص (nvarchar) والبرنامج بيحوّلها float — فبنقراها نص ونحوّلها.
+     الصفوف اللي status & 0x10 = forwarded stub لسطر اتنقل لصفحة تانية — بتتفلتر. */
+  const LINE_VAR_COLS = ['invoice_number', 'invoice_date', 'sale_type', 'invoice_type', 'item_name', 'item_unit', 'item_quantity', 'item_price', 'item_total', 'price_buy', 'item_Profit', 'item_in', 'item_oute', 'item_categorey', 'color', 'size', 'username', 'ksm', 'Expiration', 'Extra', 'itemNotes'];
+  const LINE_FIXED_COLS = 18;
+  function arabicNum(v) {
+    var t = String(v == null ? '' : v).trim();
+    if (!t) return null;
+    t = t.replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+         .replace(/[\u06F0-\u06F9]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); })
+         .replace(/[\u066B]/g, '.').replace(/,/g, '.');
+    var n = Number(t);
+    return Number.isFinite(n) ? n : null;
+  }
+  function decodeLineRow(page, sOff, endOff) {
+    var len = endOff - sOff;
+    if (len < 44) return null;
+    var dv = new DataView(page.buffer, page.byteOffset + sOff, len);
+    var statusA = page[sOff];
+    var fl = dv.getUint16(2, true);
+    if (fl < 40 || fl + 4 > len) return null;
+    var nc = dv.getUint16(fl, true);
+    if (!(nc >= 20 && nc <= 64)) return null;
+    var bmLen = Math.ceil(nc / 8);
+    var bmAt = fl + 2;
+    var nvarAt = bmAt + bmLen;
+    if (nvarAt + 2 > len) return null;
+    var nvar = dv.getUint16(nvarAt, true);
+    if (nvar > 40 || nvarAt + 2 + 2 * nvar > len) return null;
+    var offsAt = nvarAt + 2;
+    var dataStart = offsAt + 2 * nvar;
+    var intAt = function (o) { try { return (4 + o + 4 <= len) ? dv.getInt32(4 + o, true) : null; } catch (e) { return null; } };
+    var vals = [];
+    var vi = 0;
+    for (var ord = 0; ord < nc; ord++) {
+      var isNull = (page[sOff + bmAt + (ord >> 3)] >> (ord & 7)) & 1;
+      if (ord < LINE_FIXED_COLS) continue;
+      if (isNull) continue;
+      if (vi >= nvar) break;
+      var vend = dv.getUint16(offsAt + 2 * vi, true) & 0x7FFF;
+      var from = vi ? (dv.getUint16(offsAt + 2 * (vi - 1), true) & 0x7FFF) : dataStart;
+      var txt = '';
+      if (vend > from && vend <= len && from >= 0) {
+        try { txt = cleanText(decodeBytes(page.subarray(sOff + from, sOff + vend), 'cp1256')); } catch (e) { txt = ''; }
+      }
+      vals[ord - LINE_FIXED_COLS] = txt;
+      vi++;
+    }
+    var get = function (i) { var v = vals[i]; return v == null ? '' : String(v).trim(); };
+    return {
+      forwarded: !!(statusA & 0x10),
+      line_id: intAt(0), store_cod: intAt(4), supplier_cod: intAt(8), customer_cod: intAt(12),
+      delegate_cod: intAt(16), item_cod: intAt(20), branch_cod: intAt(24),
+      number: get(0), date: get(1), sale_type: get(2), invoice_type: get(3),
+      item_name: get(4), unit: get(5),
+      qty: arabicNum(get(6)), price: arabicNum(get(7)), total: arabicNum(get(8)), price_buy: arabicNum(get(9)),
+      item_in: arabicNum(get(11)), item_oute: arabicNum(get(12)),
+      notes: get(20)
+    };
+  }
+
   function rawFloat(dv, off, maxLen) {
     if (off + 8 > maxLen) return null;
     const v = dv.getFloat64(off, true);
@@ -615,57 +685,36 @@
                 }
               }
             } else if (tname === 'invoice') {
-              /* جدول invoice = سطور الفواتير. التخطيط اتأكد من 15 سجل حقيقي (منهم فاتورة 19134):
-                 معرّف السطر int32@4 · رقم الفاتورة int32@8 · كود العميل/المورد int32@16 ·
-                 كود الصنف int32@24 · كود الوحدة int32@28 ·
-                 الكمية double@112 · السعر double@120 · إجمالي السطر double@128 · الكمية بالوحدة الأساسية double@152.
-                 السلوتات: 0 التاريخ · 3 النوع (sale/buy/رصيد افتتاحي) · 4 اسم الصنف · 5 اسم الوحدة.
-                 اختبار القبول: فاتورة 19134 = 7 سطور مجموعها 6476.25 بالظبط. */
+              /* سطور الفواتير من خريطة الأعمدة الحقيقية (نص + ثابت) — مش من ميتاداتا الجدول. */
               const rLen = sl.endOff - sl.sOff;
               lineDiag.seen++;
-              if (rLen < 168) { lineDiag.short++; if (lineDiag.shortSamples.length < 6) lineDiag.shortSamples.push({ why: 'rLen', rLen }); }
+              const row = decodeLineRow(page, sl.sOff, sl.endOff);
+              if (!row) { lineDiag.short++; if (lineDiag.shortSamples.length < 6) lineDiag.shortSamples.push({ why: 'decode', rLen }); }
+              else if (row.forwarded) { lineDiag.forwarded = (lineDiag.forwarded || 0) + 1; }
+              else if (!row.number) { lineDiag.noNum++; }
               else {
-                const rdv = new DataView(page.buffer, page.byteOffset + sl.sOff, rLen);
-                const fixedLen = rdv.getUint16(2, true);
-                if (fixedLen < 168) { lineDiag.short++; if (lineDiag.shortSamples.length < 6) lineDiag.shortSamples.push({ why: 'fixedLen', rLen, fixedLen }); }
-                else {
-                  const lineId = rdv.getInt32(4, true);
-                  const invNum = rdv.getInt32(8, true);
-                  const partyCode = rdv.getInt32(16, true);
-                  const itemCode = rdv.getInt32(24, true);
-                  const unitCode = rdv.getInt32(28, true);
-                  /* أسماء الأعمدة الحقيقية من كتالوج القاعدة: supplier_cod ثم customer_cod.
-                     في سطور الشراء الطرف هو المورد (@12)، وفي البيع هو العميل (@16). */
-                  const supCode = rdv.getInt32(12, true);
-                  const custCode = rdv.getInt32(16, true);
-                  const qty = rawFloat(rdv, 112, rLen);
-                  const price = rawFloat(rdv, 120, rLen);
-                  const lineTotal = rawFloat(rdv, 128, rLen);
-                  const qtyBase = rawFloat(rdv, 152, rLen);
-                  /* مرشّحات إضافية للأعمدة اللي البرنامج بيحسب بيها التكلفة والربح:
-                     price_buy وitem_Profit. مش بنعتمد على واحدة منهم غير لما تتأكد
-                     من معادلة الربح نفسها: profit = (price − price_buy) × qty. */
-                  const cand136 = rawFloat(rdv, 136, rLen);
-                  const cand144 = rawFloat(rdv, 144, rLen);
-                  const cand160 = rawFloat(rdv, 160, rLen);
-                  const date = readVarSlot(page, sl.sOff, sl.endOff, 0, 'cp1256');
-                  const typeRaw = String(readVarSlot(page, sl.sOff, sl.endOff, 3, 'cp1256') || '').trim();
-                  const itemName = readVarSlot(page, sl.sOff, sl.endOff, 4, 'cp1256');
-                  const unitName = readVarSlot(page, sl.sOff, sl.endOff, 5, 'cp1256');
-                  const isOpening = typeRaw.indexOf('رصيد افتتاحي') >= 0;
-                  const kind = isOpening ? 'opening'
-                    : (/back|مرتجع|رد/i.test(typeRaw) ? 'return'
-                      : (/buy|شراء/i.test(typeRaw) ? 'buy'
-                        : (/sale|بيع/i.test(typeRaw) ? 'sale' : '')));
-                  if (invNum > 0) {
-                    if (invoiceLines.length < MAX_INVOICE_LINES) invoiceLines.push({ line_id: lineId, num: String(invNum), date, type_raw: typeRaw, kind, supplier_code: supCode, customer_code: custCode, party_code: partyCode, item_code: itemCode, item_name: itemName, unit: unitName, unit_code: unitCode, qty, price, total: lineTotal, qty_base: qtyBase, cand: { d136: cand136, d144: cand144, d160: cand160 } });
-                    else linesOverCap = true;
-                    if (String(invNum) === '19134' && lineDiag.fixtureLines.length < 12) {
-                      lineDiag.fixtureLines.push({ number: String(invNum), item_code: itemCode, item_name: itemName, unit: unitName, qty, price, total: lineTotal, qty_base: qtyBase, type: typeRaw });
-                    }
-                  } else lineDiag.noNum++;
-                  if (lineDiag.sampleOk.length < 3) lineDiag.sampleOk.push({ number: String(invNum), date, type: typeRaw, item: itemName, unit: unitName, qty, price, total: lineTotal });
+                const typeRaw = String(row.invoice_type || row.sale_type || '').trim().toLowerCase();
+                const kind = /saleback/.test(typeRaw) ? 'return'
+                  : (/buyback/.test(typeRaw) ? 'buyback'
+                    : (/buy/.test(typeRaw) ? 'buy'
+                      : (/sale/.test(typeRaw) ? 'sale'
+                        : (/رصيد افتتاحي|opening/.test(typeRaw) ? 'opening' : typeRaw))));
+                if (invoiceLines.length < MAX_INVOICE_LINES) {
+                  invoiceLines.push({
+                    line_id: row.line_id, num: String(row.number), date: row.date, type_raw: row.invoice_type || row.sale_type, kind,
+                    supplier_code: row.supplier_cod, customer_code: row.customer_cod,
+                    party_code: (kind === 'buy' || kind === 'buyback') ? row.supplier_cod : row.customer_cod,
+                    item_code: row.item_cod, item_name: row.item_name, unit: row.unit,
+                    qty: row.qty, price: row.price, total: row.total, price_buy: row.price_buy,
+                    qty_base: (row.item_in != null && row.item_in !== 0) ? row.item_in : (row.item_oute != null ? row.item_oute : row.qty),
+                    in_qty: row.item_in, out_qty: row.item_oute, branch_cod: row.branch_cod, store_cod: row.store_cod,
+                    line_notes: row.notes
+                  });
+                } else linesOverCap = true;
+                if (String(row.number) === '19134' && lineDiag.fixtureLines.length < 12) {
+                  lineDiag.fixtureLines.push({ number: String(row.number), item_code: row.item_cod, item_name: row.item_name, unit: row.unit, qty: row.qty, price: row.price, total: row.total, type: row.invoice_type });
                 }
+                if (lineDiag.sampleOk.length < 3) lineDiag.sampleOk.push({ number: String(row.number), date: row.date, type: row.invoice_type, item: row.item_name, unit: row.unit, qty: row.qty, price: row.price, total: row.total });
               }
             }
             const texts = parseRecordStrings(page, sl.sOff, sl.endOff);
