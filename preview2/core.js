@@ -1988,9 +1988,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     var cc = catalogCost();
     var cost = 0, noCost = 0, covered = 0;
     var cov = { lines: 0, purchase: 0, estimated: 0, catalog: 0, noCost: 0, unitMismatch: 0, baseUnit: 0, suspicious: 0 };
+    /* الكمية = qty السطر زي ما هي. تكلفة الكتالوج على نفس أساس وحدة البيع،
+       فاستخدام qty_base (وحدة أساس مختلفة) بيضاعف التكلفة 10-12 مرة. */
     saleLines.forEach(function (r) {
       cov.lines++;
-      var q = num(r.qty_base != null ? r.qty_base : r.qty);
+      var q = num(r.qty);
       var c = cc[String(r.item_code == null ? '' : r.item_code).trim()];
       if (c == null) { cov.noCost++; noCost += q; return; }
       var lineCost = q * c;
@@ -2000,7 +2002,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       cost += lineCost; cov.catalog++; covered += q;
     });
     retLines.forEach(function (r) {
-      var q = num(r.qty_base != null ? r.qty_base : r.qty);
+      var q = num(r.qty);
       var c = cc[String(r.item_code == null ? '' : r.item_code).trim()];
       if (c != null) cost -= q * c;
     });
