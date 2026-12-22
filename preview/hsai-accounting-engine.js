@@ -73,15 +73,14 @@
       var k = normCode(v.customer_code);
       if (!k) return;
       var m = moveByCode.get(k);
-      if (!m) { m = { sales: 0, returns: 0, invPaid: 0, receipts: 0, count: 0, lastDate: '', firstDate: '', debit: 0, credit: 0 }; moveByCode.set(k, m); }
-      /* مصدر واحد للحساب: ممنوع استبدال debtor/creditor بـ total. لو مش مسجّل → الحركة غير مكتملة. */
-      var d = v.debtor != null ? num(v.debtor) : null;
-      var cr = v.creditor != null ? num(v.creditor) : null;
-      if (d == null || cr == null) { m.incomplete = true; return; }
-      m.debit += d;
-      m.credit += cr;
-      if (v.kind === 'sale') { m.sales += d; m.invPaid += cr; m.count++; }
-      else { m.returns += cr || num(v.total); }
+      if (!m) { m = { sales: 0, returns: 0, invPaid: 0, receipts: 0, count: 0, lastDate: '', firstDate: '', debit: 0, credit: 0, incomplete: false }; moveByCode.set(k, m); }
+      var d = (v.debtor != null && isFinite(Number(v.debtor))) ? Number(v.debtor) : null;
+      var cr = (v.creditor != null && isFinite(Number(v.creditor))) ? Number(v.creditor) : null;
+      if (d == null || cr == null) m.incomplete = true;
+      m.debit += d || 0;
+      m.credit += cr || 0;
+      if (v.kind === 'sale') { m.sales += num(v.total); m.invPaid += cr || 0; m.count++; }
+      else { m.returns += num(v.total); }
       if (v.date) {
         if (!m.lastDate || v.date > m.lastDate) m.lastDate = v.date;
         if (!m.firstDate || v.date < m.firstDate) m.firstDate = v.date;
@@ -93,7 +92,7 @@
       var k = normCode(p.customer_code);
       if (!k) return;
       var m = moveByCode.get(k);
-      if (!m) { m = { sales: 0, returns: 0, invPaid: 0, receipts: 0, count: 0, lastDate: '', firstDate: '', debit: 0, credit: 0 }; moveByCode.set(k, m); }
+      if (!m) { m = { sales: 0, returns: 0, invPaid: 0, receipts: 0, count: 0, lastDate: '', firstDate: '', debit: 0, credit: 0, incomplete: false }; moveByCode.set(k, m); }
       var amt = num(p.amount);
       m.receipts += amt;
       m.credit += amt;
@@ -108,7 +107,7 @@
       var code = normCode(c && c.code);
       if (!code || seen.has(code)) return;
       seen.add(code);
-      var m = moveByCode.get(code) || { sales: 0, returns: 0, invPaid: 0, receipts: 0, count: 0, lastDate: '', firstDate: '', debit: 0, credit: 0 };
+      var m = moveByCode.get(code) || { sales: 0, returns: 0, invPaid: 0, receipts: 0, count: 0, lastDate: '', firstDate: '', debit: 0, credit: 0, incomplete: false };
       var isCash = isCashCustomer(c);
       var opening = null, closing = null, complete = false;
 
@@ -119,13 +118,13 @@
           if (acc && acc.closing != null) { closing = round2(acc.closing); complete = true; }
         } catch (e) {}
       }
-      /* الرصيد الجاري بييجي من HSBI_ACCOUNTS.account بس — مفيش حساب محلي بديل. */
       if (!complete && codeCounts.get(code) === 1 && openByCode.has(code) && !dupOpen.has(code) && openByCode.get(code) != null) {
+        /* عرض فقط — الرصيد الجاري لا يُحسب هنا، مصدره HSBI_ACCOUNTS فقط */
         opening = round2(openByCode.get(code));
       }
+      if (m.incomplete) complete = false;
 
       if (!isCash) {
-        if (m.incomplete) complete = false;
         if (complete && closing != null) {
           completeCount++;
           totalOpening += opening || 0;
@@ -160,7 +159,6 @@
     return {
       rows: rows,
       totalOpening: round2(totalOpening),
-      /* الإجمالي «غير متاح» لو مفيش ولا عميل رصيده معروف، و«جزئي» لو فيه مجهولين. */
       totalClosing: completeCount ? round2(totalClosing) : null,
       completeCount: completeCount,
       partial: unknownCount > 0,
