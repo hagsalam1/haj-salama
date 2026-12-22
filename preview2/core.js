@@ -860,7 +860,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     for(const v of (ix.byCust.get(key)||[])){
       if(isOpeningRow(v))continue;
       const isRet=v.kind==='saleback';
-      const debit=isRet?0:num(v.total!=null?v.total:v.debtor);
+      /* المدين = debtor زي كارت العميل بالحرف (مش total: الفرق بينهم خصم/زيادة
+         بيخلّي آخر رصيد في الكشف يخالف الكارت). */
+      const debit=isRet?0:(num(v.debtor)!=null?num(v.debtor):num(v.total));
       const credit=isRet?num(v.total!=null?v.total:v.debtor):(num(v.creditor)==null?0:num(v.creditor));
       out.push({date:iso(v.date)||'',type:v.kind,number:String(v.number),debit:debit==null?null:round(debit),credit:credit==null?null:round(credit),note:String(v.notes||'').trim(),invoice:v});
     }
