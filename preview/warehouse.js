@@ -123,13 +123,16 @@
     return { qty: q, ok: false, unit: unit || '—' };
   }
   function totals(list) {
-    var q = 0, v = 0, missingValue = 0, unconvertible = 0, baseUnits = {};
+    var q = 0, v = 0, missingValue = 0, unconvertible = 0, baseUnits = {}, byUnit = {};
     list.forEach(function (r) {
       if (num(r.qty) > 0) {
         var b = baseQty(r);
         q += b.qty;
         if (!b.ok) unconvertible++;
-        baseUnits[String(b.unit)] = true;
+        var u = String(b.unit || 'بدون وحدة');
+        baseUnits[u] = true;
+        /* كيلو + كرتونة + كيس مش رقم واحد. بنجمع كل وحدة لوحدها. */
+        byUnit[u] = Math.round(((byUnit[u] || 0) + b.qty) * 1000) / 1000;
       }
       if (r.value == null || !isFinite(r.value)) missingValue++;
       else v += r.value;
@@ -138,11 +141,21 @@
     var valueOk = missingValue === 0;
     var qtyNote = unconvertible ? (unconvertible + ' صنف وحدته مش قابلة للتحويل') : (unitCount > 1 ? 'أكثر من وحدة أساسية في نفس القسم' : '');
     return {
-      qty: q, unitCount: unitCount, unconvertible: unconvertible,
+      qty: q, unitCount: unitCount, unconvertible: unconvertible, byUnit: byUnit,
       value: valueOk ? v : null,
       reason: !valueOk ? (missingValue + ' صنف بدون تكلفة مسجّلة') : '',
       qtyNote: qtyNote
     };
+  }
+
+  /* الكمية: لو الوحدات مختلفة بنكتب كل وحدة لوحدها — ممنوع نجمع كيلو مع كرتونة. */
+  function qtyLine(t) {
+    var units = Object.keys(t.byUnit || {});
+    if (units.length > 1 || t.unconvertible) {
+      if (!units.length) return 'مفيش كمية موجبة في القسم ده';
+      return 'الكمية لكل وحدة: ' + units.sort().map(function (u) { return qty(t.byUnit[u]) + ' ' + esc(u); }).join(' · ');
+    }
+    return 'إجمالي الكمية: ' + qty(t.qty) + (units.length === 1 ? ' ' + esc(units[0]) : '');
   }
 
   function itemCard(r, sec) {
@@ -156,8 +169,13 @@
   function openItem(code) {
     var box = document.getElementById('whDetail');
     if (!box) return;
-    var b = balances();
-    var r = b.ok ? b.rows.filter(function (x) { return String(x.code) === String(code); })[0] : null;
+    /* الكارت اللي اتضغط عليه جه من buckets()، فالتفصيل لازم يقرا من نفس المصدر —
+       مش من balances() اللي ممكن يكون مصدر تاني بأرقام تانية. */
+    var b = buckets(), r = null;
+    ['missing', 'neg', 'stale', 'rest'].forEach(function (k) {
+      (b[k] || []).forEach(function (x) { if (!r && String(x.code) === String(code)) r = x; });
+    });
+    if (!r) { var bb = balances(); if (bb.ok) r = bb.rows.filter(function (x) { return String(x.code) === String(code); })[0]; }
     if (!r) return;
     var mv = movements().filter(function (m) { return m.code === String(code); }).slice(0, 12);
     box.hidden = false;
@@ -223,7 +241,7 @@
       '<div class="sales-search"><input type="search" class="wh-q" placeholder="دوّر على صنف جوه المخازن" value="' + esc(q) + '" maxlength="60" aria-label="بحث في المخازن"></div>' +
       (sec !== 'move' && catNames.length > 1 ? '<select class="wh-cat"><option value="">كل الأنواع</option>' + catNames.map(function (c) { return '<option value="' + esc(c) + '"' + (c === pickCat ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>' : '') +
       '<p class="wh-note">' + (sec === 'neg' ? ('أصناف اتباعت أو اتصرفت من غير شراء مقابل (مفيش شراء مسجل أو شراء متأخر). الكميات دي مش داخلة في إجمالي الكمية والقيمة. ') : sec === 'missing' ? 'أصناف كميتها صفر أو تحت الحد الأدنى. ' : sec === 'stale' ? 'أصناف ليها رصيد ومفيش حركة من ' + STALE_DAYS + ' يوم أو أكتر (آخر تاريخ في النسخة ' + esc(b.ref) + '). ' : sec === 'rest' ? 'كل الأصناف اللي ليها رصيد. ' : 'آخر الحركات (شراء/بيع) بالتاريخ. ') +
-      (sec === 'move' ? '' : ('عدد: ' + view.length + ' · إجمالي الكمية (بالوحدة الأساسية، الموجب بس): ' + qty(t.qty) + (t.qtyNote ? ' — ' + t.qtyNote : '') + ' · القيمة: ' + (t.value == null ? 'غير متاح (' + t.reason + ')' : money(t.value)) + (b.neg.length ? ' · مستثنى: ' + b.neg.length + ' صنف برصيد سالب' : ''))) + '</p>' +
+      (sec === 'move' ? '' : ('عدد: ' + view.length + ' · ' + qtyLine(t) + (t.qtyNote ? ' — ' + t.qtyNote : '') + ' · القيمة: ' + (t.value == null ? 'غير متاح (' + t.reason + ')' : money(t.value)) + (b.neg.length ? ' · مستثنى: ' + b.neg.length + ' صنف برصيد سالب' : ''))) + '</p>' +
       (sec === 'move'
         ? '<div class="wh-mvs">' + (mvView.length ? mvView.map(function (m) {
             return '<div class="wh-mv"><span>' + esc(m.date) + '</span><span class="wh-mv-n">' + esc(m.name) + '</span><span>' + esc(m.kind || '—') + '</span><span>' + qty(m.qty) + ' ' + esc(m.unit) + '</span></div>';
