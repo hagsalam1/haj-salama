@@ -3427,3 +3427,128 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.HSBAK = api;
 })(typeof window !== 'undefined' ? window : globalThis);
+
+/* ===== تحويل ملف .bak إلى جداول المنصة (HSBI_BAK_TO_RAW) =====
+   بياخد ناتج مستخرج MDF (HSBI_MDF_EXT) ويبني نفس شكل الجداول اللي shape() بتفهمه:
+   invoices / customers / items / openings / payments + ext.
+   كل رقم هنا جاي من حقل مسمّى في المستخرج. أي جزء مش موجود بيتسجل في report.missing
+   وبيظهر في الشاشة — مفيش صفر صامت. */
+(function (root) {
+  'use strict';
+  function n(v) { var x = Number(v); return isFinite(x) ? x : null; }
+  function code(v) { return v == null ? '' : String(v).trim(); }
+
+  function toRaw(ex, filename) {
+    ex = ex || {};
+    var report = { file: filename || '', tables: ex.totalTables || 0, invoices: 0, lines: 0, customers: 0, items: 0, openings: 0, payments: 0, suppliers: 0, missing: [], notes: [] };
+    var raw = { meta: { source: filename || (ex.meta && ex.meta.source) || 'ملف .bak', day: (ex.meta && ex.meta.day) || '' }, ext: ex };
+
+    /* 1) رؤوس الفواتير */
+    var invs = [];
+    (ex.sale_invoices || []).forEach(function (h) {
+      if (!h || h.number == null) return;
+      var back = /back|return|مرتجع/i.test(String(h.type_label || h.type || ''));
+      invs.push({
+        number: code(h.number), date: h.date || '', kind: back ? 'saleback' : 'sale',
+        customer_code: code(h.customer_code), customer_name: h.customer_name || '',
+        total: n(h.total), discount: n(h.discount), debtor: n(h.debtor), creditor: n(h.creditor),
+        is_opening_row: !!h.is_opening_row, lines: []
+      });
+    });
+    (ex.buy_invoices || []).forEach(function (h) {
+      if (!h || h.number == null) return;
+      invs.push({
+        number: code(h.number), date: h.date || '', kind: 'purchase',
+        supplier_code: code(h.supplier_code || h.customer_code), supplier_name: h.supplier_name || h.customer_name || '',
+        total: n(h.total), discount: n(h.discount), debtor: n(h.debtor), creditor: n(h.creditor),
+        is_opening_row: !!h.is_opening_row, lines: []
+      });
+    });
+
+    /* 2) سطور الفواتير — بتتعلق بالرأس بنفس النوع والرقم */
+    var byKey = new Map();
+    invs.forEach(function (v) { byKey.set(v.kind + '|' + v.number, v); });
+    var L = ex.invoice_lines || {};
+    function attach(list, kind) {
+      (list || []).forEach(function (r) {
+        if (!r) return;
+        var num = code(r.num != null ? r.num : r.number);
+        var k = kind + '|' + num;
+        var head = byKey.get(k);
+        var line = {
+          item_code: code(r.item_code), item_name: r.item_name || '', unit: r.unit || '',
+          qty: n(r.qty), price: n(r.price), total: n(r.total)
+        };
+        if (head) { head.lines.push(line); report.lines++; }
+      });
+    }
+    attach(L.sale, 'sale');
+    attach(L.returns, 'saleback');
+    attach(L.buy, 'purchase');
+    raw.invoices = invs;
+    report.invoices = invs.length;
+
+    /* 3) أرصدة أول المدة: من سطور الافتتاحي في جدول الحركة */
+    var openings = [];
+    (L.opening || []).forEach(function (r) {
+      if (!r) return;
+      var c = code(r.customer_code != null ? r.customer_code : r.party_code);
+      var amt = n(r.total != null ? r.total : (n(r.qty) != null && n(r.price) != null ? n(r.qty) * n(r.price) : null));
+      if (!c || amt == null) return;
+      openings.push({ customer_code: c, amount: amt });
+    });
+    raw.openings = openings;
+    report.openings = openings.length;
+
+    /* 4) العملاء: كل الأطراف اللي ظهرت في فواتير البيع والافتتاحي */
+    var cust = new Map();
+    function addCust(c, name) {
+      c = code(c);
+      if (!c || c === '0') return;
+      var cur = cust.get(c) || { code: c, name: '' };
+      if (!cur.name && name) cur.name = name;
+      cust.set(c, cur);
+    }
+    invs.forEach(function (v) { if (v.kind !== 'purchase') addCust(v.customer_code, v.customer_name); });
+    openings.forEach(function (o) { addCust(o.customer_code, ''); });
+    raw.customers = Array.from(cust.values());
+    report.customers = raw.customers.length;
+
+    /* 5) الموردين */
+    raw.suppliers = (ex.suppliers || []).map(function (s) {
+      return { code: code(s.code), name: s.name || '', balance: n(s.balance != null ? s.balance : s.total) };
+    });
+    report.suppliers = raw.suppliers.length;
+
+    /* 6) الأصناف: من جدول الأصناف اللي المستخرج بيقراه */
+    raw.items = (ex.item_prices || []).map(function (it) {
+      return {
+        code: code(it.code), name: it.name || '', unit: it.unit1 || it.unit2 || '',
+        price: n(it.sell_piece != null ? it.sell_piece : it.sell_carton),
+        cost: n(it.buy_piece != null ? it.buy_piece : it.buy_carton),
+        qty: n(it.opening)
+      };
+    });
+    report.items = raw.items.length;
+
+    /* 7) المدفوعات: مش موجودة كجدول في المستخرج الحالي */
+    raw.payments = [];
+    report.payments = 0;
+    report.missing.push('المدفوعات المستقلة (سداد نقدي) — المستخرج الحالي مش بيطلعها كجدول، فالسداد بيتحسب من عمود الدائن في الفاتورة.');
+    if (!raw.openings.length) report.missing.push('أرصدة أول المدة للعملاء — مفيش سطور افتتاحي في الملف، فالقاعدة: الافتتاحي = 0 والرصيد = الحركات.');
+    if (!raw.items.length) report.missing.push('الأصناف — المستخرج مرجّعش جدول أصناف.');
+    if (!raw.suppliers.length) report.missing.push('الموردين — المستخرج مرجّعش جدول موردين.');
+    report.notes.push('التحويل ده مبني على الحقول المسمّاة في مستخرج MDF. لازم تراجع الأرقام في شاشة التشخيص بعد الفتح.');
+    return { raw: raw, report: report };
+  }
+
+  root.HSBI_BAK_TO_RAW = toRaw;
+  root.HSBI_BAK_INGEST = async function (file, onProgress) {
+    if (!root.HSBI_MDF_EXT || !root.HSBI_MDF_EXT.extractFromFile) throw Error('مستخرج MDF مش محمّل.');
+    var ex = await root.HSBI_MDF_EXT.extractFromFile(file);
+    if (!ex || ex.ok === false) throw Error((ex && ex.error) || 'الملف مش مقروء');
+    var out = toRaw(ex, file && file.name);
+    out.extraction = ex;
+    return out;
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
