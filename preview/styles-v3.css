@@ -619,45 +619,45 @@ html[data-theme="dark"] input, html[data-theme="dark"] select, html[data-theme="
 
 /* ---------- 3) شاشاتنا القديمة بنفس اللغة ---------- */
 #hsOld { padding: 12px; max-width: 1240px; margin: 0 auto; }
-#hsOld .card,
-#hsOld .panel,
-#hsOld .box,
-#hsOld .np-box,
-#hsOld .sq-card,
-#hsOld .sup-card {
+.container section[id^="t-"] .card,
+.container section[id^="t-"] .panel,
+.container section[id^="t-"] .box,
+.container section[id^="t-"] .np-box,
+.container section[id^="t-"] .sq-card,
+.container section[id^="t-"] .sup-card {
   background: var(--card); border: 1px solid var(--line); border-radius: var(--r);
   box-shadow: 0 1px 2px rgba(11,42,74,.04); padding: 14px; margin: 0 0 12px;
 }
-#hsOld h2, #hsOld h3 { color: var(--text); font-size: 15px; font-weight: 800; margin: 0 0 10px; }
-#hsOld .hint, #hsOld .mut { color: var(--muted); font-size: 12.5px; line-height: 1.6; }
-#hsOld .kpi { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 12px; }
-#hsOld .kpi .lab { font-size: 12px; color: var(--muted); font-weight: 700; }
-#hsOld .kpi .val { font-size: 20px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
-#hsOld table { width: 100%; border-collapse: collapse; font-size: 13px; }
-#hsOld th { text-align: right; font-size: 11.5px; color: var(--muted); background: var(--card-2); padding: 8px 10px; border-bottom: 1px solid var(--line); }
-#hsOld td { padding: 9px 10px; border-bottom: 1px solid var(--line); }
-#hsOld .btn, #hsOld button.btn {
+.container section[id^="t-"] h2, #hsOld h3 { color: var(--text); font-size: 15px; font-weight: 800; margin: 0 0 10px; }
+.container section[id^="t-"] .hint, #hsOld .mut { color: var(--muted); font-size: 12.5px; line-height: 1.6; }
+.container section[id^="t-"] .kpi { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 12px; }
+.container section[id^="t-"] .kpi .lab { font-size: 12px; color: var(--muted); font-weight: 700; }
+.container section[id^="t-"] .kpi .val { font-size: 20px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
+.container section[id^="t-"] table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.container section[id^="t-"] th { text-align: right; font-size: 11.5px; color: var(--muted); background: var(--card-2); padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.container section[id^="t-"] td { padding: 9px 10px; border-bottom: 1px solid var(--line); }
+.container section[id^="t-"] .btn, #hsOld button.btn {
   border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--card);
   color: var(--text); font-weight: 700; font-size: 13px; padding: 9px 13px;
 }
-#hsOld .btn.primary { background: var(--navy); border-color: var(--navy); color: #fff; }
-#hsOld .btn.ghost { background: var(--card-2); color: var(--navy); }
-html[data-theme="dark"] #hsOld .btn.ghost { color: var(--text); }
-#hsOld input, #hsOld select, #hsOld textarea {
+.container section[id^="t-"] .btn.primary { background: var(--navy); border-color: var(--navy); color: #fff; }
+.container section[id^="t-"] .btn.ghost { background: var(--card-2); color: var(--navy); }
+html[data-theme="dark"] .container section[id^="t-"] .btn.ghost { color: var(--text); }
+.container section[id^="t-"] input, #hsOld select, #hsOld textarea {
   border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--card); color: var(--text);
   padding: 10px 12px; font-size: 14px; max-width: 100%;
 }
-#hsOld .note { border-radius: var(--r-sm); padding: 11px 12px; font-size: 12.5px; border: 1px solid var(--info-bg); background: var(--info-bg); color: var(--info); }
-#hsOld .note.warn { background: var(--warn-bg); border-color: var(--warn-bg); color: var(--warn); }
-#hsOld .note.err { background: var(--bad-bg); border-color: var(--bad-bg); color: var(--bad); }
-#hsOld .note.ok { background: var(--ok-bg); border-color: var(--ok-bg); color: var(--ok); }
-#hsOld .seg button, #hsOld .pill {
+.container section[id^="t-"] .note { border-radius: var(--r-sm); padding: 11px 12px; font-size: 12.5px; border: 1px solid var(--info-bg); background: var(--info-bg); color: var(--info); }
+.container section[id^="t-"] .note.warn { background: var(--warn-bg); border-color: var(--warn-bg); color: var(--warn); }
+.container section[id^="t-"] .note.err { background: var(--bad-bg); border-color: var(--bad-bg); color: var(--bad); }
+.container section[id^="t-"] .note.ok { background: var(--ok-bg); border-color: var(--ok-bg); color: var(--ok); }
+.container section[id^="t-"] .seg button, #hsOld .pill {
   border-radius: 999px; border: 1px solid var(--line); background: var(--card);
   color: var(--text); font-size: 12px; font-weight: 700; padding: 7px 12px;
 }
-#hsOld .seg button[aria-pressed="true"], #hsOld .pill.on { background: var(--navy); border-color: var(--navy); color: #fff; }
-#hsOld .np-warn { background: var(--bad-bg); color: var(--bad); border-radius: 999px; padding: 1px 7px; font-size: 11px; font-weight: 800; }
-#hsOld .more-legacy { display: contents; }
+.container section[id^="t-"] .seg button[aria-pressed="true"], #hsOld .pill.on { background: var(--navy); border-color: var(--navy); color: #fff; }
+.container section[id^="t-"] .np-warn { background: var(--bad-bg); color: var(--bad); border-radius: 999px; padding: 1px 7px; font-size: 11px; font-weight: 800; }
+.container section[id^="t-"] .more-legacy { display: contents; }
 .more-legacy { display: contents; }
 
 /* ---------- 4) وضع الشاشات القديمة: نخفي الهيكل الجديد ونعرض شاشتنا ---------- */
@@ -700,29 +700,29 @@ body.legacy-mode #hsOld main { padding: 12px; }
 
 
 /* ---------- 6) تفاصيل إضافية لشاشاتنا داخل #hsOld (نفس لغة التصميم) ---------- */
-#hsOld svg { width: 1.05em; height: 1.05em; }
-#hsOld .nav-icon { width: 18px; height: 18px; }
-#hsOld .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
-#hsOld .two-col, #hsOld .charts { display: grid; grid-template-columns: 1fr; gap: 12px; }
-#hsOld .row, #hsOld .rows { display: flex; flex-direction: column; gap: 8px; }
-#hsOld .search-card input { width: 100%; }
-#hsOld .seg { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
-#hsOld .stmt-sheet, #hsOld .stmt-brand, #hsOld .sup-statement, #hsOld .inv-top, #hsOld .cust-hd {
+.container section[id^="t-"] svg { width: 1.05em; height: 1.05em; }
+.container section[id^="t-"] .nav-icon { width: 18px; height: 18px; }
+.container section[id^="t-"] .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.container section[id^="t-"] .two-col, #hsOld .charts { display: grid; grid-template-columns: 1fr; gap: 12px; }
+.container section[id^="t-"] .row, #hsOld .rows { display: flex; flex-direction: column; gap: 8px; }
+.container section[id^="t-"] .search-card input { width: 100%; }
+.container section[id^="t-"] .seg { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.container section[id^="t-"] .stmt-sheet, #hsOld .stmt-brand, #hsOld .sup-statement, #hsOld .inv-top, #hsOld .cust-hd {
   background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 12px;
 }
-#hsOld .stmt-brand img, #hsOld .brand-hero { max-width: 90px; height: auto; }
-#hsOld .stmt-sum, #hsOld .np-row, #hsOld .wh-kv, #hsOld .sup-st-kpis, #hsOld .invoice-kpis {
+.container section[id^="t-"] .stmt-brand img, #hsOld .brand-hero { max-width: 90px; height: auto; }
+.container section[id^="t-"] .stmt-sum, #hsOld .np-row, #hsOld .wh-kv, #hsOld .sup-st-kpis, #hsOld .invoice-kpis {
   display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: baseline;
 }
-#hsOld .hero-bal { font-size: 24px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
-#hsOld .hero-bal .cur { font-size: 12px; color: var(--muted); margin-inline-start: 4px; }
-#hsOld .note { margin: 8px 0; }
-#hsOld .hide { display: none !important; }
-#hsOld table { display: block; overflow-x: auto; }
-#hsOld .tblwrap, #hsOld .table-wrap { overflow-x: auto; }
-#hsOld .more-sheet, #hsOld .classic-nav, #hsOld .mast, #hsOld .topbar, #hsOld .toolbar { display: none !important; }
-#hsOld .maincol { padding: 0; }
-#hsOld main { padding: 0; }
+.container section[id^="t-"] .hero-bal { font-size: 24px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
+.container section[id^="t-"] .hero-bal .cur { font-size: 12px; color: var(--muted); margin-inline-start: 4px; }
+.container section[id^="t-"] .note { margin: 8px 0; }
+.container section[id^="t-"] .hide { display: none !important; }
+.container section[id^="t-"] table { display: block; overflow-x: auto; }
+.container section[id^="t-"] .tblwrap, #hsOld .table-wrap { overflow-x: auto; }
+.container section[id^="t-"] .more-sheet, #hsOld .classic-nav, #hsOld .mast, #hsOld .topbar, #hsOld .toolbar { display: none !important; }
+.container section[id^="t-"] .maincol { padding: 0; }
+.container section[id^="t-"] main { padding: 0; }
 
 /* شاشات المنصة القديمة داخل التصميم الجديد: منع أي خروج عن العرض */
 .container section[id^="t-"] { width: 100%; max-width: 100%; }
@@ -1048,3 +1048,10 @@ html[data-theme="dark"] .ai-alert-row { background: var(--card); border-color: v
 html[data-theme="dark"] .ai-chat-log,
 html[data-theme="dark"] .ai-msg-assistant { background: var(--card-2); color: var(--text); }
 html[data-theme="dark"] .btn-more { background: var(--card); border-color: var(--line); color: var(--text); }
+
+/* تباعد الشاشات القديمة جوه التصميم الجديد */
+.container section[id^="t-"] { padding: 2px 0 24px; }
+.container section[id^="t-"] > * + * { margin-top: 10px; }
+.container section[id^="t-"] label { display: block; font-size: 12px; font-weight: 700; color: var(--muted); margin: 8px 0 4px; }
+.container section[id^="t-"] h2 { margin-top: 4px; }
+.container section[id^="t-"] .toolbar .btn, .container section[id^="t-"] .toolbar button { margin: 0; }
