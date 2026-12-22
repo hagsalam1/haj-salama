@@ -367,12 +367,6 @@
                مش ملاحظة — بنرفضه بالظبط، وبنسيب الملاحظات الحقيقية زي «بعد 20000». */
             var nt = String(r.note || '').trim();
             if (!nt) return '';
-            var balTxt = (r.balance == null) ? '' : String(r.balance);
-            if (/^بعد\s*/.test(nt)) {
-              var numTxt = nt.replace(/^بعد\s*/, '').replace(/,/g, '');
-              if (r.balance != null && Math.abs(Number(numTxt) - Number(r.balance)) < 0.005) return '';
-            }
-            if (balTxt && nt === 'بعد ' + balTxt) return '';
             return '<div class="item-sub" style="white-space:normal;opacity:.85">ملاحظة: ' + esc(nt) + '</div>';
           })() + '</div>' +
           '<div class="item-val">' + money(r.balance) + '<small>رصيد</small></div>' +
@@ -495,7 +489,12 @@
       return;
     }
     var role = getRole();
-    var supDue = s.suppliers.length ? s.suppliers.reduce(function (a, x) { return a + (x.balance > 0 ? Number(x.balance) : 0); }, 0) : null;
+    /* صافي الموردين = مجموع كل الأرصدة (الموجب والسالب). الموجب لوحده مش «علينا»،
+       لأن فيه موردين ليهم عندنا — الفرق بيتعرض في سطر صغير تحته. */
+    var supDue = s.suppliers.length ? s.suppliers.reduce(function (a, x) { return a + (Number(x.balance) || 0); }, 0) : null;
+    var supForUs = s.suppliers.length ? s.suppliers.reduce(function (a, x) { return a + ((Number(x.balance) || 0) < 0 ? -(Number(x.balance) || 0) : 0); }, 0) : null;
+    supDue = supDue == null ? null : Math.round(supDue * 100) / 100;
+    supForUs = supForUs == null ? null : Math.round(supForUs * 100) / 100;
     var missCnt = s.wh && s.wh.ok ? (s.wh.missing || []).length : null;
     var negCnt = s.wh && s.wh.ok ? (s.wh.neg || []).length : null;
     var alertCnt = s.smart && s.smart.alerts ? (s.smart.alerts.counts.urgent + s.smart.alerts.counts.review) : null;
@@ -507,7 +506,7 @@
         '<div class="hero-row">' +
           '<div class="hero-sub"><span>التحصيل</span><b>' + num(s.receiptsTotal) + '</b></div>' +
           '<div class="hero-sub"><span>مديونيات العملاء</span><b>' + ((s.custTotals && s.custTotals.known > 0) ? (money(s.custTotals.closing) + (s.custTotals.unknown > 0 ? ' · جزئي' : '')) : 'غير متاح') + '</b>' +
-            (s.custTotals && s.custTotals.net != null ? ('<i style="font-style:normal;font-size:11px;opacity:.75">صافي بعد الدائنين: ' + money(s.custTotals.net) + '</i>') : '') + ((s.custTotals && s.custTotals.unknown > 0) ? ('<i style="font-style:normal;font-size:11px;opacity:.75">' + s.custTotals.unknown + ' عميل رصيده غير متاح</i>') : '') + '</div>' +
+            (s.custTotals && s.custTotals.net != null ? ('<i style="font-style:normal;font-size:11px;opacity:.75">صافي مديونية العملاء: ' + money(s.custTotals.net) + '</i>') : '') + ((s.custTotals && s.custTotals.unknown > 0) ? ('<i style="font-style:normal;font-size:11px;opacity:.75">' + s.custTotals.unknown + ' عميل رصيده غير متاح</i>') : '') + '</div>' +
           '<div class="hero-sub"><span>المرتجعات</span><b>' + num(s.returnsTotal) + '</b></div>' +
         '</div>' +
       '</div>' +
@@ -532,7 +531,10 @@
         '<button type="button" class="quick-btn" data-go="inventory"><strong>المخازن</strong><span>' + (missCnt != null ? ('ناقص: ' + missCnt + ' · سالب: ' + negCnt) : 'الأصناف والحركة') + '</span></button>' +
       '</div>' +
       '<div class="ledger-box">' +
-        '<div class="ledger-row"><span>مستحق للموردين (علينا)</span><b class="c-bad">' + num(supDue) + '</b></div>' +
+        '<div class="ledger-row"><span>مستحق للموردين (الصافي)</span><b class="c-bad">' + num(supDue) + '</b></div>' +
+        (supForUs ? '<div class="item-sub" style="white-space:normal;padding:0 2px 6px">منهم ' + money(supForUs) + ' لصالحنا عند موردين</div>' : '') +
+        ((s.custTotals && s.custTotals.net != null && supDue != null) ? '<div class="ledger-row"><span>الصافي العام (مديونية العملاء − مستحق الموردين)</span><b class="c-ok">' + money(Math.round((Number(s.custTotals.net) - Number(supDue)) * 100) / 100) + '</b></div>' +
+          '<div class="item-sub" style="white-space:normal;padding:0 2px 6px">' + money(s.custTotals.net) + ' − ' + money(supDue) + ' = ' + money(Math.round((Number(s.custTotals.net) - Number(supDue)) * 100) / 100) + '</div>' : '') +
         (role !== 'rep' ? '<div class="ledger-row"><span>مجمل الربح (من التكلفة المسجلة)</span><b class="c-ok">' + num(s.profit ? s.profit.gross : null) + '</b></div>' : '') +
         '<div class="ledger-row"><span>تنبيهات تحتاج مراجعة</span><b class="c-warn">' + num(alertCnt, 'count') + '</b></div>' +
         '<div class="ledger-row"><span>حالة النسخة</span><b>' + (s.has ? esc(s.meta.source || 'نشطة') : 'غير محمّلة') + '</b></div>' +
@@ -650,12 +652,15 @@
     var el = $('view-purchases');
     var q = state.supQ.trim();
     var flt = state.supFilter;
-    var totBuy = 0, totPaid = 0, totDue = 0;
+    var totBuy = 0, totPaid = 0, totNet = 0, totForUs = 0;
     s.suppliers.forEach(function (x) {
       totBuy += Number(x.purchases) || 0;
       totPaid += Number(x.paid) || 0;
-      if (x.balance > 0.01) totDue += x.balance;
+      totNet += Number(x.balance) || 0;
+      if (Number(x.balance) < 0) totForUs += -Number(x.balance);
     });
+    totNet = Math.round(totNet * 100) / 100;
+    totForUs = Math.round(totForUs * 100) / 100;
     var rows = s.suppliers.filter(function (x) {
       if (q && !matchQ(q, [x.name, x.code])) return false;
       if (flt === 'due') return x.balance > 0.01;
@@ -666,8 +671,9 @@
       '<div class="strip">' +
         '<div class="strip-item"><span>المشتريات</span><b class="c-info">' + num(s.suppliers.length ? totBuy : null) + '</b></div>' +
         '<div class="strip-item"><span>المدفوع</span><b class="c-ok">' + num(s.suppliers.length ? totPaid : null) + '</b></div>' +
-        '<div class="strip-item"><span>علينا</span><b class="c-bad">' + num(s.suppliers.length ? totDue : null) + '</b></div>' +
+        '<div class="strip-item"><span>علينا (الصافي)</span><b class="c-bad">' + num(s.suppliers.length ? totNet : null) + '</b></div>' +
       '</div>' +
+      (totForUs ? '<div class="item-sub" style="white-space:normal;margin:-4px 2px 8px">منهم ' + money(totForUs) + ' لصالحنا عند موردين</div>' : '') +
       '<div class="search">' + ICONS.search + '<input type="search" id="supQ" value="' + esc(state.supQ) + '" placeholder="ابحث باسم المورد أو الكود..."></div>' +
       '<div class="chips">' +
         '<button type="button" class="chip' + (flt === 'all' ? ' active' : '') + '" data-pf="all">الكل (' + s.suppliers.length + ')</button>' +
