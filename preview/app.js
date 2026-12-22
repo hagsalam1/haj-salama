@@ -403,7 +403,8 @@
       if (flt === 'credit') return c.balance != null && c.balance < -0.01;
       return true;
     });
-    var invRows = s.invoices.filter(function (v) {
+    var saleInv = s.invoices.filter(function (v) { return v && (v.kind === 'sale' || v.kind === 'saleback'); });
+    var invRows = saleInv.filter(function (v) {
       if (!v) return false;
       if (q && String(v.customer_name || '').indexOf(q) < 0 && String(v.customer_code || '').indexOf(q) < 0 && String(v.number || '').indexOf(q) < 0) return false;
       if (flt === 'return') return v.kind === 'saleback';
@@ -418,7 +419,7 @@
       '</div>' +
       '<div class="segmented">' +
         '<button type="button" class="seg-btn' + (state.salesMode === 'customers' ? ' active' : '') + '" data-sm="customers">العملاء (' + s.customers.length + ')</button>' +
-        '<button type="button" class="seg-btn' + (state.salesMode === 'invoices' ? ' active' : '') + '" data-sm="invoices">الفواتير (' + s.invoices.length + ')</button>' +
+        '<button type="button" class="seg-btn' + (state.salesMode === 'invoices' ? ' active' : '') + '" data-sm="invoices">الفواتير (' + saleInv.length + ')</button>' +
       '</div>' +
       '<div class="search">' + ICONS.search + '<input type="search" id="salesQ" value="' + esc(state.salesQ) + '" placeholder="' + (state.salesMode === 'customers' ? 'ابحث باسم العميل أو الكود...' : 'ابحث برقم الفاتورة أو اسم العميل...') + '"></div>' +
       '<div class="chips">' +
