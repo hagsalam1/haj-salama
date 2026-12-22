@@ -31,6 +31,16 @@
     Object.keys(m).forEach(function (k) { if (m[k].q > 0) out[k] = m[k].v / m[k].q; });
     return out;
   }
+  /* نفس فترة البيع بالحرف: سطور التكلفة لازم تقع في نفس المدى، وإلا بنقارن مبيعات
+     فترة بتكلفة كل الملف. السطر بلا تاريخ صالح ميدخلش الحساب وبيتعدّ ويتقال. */
+  function inPeriod(dateStr) {
+    if (!window.HSBI_PERIOD || typeof window.HSBI_PERIOD.includes !== 'function') return true;
+    return window.HSBI_PERIOD.includes(dateStr);
+  }
+  function lineDate(r) {
+    var t = String((r && r.date) || '').trim().replace(/\//g, '-');
+    return /^\d{4}-\d{1,2}-\d{1,2}/.test(t) ? t : '';
+  }
   function calc() {
     var d = D();
     var inv = d.invoices || [];
@@ -43,8 +53,23 @@
       else if (v.kind === 'saleback') { net -= num(v.debtor != null ? v.debtor : v.total); seen++; }
     });
     var e = ext();
-    var saleLines = (e.invoice_lines && e.invoice_lines.sale) || [];
-    var retLines = (e.invoice_lines && e.invoice_lines.returns) || [];
+    var allSale = (e.invoice_lines && e.invoice_lines.sale) || [];
+    var allRet = (e.invoice_lines && e.invoice_lines.returns) || [];
+    var saleLines = [], retLines = [], undatedQty = 0, outPeriodLines = 0;
+    allSale.forEach(function (r) {
+      var dd = lineDate(r);
+      var q = num(r.qty_base != null ? r.qty_base : r.qty);
+      if (!dd) { undatedQty += q; return; }
+      if (!inPeriod(dd)) { outPeriodLines++; return; }
+      saleLines.push(r);
+    });
+    allRet.forEach(function (r) {
+      var dd = lineDate(r);
+      var q = num(r.qty_base != null ? r.qty_base : r.qty);
+      if (!dd) { undatedQty += q; return; }
+      if (!inPeriod(dd)) { outPeriodLines++; return; }
+      retLines.push(r);
+    });
     if (!seen && saleLines.length) {
       net = 0;
       saleLines.forEach(function (r) { net += num(r.total) || (num(r.qty) * num(r.price)); });
@@ -64,7 +89,10 @@
       if (c != null) cost -= q * c;
     });
     var gross = (saleLines.length ? net - cost : null);
-    return { net: net, cost: saleLines.length ? cost : null, gross: gross, noCostQty: noCost, coveredQty: covered, lines: saleLines.length, expensesRecorded: false };
+    /* الربح ناقص لو فيه كمية اتكالها مش مسجّلة أو سطور من غير تاريخ — بنقولها
+       بدل ما نعرض رقم كأنه نهائي. */
+    var incomplete = noCost > 0 || undatedQty > 0;
+    return { net: net, cost: saleLines.length ? cost : null, gross: gross, noCostQty: noCost, coveredQty: covered, undatedQty: undatedQty, outPeriodLines: outPeriodLines, incomplete: incomplete, lines: saleLines.length, expensesRecorded: false };
   }
   function render() {
     var host = document.getElementById('t-profit');
@@ -83,11 +111,19 @@
     }
     var note = 'المصروفات مش مسجّلة في حساباتي، فالصافي = مجمل الربح بدون أي خصم مصروفات.';
     if (r.noCostQty > 0) note += ' أصناف من غير تكلفة شراء: كمية ' + Math.round(r.noCostQty * 100) / 100 + ' (مش داخلة في التكلفة).';
+    var warn = '';
+    if (r.incomplete) {
+      var parts = [];
+      if (r.noCostQty > 0) parts.push('كمية ' + Math.round(r.noCostQty * 100) / 100 + ' من أصناف من غير تكلفة شراء مسجّلة');
+      if (r.undatedQty > 0) parts.push('كمية ' + Math.round(r.undatedQty * 100) / 100 + ' في سطور من غير تاريخ صالح');
+      warn = '<div class="note warn">الربح ده ناقص: ' + parts.join(' و') + '. الرقم الحقيقي أعلى من اللي فوق.</div>';
+    }
     box.innerHTML =
       '<h3>صافي الربح</h3>' +
       '<div class="np-row"><span>صافي المبيعات</span><b>' + money(r.net) + '</b></div>' +
       '<div class="np-row"><span>تكلفة المبيعات</span><b>' + money(r.cost) + '</b></div>' +
-      '<div class="np-row np-total"><span>مجمل الربح = صافي الربح</span><b>' + money(r.gross) + '</b></div>' +
+      '<div class="np-row np-total"><span>مجمل الربح = صافي الربح' + (r.incomplete ? ' <span class="np-warn">ناقص</span>' : '') + '</span><b>' + money(r.gross) + '</b></div>' +
+      warn +
       '<p class="hint">' + note + '</p>';
   }
   function boot() { render(); }
