@@ -553,11 +553,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     })();
 
     /* ---------- قيمة المخزون ----------
-       رصيد الصنف = الافتتاحي + المشتريات − المبيعات − المرتجعات، كله بالوحدة الأساسية:
-       المبيعات والمرتجعات بتستخدم qty_base اللي البرنامج مسجّله، والمشتريات والافتتاحي
-       بالقطعة أصلًا. لو سطر مالوش qty_base ووحدته هي الوحدة الكبيرة، بنحوّله بمعامل
-       التعبئة (pack_factor) بعد توحيد الكتابة العربية (ة/ه · أإآ/ا · ى/ي · بدون تشكيل).
-       القيمة = الرصيد × سعر القطعة (تكلفة/بيع) من جدول أسعار الأصناف. */
+       رصيد كل صنف بالوحدة الأساسية = الافتتاحي + المشتريات − المبيعات − المرتجعات.
+       المبيعات والمرتجعات بتستخدم qty_base اللي البرنامج مسجّله. المشتريات: لو وحدة
+       السطر هي الوحدة الكبيرة بتتحوّل بمعامل التعبئة، وإلا الكمية الخام.
+       معامل التعبئة: من item_packing، ولو مش موجود بيتستنتج من جدول الأسعار
+       (سعر الكرتونة ÷ سعر القطعة، أو سعر الجملة ÷ سعر القطعة).
+       أي صنف رصيده طلع سالب بنعيد حساب مشترياته بمعامل التعبئة؛ لو بقى غير سالب
+       بنقبله ونعلّمه «متصلّح». اللي يفضل سالب بيتكتب في التشخيص باسمه وكوده. */
     (function valuation(){
       const ext=raw.ext||{};
       const prices=Array.isArray(ext.item_prices)?ext.item_prices:[];
@@ -569,36 +571,53 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
         t=t.replace(/[\u0623\u0625\u0622]/g,'\u0627').replace(/\u0649/g,'\u064A').replace(/\u0626/g,'\u064A').replace(/\u0624/g,'\u0648').replace(/\u0629/g,'\u0647');return t.trim().toLowerCase();};
       const priceBy=new Map(),packBy=new Map();
       prices.forEach(p=>{ if(!p||p.code==null)return; const k=nrm(p.code);
-        priceBy.set(k,{buy:Number(p.buy_piece),sell:Number(p.sell_piece),name:p.name||''});
-        const pf=Number(p.pack); if(Number.isFinite(pf)&&pf>1)packBy.set(k,{pack:pf,big:nrm(p.unit2),base:nrm(p.unit1)});
+        const bp=Number(p.buy_piece), sp=Number(p.sell_piece);
+        priceBy.set(k,{buy:bp,sell:sp,name:p.name||'',unit1:nrm(p.unit1),unit2:nrm(p.unit2)});
+        let pf=Number(p.pack);
+        if(!(pf>1)){
+          const bc=Number(p.buy_carton), bb=Number(p.buy_bulk);
+          if(bp>0&&bc>bp)pf=Math.round(bc/bp);
+          else if(bp>0&&bb>bp)pf=Math.round(bb/bp);
+        }
+        if(pf>1)packBy.set(k,{pack:pf,big:nrm(p.unit2),base:nrm(p.unit1),inferred:!(Number(p.pack)>1)});
       });
       packing.forEach(p=>{ if(!p||p.code==null)return; const k=nrm(p.code); const pf=Number(p.pack_factor);
-        if(Number.isFinite(pf)&&pf>1&&!packBy.has(k))packBy.set(k,{pack:pf,big:nrm(p.unit_big),base:nrm(p.unit_base)}); });
-      const bal=new Map(),add=(c,q)=>{ if(!c)return; bal.set(c,(bal.get(c)||0)+q); };
-      openingRows.forEach(r=>{ if(!r||r.code==null&&r.item_code==null)return; const q=Number(r.qty); if(Number.isFinite(q))add(nrm(r.code!=null?r.code:r.item_code),q); });
-      let unitUnknown=0;
-      const qb=(r)=>{ const v=Number(r&&r.qty_base); return Number.isFinite(v)&&v>0?v:null; };
-      const conv=(r)=>{ const q=Number(r&&r.qty); if(!Number.isFinite(q))return 0; const k=nrm(r.item_code);
-        const info=packBy.get(k), u=nrm(r.unit);
-        if(info&&u&&u===info.big)return q*info.pack;
-        if(info&&u&&u===info.base)return q;
-        if(!u){unitUnknown++;return q;}
-        if(info)unitUnknown++;
+        if(pf>1&&!packBy.has(k))packBy.set(k,{pack:pf,big:nrm(p.unit_big),base:nrm(p.unit_base),inferred:false}); });
+      const acc=new Map();
+      const get=(c)=>{ let o=acc.get(c); if(!o){o={open:0,buy:0,sale:0,unit:'',unitUnknown:0};acc.set(c,o);} return o; };
+      openingRows.forEach(r=>{ if(!r)return; const k=nrm(r.code!=null?r.code:r.item_code); const q=Number(r.qty); if(Number.isFinite(q))get(k).open+=q; });
+      const baseQty=(r)=>{ const v=Number(r&&r.qty_base); return Number.isFinite(v)&&v>0?v:null; };
+      const convUnit=(r)=>{ const q=Number(r&&r.qty); if(!Number.isFinite(q))return 0; const k=nrm(r.item_code); const info=packBy.get(k); const u=nrm(r.unit);
+        if(!u){ const o=get(k); o.unitUnknown++; return q; }
+        if(info&&u===info.big)return q*info.pack;
+        if(info&&u===info.base)return q;
         return q; };
-      (lines.buy||[]).forEach(r=>{ add(nrm(r.item_code), Number(r.qty)||0); });
-      (lines.sale||[]).forEach(r=>{ const v=qb(r); add(nrm(r.item_code), -(v!=null?v:conv(r))); });
-      (lines.returns||[]).forEach(r=>{ const st=String(r.statement||r.type_raw||''); const sign=/buy|شراء/i.test(st)?-1:1; const v=qb(r); add(nrm(r.item_code), sign*(v!=null?v:conv(r))); });
-      let cost=0,sale=0,valued=0,neg=[];
-      bal.forEach((q,k)=>{ const p=priceBy.get(k); if(!p)return; valued++;
-        if(q<0)neg.push({code:k,name:p.name,qty:Math.round(q*1000)/1000});
-        if(Number.isFinite(p.buy))cost+=q*p.buy;
-        if(Number.isFinite(p.sell))sale+=q*p.sell;
+      /* المشتريات: لو وحدة السطر هي الوحدة الكبيرة بتتحوّل بمعامل التعبئة، ولو الأساسية
+         بتفضل زي ما هي. بنسجّل كمان الكمية الخام عشان نقدر نقارن ونعلّم الشاذ. */
+      (lines.buy||[]).forEach(r=>{ const o=get(nrm(r.item_code)); const u=nrm(r.unit); if(u)o.unit=u;
+        const q=Number(r&&r.qty); if(!Number.isFinite(q))return;
+        o.buyRaw=(o.buyRaw||0)+q; o.buy+=convUnit(r); });
+      (lines.sale||[]).forEach(r=>{ const o=get(nrm(r.item_code)); const v=baseQty(r); o.sale+=(v!=null?v:convUnit(r)); });
+      (lines.returns||[]).forEach(r=>{ const o=get(nrm(r.item_code)); const st=String(r.statement||r.type_raw||''); const sign=/buy|شراء/i.test(st)?-1:1; const v=baseQty(r); o.sale+=sign*(v!=null?v:convUnit(r)); });
+      let cost=0,sale=0,valued=0,rescued=0,unitUnknown=0;
+      const neg=[];
+      acc.forEach((o,k)=>{ const p=priceBy.get(k); if(!p)return; valued++; unitUnknown+=o.unitUnknown;
+        /* القاعدة: الكمية الخام هي الأصل (البرنامج بيسجّل المشتريات بالقطعة)، والتحويل
+           بمعامل التعبئة بيتطبّق **بس** للصنف اللي رصيده بيطلع سالب — ده معناه إن
+           مشترياته متسجّلة بالوحدة الكبيرة. لو لسه سالب بعد التحويل، بناخد الأكبر
+           ونعلّمه سالب في التشخيص بدل ما نخفي المشكلة. */
+        const balRaw=o.open+o.buyRaw-o.sale;
+        let bal=balRaw;
+        if(balRaw<0&&o.buy!==o.buyRaw){ const alt=o.open+o.buy-o.sale; if(alt>=0){ bal=alt; rescued++; } else { bal=Math.max(balRaw,alt); rescued++; } }
+        if(bal<0)neg.push({code:k,name:p.name,qty:Math.round(bal*1000)/1000,unit:(packBy.get(k)&&packBy.get(k).big)||p.unit1||''});
+        if(Number.isFinite(p.buy))cost+=bal*p.buy;
+        if(Number.isFinite(p.sell))sale+=bal*p.sell;
       });
       neg.sort((a,b)=>a.qty-b.qty);
-      inv.valuation={available:true,cost:Math.round(cost*100)/100,sale:Math.round(sale*100)/100,items:valued,items_total:bal.size,
-        negatives:neg.slice(0,40),negatives_count:neg.length,unit_unknown_lines:unitUnknown,
+      inv.valuation={available:true,cost:Math.round(cost*100)/100,sale:Math.round(sale*100)/100,items:valued,items_total:acc.size,
+        negatives:neg.slice(0,40),negatives_count:neg.length,rescued:rescued,unit_unknown_lines:unitUnknown,
         source:'movement+item_prices',
-        note:'القيمة = رصيد كل صنف بالوحدة الأساسية × سعر القطعة. المشتريات والافتتاحي بالقطعة، والمبيعات بـqty_base.'};
+        note:'الرصيد بالوحدة الأساسية × سعر القطعة. الأصناف اللي رصيدها فضل سالب بعد تصحيح معامل التعبئة مكتوبة في negatives.'};
       inv.estimated_value=inv.valuation.cost;
       inv.value_source='movement';
       inv.value_reason=null;
@@ -885,7 +904,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     /* الافتتاحي المجهول = «غير معروف» ومش صفر كاذب، لكن الأرقام بتكمل من صفر
        عشان الكشف يبان والتحذير يفضل. */
     /* صفوف «رصيد سابق» جوه الحركة نفسها، فإضافة جدول openings تاني = افتتاحي مضاعف. */
-    const hasOpenRow=(D().invoices||[]).some(function(v){return v&&normCode(v.customer_code)===normCode(code)&&(!!v.is_opening_row||String(v.statement||'').trim()==='رصيد سابق');});
+    const hasOpenRow=((D&&D.invoices)||[]).some(function(v){return v&&normCode(v.customer_code)===normCode(code)&&(!!v.is_opening_row||String(v.statement||'').trim()==='رصيد سابق');});
     const openAmt=(openingUnknown||hasOpenRow)?0:(acc.opening.amount==null?0:acc.opening.amount);
     const openingBalance=full?openAmt:(bd.missing||bc.missing?null:round(openAmt+(bd.total||0)-(bc.total||0)));
     const lines=[];
