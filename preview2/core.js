@@ -480,7 +480,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       const acc=new Map();
       const add=(r,delta)=>{ if(!r||r.item_code==null)return; const k=String(r.item_code);
         const o=acc.get(k)||{code:r.item_code,name:r.item_name||('صنف '+k),unit:r.unit||'',qty:0,in:0,out:0};
-        const q=Number(r.qty); if(!Number.isFinite(q))return;
+        const q=Number(Number(r.qty_base)>0?r.qty_base:r.qty); if(!Number.isFinite(q))return;
         o.qty+=delta*q; if(delta>0)o.in+=q; else o.out+=q; acc.set(k,o); };
       /* الافتتاحي من سطور «رصيد افتتاحي» نفسها — item_opening مشتق منها، فلو جمعنا
          الاتنين يبقى الافتتاحي مضاعف. */
@@ -1099,7 +1099,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     iop.forEach(function (r) {
       var k = String(r.item_code);
       if (!k || k === 'undefined') return;
-      opMap[k] = (opMap[k] || 0) + (num(r.qty) || 0);
+      opMap[k] = (opMap[k] || 0) + (num(Number(r.qty_base) > 0 ? r.qty_base : r.qty) || 0);
     });
     var m = {};
     ip.forEach(function (x) {
@@ -1467,7 +1467,19 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     /* الربح ناقص لو فيه كمية اتكالها مش مسجّلة أو سطور من غير تاريخ — بنقولها
        بدل ما نعرض رقم كأنه نهائي. */
     var incomplete = noCost > 0 || undatedQty > 0;
-    return { net: net, cost: saleLines.length ? cost : null, gross: gross, noCostQty: noCost, coveredQty: covered, undatedQty: undatedQty, outPeriodLines: outPeriodLines, incomplete: incomplete, lines: saleLines.length, expensesRecorded: false };
+    /* المصروفات على نفس الفترة المفلترة — مش إجمالي الملف كله. */
+    var exp = 0, expRows = 0, expUndated = 0;
+    ((d.expenses) || []).forEach(function (x) {
+      if (!x) return;
+      var a = num(x.amount);
+      if (!Number.isFinite(a)) return;
+      var dd = String(x.date || '').trim().replace(/\//g, '-');
+      if (!dd) { expUndated++; exp += a; expRows++; return; }
+      if (!inPeriod(dd)) return;
+      exp += a; expRows++;
+    });
+    var afterExp = net - exp;
+    return { net: net, cost: saleLines.length ? cost : null, gross: gross, noCostQty: noCost, coveredQty: covered, undatedQty: undatedQty, outPeriodLines: outPeriodLines, incomplete: incomplete, lines: saleLines.length, expenses: exp, expensesRows: expRows, expensesUndated: expUndated, afterExpenses: afterExp, expensesRecorded: expRows > 0 };
   }
   function render() {
     var host = document.getElementById('t-profit');
@@ -1484,7 +1496,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       box.innerHTML = '<h3>صافي الربح</h3><p class="hint">محتاج سطور فواتير بتكلفة شراء عشان يتحسب. ارفع نسخة فيها سطور.</p>';
       return;
     }
-    var note = 'المصروفات مش مسجّلة في حساباتي، فالصافي = مجمل الربح بدون أي خصم مصروفات.';
+    var note = 'صافي المبيعات = إجمالي المبيعات − المرتجعات (على الفترة المختارة). المصروفات بتتخصم في سطر لوحده: «بعد المصروفات».';
     if (r.noCostQty > 0) note += ' أصناف من غير تكلفة شراء: كمية ' + Math.round(r.noCostQty * 100) / 100 + ' (مش داخلة في التكلفة).';
     var warn = '';
     if (r.incomplete) {
@@ -1498,6 +1510,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       '<div class="np-row"><span>صافي المبيعات</span><b>' + money(r.net) + '</b></div>' +
       '<div class="np-row"><span>تكلفة المبيعات</span><b>' + money(r.cost) + '</b></div>' +
       '<div class="np-row np-total"><span>مجمل الربح = صافي الربح' + (r.incomplete ? ' <span class="np-warn">ناقص</span>' : '') + '</span><b>' + money(r.gross) + '</b></div>' +
+      '<div class="np-row"><span>المصروفات (على الفترة)</span><b>' + (r.expensesRows ? money(r.expenses) : 'غير متاح') + '</b></div>' +
+      '<div class="np-row np-total"><span>بعد المصروفات</span><b>' + (r.expensesRows ? money(r.afterExpenses) : 'غير متاح') + '</b></div>' +
       warn +
       '<p class="hint">' + note + '</p>';
   }
@@ -1509,6 +1523,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     if (b) setTimeout(render, 250);
   }, true);
   window.HSBI_NET_PROFIT = { render: render, calc: calc };
+  window.HSBI_EXPENSES = { periodTotal: function () { var r = calc(); return { total: r.expenses, rows: r.expensesRows, undated: r.expensesUndated, after: r.afterExpenses }; } };
 })();
 
 /* ===== backup-policy.js ===== */
