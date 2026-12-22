@@ -17,7 +17,7 @@
 
   function analyzeSales(ctx) {
     var byDay = new Map(), byMonth = new Map(), byRep = new Map();
-    var salesTotal = 0, returnsTotal = 0, invoicePaid = 0, saleCount = 0, returnCount = 0;
+    var salesTotal = 0, returnsTotal = 0, invoicePaid = 0, saleCount = 0, returnCount = 0, cashReceipts = 0;
     var refDate = ctx.meta.periodTo || '';
 
     (ctx.invoices || []).forEach(function (v) {
@@ -33,7 +33,9 @@
         var paid = isCashSettle ? 0 : num(v.creditor);
         /* صفوف «سداد نقدي» دفعات مش فواتير: بتتحسب في رصيد العميل بس، ومش بتزوّد
            عدّاد الفواتير (كانت بتضخّمه 1,566 فاتورة وهمية). */
-        if (isCashSettle) { invoicePaid += 0; return; }
+        /* صفوف «سداد نقدي» فلوس محصّلة فعلًا — بتتضاف للتحصيل، ومش بتزوّد عدّاد
+           الفواتير ولا المبيعات. */
+        if (isCashSettle) { invoicePaid += num(v.creditor); cashReceipts += num(v.creditor); return; }
         salesTotal += amt;
         invoicePaid += paid;
         saleCount++;
@@ -92,6 +94,7 @@
       totalCollected: totalCollected,
       collectionRatio: collectionRatio,
       saleCount: saleCount,
+      cashReceipts: Math.round(cashReceipts * 100) / 100,
       returnCount: returnCount,
       latestDaySales: latestDaySales,
       latestMonth: latestMonth ? { month: latestMonth[0], sales: latestMonth[1] } : null,
