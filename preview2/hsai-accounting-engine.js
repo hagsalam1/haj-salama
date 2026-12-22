@@ -398,6 +398,8 @@
             coveredQty: round2(r.coveredQty || 0),
             incompleteCost: r.tier === 'low',
             costTier: r.tier || 'unknown',
+            costCoverage: (r.cov && r.cov.pct != null) ? r.cov.pct : null,
+            costUnavailable: (r.cov && r.cov.unavailable != null) ? r.cov.unavailable : null,
             expensesRecorded: !!r.expensesRecorded,
             lines: r.lines || 0
           };
