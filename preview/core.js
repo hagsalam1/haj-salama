@@ -657,16 +657,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
   }
   function movements(D,code){
     const out=[];
-    /* فواتير بدون تاريخ صالح بتتعدّ في الرصيد كمان؛ التاريخ مش شرط لصحة المبلغ. */
-    const _seen=new Set(), _rows=[];
-    /* كل رؤوس الفواتير من المصدر مرة واحدة (بما فيها اللي تاريخها ناقص) — من غير تكرار. */
+    /* بنلف على رؤوس المصدر مرة واحدة، من غير أي دمج: صفوف زي «سداد نقدي» بتتكرر
+       بنفس الرقم/التاريخ وبمبالغ مختلفة، والدمج كان بيضيّع مدفوعات.
+       فواتير بدون تاريخ صالح داخلة كمان — التاريخ مش شرط لصحة المبلغ. */
     for(const v of (D.rawInvoices||D.sourceInvoices||D.allInvoices||D.invoices||[])){
-      if(!v)continue;
-      const _k=[v.kind,v.number,v.customer_code,v.supplier_code,v.date,v.total,v.debtor,v.creditor].join('|');
-      if(_seen.has(_k))continue; /* نفس الفاتورة ممكن تيجي في القايمتين — بنعدّها مرة */
-      _seen.add(_k); _rows.push(v);
-    }
-    for(const v of _rows){
       if(normCode(v.customer_code)!==normCode(code)||(v.kind!=='sale'&&v.kind!=='saleback'))continue;
       if(isOpeningRow(v))continue;
       /* مدين الفاتورة = إجمالي الفاتورة، ودائنها = المدفوع جواها؛ المرتجع بالعكس.
