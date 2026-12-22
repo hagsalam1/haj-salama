@@ -70,7 +70,8 @@
     var unknown = rows.filter(function (s) { return s.noOpening; }).length;
     v.innerHTML =
       '<div class="hero-stat"><div class="hero-label">إجمالي مستحق للموردين</div>' +
-      '<div class="hero-value">' + money(due) + '</div>' +
+      '<div class="hero-value">' + money(due) + (unknown ? ' · جزئي' : '') + '</div>' +
+      (unknown ? '<div class="hero-sub"><span>' + unknown + ' مورد بدون رصيد أول المدة — الرقم جزئي</span></div>' : '') +
       '<div class="hero-row">' +
         '<div class="hero-sub"><span>موردين</span><b>' + rows.length + '</b></div>' +
         '<div class="hero-sub"><span>عليهم رصيد</span><b>' + rows.filter(function (s) { return num(s.balance) > 0; }).length + '</b></div>' +
@@ -244,22 +245,31 @@
       if (!v || (v.kind && v.kind !== 'sale')) return;
       (v.lines || []).forEach(function (l) {
         var code = normCode(l.item_code), unit = String(l.unit || '').trim() || NA;
+        if (!String(l.unit || '').trim()) unit = NA;
         var price = num(l.price);
-        if (!code || price === null) return;
+        /* السعر الصفر أو السالب مش سعر: مبيتوزّعش ومش بيكسب. */
+        if (!code || price === null || price <= 0) return;
         var k = code + '|' + unit;
-        var it = map[k] || (map[k] = { code: code, name: l.item_name || code, unit: unit, prices: {}, count: 0, last: null, lastNumber: null });
+        var it = map[k] || (map[k] = { code: code, name: l.item_name || code, unit: unit, prices: {}, count: 0, last: null, lastNumber: null, lastPrice: null });
         var pk = String(Math.round(price * 100) / 100);
         it.prices[pk] = (it.prices[pk] || 0) + 1;
         it.count++;
         var d = normDate(v.date);
-        if (!it.last || d > it.last) { it.last = d; it.lastNumber = v.number; }
+        if (!it.last || d > it.last) { it.last = d; it.lastNumber = v.number; it.lastPrice = price; }
       });
     });
     return Object.keys(map).map(function (k) {
       var it = map[k];
-      var best = null, bestN = -1, distinct = 0;
-      Object.keys(it.prices).forEach(function (p) { distinct++; if (it.prices[p] > bestN) { bestN = it.prices[p]; best = num(p); } });
-      return { code: it.code, name: it.name, unit: it.unit, price: best, hits: bestN, distinct: distinct, count: it.count, last: it.last, number: it.lastNumber };
+      var best = null, bestN = -1, distinct = 0, tie = false;
+      Object.keys(it.prices).forEach(function (p) {
+        distinct++;
+        var n = it.prices[p], val = num(p);
+        if (n > bestN) { bestN = n; best = val; tie = false; }
+        else if (n === bestN && val !== best) { tie = true; }
+      });
+      /* تعادل: بنعرض سعر آخر فاتورة بدل اختيار صامت، وبنقول إن فيه تعادل. */
+      if (tie && it.lastPrice != null) best = it.lastPrice;
+      return { code: it.code, name: it.name, unit: it.unit, price: best, hits: bestN, distinct: distinct, tie: tie, count: it.count, last: it.last, number: it.lastNumber };
     }).sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'ar'); });
   }
   function buyPrices() {
@@ -270,6 +280,7 @@
       var code = normCode(l.item_code || l.code), price = num(l.price);
       if (!code || price === null) return;
       var unit = String(l.unit || l.unit_code || '').trim() || NA;
+      if (!String(l.unit || l.unit_code || '').trim()) unit = NA;
       var d = normDate(l.date), num2 = String(l.number || '');
       var k = code + '|' + unit;
       var it = map[k];
@@ -295,7 +306,7 @@
       '<div class="search"><input type="search" id="hsxPriceQ" value="' + esc(priceQ) + '" placeholder="ابحث باسم الصنف أو الكود..." autocomplete="off"><\/div>' +
       (shown.length ? '<div class="list">' + shown.map(function (r) {
         var sub = priceMode === 'sale'
-          ? ('كود ' + esc(r.code) + ' · الوحدة: ' + esc(r.unit) + ' · اتكرر ' + r.hits + ' مرة من ' + r.count + ' · أسعار مختلفة: ' + r.distinct)
+          ? ('كود ' + esc(r.code) + ' · الوحدة: ' + esc(r.unit) + ' · اتكرر ' + r.hits + ' مرة من ' + r.count + ' · أسعار مختلفة: ' + r.distinct + (r.tie ? ' · تعادل — المعروض سعر آخر فاتورة' : ''))
           : ('كود ' + esc(r.code) + ' · الوحدة: ' + esc(r.unit) + ' · آخر فاتورة ' + esc(r.date || NA) + ' رقم ' + esc(r.number || NA) + ' · ' + esc(r.supplier || NA));
         return '<button type="button" class="item-row" data-hsx-price="' + esc(r.number || '') + '">' +
           '<div class="item-main"><div class="item-title">' + esc(r.name) + '</div><div class="item-sub" style="white-space:normal">' + sub + '</div></div>' +
