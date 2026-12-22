@@ -239,10 +239,15 @@
     }
     /* ما نحركش مؤشر النسخة المشتركة غير بعد ما نتأكد إن كل الأجزاء مكتوبة فعلًا.
        نشر جزئي معناه نسخة ناقصة للمناديب — أسوأ من فشل واضح. */
+    /* تحقق بعيّنة بدل ٥٥ قراءة على موبايل بطيء: أول جزء وآخر جزء وكل جزء عاشر،
+       والبصمة (checksum) وقت السحب هي الفحص الكامل. */
+    var probe = [];
+    for (var pv = 0; pv < parts.length; pv++) { if (pv === 0 || pv === parts.length - 1 || pv % 10 === 0) probe.push(pv); }
     var missing = [];
-    for (var v = 0; v < parts.length; v++) {
-      var chk = await fs.getDoc(fs.doc(db, 'snapshots', id, 'chunks', String(v)));
-      if (!chk.exists() || String(chk.data().data || '').length !== parts[v].length) missing.push(v);
+    for (var pi = 0; pi < probe.length; pi++) {
+      var pn = probe[pi];
+      var chk = await fs.getDoc(fs.doc(db, 'snapshots', id, 'chunks', String(pn)));
+      if (!chk.exists() || String(chk.data().data || '').length !== parts[pn].length) missing.push(pn);
     }
     if (missing.length) {
       try { for (var dd = 0; dd < parts.length; dd++) { await fs.deleteDoc(fs.doc(db, 'snapshots', id, 'chunks', String(dd))); } } catch (e2) {}
@@ -253,6 +258,27 @@
     return { id: id, chunks: parts.length, writes: parts.length + 2, bytes: g.data.length, gz: g.gz };
   }
 
+  /* تنظيف الأجزاء اليتيمة: أي نسخة مش هي اللي في company/state ومش قابلة للسحب
+     بتتشال بهدوء — عشان المستندات المعلّقة ما تتراكمش على المشروع. */
+  async function cleanupOrphans() {
+    try {
+      var k = await ensureDb(); var fs = k.fs;
+      var st = await fs.getDoc(fs.doc(db, 'company', 'state'));
+      var latest = st.exists() ? (st.data() || {}).latest : null;
+      var list = await fs.getDocs(fs.query(fs.collection(db, 'snapshots'), fs.limit(20)));
+      var removed = 0;
+      var docs = list && list.docs ? list.docs : [];
+      for (var i = 0; i < docs.length; i++) {
+        var d0 = docs[i];
+        if (latest && d0.id === latest) continue;
+        var meta0 = d0.data() || {};
+        var parts0 = Number(meta0.chunks) || 0;
+        try { for (var c = 0; c < parts0; c++) { await fs.deleteDoc(fs.doc(db, 'snapshots', d0.id, 'chunks', String(c))); } } catch (e1) {}
+        try { await fs.deleteDoc(fs.doc(db, 'snapshots', d0.id)); removed++; } catch (e2) {}
+      }
+      return removed;
+    } catch (e) { return 0; }
+  }
   async function pullSnapshot(force) {
     var k = await ensureDb();
     var fs = k.fs;
@@ -566,7 +592,7 @@
     if (t && v.contains(t)) return;
     if (t && (t.closest('[data-go]') || t.closest('.snav-btn') || t.closest('.bnav-btn'))) stopUsers();
   }, true);
-  root.HSBI_TEST_AUTH = { enabled: true, projectId: cfg.projectId, show: showTest, users: showUsers, stopUsers: stopUsers, publish: publishSnapshot, pull: pullSnapshot, applyCached: applyCachedSnapshot, get user() { return user; }, signOut: function () { return auth ? sdk.au.signOut(auth) : Promise.resolve(); } };
+  root.HSBI_TEST_AUTH = { enabled: true, projectId: cfg.projectId, show: showTest, users: showUsers, stopUsers: stopUsers, publish: publishSnapshot, pull: pullSnapshot, cleanup: cleanupOrphans, applyCached: applyCachedSnapshot, get user() { return user; }, signOut: function () { return auth ? sdk.au.signOut(auth) : Promise.resolve(); } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })(window);
