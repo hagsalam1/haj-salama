@@ -670,7 +670,11 @@
       })() +
       '<div class="strip">' +
         '<div class="strip-item"><span>الناقص</span><b class="c-warn">' + num(s.wh && s.wh.ok ? wh.missing.length : null, 'count') + '</b></div>' +
-        '<div class="strip-item"><span>سالب</span><b class="c-bad">' + num(s.wh && s.wh.ok ? wh.neg.length : null, 'count') + '</b></div>' +
+        '<div class="strip-item"><span>سالب</span><b class="c-bad">' + (function () {
+          var v = (s.D && s.D.inventory && s.D.inventory.valuation) || null;
+          if (v && v.negatives_count != null) return num(v.negatives_count, 'count');
+          return num(s.wh && s.wh.ok ? wh.neg.length : null, 'count');
+        })() + '</b></div>' +
         '<div class="strip-item"><span>الراكد</span><b class="c-ret">' + num(s.wh && s.wh.ok ? wh.stale.length : null, 'count') + '</b></div>' +
       '</div>' +
       '<div class="search">' + ICONS.search + '<input type="search" id="invQ" value="' + esc(state.invQ) + '" placeholder="ابحث باسم الصنف أو الكود..."></div>' +
