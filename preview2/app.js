@@ -455,7 +455,27 @@
   function renderHome(s) {
     var el = $('view-home');
     if (window.HSAI_DASHBOARD && typeof window.HSAI_DASHBOARD.render === 'function' && el) {
-      window.HSAI_DASHBOARD.render(el);
+      /* لوحة الرئيسية بتحسب تحليلات ثقيلة (≈4 ثواني على ملف كامل). بنرسم هيكل
+         فوري وبعدها نحسب في مهمة منفصلة — المستخدم يشوف الشاشة بدل ما يستنى
+         صفحة بيضا. أول رندر بس؛ بعد كده النتيجة متحسوبة وبتترسم على طول. */
+      /* الكاش: نفس البيانات = نفس اللوحة. بنعيد استخدام الـHTML بدل ما نعيد حساب
+         التحليلات في كل تنقّل (كان 4 ثواني كل مرة). */
+      if (window.__hsDashDone && window.__hsDashData === (s.D || null)) {
+        if (window.__hsDashHtml && el.innerHTML !== window.__hsDashHtml) el.innerHTML = window.__hsDashHtml;
+        return;
+      }
+      el.innerHTML = '<div class="ai-hero"><div class="ai-hero-top"><div class="ai-avatar" aria-hidden="true">AI</div>' +
+        '<div class="ai-hero-txt"><div class="ai-brand">HAJ SALAMA AI</div>' +
+        '<p>جاري تجهيز لوحة المدير الذكي…</p></div></div></div>';
+      setTimeout(function () {
+        try {
+          window.HSAI_DASHBOARD.render(el);
+          window.__hsDashDone = true;
+          window.__hsDashData = (s.D || null);
+          window.__hsDashHtml = el.innerHTML;
+        }
+        catch (e) { el.innerHTML = '<div class="note note-warn">تعذر عرض لوحة المدير الذكي: ' + esc(String(e && e.message || e)) + '</div>'; }
+      }, 30);
       return;
     }
     var role = getRole();
