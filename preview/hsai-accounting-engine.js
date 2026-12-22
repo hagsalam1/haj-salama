@@ -114,7 +114,8 @@
       if (codeCounts.get(code) === 1 && A && typeof A.account === 'function' && ctx.raw) {
         try {
           var acc = A.account(ctx.raw, code);
-          if (acc && acc.opening && acc.opening.available) opening = round2(acc.opening.amount);
+          /* غياب رصيد أول المدة = صفر (قاعدة المنصة)، والرصيد غير متاح بس لو closing نفسه null. */
+          opening = (acc && acc.opening && acc.opening.available) ? round2(acc.opening.amount) : 0;
           if (acc && acc.closing != null) { closing = round2(acc.closing); complete = true; }
         } catch (e) {}
       }
