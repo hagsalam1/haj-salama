@@ -1679,6 +1679,7 @@
         return { table: d[0], file: file, read: read, status: status, truncated: !!trunc[d[0]] };
       });
     })();
+    raw.tables_status = report.tables_status;
     report.table_match = [
       { table: 'customers', file: (ex.counts && ex.counts.customers) || null, read: custRows.length },
       { table: 'supplier', file: (ex.counts && ex.counts.supplier) || null, read: (ex.suppliers || []).length },
