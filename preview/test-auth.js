@@ -275,7 +275,7 @@
     });
     /* الشاشة بتبان لوحدها: بنخفي الشريط الجانبي وشريط التنقل وقت الدخول. */
     var chrome = [];
-    ['.topbar', '#sideNav', '#bottomNav', '.bottom-nav'].forEach(function (sel) {
+    ['.topbar', '#sideNav', '.sidebar', '#bottomNav', '.bottom-nav'].forEach(function (sel) {
       Array.prototype.forEach.call(document.querySelectorAll(sel), function (el) {
         if (el.getAttribute('data-hsxGateHidden') === '1') return;
         el.setAttribute('data-hsxGateHidden', '1');
