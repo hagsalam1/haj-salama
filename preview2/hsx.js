@@ -1033,14 +1033,17 @@
       (document.querySelector('main') || document.body).appendChild(el);
     }
     hideCustom('view-messages-x');
-    el.innerHTML = '<div class="sec-head"><h2>الرسائل والملاحظات (' + rows.length + (unread ? ' · غير مقروء ' + unread : '') + ')</h2></div>' +
+    el.innerHTML = '<div class="sec-head"><h2>الرسائل والملاحظات (' + rows.length + (unread ? ' · غير مقروء ' + unread : '') + ')</h2>' +
+      (unread ? '<button type="button" class="chip" id="hsxNotesRead">تعلّم الكل مقروء</button>' : '') + '</div>' +
       (rows.length ? '<div class="list">' + rows.map(function (n) {
         var t = (function (v) { try { var d = new Date(v); return isFinite(d.getTime()) ? d.toLocaleString('ar-EG') : ''; } catch (e) { return ''; } })(n.at);
         return '<div class="item-row"><div class="item-main"><div class="item-title">' + esc(n.name || ('كود ' + n.code)) + ' <span class="tag tag-info">ملاحظة</span></div>' +
           '<div class="item-sub" style="white-space:normal">' + esc(n.text) + '</div>' +
           '<div class="item-sub">' + esc(n.by || '') + ' · ' + esc(t) + ' · كود ' + esc(n.code) + '</div></div></div>';
       }).join('') + '</div>' : '<div class="empty">مفيش ملاحظات لسه. اكتب ملاحظة من كارت العميل.</div>');
-    try { if (root.HSX_NOTES) root.HSX_NOTES.markAllRead(); } catch (e) {}
+    /* مش بنعلّم كل حاجة مقروءة أول ما تفتح — المستخدم هو اللي يقرر. */
+    var mk = document.getElementById('hsxNotesRead');
+    if (mk) mk.onclick = function () { try { root.HSX_NOTES.markAllRead(); } catch (e) {} showMessages(); };
     current = 'messages'; reapply();
   }
   function showLogin() {
