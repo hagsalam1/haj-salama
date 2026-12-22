@@ -785,7 +785,7 @@
               '<div class="item-val">' + money(x.total) + '</div></div>';
           }).join('') + '</div>'
         : '<div class="empty">مفيش فواتير ناقصة في هذه النسخة.</div>';
-      openDrawer('فواتير سطورها غير متاحة (' + list.length + ')', 'المجموع من إجمالي رأس الفاتورة', html);
+      openDrawer('فواتير سطورها غير متاحة (' + (cv2 ? cv2.missing : list.length) + ')', 'المجموع من إجمالي رأس الفاتورة — معروض ' + list.length + ' من ' + (cv2 ? cv2.missing : list.length), html);
     };
   }
 
