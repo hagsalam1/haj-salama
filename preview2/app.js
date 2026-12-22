@@ -666,7 +666,7 @@
           '<div class="strip-item"><span>قيمة المخزون (تكلفة)</span><b>' + (v && v.cost != null ? money(v.cost) : 'غير محتسبة') + '</b></div>' +
           '<div class="strip-item"><span>قيمة المخزون (بيع)</span><b>' + (v && v.sale != null ? money(v.sale) : 'غير محتسبة') + '</b></div>' +
         '</div>' +
-        (v ? '<div class="item-sub" style="white-space:normal;margin:0 0 8px">الرصيد بالوحدة الأساسية × سعر القطعة · ' + (v.items || 0) + ' صنف · أصناف برصيد سالب: ' + (v.negatives_count || 0) + (v.unit_unknown_lines ? (' · ' + v.unit_unknown_lines + ' سطر وحدته غير معروفة') : '') + '</div>' : '');
+        (v ? '<div class="item-sub" style="white-space:normal;margin:0 0 8px">الرصيد بالوحدة الأساسية × سعر القطعة · ' + (v.items || 0) + ' صنف · ' + (v.converted_lines || 0) + ' سطر محوّل · ' + (v.negatives_count || 0) + ' صنف برصيد سالب (بيانات ناقصة في حساباتي)' + (v.unit_unknown_lines ? (' · ' + v.unit_unknown_lines + ' سطر وحدة غير معروفة') : '') + '</div>' : '');
       })() +
       '<div class="strip">' +
         '<div class="strip-item"><span>الناقص</span><b class="c-warn">' + num(s.wh && s.wh.ok ? wh.missing.length : null, 'count') + '</b></div>' +
