@@ -198,6 +198,34 @@
   }
 
   /* عدد صحيح آمن: لو القراءة تعدّي حدود الصف أو الرقم غير معقول، بنرجّع null. */
+
+  /* عمود «nots» (ملاحظات الفاتورة): بنلاقيه بالاسم في أعمدة الجدول وبنقرا
+     السّلوت اللي يقابله. لو العمود مش موجود → null (ومفيش ملاحظة بتتخترع). */
+  const notesSlotCache = Object.create(null);
+  function notesSlotOf(tm, tname) {
+    if (tname in notesSlotCache) return notesSlotCache[tname];
+    let idx = null;
+    try {
+      const cols = (tm && tm.get(tname) || {}).columns || [];
+      let vi = 0;
+      for (const c of cols) {
+        if (c && c.fixedOffset >= 0) continue;
+        const nm = String((c && c.name) || '').toLowerCase();
+        if (nm === 'nots' || nm === 'notes' || nm === 'note') { idx = vi; break; }
+        vi++;
+      }
+    } catch (e) { idx = null; }
+    notesSlotCache[tname] = idx;
+    return idx;
+  }
+  function readNotesSlot(page, sl, tname, tm) {
+    const idx = notesSlotOf(tm, tname);
+    if (idx == null) return '';
+    let v = '';
+    try { v = String(readVarSlot(page, sl.sOff, sl.endOff, idx, 'cp1256') || '').trim(); } catch (e) { v = ''; }
+    return v;
+  }
+
   function safeInt(dv, off, maxLen) {
     if (off + 4 > maxLen) return null;
     const v = dv.getInt32(off, true);
@@ -455,8 +483,10 @@
                   const date = readVarSlot(page, sl.sOff, sl.endOff, 0, 'cp1256');
                   const statement = readVarSlot(page, sl.sOff, sl.endOff, 5, 'cp1256');
                   const type = readVarSlot(page, sl.sOff, sl.endOff, 6, 'cp1256');
+                  const buyNotes = readNotesSlot(page, sl, 'invoice_buy', tableMeta);
                   structuredBuyInvoices.push({
                     id: invId,
+                    notes: buyNotes,
                     number: (invNum > 0 && invNum < 10000000) ? String(invNum) : (statement || String(invId)),
                     date: date || '',
                     supplier_code: supCod,
@@ -562,8 +592,10 @@
                     try { _sv = readVarSlot(page, sl.sOff, sl.endOff, _si, 'cp1256') || ''; } catch (e) { _sv = ''; }
                     saleSlots.push(_sv);
                   }
+                  const saleNotes = readNotesSlot(page, sl, 'invoice_sale', tableMeta);
                   structuredSaleInvoices.push({
                     id: invId,
+                    notes: saleNotes,
                     number: (invNum > 0 && invNum < 10000000) ? String(invNum) : (statement || String(invId)),
                     date: date || '',
                     branch_code: branchCod,
