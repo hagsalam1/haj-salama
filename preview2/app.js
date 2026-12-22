@@ -848,9 +848,12 @@
       (p && p.incompleteCost ? '<div class="note note-warn">توجد أصناف بكمية <b class="num">' + esc(p.noCostQty) + '</b> بدون تكلفة شراء — الربح غير مكتمل.</div>' : '') +
       '<div class="ledger-box">' +
         '<div class="ledger-row"><span>صافي المبيعات (قبل المصروفات)</span><b class="c-info">' + num(p ? p.net : s.salesTotal) + '</b></div>' +
-        '<div class="ledger-row"><span>تكلفة المبيعات (المسجلة)</span><b class="c-warn">' + num(p ? p.cost : null) + '</b></div>' +
-        '<div class="ledger-row"><span>مجمل الربح</span><b class="c-ok">' + num(p ? p.gross : null) + '</b></div>' +
-        '<div class="ledger-row"><span>التحصيلات المستقلة</span><b>' + num(s.receiptsTotal) + '</b></div>' +
+        '<div class="ledger-row"><span>تكلفة المبيعات (كتالوج الأصناف)</span><b class="c-warn">' + num(p ? p.cost : null) + '</b></div>' +
+        ((p && p.cov && p.cov.pct != null) ? '<div class="item-sub" style="white-space:normal;color:' + (p.tier === 'ok' ? '#475569' : '#b45309') + '">تغطية التكلفة ' + p.cov.pct + '% · ' + (p.cov.unavailable || 0) + ' سطر غير متاح' + (p.cov.suspicious ? (' · مشكوك فيها: ' + p.cov.suspicious) : '') + '</div>' : '') +
+        '<div class="ledger-row"><span>مجمل الربح' + (p && p.tier === 'low' ? ' (غير مكتمل)' : (p && p.tier === 'est' ? ' (تقديري)' : '')) + '</span><b class="c-ok">' + num(p ? p.gross : null) + '</b></div>' +
+        '<div class="item-sub" style="white-space:normal">التكلفة بتكلفة كتالوج الأصناف الحالية — مش تكلفة وقت الفاتورة.</div>' +
+        (p && p.sanity ? '<div class="note warn"><b>التكلفة غير مكتملة — محتاج مراجعة.</b> التكلفة المحسوبة أكبر من المبيعات، فمش بنعرض رقم ربح.</div>' : '') +
+        '<div class="ledger-row"><span>التحصيلات</span><b>' + num(s.receiptsTotal) + '</b></div>' +
         '<div class="ledger-row"><span>المرتجعات</span><b class="c-ret">' + num(s.returnsTotal) + '</b></div>' +
         '<div class="ledger-row"><span>المصروفات (على الفترة)</span><b>' + num(exP2 && exP2.rows ? exP2.total : null) + '</b></div>' +
         '<div class="ledger-row"><span>صافي المبيعات (بعد المصروفات)</span><b class="c-ok">' + num(afterExp2) + '</b></div>' +
