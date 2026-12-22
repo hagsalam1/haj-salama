@@ -1327,6 +1327,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
          استخدامه كافتتاحي بيضاعف المشتريات والمدفوع.
          لو الافتتاحي مش موجود خالص بنعلّم المورد «بدون رصيد أول المدة» — ما بنخترعش صفر. */
       var known = (s.openingKnown != null) ? !!s.openingKnown : (s.opening != null);
+      /* رصيد المورد من الجدول زي ما هو — الجدول هو اللي بيحسبه، وإعادة حسابه من
+         الفواتير كانت بتطلع رقم تالت (944,535.10 بدل 946,350.04). */
+      var tb = (s.balance != null) ? Number(s.balance) : (s.bal != null ? Number(s.bal) : null);
+      if (tb != null && isFinite(tb)) it.tableBalance = Math.round(tb * 100) / 100;
       if (known && s.opening != null && isFinite(Number(s.opening))) { it.opening = Number(s.opening); it.openingKnown = true; }
       else if (!it.openingKnown) it.openingKnown = false;
       /* مفيش صف افتتاحي: بناخد رصيد بطاقة المورد لو مسجّل، وإلا صفر. */
@@ -1384,7 +1388,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       v.openingUsed = openingUsed;
       v.assumedFromCard = !v.openingKnown && noMoves && v.cardBalance != null && v.cardBalance !== 0;
       v.cardWithMoves = !v.openingKnown && !noMoves && v.cardBalance != null && v.cardBalance !== 0;
-      if (v.balanceFromFile) { /* الرصيد من الملف مباشرة — مفيش إعادة حساب */ }
+      if (v.tableBalance != null && v.sources && v.sources.table) { v.balance = v.tableBalance; v.balanceFromFile = true; }
+      else if (v.balanceFromFile) { /* الرصيد من الملف مباشرة — مفيش إعادة حساب */ }
       else v.balance = openingUsed + v.purchases - (v.returns || 0) - v.paid;
       v.noOpening = !v.openingKnown;
       out.push(v);
