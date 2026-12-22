@@ -410,6 +410,51 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     /* ===== تغطية سطور الأصناف =====
        مش كل الفواتير ليها سطور مقروءة من النسخة. بنحسب النسبة وبنعرضها للمستخدم،
        وبنعلّم أي رقم مبني على سطور إنه على تغطية جزئية — بدل رقم ناقص شكله كامل. */
+    /* ===== الرصيد الجاري للعميل =====
+       `customers[].balance` في الملف هو رصيد أول المدة (sabq) مش الرصيد الحالي.
+       بنحسب هنا مرة واحدة بنفس قاعدة الكارت والكشف: Σ(مدين) − Σ(دائن) على كل
+       الفواتير + الافتتاحي لو مفيش صف افتتاحي. بنحطه في حقل جديد `balance_current`
+       ومبنلمسش `balance` نفسه (كارت العميل بيستخدمه كافتتاحي). */
+    (function(){
+      const balMap=new Map();
+      const kOf=function(v){ return String(v==null?'':v).trim().replace(/^0+(?=\d)/,''); };
+      for(const v of (invoices||[])){
+        if(!v)continue;
+        const k=kOf(v.customer_code);
+        if(!k)continue;
+        const dr=Number(v.debtor), cr=Number(v.creditor);
+        if(!Number.isFinite(dr)&&!Number.isFinite(cr))continue;
+        let o=balMap.get(k);
+        if(!o){o={deb:0,cred:0,openRows:0};balMap.set(k,o);}
+        const d0=Number.isFinite(dr)?dr:0, c0=Number.isFinite(cr)?cr:0;
+        if(v.kind==='saleback')o.deb-=d0; else o.deb+=d0;
+        o.cred+=c0;
+        if(v.is_opening_row||/رصيد سابق/.test(String(v.statement||'')))o.openRows++;
+      }
+      const openMap=new Map();
+      for(const op of (raw.openings||[])){
+        if(!op)continue;
+        const k=kOf(op.customer_code!=null?op.customer_code:op.code);
+        const a=Number(op.amount);
+        if(!k||!Number.isFinite(a))continue;
+        openMap.set(k,(openMap.get(k)||0)+a);
+      }
+      const out=[];
+      for(const c of (raw.customers||[])){
+        if(!c)continue;
+        const k=kOf(c.code);
+        const m=balMap.get(k);
+        /* الافتتاحي بيتضاف مرة واحدة: لو الفواتير فيها صف «رصيد سابق» يبقى محسوب
+           جوّاها، وممنوع نضيفه تاني (ده اللي كان بيطلّع 87,370 بدل 66,890). */
+        const openingUsed=(m&&m.openRows)?0:(openMap.get(k)||0);
+        const val=m?Math.round((openingUsed+m.deb-m.cred)*100)/100:null;
+        /* بنحطها على كائن العميل نفسه كمان عشان القوايم تقراها على طول. */
+        try { c.balance_current = val; c.balance_opening = openingUsed; } catch (e0) {}
+        out.push({code:c.code,balance_current:val,balance_opening:openingUsed});
+      }
+      meta.customer_balances={count:out.length,sum_current:Math.round(out.reduce(function(a,x){return a+(x.balance_current||0);},0)*100)/100,map:out};
+    })();
+
     meta.line_coverage=(function(){
       const e0=raw.ext||{};
       const L=e0.invoice_lines||{};
