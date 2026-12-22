@@ -448,6 +448,7 @@
       ['الذاكرة المستخدمة', memLine()],
       ['ذاكرة الجهاز', devLine()],
       ['سقوف القراءة', capsLine()],
+      ['حالة النشر للمناديب', (function () { var st = publishStatus(); if (!st) return 'لسه محصلش نشر'; return (st.ok ? 'ناجح' : 'فشل') + ' · ' + String(st.at || '').slice(0, 16).replace('T', ' ') + (st.ok ? (' · ' + st.parts + ' جزء · ' + Math.round((st.bytes || 0) / 1024) + 'KB') : (' · ' + (st.error || ''))); })()],
       ['عملاء عندهم ملاحظات', (function () { try { var cs = (D() && D().customers) || []; return cs.filter(function (c) { return !!c.notes; }).length + ' من ' + cs.length; } catch (e) { return NA; } })()]
     ];
     try {
@@ -558,6 +559,36 @@
 
   /* أول رفع = النسخة الأساسية تلقائيًا (محمية)، وأي رفع بعده = نسخة يومية.
      مفيش شاشة ولا خطوة زيادة: نفس زرار «رفع نسخة». */
+
+  function signedIn() { try { return !!(root.HSBI_TEST_AUTH && root.HSBI_TEST_AUTH.user); } catch (e) { return false; } }
+  function publishStatus(v) {
+    try {
+      if (v === undefined) return JSON.parse(localStorage.getItem('hsx-publish-v1') || 'null');
+      localStorage.setItem('hsx-publish-v1', JSON.stringify(v));
+    } catch (e) {}
+    return null;
+  }
+  function publishNow(raw, cb) {
+    var TA = root.HSBI_TEST_AUTH;
+    if (!TA || !TA.publish) { if (cb) cb({ ok: false, error: 'وحدة المشاركة مش محمّلة' }); return; }
+    if (!signedIn()) { if (cb) cb({ ok: false, error: 'مش داخل بحساب' }); return; }
+    var r = raw || rawSnapshot();
+    if (!r) { if (cb) cb({ ok: false, error: 'مفيش نسخة منشورة من البيانات' }); return; }
+    say('بينشر النسخة للمناديب…');
+    TA.publish(r).then(function (res) {
+      var st = { at: new Date().toISOString(), ok: true, parts: res.chunks, bytes: res.bytes, id: res.id, by: (TA.user && TA.user.email) || '' };
+      publishStatus(st);
+      say('اتعملت نسخة مشتركة للمناديب ✓ (' + res.chunks + ' جزء · ' + Math.round(res.bytes / 1024) + ' كيلوبايت)');
+      logStep('نشر مشترك: ' + res.chunks + ' جزء · ' + Math.round(res.bytes / 1024) + 'KB', true);
+      if (cb) cb({ ok: true, res: res });
+    }).catch(function (e) {
+      var msg = (e && (e.code ? e.code + ': ' : '') + (e.message || e)) || 'فشل غير معروف';
+      publishStatus({ at: new Date().toISOString(), ok: false, error: String(msg).slice(0, 200) });
+      say('النسخة اتفتحت بس النشر للمناديب فشل: ' + msg + ' — اضغط «انشر النسخة للمناديب» للمحاولة تاني.', 'warn');
+      logStep('نشر مشترك فشل', false, String(msg).slice(0, 200));
+      if (cb) cb({ ok: false, error: msg });
+    });
+  }
   function ensureBaseline(nd, fileName) {
     try {
       var P = root.HSBI_POLICY;
@@ -603,8 +634,9 @@
     v.innerHTML =
       (banner ? '<div class="card" style="margin-bottom:10px;border-color:#f59e0b"><div class="note note-warn">⚠ ' + esc(banner) + '</div></div>' : '') +
       box('النسخة النشطة', active) +
+      '<div class="card" style="margin-bottom:10px"><button type="button" id="hsxPublishBtn" style="width:100%;padding:12px;border-radius:12px;border:none;background:#0ea5e9;color:#04202e;font-weight:800">انشر النسخة للمناديب</button><div id="hsxPubMsg" class="hint" style="margin-top:8px"></div></div>' +
       '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>افتح نسخة من الجهاز</h2></div>' +
-      '<div class="upload-box"><strong>ملف النسخة (JSON)</strong>الملف اللي بيطلع من زر «نزّل نسخة» تحت، أو أي نسخة اتحفظت من نفس المنصة.' +
+      '<div class="upload-box"><strong>ملف النسخة (.bak أو JSON)</strong>الملف اللي بيطلع من زر «نزّل نسخة» تحت، أو أي نسخة اتحفظت من نفس المنصة.' +
       '<label class="chip" style="display:inline-block;margin-top:10px;cursor:pointer">اختار ملف النسخة<input type="file" id="hsxUpInput" accept="*/*" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden"></label>' +
       '<div id="hsxUpName" class="hint" style="margin-top:6px">مفيش ملف مختار</div>' +
       '<div id="hsxUpBarWrap" hidden style="margin-top:10px">' +
@@ -744,6 +776,7 @@
             '<p class="hint" style="margin-top:8px">' + esc((rep.notes || []).join(' ')) + '</p>';
           writeState({ lastLoad: { at: new Date().toISOString(), file: file.name, from: (nd.meta && nd.meta.period_from) || '', to: (nd.meta && nd.meta.period_to) || '', day: (nd.meta && nd.meta.day) || '' } });
           ensureBaseline(nd, file.name);
+          publishNow(raw, null);
           progress(1, 'خلص');
           logStep('قرأ الملف ونجح: ' + file.name, true);
           writeState({ lastLoad: Object.assign({}, (readState().lastLoad || {}), { size: file.size || 0 }) });
@@ -785,6 +818,7 @@
       var f = inp.files && inp.files[0];
       if (!f) return;
       var name = String(f.name || '');
+      if (!signedIn()) { say('سجّل دخول الأول عشان النسخة تتنشر للمناديب — من شاشة الدخول في «المزيد».', 'warn'); return; }
       logStep('اختار ملف: ' + name + ' (' + Math.round((f.size || 0) / 1024) + ' كيلوبايت)');
       showPick(f);
       /* ملف .bak: زرار «قراءة الملف» هو اللي بيبدأ (عشان مايحصلش قراءتين). JSON: بيتقرا على طول. */
@@ -810,6 +844,7 @@
           if (root.HSBI_UI && root.HSBI_UI.refresh) { try { root.HSBI_UI.refresh(); } catch (e) {} }
           writeState({ lastLoad: { at: new Date().toISOString(), file: nd.meta.filename || name, from: nd.meta.period_from || '', to: nd.meta.period_to || '', day: nd.meta.day || '' } });
           ensureBaseline(nd, name);
+          publishNow(raw, null);
           say('النسخة اتفتحت: ' + (nd.meta.filename || name) + ' · ' + (nd.allInvoices || nd.invoices || []).length + ' فاتورة · ' + (nd.customers || []).length + ' عميل.');
           renderUpload();
         } catch (e) {
@@ -817,6 +852,13 @@
         }
       };
       fr.readAsText(f);
+    };
+    var pb = $('hsxPublishBtn');
+    if (pb) pb.onclick = function () {
+      var pm = $('hsxPubMsg');
+      var st = publishStatus();
+      if (st && pm) pm.textContent = 'آخر نشر: ' + String(st.at || '').slice(0, 16).replace('T', ' ') + (st.ok ? (' · ' + st.parts + ' جزء · ' + Math.round((st.bytes || 0) / 1024) + ' كيلوبايت') : (' · فشل: ' + (st.error || '')));
+      publishNow(null, function (r) { if (pm) pm.textContent = r.ok ? 'تم النشر ✓' : ('فشل: ' + r.error); });
     };
     if (dl) dl.onclick = function () {
       var raw = rawSnapshot();
