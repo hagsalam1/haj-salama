@@ -408,7 +408,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       const L=e0.invoice_lines||{};
       const withLines=new Set();
       ['sale','buy','returns','opening'].forEach(function(g){
-        (Array.isArray(L[g])?L[g]:[]).forEach(function(r){ if(r&&r.num!=null)withLines.add(String(r.num).trim()); });
+        (Array.isArray(L[g])?L[g]:[]).forEach(function(r){
+          if(!r)return;
+          const n=(r.number!=null?r.number:r.num);
+          if(n!=null)withLines.add(String(n).trim());
+        });
       });
       const total=(invoices||[]).length;
       const covered=(invoices||[]).filter(function(v){ return v&&v.number!=null&&withLines.has(String(v.number).trim()); }).length;
