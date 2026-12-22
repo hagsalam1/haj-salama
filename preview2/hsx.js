@@ -10,7 +10,14 @@
   function D() { return (root.HSBI_GET_DATA && root.HSBI_GET_DATA()) || null; }
   function ext() { var d = D(); return (d && d.ext) || {}; }
   function num(v) { if (v === null || v === undefined || v === '') return null; var n = Number(v); return isFinite(n) ? n : null; }
-  function money(v) { var n = num(v); if (n === null) return NA; return n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 }); }
+  /* نفس منسّق المنصة (HSBI_FMT_MONEY) — كان فيه تعريف محلي بيعرض 3,196,045.5
+     بدل 3,196,045.50، فكان الرقم الواحد بيظهر بشكلين على شاشتين. */
+  function money(v) {
+    var n = num(v);
+    if (n === null) return NA;
+    if (root.HSBI_FMT_MONEY) { try { return root.HSBI_FMT_MONEY(n); } catch (e) {} }
+    return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
   function normCode(v) { return String(v == null ? '' : v).trim(); }
 
   var __hsxTimers = {};
