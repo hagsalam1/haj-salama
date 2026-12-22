@@ -140,16 +140,19 @@
   function isCash(c){const name=String(c&&c.name||'').trim().replace(/[\u064B-\u065F\u0670]/g,'').replace(/ى/g,'ي').replace(/\s+/g,' ');return name==='عميل نقدي';}
   function totals(D){
     const customers=D.customers||[], byCode=new Map(), codeCounts=new Map();
-    for(const c of customers)codeCounts.set(String(c.code),(codeCounts.get(String(c.code))||0)+1);
+    /* الكود بيتوحّد قبل العدّ والمقارنة: 444 و'444' و'444.0' و'٤٤٤' عميل واحد،
+       وإلا رصيده بيتجمع أكتر من مرة في الإجمالي. */
+    for(const c of customers)codeCounts.set(normCode(c.code),(codeCounts.get(normCode(c.code))||0)+1);
     let opening=0,closing=0,known=0,debtors=0,unknown=0,cash=0,cashCodes=[];
     const seen=new Set();
     for(const c of customers){
-      const code=String(c.code);
+      const code=normCode(c.code);
+      const setBal=function(v){byCode.set(code,v);const raw=String(c.code);if(raw!==code)byCode.set(raw,v);};
       if(seen.has(code))continue;seen.add(code);
-      if(codeCounts.get(code)!==1){unknown++;byCode.set(code,null);continue;}
+      if(codeCounts.get(code)!==1){unknown++;setBal(null);continue;}
       const acc=account(D,code);
-      if(!acc.opening.available||acc.closing==null){unknown++;byCode.set(code,null);continue;}
-      byCode.set(code,acc.closing);
+      if(!acc.opening.available||acc.closing==null){unknown++;setBal(null);continue;}
+      setBal(acc.closing);
       if(isCash(c)){cash+=acc.closing;cashCodes.push(code);continue;}
       opening+=acc.opening.amount;known++;closing+=acc.closing;if(acc.closing>0)debtors++;
     }
