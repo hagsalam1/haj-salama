@@ -294,7 +294,19 @@
     if (window.HSBI_CUSTOMERS && typeof window.HSBI_CUSTOMERS.statement === 'function') {
       try { rows = window.HSBI_CUSTOMERS.statement(code) || []; } catch (e) {}
     }
-    var html =
+    /* الملاحظات: اللي جاي في ملف البيانات + اللي المستخدم كتبه على الجهاز. */
+    var noteRows = [];
+    if (c.notes) noteRows.push({ text: c.notes, by: 'ملف البيانات', at: '' });
+    try { if (window.HSX_NOTES) noteRows = noteRows.concat(window.HSX_NOTES.forCustomer(code)); } catch (e) {}
+    var notesHtml = '<div class="card" style="margin-bottom:10px"><div class="item-title" style="justify-content:space-between">' +
+        '<span>الملاحظات (' + noteRows.length + ')</span>' +
+        '<button type="button" class="chip" id="hsxAddNote">+ ملاحظة</button></div>' +
+      (noteRows.length ? noteRows.map(function (r) {
+        return '<div class="item-sub" style="white-space:normal;margin-top:6px">' + esc(r.text) +
+          (r.at || r.by ? '<br><small style="opacity:.7">' + esc((r.by || '') + (r.at ? ' · ' + r.at : '')) + '</small>' : '') + '</div>';
+      }).join('') : '<div class="item-sub">مفيش ملاحظات على العميل ده.</div>') +
+      '</div>';
+    var html = notesHtml +
       '<div class="strip strip-2">' +
         '<div class="strip-item"><span>المبيعات</span><b>' + num(c.sales) + '</b></div>' +
         '<div class="strip-item"><span>الرصيد الجاري</span><b class="' + (c.balance > 0 ? 'c-bad' : 'c-ok') + '">' + num(c.balance) + '</b></div>' +
@@ -312,6 +324,13 @@
         '</div>';
       }).join('') + '</div>' : '<div class="empty">لا توجد حركات مسجّلة لهذا العميل.</div>');
     openDrawer(c.name, 'كود العميل: ' + c.code, html);
+    var nb = $('hsxAddNote');
+    if (nb) nb.onclick = function () {
+      var txt = window.prompt('ملاحظة على ' + (c.name || code) + ':');
+      if (!txt || !String(txt).trim()) return;
+      try { window.HSX_NOTES.add(code, c.name, String(txt).trim()); } catch (e) {}
+      openCustomer(code);
+    };
   }
 
   function openSupplier(code, name) {
