@@ -1948,7 +1948,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     var t = String((r && r.date) || '').trim().replace(/\//g, '-');
     return /^\d{4}-\d{1,2}-\d{1,2}/.test(t) ? t : '';
   }
+  /* مفتاح واحد للداتا + الفترة: الكارت والشاشة لازم يشوفوا نفس السطور بالحرف.
+     الكاش بيتصفّر لو عدد السطور أو الفترة اتغيّر. */
+  var __calcCache = { key: null, val: null };
+  function calcKey() {
+    var d = D(), e = ext(), il = e.invoice_lines || {};
+    var per = window.HSBI_PERIOD ? (String(window.HSBI_PERIOD.from || '') + '|' + String(window.HSBI_PERIOD.to || '')) : 'all';
+    return [((il.sale || []).length), ((il.buy || []).length), ((d.invoices || []).length), per, ((d.meta && (d.meta.period_to || d.meta.day)) || '')].join('/');
+  }
   function calc() {
+    var __k = calcKey();
+    if (__calcCache.key === __k && __calcCache.val) return __calcCache.val;
     var d = D();
     var inv = d.invoices || [];
     var net = 0, seen = 0;
@@ -2032,7 +2042,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       exp += a; expRows++;
     });
     var afterExp = net - exp;
-    return { net: net, cost: saleLines.length ? cost : null, gross: sanity ? null : gross, grossRaw: gross, sanity: sanity, tier: tier, noCostQty: noCost, coveredQty: covered, undatedQty: undatedQty, outPeriodLines: outPeriodLines, incomplete: incomplete, lines: saleLines.length, cov: cov, expenses: exp, expensesRows: expRows, expensesUndated: expUndated, afterExpenses: afterExp, expensesRecorded: expRows > 0 };
+    var __res = { net: net, cost: saleLines.length ? cost : null, gross: sanity ? null : gross, grossRaw: gross, sanity: sanity, tier: tier, noCostQty: noCost, coveredQty: covered, undatedQty: undatedQty, outPeriodLines: outPeriodLines, incomplete: incomplete, lines: saleLines.length, cov: cov, expenses: exp, expensesRows: expRows, expensesUndated: expUndated, afterExpenses: afterExp, expensesRecorded: expRows > 0 };
+    __calcCache.key = __k; __calcCache.val = __res;
+    return __res;
   }
   function render() {
     var host = document.getElementById('t-profit');
