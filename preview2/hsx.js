@@ -1333,7 +1333,67 @@
       }).catch(function (e) {});
     } catch (e) {}
   }
+  /* ===== طباعة/PDF عربي RTL + مشاركة واتساب لكل شاشة =====
+     شريط صغير فوق الشاشة الحالية: طباعة بترويسة الشركة، ومشاركة نص الشاشة على واتساب.
+     الترويسة والتنسيق من هنا (مش من styles.css) عشان ملفات المالك تفضل زي ما هي. */
+  function companyName() {
+    try {
+      var d = D() || {};
+      var c = (d.meta && d.meta.company) || d.company || (d.ext && d.ext.company);
+      if (c && typeof c === 'string') return c;
+      if (c && c.name) return String(c.name);
+    } catch (e) {}
+    return 'شركة الحاج سلامة للمجمدات';
+  }
+  function currentViewText() {
+    var v = document.querySelector('.view:not([hidden])') || document.getElementById('view-home');
+    if (!v) return '';
+    return String(v.innerText || v.textContent || '').replace(/\n{3,}/g, '\n\n').trim();
+  }
+  function printScreen() {
+    var title = document.title || 'تقرير';
+    var body = currentViewText();
+    var w = window.open('', '_blank');
+    if (!w) { alert('المتصفح منع فتح نافذة الطباعة. اسمح بالنوافذ المنبثقة وجرب تاني.'); return; }
+    w.document.write('<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>' + esc(title) + '</title>' +
+      '<style>' +
+      'body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;padding:18mm 14mm;color:#111}' +
+      '.hs-print-head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #111;padding-bottom:8px;margin-bottom:14px}' +
+      '.hs-print-head h1{font-size:18px;margin:0}.hs-print-head .m{font-size:12px;color:#444}' +
+      'pre{white-space:pre-wrap;font-family:inherit;font-size:12px;line-height:1.7;margin:0}' +
+      '@page{size:A4;margin:12mm}' +
+      '</style></head><body>' +
+      '<div class="hs-print-head"><div><h1>' + esc(companyName()) + '</h1><div class="m">' + esc(title) + '</div></div>' +
+      '<div class="m">' + esc(new Date().toLocaleString('ar-EG')) + '</div></div>' +
+      '<pre>' + esc(body) + '</pre>' +
+      '</body></html>');
+    w.document.close();
+    setTimeout(function () { try { w.focus(); w.print(); } catch (e) {} }, 250);
+  }
+  function shareWhatsApp() {
+    var body = currentViewText();
+    if (!body) return;
+    var head = companyName() + '\n' + (document.title || '') + '\n\n';
+    var text = (head + body).slice(0, 3500);
+    var url = 'https://wa.me/?text=' + encodeURIComponent(text);
+    window.open(url, '_blank');
+  }
+  function installActions() {
+    if (document.getElementById('hsxActions')) return;
+    var bar = document.createElement('div');
+    bar.id = 'hsxActions';
+    bar.setAttribute('style', 'position:fixed;bottom:14px;left:14px;display:flex;gap:8px;z-index:40');
+    bar.innerHTML = '<button type="button" class="chip" id="hsxPrint">طباعة / PDF</button>' +
+      '<button type="button" class="chip" id="hsxShare">واتساب</button>';
+    document.body.appendChild(bar);
+    var pb = document.getElementById('hsxPrint');
+    if (pb) pb.onclick = printScreen;
+    var sb2 = document.getElementById('hsxShare');
+    if (sb2) sb2.onclick = shareWhatsApp;
+  }
+
   function init() {
+    installActions();
     pullShared();
     installErrorLog();
     ensureBack();
