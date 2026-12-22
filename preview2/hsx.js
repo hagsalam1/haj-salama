@@ -440,6 +440,14 @@
       ['الفواتير', invoices().length],
       ['أصناف', (d.items || []).length],
       ['الموردين', sups.length],
+      ['قراءة الجداول', (function () {
+        var dt = ext && ext.diag_tables;
+        if (!dt || !dt.length) return NA;
+        return dt.map(function (t) {
+          if (!t.present) return t.name + ': مش موجود';
+          return t.name + ': ' + (t.cols || 0) + ' عمود · مرفوض ' + (t.bad || 0) + ' · متسامح ' + (t.lenient || 0);
+        }).join(' — ');
+      })()],
       ['قيمة المخزون', (function () {
         var v = (d.inventory && d.inventory.valuation) || null;
         if (!v) return 'غير محتسبة';
