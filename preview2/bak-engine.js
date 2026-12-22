@@ -1602,12 +1602,27 @@
        مش مديونيات عملاء، فمينفعش تتضاف لرصيد أي عميل. */
     var custRows = (ex.customers || []).map(function (c) {
       var cd = code(c.code != null ? c.code : c.customers_cod);
-      return { code: cd, name: String(c.name || c.customers_name || '').trim(), sabq: n(c.sabq != null ? c.sabq : c.customers_sabq) };
+      var g = function () { for (var i = 0; i < arguments.length; i++) { var v = c[arguments[i]]; if (v !== undefined && v !== null && String(v).trim() !== '') return String(v).trim(); } return ''; };
+      return {
+        code: cd,
+        name: String(c.name || c.customers_name || '').trim(),
+        sabq: n(c.sabq != null ? c.sabq : c.customers_sabq),
+        notes: g('notes', 'customers_nots'),
+        mobile: g('mobile', 'customers_mobile'),
+        phone: g('phone', 'customers_phone'),
+        address: g('address', 'customers_address'),
+        delegate: g('delegate', 'customers_delegate')
+      };
     }).filter(function (c) { return c.code; });
     var custSet = new Set(custRows.map(function (c) { return c.code; }));
     var custOpenings = custRows.filter(function (c) { return c.sabq != null && c.sabq !== 0; })
       .map(function (c) { return { customer_code: c.code, amount: Math.round(c.sabq * 100) / 100 }; });
-    raw.customers = custRows.map(function (c) { return { code: c.code, name: c.name, balance: c.sabq == null ? null : c.sabq }; });
+    raw.customers = custRows.map(function (c) {
+      return { code: c.code, name: c.name, balance: c.sabq == null ? null : c.sabq,
+               notes: c.notes || '', mobile: c.mobile || '', phone: c.phone || '', address: c.address || '', delegate: c.delegate || '' };
+    });
+    report.customers_with_notes = custRows.filter(function (c) { return !!c.notes; }).length;
+    report.customers_with_phone = custRows.filter(function (c) { return !!(c.mobile || c.phone); }).length;
     raw.openings = custOpenings;
     raw.customers_source = custRows.length ? 'customers' : 'derived';
     /* مفيش جدول عملاء = الأرصدة الافتتاحية «مش مقروءة»، مش صفر. */

@@ -203,6 +203,17 @@
       '<div class="hero-stat" style="margin-bottom:12px"><div class="hero-label">المطلوب سداده دلوقتي</div>' +
         '<div class="hero-value" style="color:' + (closing !== null && closing > 0 ? 'var(--bad)' : 'var(--ok)') + '">' + money(closing) + '</div>' +
         '<div class="hero-sub"><span>أول المدة: ' + money(opening) + (isSup ? (party.assumedFromCard ? ' (مفترض من بطاقة المورد)' : (party.noOpening ? ' (مفيش سجل — افترضنا صفر)' : '')) : '') + '</span></div></div>' +
+      (function () {
+        if (isSup) return '';
+        var p2 = party || {};
+        var bits = [];
+        if (p2.notes) bits.push('<div class="note" style="white-space:normal;margin-bottom:6px"><b>ملاحظات:</b> ' + esc(p2.notes) + '</div>');
+        var contact = [p2.mobile, p2.phone].filter(Boolean).join(' · ');
+        if (contact) bits.push('<div class="item-sub">تليفون: ' + esc(contact) + '</div>');
+        if (p2.address) bits.push('<div class="item-sub" style="white-space:normal">العنوان: ' + esc(p2.address) + '</div>');
+        if (p2.delegate) bits.push('<div class="item-sub">المندوب: ' + esc(p2.delegate) + '</div>');
+        return bits.length ? '<div class="card" style="margin-bottom:10px">' + bits.join('') + '</div>' : '';
+      })() +
       '<div class="chips" style="margin-bottom:10px">' +
         '<button type="button" class="chip active" data-hsx-tab="inv">الفواتير (' + invCount + ')</button>' +
         '<button type="button" class="chip" data-hsx-tab="pay">الدفعات (' + pays + ')</button>' +
@@ -431,7 +442,8 @@
       ['المرحلة', (root.HSX && root.HSX._stage) || 'مفيش قراءة حصلت'],
       ['الذاكرة المستخدمة', memLine()],
       ['ذاكرة الجهاز', devLine()],
-      ['سقوف القراءة', capsLine()]
+      ['سقوف القراءة', capsLine()],
+      ['عملاء عندهم ملاحظات', (function () { try { var cs = (D() && D().customers) || []; return cs.filter(function (c) { return !!c.notes; }).length + ' من ' + cs.length; } catch (e) { return NA; } })()]
     ];
     try {
       var ts2 = (meta && meta.tables_status) || null;

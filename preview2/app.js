@@ -442,7 +442,7 @@
     var q = state.salesQ.trim();
     var flt = state.salesFilter;
     var custRows = s.customers.filter(function (c) {
-      if (q && String(c.name).indexOf(q) < 0 && String(c.code).indexOf(q) < 0) return false;
+      if (q && String(c.name).indexOf(q) < 0 && String(c.code).indexOf(q) < 0 && String(c.notes || '').indexOf(q) < 0 && String(c.mobile || '').indexOf(q) < 0) return false;
       if (flt === 'due') return c.balance != null && c.balance > 0.01;
       if (flt === 'paid') return c.balance != null && Math.abs(c.balance) <= 0.01;
       if (flt === 'credit') return c.balance != null && c.balance < -0.01;
