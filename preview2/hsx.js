@@ -272,6 +272,12 @@
         if (!st || /^فاتورة (بيع|شراء) رقم/.test(st)) return '';
         return '<div class="note" style="margin-top:10px;white-space:normal"><b>بيان الفاتورة:</b> ' + esc(st) + '</div>';
       })() +
+      (function () {
+        /* ملاحظة الفاتورة (عمود nots): بتتعرض بس لو موجودة — مفيش سطر فاضي. */
+        var nt = String(v.notes || '').trim();
+        if (!nt) return '';
+        return '<div class="note" style="margin-top:10px;white-space:normal"><b>ملاحظة الفاتورة:</b> ' + esc(nt) + '</div>';
+      })() +
       (lines.length ? '<div class="list" style="margin-top:12px">' + lines.map(function (l) {
         return '<div class="item-row"><div class="item-main"><div class="item-title">' + esc(l.item_name || l.item_code) + '</div>' +
           '<div class="item-sub">' + money(l.qty) + ' × ' + money(l.price) + (l.unit ? ' · ' + esc(l.unit) : '') + '</div></div>' +
