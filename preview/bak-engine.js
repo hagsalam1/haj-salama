@@ -855,6 +855,26 @@
         }
       }
 
+      /* جدول العملاء: بنقراه من الجدول نفسه (readRows) مش من أكواد الفواتير. */
+      const customersList = (function () {
+        try {
+          const t = tables.get('customers');
+          if (!t) return [];
+          const rows = readTable(data, t, { maxRows: 5000 }) || [];
+          return rows.map(function (r) {
+            const g = function () { for (let i = 0; i < arguments.length; i++) { const k = arguments[i]; if (r[k] !== undefined && r[k] !== null) return r[k]; } return null; };
+            return {
+              code: g('customers_cod', 'customers_code', 'code', 'id'),
+              name: String(g('customers_name', 'name') || '').trim(),
+              mobile: String(g('customers_mobile', 'mobile') || '').trim(),
+              phone: String(g('customers_phone', 'phone') || '').trim(),
+              address: String(g('customers_address', 'address') || '').trim(),
+              delegate: g('customers_delegate', 'delegate'),
+              sabq: g('customers_sabq', 'sabq', 'opening')
+            };
+          }).filter(function (c) { return c.code != null; });
+        } catch (e) { return []; }
+      })();
       const suppliersList = Array.from(structuredSuppliers.values()).map(s => ({
         code: s.code,
         name: s.name,
@@ -925,6 +945,8 @@
         catalog,
         tables,
         suppliers: suppliersList,
+        customers: customersList,
+        customers_count: customersList.length,
         buy_invoices: structuredBuyInvoices,
         buy_summary: buySummary,
         sale_invoices: structuredSaleInvoices,
@@ -1569,8 +1591,61 @@
     raw.invoices = invs;
     report.invoices = invs.length;
 
-    /* 3) أرصدة أول المدة: من سطور الافتتاحي في جدول الحركة */
-    var openings = [];
+    /* 3) العملاء وأرصدة أول المدة: من جدول customers نفسه (customers_sabq).
+       سطور «الافتتاحي» في جدول الحركة دي أرصدة أصناف (باركودات 9 أرقام) — مخزون أول المدة،
+       مش مديونيات عملاء، فمينفعش تتضاف لرصيد أي عميل. */
+    var custRows = (ex.customers || []).map(function (c) {
+      var cd = code(c.code != null ? c.code : c.customers_cod);
+      return { code: cd, name: String(c.name || c.customers_name || '').trim(), sabq: n(c.sabq != null ? c.sabq : c.customers_sabq) };
+    }).filter(function (c) { return c.code; });
+    var custSet = new Set(custRows.map(function (c) { return c.code; }));
+    var custOpenings = custRows.filter(function (c) { return c.sabq != null && c.sabq !== 0; })
+      .map(function (c) { return { customer_code: c.code, amount: Math.round(c.sabq * 100) / 100 }; });
+    raw.customers = custRows.map(function (c) { return { code: c.code, name: c.name, balance: c.sabq == null ? null : c.sabq }; });
+    raw.openings = custOpenings;
+    raw.customers_source = custRows.length ? 'customers' : 'derived';
+    report.customers = raw.customers.length;
+    report.openings = custOpenings.length;
+    report.openings_total = Math.round(custOpenings.reduce(function (a, x) { return a + x.amount; }, 0) * 100) / 100;
+    report.customers_table_rows = custRows.length;
+    if (!custRows.length) report.missing.push('جدول العملاء — المستخرج مرجّعش صفوف customers؛ قايمة العملاء مشتقّة من الفواتير مؤقتًا.');
+
+    /* 3ب) سطور الافتتاحي من جدول الحركة = مخزون أول المدة (أصناف)، مش عملاء */
+    var invOpenRows = (L.opening || []).map(function (r) {
+      if (!r) return null;
+      var amt = n(r.total); if (amt == null) { var q = n(r.qty), p = n(r.price); if (q != null && p != null) amt = q * p; }
+      return { item_code: code(r.item_code), item_name: r.item_name || '', qty: n(r.qty), price: n(r.price), amount: amt == null ? null : Math.round(amt * 100) / 100 };
+    }).filter(Boolean);
+    raw.inventory_opening = invOpenRows;
+    report.inventory_opening_rows = invOpenRows.length;
+    report.inventory_opening_total = Math.round(invOpenRows.reduce(function (a, x) { return a + (x.amount || 0); }, 0) * 100) / 100;
+    report.notes.push('سطور الافتتاحي في جدول الحركة (' + invOpenRows.length + ' سطر · ' + report.inventory_opening_total + ') اتحسبت مخزون أول المدة، مش أرصدة عملاء.');
+
+    /* 3ج) أكواد ظهرت في الفواتير ومش في جدول العملاء */
+    var unknown = new Map();
+    invs.forEach(function (v) {
+      if (v.kind === 'purchase') return;
+      var cd = code(v.customer_code);
+      if (!cd || custSet.has(cd)) return;
+      var cur = unknown.get(cd) || { code: cd, invoices: 0, total: 0 };
+      cur.invoices++; cur.total += n(v.total) || 0; unknown.set(cd, cur);
+    });
+    raw.unknown_codes = Array.from(unknown.values()).map(function (u) { return { code: u.code, invoices: u.invoices, total: Math.round(u.total * 100) / 100 }; });
+    report.unknown_codes = raw.unknown_codes.length;
+    if (raw.unknown_codes.length) report.notes.push(raw.unknown_codes.length + ' كود في الفواتير مش موجود في جدول العملاء — متسجلين في «أكواد غير معروفة» ومش محسوبين عملاء.');
+
+    /* 3د) جدول مطابقة التشخيص */
+    report.table_match = [
+      { table: 'customers', file: (ex.counts && ex.counts.customers) || null, read: custRows.length },
+      { table: 'supplier', file: (ex.counts && ex.counts.supplier) || null, read: (ex.suppliers || []).length },
+      { table: 'item', file: (ex.counts && ex.counts.item) || null, read: (ex.item_prices || []).length },
+      { table: 'invoice_sale', file: (ex.counts && ex.counts.invoice_sale) || null, read: (ex.sale_invoices || []).length },
+      { table: 'invoice_buy', file: (ex.counts && ex.counts.invoice_buy) || null, read: (ex.buy_invoices || []).length },
+      { table: 'customerPayment', file: (ex.counts && ex.counts.customerPayment) || null, read: (ex.customerPayment || []).length }
+    ];
+
+    /* 3هـ) سطور الافتتاحي القديمة (مخزون) — بنحتفظ بقراءتها للتقارير فقط */
+    var openings = custOpenings.slice(); /* من جدول العملاء فقط */
     var opAgg = new Map();
     var noPartyLines = 0, noPartySum = 0;
     (L.opening || []).forEach(function (r) {
@@ -1585,7 +1660,7 @@
     });
     /* صف افتتاحي واحد لكل عميل: الملف بيكتب الافتتاحي على سطور أصناف متعددة،
        والقاعدة بترفض أكتر من صف لنفس العميل، فبنجمعهم هنا. */
-    opAgg.forEach(function (amt, c) { openings.push({ customer_code: c, amount: Math.round(amt * 100) / 100 }); });
+    /* سطور جدول الحركة متضافش لأرصدة العملاء (دي مخزون) */
     raw.openings = openings;
     report.openings = openings.length;
     report.opening_lines = (L.opening || []).length;
@@ -1604,8 +1679,7 @@
     }
     invs.forEach(function (v) { if (v.kind !== 'purchase') addCust(v.customer_code, v.customer_name); });
     openings.forEach(function (o) { addCust(o.customer_code, ''); });
-    raw.customers = Array.from(cust.values());
-    report.customers = raw.customers.length;
+    if (!custRows.length) { raw.customers = Array.from(cust.values()); report.customers = raw.customers.length; }
 
     /* 5) الموردين */
     raw.suppliers = (ex.suppliers || []).map(function (s) {
