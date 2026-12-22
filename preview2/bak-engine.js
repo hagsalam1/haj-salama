@@ -302,6 +302,7 @@
       line_id: intAt(0), number_int: intAt(4), store_cod: intAt(8), supplier_cod: intAt(12),
       customer_cod: intAt(16), delegate_cod: intAt(20), item_cod: intAt(24), branch_cod: intAt(28),
       number: intAt(4) != null ? String(intAt(4)) : '',
+      number_valid: (function () { var n0 = intAt(4); return n0 != null && n0 > 0 && n0 < 10000000; })(),
       date: pv(dateIx), invoice_type: pv(typeIx), sale_type: '',
       item_name: pv(nameIx), unit: pv(unitIx),
       qty: d(112), price: d(120), total: d(128), wazn: d(52), item_oute: d(152), price_buy: d(52),
@@ -747,7 +748,7 @@
               const row = decodeLineRow(page, sl.sOff, sl.endOff);
               if (!row) { lineDiag.short++; if (lineDiag.shortSamples.length < 6) lineDiag.shortSamples.push({ why: 'decode', rLen }); }
               else if (row.forwarded) { lineDiag.forwarded = (lineDiag.forwarded || 0) + 1; if (row.number) { /* محتوى حقيقي — مش stub */ } }
-              else if (!row.number) { lineDiag.noNum++; }
+              else if (!row.number || row.number_valid === false) { lineDiag.noNum++; lineDiag.badNum = (lineDiag.badNum || 0) + 1; }
               else {
                 const typeRaw = String(row.invoice_type || row.sale_type || '').trim().toLowerCase();
                 const kind = /saleback/.test(typeRaw) ? 'return'
@@ -1856,6 +1857,7 @@
       var_values: vals.map(function (v) { return v == null ? '' : String(v); }),
       fixed_hex: (function () { var o = ''; for (var q3 = 0; q3 < Math.min(fl + 2, len); q3++) o += ('0' + pg[start + q3].toString(16)).slice(-2); return o; })(),
       invoice_id: intAt(0), invoice_number: intAt(4) != null ? String(intAt(4)) : '',
+      number_valid: (function () { var n0 = intAt(4); return n0 != null && n0 > 0 && n0 < 10000000; })(),
       store_cod: intAt(8), supplier_cod: intAt(12), customer_cod: intAt(16),
       delegate_cod: intAt(20), item_cod: intAt(24), branch_cod: intAt(28),
       invoice_date: pv(dateIx), sale_type: '', invoice_type: pv(typeIx),
@@ -1898,8 +1900,14 @@
         if (table.name === 'invoice') {
           var lr = null;
           try { lr = decodeLineRowLocal(pg, st, ml); } catch (eL) { lr = null; }
+          /* صفوف forwarded = stub لمؤشر صف اتنقل؛ بياناتها الثابتة مؤشر مش مبالغ.
+             ورقم فاتورة بره النطاق المعقول = نفس الحالة. الاتنين بيتعدّوا ومش بيتحسبوا. */
+          if (lr && (lr.forwarded || !lr.number_valid)) {
+            if (lr.forwarded) table._forwarded = (table._forwarded || 0) + 1;
+            else table._badnum = (table._badnum || 0) + 1;
+            lr = null;
+          }
           if (lr) row = lr;
-          if (lr && lr.forwarded) table._forwarded = (table._forwarded || 0) + 1;
         }
         if (!row) { try { row = decodeRow(pg, st, ml, table.columns, table.varColumns, table._cal); } catch (e) { row = null; } }
         if (!row) { try { row = decodeRowBySlots(pg, st, ml, table.columns, 'cp1256'); } catch (e4) { row = null; } }
