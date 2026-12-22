@@ -25,7 +25,8 @@
       var d = String(v.date || '');
       if (d && (!refDate || d > refDate)) refDate = d;
       if (v.kind === 'sale') {
-        var amt = num(v.debtor != null ? v.debtor : v.total);
+        /* نفس تعريف الشاشة (signedSale): مبيعات = total. */
+        var amt = num(v.total);
         var paid = num(v.creditor);
         salesTotal += amt;
         invoicePaid += paid;
@@ -44,7 +45,7 @@
         if (d && (!ro.lastDate || d > ro.lastDate)) ro.lastDate = d;
         byRep.set(rep, ro);
       } else if (v.kind === 'saleback') {
-        returnsTotal += num(v.creditor != null ? v.creditor : v.total);
+        returnsTotal += num(v.total);
         returnCount++;
       }
     });
@@ -121,6 +122,8 @@
       total: nonCash.length,
       totalOpening: ledgers.totalOpening,
       totalClosing: ledgers.totalClosing,
+      partial: !!ledgers.partial,
+      completeCount: ledgers.completeCount,
       debtorsCount: ledgers.debtorsCount,
       creditCount: ledgers.creditCount,
       unknownCount: ledgers.unknownCount,
