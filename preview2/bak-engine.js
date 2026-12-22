@@ -271,19 +271,42 @@
       }
       LINE_ORDER_PICK = best;
     }
-    var names = LINE_VAR_ORDERS[LINE_ORDER_PICK];
-    var pick = function (nm) { var ix = names.indexOf(nm); return ix < 0 ? '' : get(ix); };
-    var pickNum = function (nm) { var ix = names.indexOf(nm); return ix < 0 ? null : arabicNum(get(ix)); };
+    /* الخريطة الثابتة المؤكدة بالبايت على ملف العميل (فاتورة 19134 و19167):
+       int: invoice_id@4 · invoice_number@8 · store@12 · supplier@16 · customer@20 ·
+            delegate@24 · item_cod@28 · branch@32
+       double: wazn@52 · qty@112 · price@120 · total@128 · item_oute@152 */
+    var dbl = function (o) { try { return (o + 8 <= len) ? dv.getFloat64(o, true) : null; } catch (e) { return null; } };
+    var d = function (o) { var v = dbl(o); return (v != null && Number.isFinite(v) && Math.abs(v) < 1e12) ? Math.round(v * 10000) / 10000 : null; };
+    /* النصوص: التاريخ والنوع والاسم والوحدة بتتعرف بشكلها مش برقمها (الملف فيه عمود
+       فاضي زيادة في بعض الصفوف، فالترتيب الرقمي بيتزحلق). */
+    var dateIx = -1, typeIx = -1;
+    for (var q = 0; q < vals.length; q++) {
+      var tv = get(q);
+      if (dateIx < 0 && /^\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2}$/.test(tv)) dateIx = q;
+      if (typeIx < 0 && /^(sale|buy|saleback|buyback|reserved|ard)$/i.test(tv)) typeIx = q;
+      if (typeIx < 0 && /رصيد افتتاحي|فاتورة (بيع|شراء)/.test(tv)) typeIx = q;
+    }
+    var nameIx = -1, unitIx = -1;
+    if (typeIx >= 0) {
+      for (var q2 = typeIx + 1; q2 < vals.length; q2++) {
+        var nv = get(q2);
+        if (!nv) continue;
+        if (nameIx < 0 && /[\u0600-\u06FF]/.test(nv) && nv.length > 1) { nameIx = q2; continue; }
+        if (nameIx >= 0) { unitIx = q2; break; }
+      }
+    }
+    var pv = function (ix) { return ix < 0 ? '' : get(ix); };
     return {
       forwarded: !!(statusA & 0x10),
-      line_order: LINE_ORDER_PICK,
-      line_id: intAt(0), store_cod: intAt(4), supplier_cod: intAt(8), customer_cod: intAt(12),
-      delegate_cod: intAt(16), item_cod: intAt(20), branch_cod: intAt(24),
-      number: pick('invoice_number'), date: pick('invoice_date'), sale_type: pick('sale_type'), invoice_type: pick('invoice_type'),
-      item_name: pick('item_name'), unit: pick('item_unit'),
-      qty: pickNum('item_quantity'), price: pickNum('item_price'), total: pickNum('item_total'), price_buy: pickNum('price_buy'),
-      item_in: pickNum('item_in'), item_oute: pickNum('item_oute'),
-      notes: pick('itemNotes')
+      line_order: -1,
+      line_id: intAt(0), number_int: intAt(4), store_cod: intAt(8), supplier_cod: intAt(12),
+      customer_cod: intAt(16), delegate_cod: intAt(20), item_cod: intAt(24), branch_cod: intAt(28),
+      number: intAt(4) != null ? String(intAt(4)) : '',
+      date: pv(dateIx), invoice_type: pv(typeIx), sale_type: '',
+      item_name: pv(nameIx), unit: pv(unitIx),
+      qty: d(112), price: d(120), total: d(128), wazn: d(52), item_oute: d(152), price_buy: d(52),
+      item_in: null,
+      notes: ''
     };
   }
 
@@ -1807,22 +1830,38 @@
       LINE_ORDER_PICK = best;
       LINE_ORDER_SCORE = bestScore;
     }
-    var names = VARIANTS[LINE_ORDER_PICK];
-    var pick = function (nm) { var ix = names.indexOf(nm); return ix < 0 ? '' : g(ix); };
-    var pickNum = function (nm) { var ix = names.indexOf(nm); return ix < 0 ? null : num(g(ix)); };
+    /* الخريطة الثابتة المؤكدة بالبايت (19134 و19167) — نفس خريطة مسار الاستخراج. */
+    var dbl = function (o) { try { return (o + 8 <= len) ? dv.getFloat64(o, true) : null; } catch (e) { return null; } };
+    var d = function (o) { var v = dbl(o); return (v != null && Number.isFinite(v) && Math.abs(v) < 1e12) ? Math.round(v * 10000) / 10000 : null; };
+    var dateIx = -1, typeIx = -1;
+    for (var q = 0; q < vals.length; q++) {
+      var tv = g(q);
+      if (dateIx < 0 && /^\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2}$/.test(tv)) dateIx = q;
+      if (typeIx < 0 && /^(sale|buy|saleback|buyback|reserved|ard)$/i.test(tv)) typeIx = q;
+      if (typeIx < 0 && /رصيد افتتاحي|فاتورة (بيع|شراء)/.test(tv)) typeIx = q;
+    }
+    var nameIx = -1, unitIx = -1;
+    if (typeIx >= 0) {
+      for (var q2 = typeIx + 1; q2 < vals.length; q2++) {
+        var nv = g(q2);
+        if (!nv) continue;
+        if (nameIx < 0 && /[\u0600-\u06FF]/.test(nv) && nv.length > 1) { nameIx = q2; continue; }
+        if (nameIx >= 0) { unitIx = q2; break; }
+      }
+    }
+    var pv = function (ix) { return ix < 0 ? '' : g(ix); };
     return {
       forwarded: !!(statusA & 0x10),
-      line_order: LINE_ORDER_PICK,
+      line_order: -1,
       var_values: vals.map(function (v) { return v == null ? '' : String(v); }),
-      fixed_hex: (function () { var o = ''; for (var q = 0; q < Math.min(fl + 2, len); q++) o += ('0' + pg[start + q].toString(16)).slice(-2); return o; })(),
-      invoice_id: intAt(0), store_cod: intAt(4), supplier_cod: intAt(8), customer_cod: intAt(12),
-      delegate_cod: intAt(16), item_cod: intAt(20), branch_cod: intAt(24),
-      invoice_number: pick('invoice_number'), invoice_date: pick('invoice_date'),
-      sale_type: pick('sale_type'), invoice_type: pick('invoice_type'),
-      item_name: pick('item_name'), item_unit: pick('item_unit'),
-      item_quantity: pickNum('item_quantity'), item_price: pickNum('item_price'),
-      item_total: pickNum('item_total'), price_buy: pickNum('price_buy'),
-      item_in: pickNum('item_in'), item_oute: pickNum('item_oute'), itemNotes: pick('itemNotes')
+      fixed_hex: (function () { var o = ''; for (var q3 = 0; q3 < Math.min(fl + 2, len); q3++) o += ('0' + pg[start + q3].toString(16)).slice(-2); return o; })(),
+      invoice_id: intAt(0), invoice_number: intAt(4) != null ? String(intAt(4)) : '',
+      store_cod: intAt(8), supplier_cod: intAt(12), customer_cod: intAt(16),
+      delegate_cod: intAt(20), item_cod: intAt(24), branch_cod: intAt(28),
+      invoice_date: pv(dateIx), sale_type: '', invoice_type: pv(typeIx),
+      item_name: pv(nameIx), item_unit: pv(unitIx),
+      item_quantity: d(112), item_price: d(120), item_total: d(128),
+      price_buy: d(52), item_in: null, item_oute: d(152), itemNotes: ''
     };
   }
 
