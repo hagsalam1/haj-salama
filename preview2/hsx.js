@@ -535,6 +535,31 @@
 
   /* ---------- رفع النسخة ---------- */
   function rawSnapshot() { return root.HSBI_LAST_RAW || (D() && D()._raw) || null; }
+
+  /* أول رفع = النسخة الأساسية تلقائيًا (محمية)، وأي رفع بعده = نسخة يومية.
+     مفيش شاشة ولا خطوة زيادة: نفس زرار «رفع نسخة». */
+  function ensureBaseline(nd, fileName) {
+    try {
+      var P = root.HSBI_POLICY;
+      if (!P || !P.registerMain) return;
+      var st = P.loadState ? P.loadState() : null;
+      var hasMain = !!(st && st.main && st.main.locked);
+      if (!hasMain) {
+        var r = P.registerMain(nd, { fileName: fileName, meta: nd.meta });
+        logStep('اتسجلت النسخة الأساسية: ' + fileName + (r && r.ok === false ? ' (فشل: ' + r.reason + ')' : ''), !(r && r.ok === false));
+      }
+      if (P.registerDaily) P.registerDaily(nd, { fileName: fileName, meta: nd.meta });
+    } catch (e) { logStep('تسجيل النسخة الأساسية فشل: ' + (e && e.message || e), false); }
+  }
+  function baselineLine() {
+    try {
+      var P = root.HSBI_POLICY;
+      var st = P && P.loadState ? P.loadState() : null;
+      var m = st && st.main;
+      if (m && m.locked) return (m.fileName || 'نسخة') + ' · ' + String(m.uploadedAt || '').slice(0, 10) + ' — محفوظة ومش بتتمسح';
+      return 'لسه مفيش — أول نسخة ترفعها بتبقى الأساسية تلقائيًا';
+    } catch (e) { return 'غير متاح'; }
+  }
   function renderUpload() {
     var v = ensureView('view-upload-x');
     var d = D(), m = (d && d.meta) || {};
@@ -545,7 +570,8 @@
       ['الفواتير', invoices().length],
       ['الأصناف', (d && d.items || []).length],
       ['تاريخ النسخة', m.day || m.period_to || NA],
-      ['آخر فتح على الجهاز', (function () { var l = readState().lastLoad; return l && l.at ? String(l.at).slice(0, 16).replace('T', ' ') + ' — ' + (l.file || '') : NA; })()]
+      ['آخر فتح على الجهاز', (function () { var l = readState().lastLoad; return l && l.at ? String(l.at).slice(0, 16).replace('T', ' ') + ' — ' + (l.file || '') : NA; })()],
+      ['النسخة الأساسية', baselineLine()]
     ];
     var banner = '';
     try {
@@ -697,6 +723,7 @@
             '</div>' + (rep.missing && rep.missing.length ? '<div class="note note-warn" style="margin-top:8px">' + rep.missing.map(esc).join('<br>') + '</div>' : '') +
             '<p class="hint" style="margin-top:8px">' + esc((rep.notes || []).join(' ')) + '</p>';
           writeState({ lastLoad: { at: new Date().toISOString(), file: file.name, from: (nd.meta && nd.meta.period_from) || '', to: (nd.meta && nd.meta.period_to) || '', day: (nd.meta && nd.meta.day) || '' } });
+          ensureBaseline(nd, file.name);
           progress(1, 'خلص');
           logStep('قرأ الملف ونجح: ' + file.name, true);
           writeState({ lastLoad: Object.assign({}, (readState().lastLoad || {}), { size: file.size || 0 }) });
@@ -762,6 +789,7 @@
           if (root.HSAI_ENGINE && root.HSAI_ENGINE.reset) { try { root.HSAI_ENGINE.reset(); } catch (e) {} }
           if (root.HSBI_UI && root.HSBI_UI.refresh) { try { root.HSBI_UI.refresh(); } catch (e) {} }
           writeState({ lastLoad: { at: new Date().toISOString(), file: nd.meta.filename || name, from: nd.meta.period_from || '', to: nd.meta.period_to || '', day: nd.meta.day || '' } });
+          ensureBaseline(nd, name);
           say('النسخة اتفتحت: ' + (nd.meta.filename || name) + ' · ' + (nd.allInvoices || nd.invoices || []).length + ' فاتورة · ' + (nd.customers || []).length + ' عميل.');
           renderUpload();
         } catch (e) {
