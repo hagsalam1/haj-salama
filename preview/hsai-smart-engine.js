@@ -23,6 +23,9 @@
     var analytics = { sales: sales, customers: customers, suppliers: suppliers, inventory: inventory, prices: prices, profit: profit };
     var anomalies = root.HSAI_ANOMALIES.detect(ctx, analytics);
     var decisions = root.HSAI_DECISIONS.build(anomalies, analytics);
+    var reconciliation = (root.HSAI_RECONCILIATION && ctx.role !== 'rep')
+      ? root.HSAI_RECONCILIATION.reconcile(ctx, analytics)
+      : null;
 
     var state = {
       brand: 'HAJ SALAMA AI',
@@ -33,6 +36,7 @@
       analytics: analytics,
       anomalies: anomalies,
       decisions: decisions,
+      reconciliation: reconciliation,
       provider: root.HSAI_PROVIDER ? root.HSAI_PROVIDER.status() : { mode: 'local-free', label: 'محلي مجاني' }
     };
 
