@@ -602,7 +602,7 @@
       '<div class="upload-box" style="margin-bottom:14px">' +
         '<strong>رفع نسخة احتياطية (.bak / .zip)</strong>' +
         'تُفحص النسخة قبل استبدال اليومية فقط، بدون المساس بالنسخة الأساسية.' +
-        '<input type="file" id="cleanBakInput" accept=".bak,.zip">' +
+        '<input type="file" id="cleanBakInput" accept="*/*">' +
       '</div>' +
       '<div class="sec-head"><h2>التنبيهات الرقابية (' + alerts.length + ')</h2></div>' +
       (alerts.length ? '<div class="list">' + alerts.map(function (a) {
