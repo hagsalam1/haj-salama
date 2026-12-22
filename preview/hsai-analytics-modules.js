@@ -50,7 +50,7 @@
       }
     });
 
-    var separateReceipts = (ctx.payments || []).reduce(function (s, p) { return s + num(p && p.amount); }, 0);
+    var separateReceipts = (ctx.payments || []).filter(function (p) { return !p || p.source !== 'invoice_creditor'; }).reduce(function (s, p) { return s + num(p && p.amount); }, 0);
     var totalCollected = r2(invoicePaid + separateReceipts);
     var netSales = r2(salesTotal - returnsTotal);
 
