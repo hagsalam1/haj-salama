@@ -1,30 +1,39 @@
-/* Only deploy-manifest shell files are cached. Not accounts, data, uploads or reports. */
+/* Only deploy-manifest shell files are cached. Not accounts, data, uploads or reports.
+   Uses safe update lifecycle (SKIP_WAITING message) so old and new assets are never mixed. */
 const BASE = new URL(self.registration.scope);
 const PREFIX = 'hsbi-shell:' + BASE.pathname + ':';
-const CACHE = PREFIX + 'haj-salama-his-v5-20261222-1051';
+const CACHE = PREFIX + 'haj-salama-his-v6-20261222-1130';
 const INDEX = new URL('index.html', BASE).href;
 const SHELL_FILES = [
-  'index.html', 'styles.css', 'app.js', 'core.js',
+  'index.html', 'styles.css', 'hsx.css', 'app.js', 'core.js', 'hsx.js',
   'hsai-permissions-guard.js', 'hsai-data-adapter.js', 'hsai-accounting-engine.js',
   'hsai-analytics-modules.js', 'hsai-anomaly-detector.js', 'hsai-decision-engine.js',
-  'hsai-report-engine.js', 'hsai-ai-provider.js', 'hsai-smart-chat.js',
-  'hsai-smart-engine.js', 'hsai-smart-dashboard.js',
-  'logo.jpg', 'icon-192.png', 'manifest.webmanifest'
+  'hsai-report-engine.js', 'hsai-ai-provider.js', 'hsai-reconciliation.js',
+  'hsai-smart-chat.js', 'hsai-smart-engine.js', 'hsai-smart-dashboard.js',
+  'logo.jpg', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'manifest.webmanifest'
 ];
 const SHELL_PATHS = new Set(SHELL_FILES.map(p => new URL(p, BASE).pathname));
+
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const c = await caches.open(CACHE);
     await c.addAll(SHELL_FILES.map(p => new Request(new URL(p, BASE).href, { cache: 'reload', credentials: 'omit' })));
-    await self.skipWaiting();
   })());
 });
+
+self.addEventListener('message', event => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
+
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     for (const k of await caches.keys()) if (k.startsWith(PREFIX) && k !== CACHE) await caches.delete(k);
     await self.clients.claim();
   })());
 });
+
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
