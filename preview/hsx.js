@@ -469,11 +469,18 @@
       }
       function go() {
         if (done) return; done = true;
-        var USE_WORKER = false; /* شغّال لما يتأكد على ملف حقيقي */
+        var USE_WORKER = true; /* القراءة في Web Worker؛ لو فشل يرجع للمسار العادي */
         var run = (USE_WORKER && typeof Worker === 'function')
           ? function () { return ingestInWorker(file); }
           : function () { return Promise.resolve(ensureEngine()).then(function () { return root.HSBI_BAK_INGEST(file, progress); }); };
-        Promise.resolve().then(run).then(function (out) {
+        var runner = function () {
+          return Promise.resolve().then(run).catch(function (err) {
+            /* لو العامل فشل لأي سبب، نكمّل على الـmain thread بدل ما نقف. */
+            progress(0, 'بيكمل على الخيط الرئيسي');
+            return Promise.resolve(ensureEngine()).then(function () { return root.HSBI_BAK_INGEST(file, progress); });
+          });
+        };
+        runner().then(function (out) {
           var raw = out.raw, rep = out.report;
           var nd = root.HSBI_DATASET.shape(raw, { filename: file.name });
           nd._raw = raw;
@@ -532,12 +539,28 @@
       go();
     }
 
+    function showPick(f) {
+      var nm = $('hsxUpName');
+      var box = $('hsxUpPick');
+      if (!box) {
+        box = document.createElement('div');
+        box.id = 'hsxUpPick';
+        box.style.cssText = 'margin-top:10px';
+        var host = $('hsxUpBarWrap');
+        if (host && host.parentNode) host.parentNode.insertBefore(box, host);
+      }
+      box.innerHTML = '<div class="note" style="margin-bottom:8px">الملف: <b>' + esc(f.name) + '</b> · ' + Math.round(f.size / 1024) + ' كيلوبايت</div>' +
+        '<button type="button" id="hsxUpRead" style="width:100%;padding:12px;border-radius:12px;border:none;background:linear-gradient(180deg,#22c55e,#16a34a);color:#052e16;font-weight:800;font-size:15px;cursor:pointer">قراءة الملف</button>';
+      var btn = $('hsxUpRead');
+      if (btn) btn.onclick = function () { readBak(f); };
+      if (nm) nm.textContent = 'الملف المختار: ' + f.name;
+    }
     if (inp) inp.onchange = function () {
       var f = inp.files && inp.files[0];
       if (!f) return;
       var name = String(f.name || '');
-      var nm = $('hsxUpName'); if (nm) nm.textContent = 'الملف المختار: ' + name;
-      if (/\.bak$/i.test(name)) { readBak(f); return; }
+      showPick(f);
+      if (/\.bak$/i.test(name)) { setTimeout(function () { readBak(f); }, 600); return; }
       if (!/\.json$/i.test(name)) {
         say('الملف «' + name + '» مش نسخة. الملفات المقبولة: نسخة JSON من زر «نزّل نسخة» تحت، أو نسخة قاعدة البيانات .bak.', 'warn');
         return;
@@ -884,5 +907,5 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 
-  root.HSX = { suppliers: showSuppliers, prices: showPrices, diag: showDiag, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice };
+  root.HSX = { _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice };
 })(window);
