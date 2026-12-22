@@ -128,6 +128,131 @@
     var b = document.querySelector('[data-go="home"]');
     if (b) b.click();
   }
+
+  /* ---------- تبويب المستخدمين (مشروع الاختبار) ---------- */
+  var usersCache = [], usersFilter = { q: '', status: 'all', role: 'all' }, unsub = null;
+  function statusOf(u) { return u.status || (u.active === true ? 'approved' : 'pending'); }
+  function statusAr(s) { return ({ approved: 'مفعّل', pending: 'بانتظار الموافقة', rejected: 'مرفوض', disabled: 'موقوف' })[s] || s; }
+  function roleAr(r) { return ({ owner: 'مالك', manager: 'مدير', rep: 'مندوب' })[r] || (r || '—'); }
+  function fmtTs(v) {
+    if (!v) return '—';
+    try {
+      var d = (v && v.toDate) ? v.toDate() : new Date(v);
+      if (isNaN(d.getTime())) return '—';
+      return d.toISOString().slice(0, 16).replace('T', ' ');
+    } catch (e) { return '—'; }
+  }
+  function isOnline(u) {
+    var v = u.lastSeenAt || u.lastLoginAt || u.lastSeen || null;
+    if (!v) return false;
+    var d = (v && v.toDate) ? v.toDate() : new Date(v);
+    return (Date.now() - d.getTime()) < 15 * 60 * 1000;
+  }
+  async function ensureDb() { if (!sdk) await load(); return sdk; }
+
+  async function watchUsers(cb) {
+    var k = await ensureDb();
+    if (unsub) { try { unsub(); } catch (e) {} unsub = null; }
+    var fs = k.fs;
+    var q = fs.collection(db, 'users');
+    unsub = fs.onSnapshot(q, function (snap) {
+      usersCache = snap.docs.map(function (d) { var o = d.data() || {}; o.uid = d.id; return o; });
+      cb(null, usersCache);
+    }, function (err) { cb(err, usersCache); });
+  }
+  async function updateUser(uid, patch) {
+    var k = await ensureDb();
+    await k.fs.updateDoc(k.fs.doc(db, 'users', uid), patch);
+  }
+  async function deleteUser(uid) {
+    var k = await ensureDb();
+    await k.fs.deleteDoc(k.fs.doc(db, 'users', uid));
+  }
+
+  function renderUsers() {
+    var v = document.getElementById('view-users-x');
+    if (!v) return;
+    var list = usersCache.slice();
+    var q = usersFilter.q.trim().toLowerCase();
+    var shown = list.filter(function (u) {
+      if (usersFilter.status !== 'all' && statusOf(u) !== usersFilter.status) return false;
+      if (usersFilter.role !== 'all' && (u.role || 'rep') !== usersFilter.role) return false;
+      if (!q) return true;
+      return String(u.email || '').toLowerCase().indexOf(q) >= 0 || String(u.name || '').toLowerCase().indexOf(q) >= 0;
+    }).sort(function (a, b) { return String(fmtTs(b.lastLoginAt)).localeCompare(String(fmtTs(a.lastLoginAt))); });
+    var total = list.length;
+    var approved = list.filter(function (u) { return statusOf(u) === 'approved'; }).length;
+    var pending = list.filter(function (u) { return statusOf(u) === 'pending'; }).length;
+    var online = list.filter(isOnline).length;
+    var me = user ? user.uid : null;
+    var rows = shown.map(function (u) {
+      var st = statusOf(u), isMe = u.uid === me;
+      var acts = '';
+      if (st === 'pending') acts += '<button class="chip" data-ok="' + esc(u.uid) + '">موافقة</button> <button class="chip" data-no="' + esc(u.uid) + '">رفض</button> ';
+      if (!isMe && st === 'approved') acts += (u.role === 'manager' ? '<button class="chip" data-demote="' + esc(u.uid) + '">إرجاع كمستخدم</button>' : '<button class="chip" data-promote="' + esc(u.uid) + '">ترقية لمدير</button>');
+      if (!isMe && u.role !== 'owner') acts += ' <button class="chip" data-del="' + esc(u.uid) + '">حذف</button>';
+      return '<div class="ledger-row" style="align-items:flex-start"><span>' + esc(u.email || u.uid.slice(0, 8)) +
+        '<br><small style="opacity:.7">' + esc(roleAr(u.role)) + ' · ' + esc(statusAr(st)) + (isOnline(u) ? ' · شغال' : ' · مش شغال') + ' · آخر دخول: ' + esc(fmtTs(u.lastLoginAt)) + '</small></span><b style="font-weight:400">' + acts + '</b></div>';
+    }).join('') || '<div class="ledger-row"><span>مفيش مستخدمين مطابقين</span><b>—</b></div>';
+
+    v.innerHTML =
+      '<div class="note note-warn" style="margin-bottom:10px">بيئة اختبار — مشروع ' + esc(cfg.projectId) + '. الأرقام من Firestore بتاع المشروع ده بس.</div>' +
+      '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>الملخص</h2></div><div class="ledger-box">' +
+      '<div class="ledger-row"><span>إجمالي المستخدمين</span><b>' + total + '</b></div>' +
+      '<div class="ledger-row"><span>دخلوا فعلًا (مفعّلين)</span><b>' + approved + '</b></div>' +
+      '<div class="ledger-row"><span>مسجلين وبانتظار الموافقة</span><b>' + pending + '</b></div>' +
+      '<div class="ledger-row"><span>شغالين دلوقتي</span><b>' + online + '</b></div>' +
+      '</div><p class="hint">«شغال» = آخر دخول أو آخر نشاط في آخر 15 دقيقة. عدد مرات الدخول محتاج جدول سجل دخول — لسه مش موجود.</p></div>' +
+      '<div class="card"><div class="sec-head"><h2>المستخدمين</h2></div>' +
+      '<div class="search" style="margin-bottom:8px"><input id="hsxUq" type="search" placeholder="بحث بالبريد أو الاسم" value="' + esc(usersFilter.q) + '"></div>' +
+      '<div class="chips" style="margin-bottom:8px">' +
+      ['all', 'approved', 'pending', 'rejected', 'disabled'].map(function (k) { return '<button class="chip' + (usersFilter.status === k ? ' active' : '') + '" data-st="' + k + '">' + (k === 'all' ? 'الكل' : statusAr(k)) + '</button>'; }).join('') +
+      '</div><div class="chips" style="margin-bottom:8px">' +
+      ['all', 'owner', 'manager', 'rep'].map(function (k) { return '<button class="chip' + (usersFilter.role === k ? ' active' : '') + '" data-rl="' + k + '">' + (k === 'all' ? 'كل الأدوار' : roleAr(k)) + '</button>'; }).join('') +
+      '</div><div class="ledger-box">' + rows + '</div><p class="hint" id="hsxUmsg" style="margin-top:8px"></p></div>';
+
+    var qi = document.getElementById('hsxUq');
+    if (qi) qi.oninput = function () { usersFilter.q = qi.value; renderUsers(); var n = document.getElementById('hsxUq'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } };
+    Array.prototype.forEach.call(v.querySelectorAll('[data-st]'), function (b) { b.onclick = function () { usersFilter.status = b.dataset.st; renderUsers(); }; });
+    Array.prototype.forEach.call(v.querySelectorAll('[data-rl]'), function (b) { b.onclick = function () { usersFilter.role = b.dataset.rl; renderUsers(); }; });
+    function msg(t) { var m = document.getElementById('hsxUmsg'); if (m) m.textContent = t; }
+    Array.prototype.forEach.call(v.querySelectorAll('[data-ok]'), function (b) { b.onclick = function () { updateUser(b.dataset.ok, { status: 'approved', active: true, approved: true, decidedAt: new Date().toISOString() }).then(function () { msg('اتفعّل.'); }).catch(function (e) { msg('فشل: ' + (e.code || e.message)); }); }; });
+    Array.prototype.forEach.call(v.querySelectorAll('[data-no]'), function (b) { b.onclick = function () { updateUser(b.dataset.no, { status: 'rejected', active: false, approved: false, decidedAt: new Date().toISOString() }).then(function () { msg('اترفض.'); }).catch(function (e) { msg('فشل: ' + (e.code || e.message)); }); }; });
+    Array.prototype.forEach.call(v.querySelectorAll('[data-promote]'), function (b) { b.onclick = function () { updateUser(b.dataset.promote, { role: 'manager' }).then(function () { msg('اترقّى مدير.'); }).catch(function (e) { msg('فشل: ' + (e.code || e.message)); }); }; });
+    Array.prototype.forEach.call(v.querySelectorAll('[data-demote]'), function (b) { b.onclick = function () { updateUser(b.dataset.demote, { role: 'rep' }).then(function () { msg('رجع مستخدم.'); }).catch(function (e) { msg('فشل: ' + (e.code || e.message)); }); }; });
+    Array.prototype.forEach.call(v.querySelectorAll('[data-del]'), function (b) {
+      b.onclick = function () {
+        var u = usersCache.filter(function (x) { return x.uid === b.dataset.del; })[0] || {};
+        if (!root.confirm('تأكيد حذف المستخدم: ' + (u.email || u.uid) + '؟ الحذف بيشيل مستند الصلاحيات.')) return;
+        deleteUser(b.dataset.del).then(function () { msg('اتحذف.'); }).catch(function (e) { msg('فشل: ' + (e.code || e.message)); });
+      };
+    });
+  }
+
+  function showUsers() {
+    var v = document.getElementById('view-users-x');
+    if (!v) {
+      v = document.createElement('section'); v.id = 'view-users-x'; v.className = 'view';
+      var c = document.querySelector('.container'); if (c) c.appendChild(v);
+    }
+    Array.prototype.forEach.call(document.querySelectorAll('.view'), function (x) { var on = x.id === 'view-users-x'; x.classList.toggle('active', on); x.style.display = on ? 'block' : ''; });
+    var t = document.getElementById('pageTitle'), s = document.getElementById('pageSub');
+    if (t) t.textContent = 'المستخدمين';
+    if (s) s.textContent = 'مستخدمين مشروع الاختبار — ' + cfg.projectId;
+    v.innerHTML = '<div class="card"><div class="sec-head"><h2>المستخدمين</h2></div><p class="hint">بيقرأ من المشروع…</p></div>';
+    watchUsers(function (err) {
+      if (err) {
+        v.innerHTML = '<div class="note note-warn">مش قادر يقرأ المستخدمين: ' + esc(err.code || err.message || err) + '</div>';
+        return;
+      }
+      renderUsers();
+      var pend = usersCache.filter(function (u) { return statusOf(u) === 'pending'; }).length;
+      var entry = document.querySelector('[data-hsx-test-users]');
+      if (entry) entry.textContent = 'المستخدمين' + (pend ? ' (' + pend + ')' : '');
+      if (pend && !window.__hsxPendingSeen) { window.__hsxPendingSeen = pend; }
+    });
+  }
+
   function showTest() {
     var v = document.getElementById('view-test-x');
     if (!v) {
@@ -178,7 +303,7 @@
       if (bar) bar.style.borderBottomColor = '#f59e0b';
     }).catch(function () {});
   }
-  root.HSBI_TEST_AUTH = { enabled: true, projectId: cfg.projectId, show: showTest, signOut: function () { return auth ? sdk.au.signOut(auth) : Promise.resolve(); } };
+  root.HSBI_TEST_AUTH = { enabled: true, projectId: cfg.projectId, show: showTest, users: showUsers, signOut: function () { return auth ? sdk.au.signOut(auth) : Promise.resolve(); } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })(window);
