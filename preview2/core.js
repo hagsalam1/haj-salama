@@ -1902,61 +1902,27 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     return e;
   }
   /* تكلفة الوحدة الأساسية لكل صنف = مجموع قيمة الشراء ÷ مجموع الكمية بالوحدة الأساسية. */
-  /* تاريخ أسعار الشراء لكل صنف، مرتب بالتاريخ — أساس التكلفة.
-     التكلفة = آخر سعر شراء **قبل** تاريخ الفاتورة، مش متوسط ولا كتالوج. */
-  var __histByExt = new WeakMap();
-  function padDate(t) {
-    var m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(String(t || ''));
-    if (!m) return '';
-    return m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2);
-  }
-  function purchaseHistory() {
-    var e = ext();
-    try { if (__histByExt.has(e)) return __histByExt.get(e); } catch (err) {}
-    var m = Object.create(null);
-    ((e.invoice_lines && e.invoice_lines.buy) || []).forEach(function (r) {
-      if (!r) return;
-      var k = String(r.item_code == null ? '' : r.item_code).trim();
-      if (!k) return;
-      var dd = padDate(lineDate(r));
-      if (!dd) return;
-      var q = num(r.qty);
-      var p = num(r.price);
-      if (!(p > 0) && q > 0 && r.total != null) p = num(r.total) / q;
-      if (!(p > 0)) return;
-      /* سعر الوحدة الأساسية (qty_base) — بيخلّي مقارنة «كيلو مقابل كرتونة» ممكنة
-         من غير أي تحويل من عندنا: البرنامج نفسه هو اللي حسب qty_base. */
-      var qb = num(r.qty_base);
-      var pb = null;
-      if (qb > 0) pb = (r.total != null && isFinite(Number(r.total)) && num(r.total) > 0) ? num(r.total) / qb : (q * p) / qb;
-      (m[k] || (m[k] = [])).push({ d: dd, p: p, u: String(r.unit || '').trim(), pb: (pb > 0 ? pb : null), qb: qb });
-    });
-    Object.keys(m).forEach(function (k) {
-      m[k].sort(function (a, b) { return a.d < b.d ? -1 : (a.d > b.d ? 1 : 0); });
-    });
-    try { __histByExt.set(e, m); } catch (err) {}
-    return m;
-  }
-  /* آخر سعر ≤ تاريخ السطر بنفس وحدة السطر. لو مفيش شراء بنفس الوحدة، بنرجع
-     لأحدث شراء بأي وحدة (وممكن نطابق بالوحدة الأساسية أو نعلّمه غير متاح). */
-  function pickPrice(hist, code, dateStr, unit) {
-    var arr = hist[String(code == null ? '' : code).trim()];
-    if (!arr || !arr.length) return null;
-    var dd = padDate(dateStr);
-    var u = String(unit || '').trim();
-    if (!dd) dd = '9999-12-31';
-    var lo = 0, hi = arr.length - 1, best = -1;
-    while (lo <= hi) { var mid = (lo + hi) >> 1; if (arr[mid].d <= dd) { best = mid; lo = mid + 1; } else hi = mid - 1; }
-    var est = best < 0;
-    if (est) {
-      /* مفيش شراء سابق: أقرب شراء بعده — بنبحث قدام عن نفس الوحدة. */
-      if (u) { for (var i = 0; i < arr.length; i++) { if (arr[i].u === u) return { p: arr[i].p, u: arr[i].u, pb: arr[i].pb, est: true, unitOk: true, d: arr[i].d }; } }
-      var f = arr[0];
-      return { p: f.p, u: f.u, pb: f.pb, est: true, unitOk: !(u && f.u && u !== f.u), d: f.d };
+  /* تكلفة الصنف من كتالوج الأصناف — نفس أساس الوحدة اللي بيتباع بيها.
+     ممنوع سعر سطر الشراء: بيبقى بوحدة تانية (كرتونة مقابل كيلو) فبيضاعف التكلفة. */
+  var __catByExt = new WeakMap();
+  function catalogCost() {
+    var e = ext(), d = D(), m = {};
+    try { if (__catByExt.has(e)) return __catByExt.get(e); } catch (err) {}
+    var ip = Array.isArray(e.item_prices) ? e.item_prices : [];
+    if (ip.length) {
+      ip.forEach(function (x) {
+        var c = x.price_buy != null ? Number(x.price_buy) : (x.cost != null ? Number(x.cost) : NaN);
+        if (isFinite(c) && c > 0) m[String(x.code == null ? '' : x.code).trim()] = c;
+      });
     }
-    if (u) { for (var j = best; j >= 0; j--) { if (arr[j].u === u) return { p: arr[j].p, u: arr[j].u, pb: arr[j].pb, est: false, unitOk: true, d: arr[j].d }; } }
-    var b = arr[best];
-    return { p: b.p, u: b.u, pb: b.pb, est: false, unitOk: !(u && b.u && u !== b.u), d: b.d };
+    if (!Object.keys(m).length) {
+      (d.items || []).forEach(function (x) {
+        var c = x.cost != null ? Number(x.cost) : (x.price_buy != null ? Number(x.price_buy) : NaN);
+        if (isFinite(c) && c > 0) m[String(x.code == null ? '' : x.code).trim()] = c;
+      });
+    }
+    try { __catByExt.set(e, m); } catch (err) {}
+    return m;
   }
   function costMap() {
     var e = ext(), m = {};
@@ -2017,54 +1983,41 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       saleLines.forEach(function (r) { net += num(r.total) || (num(r.qty) * num(r.price)); });
       retLines.forEach(function (r) { net -= num(r.total) || (num(r.qty) * num(r.price)); });
     }
-    var cm = costMap();
-    var hist = purchaseHistory();
+    /* التكلفة = كتالوج الأصناف × كمية السطر. أي سطر مالوش تكلفة كتالوج = «غير متاح»
+       ومش بيتحسب صفر ومش بيتحسب تقديري. */
+    var cc = catalogCost();
     var cost = 0, noCost = 0, covered = 0;
-    var cov = { lines: 0, purchase: 0, estimated: 0, catalog: 0, noCost: 0, unitMismatch: 0, baseUnit: 0 };
-    /* سطر بيع: آخر سعر شراء قبله · مش سابق = تقديري · مش موجود = كتالوج ·
-       وحدة مختلفة = «غير متاح» ومش بيتحسب صفر. */
+    var cov = { lines: 0, purchase: 0, estimated: 0, catalog: 0, noCost: 0, unitMismatch: 0, baseUnit: 0, suspicious: 0 };
     saleLines.forEach(function (r) {
       cov.lines++;
       var q = num(r.qty_base != null ? r.qty_base : r.qty);
-      var rawQ = num(r.qty);
-      var unit = String(r.unit || '').trim();
-      var hit = pickPrice(hist, r.item_code, lineDate(r), unit);
-      if (hit) {
-        var sameUnit = hit.unitOk !== false;
-        if (sameUnit) {
-          cost += rawQ * hit.p;
-          if (hit.est) cov.estimated++; else cov.purchase++;
-          covered += q; return;
-        }
-        /* وحدتين مختلفتين: بنقارن بالوحدة الأساسية لو الاتنين عندهم qty_base. */
-        var sqb = num(r.qty_base);
-        if (hit.pb != null && sqb > 0) {
-          cost += sqb * hit.pb; cov.baseUnit++;
-          if (hit.est) cov.estimated++; else cov.purchase++;
-          covered += sqb; return;
-        }
-        cov.unitMismatch++; noCost += q; return;
-      }
-      var c = cm[String(r.item_code)];
+      var c = cc[String(r.item_code == null ? '' : r.item_code).trim()];
       if (c == null) { cov.noCost++; noCost += q; return; }
-      cost += q * c; cov.catalog++; covered += q;
+      var lineCost = q * c;
+      var revenue = num(r.total) || (num(r.qty) * num(r.price));
+      /* بوابة عقل: تكلفة سطر أكبر من إيراده × 2.5 = سطر مشكوك فيه (وحدة أو سعر غلط). */
+      if (revenue > 0 && lineCost > revenue * 2.5) { cov.suspicious++; noCost += q; return; }
+      cost += lineCost; cov.catalog++; covered += q;
     });
     retLines.forEach(function (r) {
       var q = num(r.qty_base != null ? r.qty_base : r.qty);
-      var unit = String(r.unit || '').trim();
-      var hit = pickPrice(hist, r.item_code, lineDate(r), unit);
-      if (hit && hit.unitOk !== false) { cost -= num(r.qty) * hit.p; return; }
-      var c = cm[String(r.item_code)];
+      var c = cc[String(r.item_code == null ? '' : r.item_code).trim()];
       if (c != null) cost -= q * c;
     });
     cost = Math.round(cost * 100) / 100;
-    var gross = (saleLines.length ? net - cost : null);
-    var coveredLines = cov.purchase + cov.estimated + cov.catalog + cov.baseUnit;
+    var coveredLines = cov.catalog + cov.purchase + cov.estimated + cov.baseUnit;
     cov.pct = cov.lines ? Math.round(coveredLines / cov.lines * 1000) / 10 : null;
-    cov.unavailable = cov.noCost + cov.unitMismatch;
+    cov.unavailable = cov.noCost;
+    var gross = (saleLines.length ? net - cost : null);
+    cov.unavailable = cov.noCost;
     /* الربح ناقص لو فيه كمية اتكالها مش مسجّلة أو سطور من غير تاريخ — بنقولها
        بدل ما نعرض رقم كأنه نهائي. */
-    var incomplete = noCost > 0 || undatedQty > 0 || (cov.pct != null && cov.pct < 80);
+    /* رقم مستحيل ميتعرضش: تكلفة أكبر من 90% من المبيعات = محتاج مراجعة. */
+    var sanity = !!(saleLines.length && cost > 0 && Math.abs(net) > 0 && (cost > net * 0.9 || (net - cost) < 0));
+    /* التوسيم متدرّج حسب التغطية: ≥95% رقم عادي، 80–95% «تقديري»، أقل من 80%
+       «(غير مكتمل)» + «مبالغ فيه». تحذير واحد للكل بيكسر الثقة زي الرقم الغلط. */
+    var tier = cov.pct == null ? 'unknown' : (cov.pct >= 95 ? 'ok' : (cov.pct >= 80 ? 'est' : 'low'));
+    var incomplete = tier === 'low' || undatedQty > 0;
     /* المصروفات على نفس الفترة المفلترة — مش إجمالي الملف كله. */
     var exp = 0, expRows = 0, expUndated = 0;
     ((d.expenses) || []).forEach(function (x) {
@@ -2077,7 +2030,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       exp += a; expRows++;
     });
     var afterExp = net - exp;
-    return { net: net, cost: saleLines.length ? cost : null, gross: gross, noCostQty: noCost, coveredQty: covered, undatedQty: undatedQty, outPeriodLines: outPeriodLines, incomplete: incomplete, lines: saleLines.length, cov: cov, expenses: exp, expensesRows: expRows, expensesUndated: expUndated, afterExpenses: afterExp, expensesRecorded: expRows > 0 };
+    return { net: net, cost: saleLines.length ? cost : null, gross: sanity ? null : gross, grossRaw: gross, sanity: sanity, tier: tier, noCostQty: noCost, coveredQty: covered, undatedQty: undatedQty, outPeriodLines: outPeriodLines, incomplete: incomplete, lines: saleLines.length, cov: cov, expenses: exp, expensesRows: expRows, expensesUndated: expUndated, afterExpenses: afterExp, expensesRecorded: expRows > 0 };
   }
   function render() {
     var host = document.getElementById('t-profit');
@@ -2090,20 +2043,30 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       host.insertBefore(box, host.firstChild);
     }
     var r = calc();
+    if (r.sanity) {
+      /* تكلفة أكبر من المبيعات = رقم مستحيل. منعرضهوش. */
+      var cvx = r.cov || {};
+      box.innerHTML = '<h3>صافي الربح</h3>' +
+        '<div class="note warn"><b>التكلفة غير مكتملة — محتاج مراجعة.</b> التكلفة المحسوبة أكبر من المبيعات، فمش بنعرض رقم ربح غلط.</div>' +
+        '<div class="np-row"><span>صافي المبيعات</span><b>' + money(r.net) + '</b></div>' +
+        '<div class="np-row"><span>التكلفة المحسوبة</span><b>' + money(r.cost) + '</b></div>' +
+        '<div class="item-sub" style="white-space:normal;color:#b45309;font-weight:600">التغطية ' + (cvx.pct != null ? cvx.pct + '%' : 'غير متاح') + ' · ' + (cvx.unavailable || 0) + ' سطر غير متاح · ' + (cvx.suspicious || 0) + ' سطر مشكوك فيه</div>';
+      return;
+    }
     if (r.gross == null) {
       box.innerHTML = '<h3>صافي الربح</h3><p class="hint">محتاج سطور فواتير بتكلفة شراء عشان يتحسب. ارفع نسخة فيها سطور.</p>';
       return;
     }
     var cv = r.cov || {};
-    var note = 'التكلفة محسوبة بآخر سعر شراء قبل الفاتورة' +
-      (cv.pct != null ? (' · ' + cv.pct + '% من السطور مغطاة') : '') +
+    var note = 'التكلفة بتكلفة كتالوج الأصناف الحالية — مش تكلفة وقت الفاتورة.' +
+      (cv.pct != null ? (' التغطية ' + cv.pct + '%') : '') +
       (cv.unavailable ? (' · ' + cv.unavailable + ' سطر غير متاح') : '') +
-      ' (تقديري: ' + (cv.estimated || 0) + ' · من الكتالوج: ' + (cv.catalog || 0) + ').';
+      ' (من الكتالوج: ' + (cv.catalog || 0) + ' · تقديري: ' + (cv.estimated || 0) + ' · مشكوك فيها: ' + (cv.suspicious || 0) + ').';
     var warn = '';
     if (r.incomplete) {
       var parts = [];
-      if (cv.unitMismatch) parts.push(cv.unitMismatch + ' سطر وحدته مختلفة عن الشراء (مش بيتحسب)');
-      if (cv.noCost) parts.push(cv.noCost + ' سطر من غير أي سعر شراء أو كتالوج');
+      if (cv.noCost) parts.push(cv.noCost + ' سطر صنفه مش في الكتالوج أو تكلفته فاضية');
+      if (cv.suspicious) parts.push(cv.suspicious + ' سطر تكلفته أكبر من إيراده × 2.5 (مشكوك فيه)');
       if (r.undatedQty > 0) parts.push('كمية ' + Math.round(r.undatedQty * 100) / 100 + ' في سطور من غير تاريخ صالح');
       if (cv.pct != null && cv.pct < 80) parts.push('التغطية ' + cv.pct + '% أقل من 80%');
       /* تكلفة ناقصة = ربح مبالغ فيه. التحذير لازم يقول كده، مش «الرقم أعلى». */
@@ -2114,8 +2077,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       '<div class="np-row"><span>صافي المبيعات (قبل المصروفات)</span><b>' + money(r.net) + '</b></div>' +
       '<div class="np-row"><span>تكلفة المبيعات</span><b>' + money(r.cost) + '</b></div>' +
       '<div class="item-sub" style="white-space:normal">' + money(r.net) + ' − ' + money(r.cost) + ' = ' + money(r.gross) + '</div>' +
-      '<div class="np-row np-total"><span>مجمل الربح = صافي الربح' + (r.incomplete ? ' <span class="np-warn">(غير مكتمل)</span>' : '') + '</span><b>' + money(r.gross) + '</b></div>' +
-      (cv.pct != null ? '<div class="item-sub" style="white-space:normal;color:#b45309;font-weight:600">التغطية ' + cv.pct + '% · ' + (cv.unavailable || 0) + ' سطر غير متاح (تقديري: ' + (cv.estimated || 0) + ' · من الكتالوج: ' + (cv.catalog || 0) + ')</div>' : '') +
+      '<div class="np-row np-total"><span>مجمل الربح = صافي الربح' + (r.tier === 'low' ? ' <span class="np-warn">(غير مكتمل)</span>' : (r.tier === 'est' ? ' <span class="np-warn">(تقديري)</span>' : '')) + '</span><b>' + money(r.gross) + '</b></div>' +
+      (cv.pct != null ? '<div class="item-sub" style="white-space:normal;color:' + (r.tier === 'ok' ? '#475569' : '#b45309') + ';font-weight:' + (r.tier === 'ok' ? '500' : '600') + '">التكلفة بتكلفة كتالوج الأصناف الحالية · تغطية ' + cv.pct + '% · ' + (cv.unavailable || 0) + ' سطر غير متاح' + (cv.suspicious ? (' · مشكوك فيها: ' + cv.suspicious) : '') + '</div>' : '') +
       '<div class="np-row"><span>المصروفات (على الفترة)</span><b>' + (r.expensesRows ? money(r.expenses) : 'غير متاح') + '</b></div>' +
       '<div class="np-row np-total"><span>صافي المبيعات (بعد المصروفات)</span><b>' + (r.expensesRows ? money(r.afterExpenses) : 'غير متاح') + '</b></div>' +
       warn +
