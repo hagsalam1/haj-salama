@@ -1649,11 +1649,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     const creditTotal=credit.total==null&&!credit.missing?0:credit.total;
     /* غياب صف الافتتاحي مش «غير متاح»: لو بطاقة العميل فيها رصيد مسجّل بناخده
        كافتتاحي مفترض، ولو مفيش رصيد مسجّل يبقى صفر. الرصيد بيتوقف بس لو الحركة ناقصة. */
+    /* بطاقة العميل بتتاخد كافتتاحي بس لو مالوش أي حركة خالص (دفتر فاضي).
+       لو عنده حركات والافتتاحي مش موجود → افتتاحي = 0 ورصيده = حركاته.
+       customers.balance مش final_balance بتاع البرنامج، فمينفعش يتحسب افتتاحي لعميل متحرك. */
     const cardBal=(function(){ try { const c=matches[0]||{}; const v=c.balance!=null?c.balance:c.opening; const n=num(v); return n; } catch(e){ return null; } })();
+    const hasMoves=rows.length>0;
     const assumed=(!opening.available);
-    const openingAmount=opening.available?opening.amount:(cardBal!=null?round(cardBal):0);
+    const cardAsOpening=assumed&&!hasMoves&&cardBal!=null&&cardBal!==0;
+    const openingAmount=opening.available?opening.amount:(cardAsOpening?round(cardBal):0);
     const closing=!unresolved.length&&!debit.missing&&!credit.missing&&debitTotal!=null&&creditTotal!=null?round(openingAmount+debitTotal-creditTotal):null;
-    return {customer,opening,openingMissing:!opening.available,openingAssumed:assumed,openingFromCard:(assumed&&cardBal!=null&&cardBal!==0),rows,unresolved,debit:debit.total,credit:credit.total,missing:debit.missing+credit.missing+unresolved.length,closing,count:rows.length,complete:!unresolved.length&&!debit.missing&&!credit.missing,
+    return {customer,opening,openingMissing:!opening.available,openingAssumed:assumed,openingFromCard:cardAsOpening,cardWithMoves:(assumed&&hasMoves&&cardBal!=null&&cardBal!==0),rows,unresolved,debit:debit.total,credit:credit.total,missing:debit.missing+credit.missing+unresolved.length,closing,count:rows.length,complete:!unresolved.length&&!debit.missing&&!credit.missing,
       reason:unresolved.length?'توجد حركات بتاريخ غير صالح؛ الرصيد النهائي غير معتمد.':(debit.missing||credit.missing?'توجد مبالغ غير صالحة؛ الرصيد النهائي غير معتمد.':'')};
   }
   /* Rows carry their running balance; the undated opening is always first and has
@@ -1708,7 +1713,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     /* الكود بيتوحّد قبل العدّ والمقارنة: 444 و'444' و'444.0' و'٤٤٤' عميل واحد،
        وإلا رصيده بيتجمع أكتر من مرة في الإجمالي. */
     for(const c of customers)codeCounts.set(normCode(c.code),(codeCounts.get(normCode(c.code))||0)+1);
-    let opening=0,closing=0,known=0,debtors=0,unknown=0,cash=0,cashCodes=[],assumedZero=0,assumedCard=0;
+    let opening=0,closing=0,known=0,debtors=0,unknown=0,cash=0,cashCodes=[],assumedZero=0,assumedCard=0,cardWithMoves=0;
     const seen=new Set();
     for(const c of customers){
       const code=normCode(c.code);
@@ -1721,9 +1726,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       setBal(acc.closing);
       if(isCash(c)){cash+=acc.closing;cashCodes.push(code);continue;}
       if(acc.openingAssumed){ if(acc.openingFromCard)assumedCard++; else assumedZero++; }
+      if(acc.cardWithMoves)cardWithMoves++;
       opening+=(acc.opening.available?acc.opening.amount:(acc.openingAssumed?(acc.openingFromCard?acc.opening.amount:0):0));known++;closing+=acc.closing;if(acc.closing>0)debtors++;
     }
-    return {opening:round(opening),closing:round(closing),known,debtors,unknown,count:customers.length,byCode,cash:round(cash),cashCodes,assumedZero,assumedCard};
+    return {opening:round(opening),closing:round(closing),known,debtors,unknown,count:customers.length,byCode,cash:round(cash),cashCodes,assumedZero,assumedCard,cardWithMoves};
   }
   /* Account depth for the customer page: how often he buys, how much each time,
      when he started and when he last moved, and which invoices still carry a
@@ -1846,9 +1852,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       /* رصيد المورد = افتتاحي + مشتريات − مدفوع − خصم. */
       /* زي استعلام برنامج حساباتي نفسه: supplier_sabq + sum(Creditor) − sum(debtor).
          الخصم بيتعرض تحت الفاتورة ومش بينزل من الرصيد، عشان الرقم يطابق البرنامج. */
-      var openingUsed = v.openingKnown ? num(v.opening) : ((v.cardBalance != null && v.cardBalance !== 0) ? v.cardBalance : 0);
+      /* بطاقة المورد = افتتاحي بس لو مالوش أي حركة (مشتريات/مدفوعات = 0). */
+      var noMoves = !v.rows;
+      var openingUsed = v.openingKnown ? num(v.opening) : ((noMoves && v.cardBalance != null && v.cardBalance !== 0) ? v.cardBalance : 0);
       v.openingUsed = openingUsed;
-      v.assumedFromCard = !v.openingKnown && v.cardBalance != null && v.cardBalance !== 0;
+      v.assumedFromCard = !v.openingKnown && noMoves && v.cardBalance != null && v.cardBalance !== 0;
+      v.cardWithMoves = !v.openingKnown && !noMoves && v.cardBalance != null && v.cardBalance !== 0;
       v.balance = openingUsed + v.purchases - v.paid;
       v.noOpening = !v.openingKnown;
       out.push(v);
