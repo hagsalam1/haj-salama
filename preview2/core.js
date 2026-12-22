@@ -586,7 +586,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     for(const o of _opRows){const k=String(o.customer_code).trim().replace(/^0+(?=\d)/,"");const cur=_opMap.get(k);if(cur){cur.amount=Math.round(((cur.amount||0)+o.amount)*100)/100;cur.merged=(cur.merged||1)+1;}else _opMap.set(k,Object.assign({},o));}
     const openings=Array.from(_opMap.values());
     return {meta,days,invoices:rows,allInvoices:eligible,sourceInvoices:invoices,futureInvoices,invalidDateInvoices,
-      allPayments:payAll,sourcePayments,invalidDatePayments,futurePayments,customers,items:raw.items||[],movements,inventory:inv,payments,openings,ledgers:ledger,rawInvoices:(raw.invoices||[]),openingsAvailable:raw.openings_available!==false,unknownCodes:raw.unknown_codes||[],inventoryOpening:raw.inventory_opening||[],
+      allPayments:payAll,sourcePayments,invalidDatePayments,futurePayments,customers,items:raw.items||[],movements,inventory:inv,payments,openings,ledgers:ledger,rawInvoices:(raw.invoices||[]),openingsAvailable:raw.openings_available!==false,unknownCodes:raw.unknown_codes||[],inventoryOpening:raw.inventory_opening||[],inventory_opening:raw.inventory_opening||[],
       profitSource:{invoices,cutoff},activity:{movements:raw.movements||[],payments:payAll}};
   }
   async function fromSnapshot(fb,slot){
@@ -1093,10 +1093,19 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     var e = (D().ext) || (window.HSBI_LAST_RAW && window.HSBI_LAST_RAW.ext) || {};
     var ip = Array.isArray(e.item_prices) ? e.item_prices : [];
     if (!ip.length) return null;
+    /* الافتتاحي من جدول الحركة (inventory_opening) هو المصدر؛ item_prices.opening fallback بس. */
+    var opMap = {};
+    var iop = Array.isArray(e.inventory_opening) ? e.inventory_opening : (Array.isArray((D() && D().inventory_opening)) ? D().inventory_opening : []);
+    iop.forEach(function (r) {
+      var k = String(r.item_code);
+      if (!k || k === 'undefined') return;
+      opMap[k] = (opMap[k] || 0) + (num(r.qty) || 0);
+    });
     var m = {};
     ip.forEach(function (x) {
       var k = String(x.code);
-      m[k] = { code: k, name: x.name, unit: x.unit1 || '—', opening: num(x.opening), qty: num(x.opening), min: (x.min == null ? null : Number(x.min)), pack: x.pack, unit1: x.unit1, unit2: x.unit2, buy: 0, sale: 0, ret: 0 };
+      var open = Object.prototype.hasOwnProperty.call(opMap, k) ? opMap[k] : num(x.opening);
+      m[k] = { code: k, name: x.name, unit: x.unit1 || '—', opening: open, qty: open, min: (x.min == null ? null : Number(x.min)), pack: x.pack, unit1: x.unit1, unit2: x.unit2, buy: 0, sale: 0, ret: 0 };
     });
     var L = e.invoice_lines || {};
     (L.buy || []).forEach(function (r) { var o = m[String(r.item_code)]; if (o) { var q = num(r.qty_base != null ? r.qty_base : r.qty); o.buy += q; o.qty += q; } });

@@ -199,7 +199,7 @@
       configurable: true,
       get: function () {
         if (__profitCache === null) {
-          try { __profitCache = (window.HSBI_NET_PROFIT && HSBI_NET_PROFIT.calc) ? HSBI_NET_PROFIT.calc() : null; } catch (e) { __profitCache = null; }
+          try { __profitCache = (window.HSBI_NET_PROFIT && window.HSBI_NET_PROFIT.calc) ? window.HSBI_NET_PROFIT.calc() : null; } catch (e) { __profitCache = null; }
         }
         return __profitCache;
       }

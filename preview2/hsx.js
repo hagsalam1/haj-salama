@@ -560,6 +560,14 @@
   /* أول رفع = النسخة الأساسية تلقائيًا (محمية)، وأي رفع بعده = نسخة يومية.
      مفيش شاشة ولا خطوة زيادة: نفس زرار «رفع نسخة». */
 
+  /* رسالة على شاشة الرفع من أي مكان (مش جوه renderUpload) */
+  function sayMsg(text, kind) {
+    try {
+      var m = document.getElementById('hsxUpMsg');
+      if (m) { m.hidden = false; m.className = 'note' + (kind === 'warn' ? ' note-warn' : ''); m.textContent = text; return; }
+    } catch (e) {}
+    logStep(text, kind !== 'warn');
+  }
   function signedIn() { try { return !!(root.HSBI_TEST_AUTH && root.HSBI_TEST_AUTH.user); } catch (e) { return false; } }
   function publishStatus(v) {
     try {
@@ -574,17 +582,17 @@
     if (!signedIn()) { if (cb) cb({ ok: false, error: 'مش داخل بحساب' }); return; }
     var r = raw || rawSnapshot();
     if (!r) { if (cb) cb({ ok: false, error: 'مفيش نسخة منشورة من البيانات' }); return; }
-    say('بينشر النسخة للمناديب…');
+    sayMsg('بينشر النسخة للمناديب…');
     TA.publish(r).then(function (res) {
       var st = { at: new Date().toISOString(), ok: true, parts: res.chunks, bytes: res.bytes, id: res.id, by: (TA.user && TA.user.email) || '' };
       publishStatus(st);
-      say('اتعملت نسخة مشتركة للمناديب ✓ (' + res.chunks + ' جزء · ' + Math.round(res.bytes / 1024) + ' كيلوبايت)');
+      sayMsg('اتعملت نسخة مشتركة للمناديب ✓ (' + res.chunks + ' جزء · ' + Math.round(res.bytes / 1024) + ' كيلوبايت)');
       logStep('نشر مشترك: ' + res.chunks + ' جزء · ' + Math.round(res.bytes / 1024) + 'KB', true);
       if (cb) cb({ ok: true, res: res });
     }).catch(function (e) {
       var msg = (e && (e.code ? e.code + ': ' : '') + (e.message || e)) || 'فشل غير معروف';
       publishStatus({ at: new Date().toISOString(), ok: false, error: String(msg).slice(0, 200) });
-      say('النسخة اتفتحت بس النشر للمناديب فشل: ' + msg + ' — اضغط «انشر النسخة للمناديب» للمحاولة تاني.', 'warn');
+      sayMsg('النسخة اتفتحت بس النشر للمناديب فشل: ' + msg + ' — اضغط «انشر النسخة للمناديب» للمحاولة تاني.', 'warn');
       logStep('نشر مشترك فشل', false, String(msg).slice(0, 200));
       if (cb) cb({ ok: false, error: msg });
     });
@@ -1184,6 +1192,13 @@
       var TA = root.HSBI_TEST_AUTH;
       if (!TA || !TA.enabled || !TA.pull) return;
       TA.pull().then(function (r) {
+        /* لو النسخة المحلية أحدث من المشتركة، منسيبهاش تتغيّر. */
+        var local = (D() && D().meta && D().meta.day) || (readState().lastLoad && readState().lastLoad.day) || '';
+        var remote = (r && r.meta && r.meta.createdAt) || '';
+        if (local && remote && String(remote).slice(0, 10) < String(local).slice(0, 10)) {
+          logStep('النسخة المشتركة أقدم من المحلية (' + String(remote).slice(0, 10) + ' < ' + String(local).slice(0, 10) + ') — سيبت المحلية.', true);
+          return;
+        }
         if (r && r.ok && !r.cached) {
           var nd = root.HSBI_DATASET.shape(r.raw, { filename: 'نسخة مشتركة' });
           nd._raw = r.raw;
