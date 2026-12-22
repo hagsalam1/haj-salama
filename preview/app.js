@@ -118,8 +118,9 @@
       var st = 0, rt = 0;
       invoices.forEach(function (v) {
         if (!v) return;
-        if (v.kind === 'sale') st += Number(v.debtor != null ? v.debtor : v.total) || 0;
-        else if (v.kind === 'saleback') rt += Number(v.creditor != null ? v.creditor : v.total) || 0;
+        /* تعريف موحّد مع signedSale: المبيعات والمرتجعات بالإجمالي total. */
+        if (v.kind === 'sale') st += Number(v.total) || 0;
+        else if (v.kind === 'saleback') rt += Number(v.total) || 0;
       });
       salesTotal = st; returnsTotal = rt;
     }
@@ -342,7 +343,7 @@
         '<div class="hero-value">' + num(s.salesTotal) + '</div>' +
         '<div class="hero-row">' +
           '<div class="hero-sub"><span>التحصيل</span><b>' + num(s.receiptsTotal) + '</b></div>' +
-          '<div class="hero-sub"><span>مديونيات العملاء</span><b>' + num(s.custTotals ? s.custTotals.closing : null) + '</b></div>' +
+          '<div class="hero-sub"><span>مديونيات العملاء</span><b>' + ((s.custTotals && s.custTotals.known > 0) ? (num(s.custTotals.closing) + (s.custTotals.unknown > 0 ? ' · جزئي' : '')) : 'غير متاح') + '</b>' + ((s.custTotals && s.custTotals.unknown > 0) ? ('<i style="font-style:normal;font-size:11px;opacity:.75">' + s.custTotals.unknown + ' عميل رصيده غير متاح</i>') : '') + '</div>' +
           '<div class="hero-sub"><span>المرتجعات</span><b>' + num(s.returnsTotal) + '</b></div>' +
         '</div>' +
       '</div>' +
