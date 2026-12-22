@@ -2,7 +2,7 @@
    Uses safe update lifecycle (SKIP_WAITING message) so old and new assets are never mixed. */
 const BASE = new URL(self.registration.scope);
 const PREFIX = 'hsbi-shell:' + BASE.pathname + ':';
-const CACHE = PREFIX + 'haj-salama-his-v22-20261222-1255';
+const CACHE = PREFIX + 'haj-salama-his-v24-20261222-1338';
 const INDEX = new URL('index.html', BASE).href;
 const SHELL_FILES = [
   'index.html', 'styles.css', 'hsx.css', 'app.js', 'core.js', 'hsx.js', 'bak-engine.js', 'firebase-config.test.js', 'test-auth.js',
@@ -60,6 +60,24 @@ self.addEventListener('fetch', event => {
       } catch (e) {
         return (await (await caches.open(CACHE)).match(INDEX)) ||
           new Response('المنصة مش متاحة من غير اتصال لأن النسخة المحلية لسه ما اتحفظتش.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+      }
+    })());
+    return;
+  }
+  /* ملفات الشل (js/css/html): الشبكة أولًا ولو فشلت الكاش — عشان أي إصلاح يوصل من أول فتحة.
+     الصور تفضل من الكاش. */
+  const isShell = SHELL_PATHS.has(url.pathname) || /\.(js|css|html|json)$/i.test(url.pathname);
+  const isImage = /\.(png|jpg|jpeg|webp|svg|ico)$/i.test(url.pathname);
+  if (isShell && !isImage) {
+    event.respondWith((async () => {
+      try {
+        const res = await fetch(req, { cache: 'no-cache' });
+        if (res && res.ok) { const c = await caches.open(CACHE); c.put(req, res.clone()); return res; }
+        throw 0;
+      } catch (e) {
+        const hit = await (await caches.open(CACHE)).match(req, { ignoreSearch: true });
+        if (hit) return hit;
+        return new Response('', { status: 504 });
       }
     })());
     return;
