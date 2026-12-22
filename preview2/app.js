@@ -477,10 +477,10 @@
           '<div class="strip-item"><span>التحصيل</span><b class="c-ok">' + num(s.receiptsTotal) + '</b></div>' +
           '</div>' +
           '<div class="card" style="margin-bottom:10px"><div class="item-title" style="justify-content:space-between">' +
-            '<span>صافي المبيعات</span><b>' + num(net) + '</b></div>' +
+            '<span>صافي المبيعات</span><b>' + num(hasExp ? afterExp : null) + '</b></div>' +
+            '<div class="item-sub" style="white-space:normal">إجمالي المبيعات − المرتجعات − المصروفات = ' + money(s.salesTotal) + ' − ' + money(s.returnsTotal) + ' − ' + money(hasExp ? exp : null) + '</div>' +
+            '<div class="item-title" style="justify-content:space-between;margin-top:8px"><span>قبل المصروفات</span><b>' + num(net) + '</b></div>' +
             '<div class="item-sub" style="white-space:normal">إجمالي المبيعات − المرتجعات = ' + money(s.salesTotal) + ' − ' + money(s.returnsTotal) + '</div>' +
-            '<div class="item-title" style="justify-content:space-between;margin-top:8px"><span>بعد المصروفات</span><b>' + num(hasExp ? afterExp : null) + '</b></div>' +
-            '<div class="item-sub" style="white-space:normal">صافي المبيعات − المصروفات = ' + money(net) + ' − ' + money(hasExp ? exp : null) + '</div>' +
           '</div>';
       })() +
       '<div class="segmented">' +
@@ -659,13 +659,13 @@
     el.innerHTML =
       (p && p.incompleteCost ? '<div class="note note-warn">توجد أصناف بكمية <b class="num">' + esc(p.noCostQty) + '</b> بدون تكلفة شراء — الربح غير مكتمل.</div>' : '') +
       '<div class="ledger-box">' +
-        '<div class="ledger-row"><span>صافي المبيعات</span><b class="c-info">' + num(p ? p.net : s.salesTotal) + '</b></div>' +
+        '<div class="ledger-row"><span>صافي المبيعات (قبل المصروفات)</span><b class="c-info">' + num(p ? p.net : s.salesTotal) + '</b></div>' +
         '<div class="ledger-row"><span>تكلفة المبيعات (المسجلة)</span><b class="c-warn">' + num(p ? p.cost : null) + '</b></div>' +
         '<div class="ledger-row"><span>مجمل الربح</span><b class="c-ok">' + num(p ? p.gross : null) + '</b></div>' +
         '<div class="ledger-row"><span>التحصيلات المستقلة</span><b>' + num(s.receiptsTotal) + '</b></div>' +
         '<div class="ledger-row"><span>المرتجعات</span><b class="c-ret">' + num(s.returnsTotal) + '</b></div>' +
         '<div class="ledger-row"><span>المصروفات (على الفترة)</span><b>' + num(exP2 && exP2.rows ? exP2.total : null) + '</b></div>' +
-        '<div class="ledger-row"><span>بعد المصروفات</span><b class="c-ok">' + num(afterExp2) + '</b></div>' +
+        '<div class="ledger-row"><span>صافي المبيعات (بعد المصروفات)</span><b class="c-ok">' + num(afterExp2) + '</b></div>' +
       '</div>';
   }
 
