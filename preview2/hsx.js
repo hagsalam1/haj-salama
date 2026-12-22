@@ -288,7 +288,11 @@
         return '<div class="item-row"><div class="item-main"><div class="item-title">' + esc(l.item_name || l.item_code) + '</div>' +
           '<div class="item-sub">' + money(l.qty) + ' × ' + money(l.price) + (l.unit ? ' · ' + esc(l.unit) : '') + '</div></div>' +
           '<div class="item-val">' + money(num(l.qty) !== null && num(l.price) !== null ? num(l.qty) * num(l.price) : null) + '</div></div>';
-      }).join('') + '</div>' : '<div class="empty">لا توجد سطور محفوظة لهذه الفاتورة.</div>'));
+      }).join('') + '</div>' : '<div class="empty">سطور الأصناف غير متاحة في هذه النسخة لهذه الفاتورة' + (function () {
+        var cv = null;
+        try { cv = (D() && D().meta && D().meta.line_coverage) || null; } catch (e) {}
+        return cv && cv.pct != null ? (' — تغطية السطور في الملف ' + cv.pct + '% (' + cv.with_lines + ' من ' + cv.invoices + ' فاتورة)') : '';
+      })() + '.</div>'));
   }
 
   /* ---------- 3) قوائم الأسعار من الفواتير ---------- */
