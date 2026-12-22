@@ -37,10 +37,11 @@
     db = fs.getFirestore(a);
     au.onAuthStateChanged(auth, function (u) {
       user = u; render();
-      if (u) {
+      /* الجلسة المحفوظة ما تتخطاش شاشة الدخول: بنروح الرئيسية بس بعد دخول في نفس الفتحة. */
+      if (u && root.__hsxJustSignedIn) {
         profile().then(function (p) {
           var st = p && !p._error ? (p.status || (p.active === true ? 'approved' : 'pending')) : 'pending';
-          if (st === 'approved' && document.getElementById('view-test-x') && document.getElementById('view-test-x').classList.contains('active')) goHome();
+          if (st === 'approved') goHome();
         });
       }
     });
@@ -102,7 +103,7 @@
           var s2 = await sdk.au.signInWithEmailAndPassword(auth, c.email, c.pass);
           var pr = await profile();
           var st = pr && !pr._error ? (pr.status || (pr.active === true ? 'approved' : 'pending')) : (pr && pr._error ? 'error' : 'pending');
-          if (st === 'approved') { say('دخلت: ' + s2.user.email); goHome(); return; }
+          if (st === 'approved') { root.__hsxJustSignedIn = true; say('دخلت: ' + s2.user.email); goHome(); return; }
           if (st === 'error') { say('دخلت، بس مش قادر أقرأ الصلاحيات: ' + pr._error); return; }
           say('دخلت: ' + s2.user.email + ' — الحساب لسه بانتظار موافقة المالك، مش هيفتح الرئيسية لحد ما يتفعّل.');
         }
@@ -293,9 +294,7 @@
     badge('نسخة اختبار · ' + cfg.projectId);
     addEntry();
     /* المنصة تفتح على شاشة الدخول، وبعد الدخول على الرئيسية. */
-    load().then(function () {
-      if (!user) showTest();
-    }).catch(function () { showTest(); });
+    load().then(function () { showTest(); }).catch(function () { showTest(); });
     var n = 0;
     (function loop() { addEntry(); if (n++ < 20) setTimeout(loop, 300); })();
     load().then(function () {
