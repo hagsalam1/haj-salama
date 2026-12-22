@@ -465,17 +465,22 @@
 
     el.innerHTML =
       (function () {
-        var exp = (s.D && s.D.expensesTotal) || 0;
-        var net = (s.salesTotal != null ? s.salesTotal : 0) - (s.returnsTotal || 0) - exp;
+        var exP = (window.HSBI_EXPENSES && window.HSBI_EXPENSES.periodTotal) ? window.HSBI_EXPENSES.periodTotal() : null;
+        var exp = exP ? exP.total : ((s.D && s.D.expensesTotal) || 0);
+        var hasExp = exP ? (exP.rows > 0) : !!(s.D && s.D.expenses && s.D.expenses.length);
+        var net = (s.salesTotal != null ? s.salesTotal : 0) - (s.returnsTotal || 0);
+        var afterExp = net - exp;
         return '<div class="strip">' +
           '<div class="strip-item"><span>إجمالي المبيعات</span><b class="c-info">' + num(s.salesTotal) + '</b></div>' +
           '<div class="strip-item"><span>المرتجعات</span><b class="c-ret">' + num(s.returnsTotal) + '</b></div>' +
-          '<div class="strip-item"><span>المصروفات</span><b>' + num((s.D && s.D.expenses && s.D.expenses.length) ? exp : null) + '</b></div>' +
+          '<div class="strip-item"><span>المصروفات</span><b>' + num(hasExp ? exp : null) + '</b></div>' +
           '<div class="strip-item"><span>التحصيل</span><b class="c-ok">' + num(s.receiptsTotal) + '</b></div>' +
           '</div>' +
           '<div class="card" style="margin-bottom:10px"><div class="item-title" style="justify-content:space-between">' +
             '<span>صافي المبيعات</span><b>' + num(net) + '</b></div>' +
-            '<div class="item-sub" style="white-space:normal">المعادلة: إجمالي المبيعات − المرتجعات − المصروفات = ' + money(s.salesTotal) + ' − ' + money(s.returnsTotal) + ' − ' + money(exp) + '</div>' +
+            '<div class="item-sub" style="white-space:normal">إجمالي المبيعات − المرتجعات = ' + money(s.salesTotal) + ' − ' + money(s.returnsTotal) + '</div>' +
+            '<div class="item-title" style="justify-content:space-between;margin-top:8px"><span>بعد المصروفات</span><b>' + num(hasExp ? afterExp : null) + '</b></div>' +
+            '<div class="item-sub" style="white-space:normal">صافي المبيعات − المصروفات = ' + money(net) + ' − ' + money(hasExp ? exp : null) + '</div>' +
           '</div>';
       })() +
       '<div class="segmented">' +
@@ -649,6 +654,8 @@
       return;
     }
     var p = s.profit;
+    var exP2 = (window.HSBI_EXPENSES && window.HSBI_EXPENSES.periodTotal) ? window.HSBI_EXPENSES.periodTotal() : null;
+    var afterExp2 = (p && p.net != null && exP2 && exP2.rows) ? p.net - exP2.total : null;
     el.innerHTML =
       (p && p.incompleteCost ? '<div class="note note-warn">توجد أصناف بكمية <b class="num">' + esc(p.noCostQty) + '</b> بدون تكلفة شراء — الربح غير مكتمل.</div>' : '') +
       '<div class="ledger-box">' +
@@ -657,6 +664,8 @@
         '<div class="ledger-row"><span>مجمل الربح</span><b class="c-ok">' + num(p ? p.gross : null) + '</b></div>' +
         '<div class="ledger-row"><span>التحصيلات المستقلة</span><b>' + num(s.receiptsTotal) + '</b></div>' +
         '<div class="ledger-row"><span>المرتجعات</span><b class="c-ret">' + num(s.returnsTotal) + '</b></div>' +
+        '<div class="ledger-row"><span>المصروفات (على الفترة)</span><b>' + num(exP2 && exP2.rows ? exP2.total : null) + '</b></div>' +
+        '<div class="ledger-row"><span>بعد المصروفات</span><b class="c-ok">' + num(afterExp2) + '</b></div>' +
       '</div>';
   }
 
