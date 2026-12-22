@@ -745,14 +745,21 @@
                 }
               }
             } else if (tname === 'invoice') {
-              /* سطور الفواتير من خريطة الأعمدة الحقيقية (نص + ثابت) — مش من ميتاداتا الجدول. */
+              /* سطور الفواتير من خريطة الأعمدة المثبتة بالبايت (19134 و19167):
+                 ints: id@4 · number@8 · store@12 · supplier@16 · customer@20 · delegate@24 · item@28 · branch@32
+                 doubles: wazn@52 · qty@112 · price@120 · total@128 · oute@152
+                 النصوص (تاريخ/نوع/اسم/وحدة) بتتعرف بشكلها. مفيش صف بيتشال هنا:
+                 الصفوف اللي رقمها غير منطقي بتتسجل وبتتحل بعدين بمطابقة أرقام الرؤوس. */
               const rLen = sl.endOff - sl.sOff;
               lineDiag.seen++;
               const row = decodeLineRow(page, sl.sOff, sl.endOff);
-              if (!row) { lineDiag.short++; if (lineDiag.shortSamples.length < 6) lineDiag.shortSamples.push({ why: 'decode', rLen }); }
-              else if (row.forwarded) { lineDiag.forwarded = (lineDiag.forwarded || 0) + 1; if (row.number) { /* محتوى حقيقي — مش stub */ } }
-              else if (!row.number || row.number_valid === false) { lineDiag.noNum++; lineDiag.badNum = (lineDiag.badNum || 0) + 1; }
-              else {
+              if (!row) {
+                lineDiag.short++;
+                if (lineDiag.shortSamples.length < 6) lineDiag.shortSamples.push({ why: 'decode', rLen });
+              } else {
+                if (row.forwarded) lineDiag.forwarded = (lineDiag.forwarded || 0) + 1;
+                if (!row.number) lineDiag.noNum++;
+                else if (row.number_valid === false) lineDiag.badNum = (lineDiag.badNum || 0) + 1;
                 const typeRaw = String(row.invoice_type || row.sale_type || '').trim().toLowerCase();
                 const kind = /saleback/.test(typeRaw) ? 'return'
                   : (/buyback/.test(typeRaw) ? 'buyback'
@@ -767,7 +774,7 @@
                     party_code: (kind === 'buy' || kind === 'buyback') ? row.supplier_cod : row.customer_cod,
                     item_code: row.item_cod, item_name: row.item_name, unit: row.unit,
                     qty: row.qty, price: row.price, total: row.total, price_buy: row.price_buy,
-                    qty_base: (row.item_in != null && row.item_in !== 0) ? row.item_in : (row.item_oute != null ? row.item_oute : row.qty),
+                    qty_base: (row.item_oute != null && row.item_oute !== 0) ? row.item_oute : row.qty,
                     in_qty: row.item_in, out_qty: row.item_oute, branch_cod: row.branch_cod, store_cod: row.store_cod,
                     line_notes: row.notes
                   });
@@ -856,6 +863,7 @@
             if (v == null) continue;
             if (knownNumbers.has(String(v).trim())) { off = o; val = v; break; }
           }
+          /* مش لاقي مرشّح؟ بنسيب الرقم اللي في int@8 زي ما هو وبنعلّمه — الصف مش بيتشال. */
           if (off < 0) { numResolve.unmatched++; l.num_valid = false; continue; }
           l.num_valid = true;
           l.num = String(val);
@@ -870,7 +878,7 @@
           if (pickInt(24) != null) l.branch_cod = pickInt(24);
           l.party_code = (l.kind === 'buy' || l.kind === 'buyback') ? l.supplier_code : l.customer_code;
         }
-        invoiceLines = invoiceLines.filter(function (l) { return l.num_valid; });
+        /* مفيش فلترة: السطور اللي رقمها مش متحقق بتفضل بالرقم اللي في الملف. */
       }
 
       /* بنتحقق من التخطيط بجمع سطور كل فاتورة ومقارنته بإجماليها في رأس الفاتورة.
@@ -1942,13 +1950,9 @@
         if (table.name === 'invoice') {
           var lr = null;
           try { lr = decodeLineRowLocal(pg, st, ml); } catch (eL) { lr = null; }
-          /* صفوف forwarded = stub لمؤشر صف اتنقل؛ بياناتها الثابتة مؤشر مش مبالغ.
-             ورقم فاتورة بره النطاق المعقول = نفس الحالة. الاتنين بيتعدّوا ومش بيتحسبوا. */
-          if (lr && (lr.forwarded || !lr.number_valid)) {
-            if (lr.forwarded) table._forwarded = (table._forwarded || 0) + 1;
-            else table._badnum = (table._badnum || 0) + 1;
-            lr = null;
-          }
+          /* بنعدّ الحالات للعلم بس — مفيش صف بيتشال من المسار ده (الشيل كان بيضيّع سطور). */
+          if (lr && lr.forwarded) table._forwarded = (table._forwarded || 0) + 1;
+          if (lr && lr.number_valid === false) table._badnum = (table._badnum || 0) + 1;
           if (lr) row = lr;
         }
         if (!row) { try { row = decodeRow(pg, st, ml, table.columns, table.varColumns, table._cal); } catch (e) { row = null; } }
