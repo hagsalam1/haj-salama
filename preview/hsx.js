@@ -568,7 +568,9 @@
       }
       function go() {
         if (done) return; done = true;
-        var USE_WORKER = true; /* القراءة في Web Worker؛ لو فشل يرجع للمسار العادي */
+        if (root.HSX && root.HSX._reading) { say('فيه قراءة شغالة بالفعل — استنى لحد ما تخلص.', 'warn'); return; }
+        if (root.HSX) root.HSX._reading = true;
+        var USE_WORKER = false; /* العامل مش مرفوع على اللايف (404)؛ بنقرأ على الخيط الرئيسي */
         var run = (USE_WORKER && typeof Worker === 'function')
           ? function () { return ingestInWorker(file); }
           : function () { return Promise.resolve(ensureEngine()).then(function () { return root.HSBI_BAK_INGEST(file, progress); }); };
@@ -618,7 +620,7 @@
             ['الأصناف', rep.items],
             ['أرصدة افتتاحية', rep.openings],
             ['الموردين', rep.suppliers],
-            ['إجمالي المبيعات', np ? money(np.net) : NA],
+            ['صافي المبيعات', np ? money(np.net) : NA],
             ['مديونيات العملاء', tot ? money(tot.closing) : NA],
             ['مستحقات الموردين', money(Math.round(sup * 100) / 100)],
             ['مجمل الربح', np && np.gross != null ? money(Math.round(np.gross)) : NA]
@@ -632,7 +634,9 @@
           logStep('قرأ الملف ونجح: ' + file.name, true);
           writeState({ lastLoad: Object.assign({}, (readState().lastLoad || {}), { size: file.size || 0 }) });
           say('النسخة اتفتحت من ' + file.name + ' واتحفظت على الجهاز. راجع الأرقام فوق وفي شاشة التشخيص.');
+          if (root.HSX) root.HSX._reading = false;
         }).catch(function (e) {
+          if (root.HSX) root.HSX._reading = false;
           if (barWrap) barWrap.hidden = true;
           logStep('قراءة الملف فشلت: ' + file.name, false, (e && e.message || e));
           say('مش قادر يقرأ الملف: ' + (e && e.message || e), 'warn');
@@ -664,7 +668,7 @@
       var name = String(f.name || '');
       logStep('اختار ملف: ' + name + ' (' + Math.round((f.size || 0) / 1024) + ' كيلوبايت)');
       showPick(f);
-      if (/\.bak$/i.test(name)) { setTimeout(function () { readBak(f); }, 600); return; }
+      return; /* مفيش قراءة أوتوماتيك: زرار «قراءة الملف» هو اللي بيبدأ، عشان مايحصلش قراءتين لنفس الملف */
       if (!/\.json$/i.test(name)) {
         say('الملف «' + name + '» مش نسخة. الملفات المقبولة: نسخة JSON من زر «نزّل نسخة» تحت، أو نسخة قاعدة البيانات .bak.', 'warn');
         return;
