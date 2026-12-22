@@ -332,11 +332,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       const normDate=(d)=>{const s=String(d||'').replace(/\//g,'-');const m=s.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);if(!m)return s.slice(0,10);return m[1]+'-'+('0'+m[2]).slice(-2)+'-'+('0'+m[3]).slice(-2);};
       const keyOf=(kind,num,date)=>kindKey(kind)+'|'+String(num)+'|'+normDate(date);
       for(const v of out){if(v&&v.number!=null){const k=keyOf(v.kind,v.number,v.date);seen.set(k,(seen.get(k)||0)+1);}}
+      /* رقم الفاتورة موجود في الرؤوس = مش محتاجين نعيد بناءها من السطور، حتى لو تاريخ
+         السطر مختلف عن تاريخ الرأس (وده اللي كان بيعمل فواتير مكررة ويرفع المبيعات). */
+      const seenNum=new Set();
+      for(const v of out){if(v&&v.number!=null)seenNum.add(kindKey(v.kind)+'|'+String(v.number));}
+      const hasNum=(kind,num)=>seenNum.has(kindKey(kind)+'|'+String(num));
       const add=(h,kind)=>{
         if(!h||h.number==null){recoveredStats.noNumber=(recoveredStats.noNumber||0)+1;return;}
         recoveredStats.headers=(recoveredStats.headers||0)+1;
         const key=keyOf(kind,h.number,h.date);
-        if(seen.has(key)){recoveredStats.present=(recoveredStats.present||0)+1;return;}
+        if(seen.has(key)||hasNum(kind,h.number)){recoveredStats.present=(recoveredStats.present||0)+1;return;}
         out.push({id:'ext-'+kind+'-'+key,number:h.number,date:h.date||'',total:h.total==null?null:Number(h.total),
           paid:null,discount:h.discount==null?null:Number(h.discount),kind:kind,
           customer_code:h.customer_code==null?'':h.customer_code,customer_name:h.customer_name||h.customer||'',
@@ -372,15 +377,19 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       }
       groups.forEach(g=>{
         const key=keyOf(g.kind,g.number,g.date);
-        if(seen.has(key))return;
+        if(seen.has(key)||hasNum(g.kind,g.number))return;
         out.push({id:'lines-'+g.kind+'-'+key,number:g.number,date:g.date,total:g.total?Math.round(g.total*100)/100:null,
           paid:null,discount:null,kind:g.kind,customer_code:(g.kind==='sale'||g.kind==='saleback')?(g.party||''):'',supplier_code:(g.kind==='purchase')?(g.party||''):'',customer_name:g.customer||'',
           type_label:'',debtor:g.kind==='sale'?(Math.round(g.total*100)/100):null,creditor:null,
           flow:'',lines:[],recovered:true,from_lines:true,line_count:g.count});
         seen.set(key,1);recoveredStats.fromLines=(recoveredStats.fromLines||0)+1;
       });
-      recoveredStats.total=out.length;
-      return out;
+      /* الفواتير المستعادة من السطور/المستخرج مش فواتير إضافية: أرقامها موجودة في الرؤوس
+         لكن بتاريخ مختلف، فكانت بتتكرر وترفع المبيعات والمديونية. بنستبعدها من الحساب. */
+      const finalRows=out.filter(v=>!v.recovered&&!v.from_lines);
+      recoveredStats.total=finalRows.length;
+      recoveredStats.droppedRecovered=out.length-finalRows.length;
+      return finalRows;
     })(baseInvoices);
     meta.ext_recovery=recoveredStats;
     /* توحيد شكل التاريخ قبل أي مقارنة: السطور بتيجي "2026/12/07" والمقارنة النصية مع
@@ -631,18 +640,48 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     out.value=Math.round(out.value*100)/100;
     return out;
   }
+  function mirrorCovered(p,D){
+    try{
+      const num_=String(p.invoice_number==null?'':p.invoice_number).trim();
+      if(!num_)return false;
+      const list=(D.allInvoices||D.invoices||[]).concat(D.invalidDateInvoices||[]);
+      for(const v of list){
+        if(!v)continue;
+        if(String(v.number==null?'':v.number).trim()!==num_)continue;
+        if(normCode(v.customer_code)!==normCode(p.customer_code))continue;
+        const c=num(v.creditor);
+        if(c!=null&&c!==0)return true;
+      }
+    }catch(e){}
+    return false;
+  }
   function movements(D,code){
     const out=[];
-    for(const v of (D.allInvoices||D.invoices||[])){
+    /* فواتير بدون تاريخ صالح بتتعدّ في الرصيد كمان؛ التاريخ مش شرط لصحة المبلغ. */
+    const _seen=new Set(), _rows=[];
+    /* كل رؤوس الفواتير من المصدر مرة واحدة (بما فيها اللي تاريخها ناقص) — من غير تكرار. */
+    for(const v of (D.sourceInvoices||D.allInvoices||D.invoices||[])){
+      if(!v)continue;
+      const _k=[v.kind,v.number,v.customer_code,v.supplier_code,v.date,v.total,v.debtor,v.creditor].join('|');
+      if(_seen.has(_k))continue; /* نفس الفاتورة ممكن تيجي في القايمتين — بنعدّها مرة */
+      _seen.add(_k); _rows.push(v);
+    }
+    for(const v of _rows){
       if(normCode(v.customer_code)!==normCode(code)||(v.kind!=='sale'&&v.kind!=='saleback'))continue;
       if(isOpeningRow(v))continue;
-      const debit=num(v.debtor), credit=num(v.creditor);
+      /* مدين الفاتورة = إجمالي الفاتورة، ودائنها = المدفوع جواها؛ المرتجع بالعكس.
+         التعريف واحد مع رقم «المبيعات» و«المرتجعات» في الشاشات. */
+      const isRet=v.kind==='saleback';
+      const debit=isRet?0:num(v.total!=null?v.total:v.debtor);
+      /* مفيش مدفوع مسجّل على الفاتورة = صفر مدفوع، مش مبلغ مجهول. */
+      const credit=isRet?num(v.total!=null?v.total:v.debtor):(num(v.creditor)==null?0:num(v.creditor));
       out.push({date:iso(v.date)||'',type:v.kind,number:String(v.number),debit:debit==null?null:round(debit),credit:credit==null?null:round(credit),invoice:v});
     }
     for(const p of (D.allPayments||D.payments||[])){
       if(normCode(p.customer_code)!==normCode(code))continue;
-      /* دائن الفاتورة بيتحسب من رأس الفاتورة نفسها؛ صف الدفعة ده مرآة ليه فمينفعش يتخصم تاني */
-      if(p.source==='invoice_creditor')continue;
+      /* صف الدفعة المرآة بيتشال بس لو الفاتورة نفسها شايلة المبلغ في عمود الدائن،
+         وإلا يبقى هو المصدر الوحيد للمبلغ ومش بنشيله. */
+      if(p.source==='invoice_creditor')continue; /* دائن الفاتورة هو المصدر؛ الصف ده مرآة ليه */
       const amount=num(p.amount);
       out.push({date:iso(p.date)||'',type:'receipt',number:'',debit:null,credit:amount==null?null:round(amount),payment:p});
     }
@@ -689,9 +728,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     const assumed=(!opening.available);
     const cardAsOpening=assumed&&!hasMoves&&cardBal!=null&&cardBal!==0;
     const openingAmount=opening.available?opening.amount:(cardAsOpening?round(cardBal):0);
-    const closing=!unresolved.length&&!debit.missing&&!credit.missing&&debitTotal!=null&&creditTotal!=null?round(openingAmount+debitTotal-creditTotal):null;
+    /* تاريخ الحركة مش شرط لصحة المبلغ: الرصيد = افتتاحي + مدين − دائن. الحركات اللي
+       تاريخها ناقص بتتعدّ في الرصيد وبتتعلّم كتحذير، مش بتوقف الرصيد. الرصيد بيتوقف
+       بس لو فيه مبلغ نفسه غير صالح. */
+    const closing=!debit.missing&&!credit.missing&&debitTotal!=null&&creditTotal!=null?round(openingAmount+debitTotal-creditTotal):null;
     return {customer,opening,openingMissing:!opening.available,openingAssumed:assumed,openingFromCard:cardAsOpening,cardWithMoves:(assumed&&hasMoves&&cardBal!=null&&cardBal!==0),rows,unresolved,debit:debit.total,credit:credit.total,missing:debit.missing+credit.missing+unresolved.length,closing,count:rows.length,complete:!unresolved.length&&!debit.missing&&!credit.missing,
-      reason:unresolved.length?'توجد حركات بتاريخ غير صالح؛ الرصيد النهائي غير معتمد.':(debit.missing||credit.missing?'توجد مبالغ غير صالحة؛ الرصيد النهائي غير معتمد.':'')};
+      undatedCount:unresolved.length,
+      reason:(debit.missing||credit.missing)?'توجد مبالغ غير صالحة؛ الرصيد النهائي غير معتمد.':(unresolved.length?'فيه '+unresolved.length+' حركة بدون تاريخ صالح — داخلة في الرصيد ومعلّمة للتنبيه.':'')};
   }
   /* Rows carry their running balance; the undated opening is always first and has
      no invented date. A range shows a derived opening that says it is derived. */
