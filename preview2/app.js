@@ -152,14 +152,16 @@
       salesTotal = st; returnsTotal = rt;
     }
     if (has && Array.isArray(D.allPayments || D.payments)) {
-      /* التحصيل = الدائن في فواتير البيع من غير صفوف «سداد نقدي» (دي بتتحسب في رصيد العميل بس). */
-      var cashNums = {};
-      (D.invoices || []).forEach(function (v) { if (v && String(v.statement || '').trim() === 'سداد نقدي' && v.number != null) cashNums[String(v.number)] = 1; });
-      receiptsTotal = (D.allPayments || D.payments).reduce(function (a, p) {
-        if (p && p.invoice_number != null && cashNums[String(p.invoice_number)]) return a;
-        return a + (Number(p && p.amount) || 0);
-      }, 0);
+      /* التحصيل = Σ الدائن في كل صفوف البيع **بما فيها «سداد نقدي»** — الصفوف دي
+         شايلة فلوس فعلًا (5,363,328.02)، واستبعادها كان بينقص الإجمالي عن مجموع
+         جدول المدفوعات (33,339,129.07) بنفس الفرق. */
+      var cashReceipts = 0;
+      (D.invoices || []).forEach(function (v) {
+        if (v && v.kind === 'sale' && String(v.statement || '').trim() === 'سداد نقدي') cashReceipts += Number(v.creditor) || 0;
+      });
+      receiptsTotal = (D.allPayments || D.payments || []).reduce(function (a, p) { return a + (Number(p && p.amount) || 0); }, 0);
       receiptsTotal = Math.round(receiptsTotal * 100) / 100;
+      state.cashReceipts = Math.round(cashReceipts * 100) / 100;
     }
 
     /* قائمة الأسعار من ext.item_prices أو D.items كما هي في النسخة */
@@ -360,7 +362,19 @@
         return '<div class="item-row">' +
           '<div class="item-main"><div class="item-title">' + esc(lbl) + ' ' + tag + '</div>' +
           '<div class="item-sub">' + esc(r.date || '—') + ' · مدين ' + money(r.debit) + ' · دائن ' + money(r.credit) + '</div>' +
-          (String(r.note || '').trim() ? '<div class="item-sub" style="white-space:normal;opacity:.85">ملاحظة: ' + esc(String(r.note).trim()) + '</div>' : '') + '</div>' +
+          (function () {
+            /* الملاحظة بتتعرض بس لو نص حقيقي. «بعد <رصيد الصف>» = ليبل رصيد متولّد
+               مش ملاحظة — بنرفضه بالظبط، وبنسيب الملاحظات الحقيقية زي «بعد 20000». */
+            var nt = String(r.note || '').trim();
+            if (!nt) return '';
+            var balTxt = (r.balance == null) ? '' : String(r.balance);
+            if (/^بعد\s*/.test(nt)) {
+              var numTxt = nt.replace(/^بعد\s*/, '').replace(/,/g, '');
+              if (r.balance != null && Math.abs(Number(numTxt) - Number(r.balance)) < 0.005) return '';
+            }
+            if (balTxt && nt === 'بعد ' + balTxt) return '';
+            return '<div class="item-sub" style="white-space:normal;opacity:.85">ملاحظة: ' + esc(nt) + '</div>';
+          })() + '</div>' +
           '<div class="item-val">' + money(r.balance) + '<small>رصيد</small></div>' +
         '</div>';
       }).join('') + '</div>' : '<div class="empty">لا توجد حركات مسجّلة لهذا العميل.</div>');
