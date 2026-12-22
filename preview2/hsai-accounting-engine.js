@@ -299,16 +299,27 @@
       var bName = String(b.supplier_name || b.supplier || '').trim();
       var match = (bCode && bCode === key) || (supplier && bName && bName === String(supplier.name || '').trim()) || (bName && bName === String(supplierKey || '').trim());
       if (!match) return;
-      var isReturn = b.kind === 'buyback' || b.type === 'return';
-      var total = round2(b.total);
-      var paid = round2(b.paid != null ? b.paid : b.creditor);
+      /* قاعدة فاتورة الشراء (زي كشف حساباتي بالحرف):
+         creditor = قيمة الفاتورة · debtor = المدفوع على الفاتورة.
+         (فاتورة البيع العكس: creditor = المدفوع.)
+         قبل كده كنا بناخد المدفوع من creditor فكل فاتورة كانت بتطلع «مدفوعة بالكامل». */
+      var stmtTxt = String(b.statement || '').trim();
+      var isCash = /سداد\s*نقدي/.test(stmtTxt) || String(b.type || '').toLowerCase() === 'payment';
+      var isReturn = b.kind === 'buyback' || b.kind === 'purchaseback' || b.type === 'return' ||
+        /مرتجع/.test(String(b.type_label || b.type || stmtTxt));
+      var value = round2(b.creditor != null ? b.creditor : b.total);
+      var paid = round2(b.debtor != null ? b.debtor : b.paid);
+      if (isCash) {
+        entries.push({ date: String(b.date || ''), seq: seq++, type: 'سداد نقدي', ref: String(b.number || b.invoice_no || b.no || b.ref || b.id || ''), debit: 0, credit: paid });
+        return;
+      }
       entries.push({
         date: String(b.date || ''),
         seq: seq++,
         type: isReturn ? 'مرتجع شراء' : 'فاتورة شراء',
-        ref: String(b.invoice_no || b.no || b.ref || b.id || ''),
-        debit: isReturn ? 0 : total,
-        credit: isReturn ? total : paid
+        ref: String(b.number || b.invoice_no || b.no || b.ref || b.id || ''),
+        debit: isReturn ? 0 : value,
+        credit: isReturn ? value : paid
       });
     });
 
