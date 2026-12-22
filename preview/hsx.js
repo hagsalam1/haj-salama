@@ -410,7 +410,7 @@
       box('النسخة النشطة', active) +
       '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>افتح نسخة من الجهاز</h2></div>' +
       '<div class="upload-box"><strong>ملف النسخة (JSON)</strong>الملف اللي بيطلع من زر «نزّل نسخة» تحت، أو أي نسخة اتحفظت من نفس المنصة.' +
-      '<label class="chip" style="display:inline-block;margin-top:10px;cursor:pointer">اختار ملف النسخة<input type="file" id="hsxUpInput" accept=".json,application/json" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden"></label>' +
+      '<label class="chip" style="display:inline-block;margin-top:10px;cursor:pointer">اختار ملف النسخة<input type="file" id="hsxUpInput" accept=".bak,.json,application/octet-stream" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden"></label>' +
       '<div id="hsxUpName" class="hint" style="margin-top:6px">مفيش ملف مختار</div>' +
       '<div id="hsxUpBarWrap" hidden style="margin-top:10px">' +
       '<div style="height:8px;background:#334155;border-radius:4px;overflow:hidden"><div id="hsxUpFill" style="height:100%;width:0;background:#10b981;transition:width .2s"></div></div>' +
@@ -447,9 +447,28 @@
         });
         return root.__bakEngineLoading;
       }
+      function ingestInWorker(f) {
+        return new Promise(function (ok, no) {
+          var w;
+          try { w = new Worker('bak-worker.js'); } catch (e) { no(e); return; }
+          var settled = false;
+          w.onmessage = function (ev) {
+            var m = ev.data || {};
+            if (m.type === 'progress') { progress(m.value, m.phase); return; }
+            if (m.type === 'done') { settled = true; try { w.terminate(); } catch (e) {} ok({ raw: m.raw, report: m.report }); return; }
+            if (m.type === 'error') { settled = true; try { w.terminate(); } catch (e) {} no(Error(m.message || 'القراءة فشلت')); }
+          };
+          w.onerror = function (err) { if (settled) return; settled = true; try { w.terminate(); } catch (e) {} no(Error((err && err.message) || 'العامل وقف')); };
+          try { w.postMessage({ type: 'ingest', file: f }); } catch (e) { no(e); }
+        });
+      }
       function go() {
         if (done) return; done = true;
-        Promise.resolve(ensureEngine()).then(function () { return root.HSBI_BAK_INGEST(file, progress); }).then(function (out) {
+        var USE_WORKER = false; /* شغّال لما يتأكد على ملف حقيقي */
+        var run = (USE_WORKER && typeof Worker === 'function')
+          ? function () { return ingestInWorker(file); }
+          : function () { return Promise.resolve(ensureEngine()).then(function () { return root.HSBI_BAK_INGEST(file, progress); }); };
+        Promise.resolve().then(run).then(function (out) {
           var raw = out.raw, rep = out.report;
           var nd = root.HSBI_DATASET.shape(raw, { filename: file.name });
           nd._raw = raw;
