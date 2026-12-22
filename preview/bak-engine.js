@@ -1727,14 +1727,16 @@
     /* pass تاني: جدول العملاء من بايتات الملف نفسه (المستخرج مش بيطلّعه). */
     if (ex && ex.ok !== false && (!ex.customers || !ex.customers.length)) {
       try {
-        if (root.HSBAK && root.HSBAK.openBytes && typeof file.slice === 'function') {
+        if (root.HSBAK && root.HSBAK.open && typeof file.slice === 'function') {
           if (onProgress) onProgress(0.97, 'بيقرأ جدول العملاء');
-          var ab = await file.arrayBuffer();
-          var hb = root.HSBAK.openBytes(new Uint8Array(ab));
-          var res = hb.readRows('customers', { limit: 5000 });
+          /* بنفتح الملف بمقروء مقاطع (8 ميجا في المرة) بدل ما نحمّل 199 ميجا في الذاكرة. */
+          var hb = await root.HSBAK.open(file, { onProgress: function () {} });
+          var res = await hb.readRows('customers', { limit: 5000 });
           var rows = (res && res.rows) || [];
           if (rows.length) ex.customers = rows;
           ex.customers_read_pass2 = rows.length;
+          ex.customers_pass2_pages = res && res.pages;
+          hb = null; res = null; /* بنسيب المقاطع تتجمّع */
         }
       } catch (e) { ex.customers_pass2_error = String(e && e.message || e); }
     }
