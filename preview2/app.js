@@ -301,6 +301,9 @@
     var notesHtml = '<div class="card" style="margin-bottom:10px"><div class="item-title" style="justify-content:space-between">' +
         '<span>الملاحظات (' + noteRows.length + ')</span>' +
         '<button type="button" class="chip" id="hsxAddNote">+ ملاحظة</button></div>' +
+      '<div id="hsxNoteForm" hidden style="margin:8px 0"><textarea id="hsxNoteText" rows="3" style="width:100%;border-radius:10px;padding:8px" placeholder="اكتب الملاحظة…"></textarea>' +
+      '<div style="display:flex;gap:8px;margin-top:6px"><button type="button" class="chip" id="hsxNoteSave">حفظ</button>' +
+      '<button type="button" class="chip" id="hsxNoteCancel">إلغاء</button></div></div>' +
       (noteRows.length ? noteRows.map(function (r) {
         return '<div class="item-sub" style="white-space:normal;margin-top:6px">' + esc(r.text) +
           (r.at || r.by ? '<br><small style="opacity:.7">' + esc((r.by || '') + (r.at ? ' · ' + r.at : '')) + '</small>' : '') + '</div>';
@@ -309,7 +312,7 @@
     var html = notesHtml +
       '<div class="strip strip-2">' +
         '<div class="strip-item"><span>المبيعات</span><b>' + num(c.sales) + '</b></div>' +
-        '<div class="strip-item"><span>الرصيد الجاري</span><b class="' + (c.balance > 0 ? 'c-bad' : 'c-ok') + '">' + num(c.balance) + '</b></div>' +
+        '<div class="strip-item"><span>الرصيد الجاري</span><b class="' + (c.balance > 0 ? 'c-bad' : 'c-ok') + '">' + money(c.balance) + '</b></div>' +
       '</div>' +
       (rows.length ? '<div class="list">' + rows.map(function (r) {
         var lbl = r.label || (r.opening ? 'رصيد أول المدة' : ('فاتورة ' + esc(r.number)));
@@ -320,17 +323,23 @@
         return '<div class="item-row">' +
           '<div class="item-main"><div class="item-title">' + esc(lbl) + ' ' + tag + '</div>' +
           '<div class="item-sub">' + esc(r.date || '—') + ' · مدين ' + money(r.debit) + ' · دائن ' + money(r.credit) + '</div></div>' +
-          '<div class="item-val">' + num(r.balance) + '<small>رصيد</small></div>' +
+          '<div class="item-val">' + money(r.balance) + '<small>رصيد</small></div>' +
         '</div>';
       }).join('') + '</div>' : '<div class="empty">لا توجد حركات مسجّلة لهذا العميل.</div>');
     openDrawer(c.name, 'كود العميل: ' + c.code, html);
-    var nb = $('hsxAddNote');
-    if (nb) nb.onclick = function () {
-      var txt = window.prompt('ملاحظة على ' + (c.name || code) + ':');
-      if (!txt || !String(txt).trim()) return;
-      try { window.HSX_NOTES.add(code, c.name, String(txt).trim()); } catch (e) {}
-      openCustomer(code);
-    };
+    var nb = $('hsxAddNote'), nf = $('hsxNoteForm'), nt = $('hsxNoteText');
+    if (nb && nf && nt) {
+      nb.onclick = function () { nf.hidden = false; nt.focus(); };
+      var nc = $('hsxNoteCancel');
+      if (nc) nc.onclick = function () { nf.hidden = true; nt.value = ''; };
+      var ns = $('hsxNoteSave');
+      if (ns) ns.onclick = function () {
+        var txt = String(nt.value || '').trim();
+        if (!txt) { nt.focus(); return; }
+        try { window.HSX_NOTES.add(code, c.name, txt); } catch (e) {}
+        openCustomer(code);
+      };
+    }
   }
 
   function openSupplier(code, name) {
@@ -425,7 +434,8 @@
         '<div class="hero-value">' + num(s.salesTotal) + '</div>' +
         '<div class="hero-row">' +
           '<div class="hero-sub"><span>التحصيل</span><b>' + num(s.receiptsTotal) + '</b></div>' +
-          '<div class="hero-sub"><span>مديونيات العملاء</span><b>' + ((s.custTotals && s.custTotals.known > 0) ? (num(s.custTotals.closing) + (s.custTotals.unknown > 0 ? ' · جزئي' : '')) : 'غير متاح') + '</b>' + ((s.custTotals && s.custTotals.unknown > 0) ? ('<i style="font-style:normal;font-size:11px;opacity:.75">' + s.custTotals.unknown + ' عميل رصيده غير متاح</i>') : '') + '</div>' +
+          '<div class="hero-sub"><span>مديونيات العملاء</span><b>' + ((s.custTotals && s.custTotals.known > 0) ? (money(s.custTotals.closing) + (s.custTotals.unknown > 0 ? ' · جزئي' : '')) : 'غير متاح') + '</b>' +
+            (s.custTotals && s.custTotals.net != null ? ('<i style="font-style:normal;font-size:11px;opacity:.75">صافي بعد الدائنين: ' + money(s.custTotals.net) + '</i>') : '') + ((s.custTotals && s.custTotals.unknown > 0) ? ('<i style="font-style:normal;font-size:11px;opacity:.75">' + s.custTotals.unknown + ' عميل رصيده غير متاح</i>') : '') + '</div>' +
           '<div class="hero-sub"><span>المرتجعات</span><b>' + num(s.returnsTotal) + '</b></div>' +
         '</div>' +
       '</div>' +
@@ -535,7 +545,7 @@
             return '<button type="button" class="item-row" data-cust="' + esc(c.code) + '">' +
               '<div class="item-main"><div class="item-title">' + esc(c.name) + ' ' + tag + '</div>' +
               '<div class="item-sub">كود ' + esc(c.code) + (c.count != null ? (' · ' + c.count + ' فاتورة') : '') + (c.last ? (' · آخر حركة ' + esc(c.last)) : '') + '</div></div>' +
-              '<div class="item-val ' + (c.balance > 0.01 ? 'c-bad' : (c.balance < -0.01 ? 'c-info' : 'c-ok')) + '">' + num(c.balance) + '<small>الرصيد</small></div>' +
+              '<div class="item-val ' + (c.balance > 0.01 ? 'c-bad' : (c.balance < -0.01 ? 'c-info' : 'c-ok')) + '">' + money(c.balance) + '<small>الرصيد</small></div>' +
             '</button>';
           }).join('') + '</div>' : '<div class="empty">' + (s.has ? 'لا يوجد عملاء مطابقون.' : 'لا توجد بيانات عملاء محمّلة بعد.') + '</div>')
         : (invRows.length ? '<div class="list">' + invRows.slice(0, 50).map(function (v) {
