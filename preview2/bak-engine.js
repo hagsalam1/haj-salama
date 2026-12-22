@@ -1633,6 +1633,56 @@
     return out;
   }
 
+
+  /* ===== تفريغ سجلات خام للتشخيص =====
+     بيرجّع لأول N سجل: الإزاحة داخل الصفحة، طول السجل، أول ٩٦ بايت hex، وقراءة مبدئية
+     للترويسة (statusA/B · عدد الأعمدة · بايتات الـnull bitmap · إزاحات محتملة).
+     تشخيص بحت — مفيش تفسير أرقام ولا اختراع قيم. */
+  function dumpTableRows(u8, table, n) {
+    n = n || 3;
+    var out = { table: table && table.name, pages: 0, slots: 0, rows: [], bad: (table && table._bad) || 0, lenient: (table && table._lenient) || 0 };
+    if (!u8 || !table) return out;
+    var nPages = Math.floor(u8.length / PAGE), wanted = table.mObjs || [];
+    var cols = (table.columns || []).length;
+    var bmLen = Math.ceil(cols / 8);
+    for (var p = 0; p < nPages && out.rows.length < n; p++) {
+      var off = p * PAGE;
+      if (u8[off] !== 1 || u8[off + 1] !== 1) continue;
+      var hdr = new DataView(u8.buffer, u8.byteOffset + off, PAGE);
+      if (wanted.indexOf(hdr.getUint32(24, true)) < 0) continue;
+      out.pages++;
+      var pg = u8.subarray(off, off + PAGE);
+      var slots = slotList(pg);
+      out.slots += slots.length;
+      if (!table._cal && slots.length) { try { table._cal = calibrate(pg, slots, table) || { delta: 0 }; } catch (e0) { table._cal = { delta: 0 }; } }
+      var delta = (table._cal && table._cal.delta) || 0;
+      for (var i = 0; i < slots.length && out.rows.length < n; i++) {
+        var sl = slots[i], st = sl.off + delta, len = sl.end - st;
+        if (len <= 0) continue;
+        var take = Math.min(96, len), hex = '';
+        for (var b = 0; b < take; b++) hex += ('0' + pg[st + b].toString(16)).slice(-2);
+        var offsFrom = function (base) {
+          var a = [];
+          for (var k = 0; k <= cols && k < 14; k++) a.push(pg[base + 2 * k] | (pg[base + 2 * k + 1] << 8));
+          return a;
+        };
+        out.rows.push({
+          slot: i, pageOffset: off, inPage: sl.off, delta: delta, start: st, len: len, hex: hex,
+          guess: {
+            statusA: pg[st], statusB: pg[st + 1], byte2: pg[st + 2], byte3: pg[st + 3],
+            colsInTable: cols, bmLen: bmLen,
+            bitmapAt2: (function () { var a = []; for (var k = 0; k < bmLen; k++) a.push(pg[st + 2 + k]); return a; })(),
+            bitmapAt3: (function () { var a = []; for (var k = 0; k < bmLen; k++) a.push(pg[st + 3 + k]); return a; })(),
+            offsetsAt3: offsFrom(st + 3 + bmLen),
+            offsetsAt4: offsFrom(st + 4 + bmLen)
+          }
+        });
+      }
+    }
+    out.columns = (table.columns || []).map(function (c) { return { name: c.name, type: c.type, length: c.length, fixedOffset: c.fixedOffset, variable: !!c.variable }; });
+    return out;
+  }
+
   function probeAmounts(u8, table, targets) {
     targets = targets || {};
     var wantSale = targets.sales != null ? targets.sales : 35164160;
@@ -1817,11 +1867,12 @@
       columns: function (n) { var t = tables.get(n); return t ? t.columns.map(function (c) { return c.name; }) : null; },
       readRows: function (name, ropts) { return readTable(data, tables.get(name), ropts); },
       probeAmounts: function (name, targets) { var t = tables.get(name); if (!t) return { error: 'الجدول مش موجود: ' + name }; return probeAmounts(data, t, targets); },
+      dump: function (name, n) { var t = tables.get(name); if (!t) return { error: 'الجدول مش موجود: ' + name }; return dumpTableRows(data, t, n); },
       huntText: function (name, limit) { var t = tables.get(name); if (!t) return { error: 'الجدول مش موجود: ' + name }; return huntTableTexts(data, t, limit); }
     };
   }
 
-  var api = { open: openFile, openBytes: openBytes, types: T, version: '3.3.0-row-layout-dropped-cols', probeAmounts: function (bytesOrHandle, name, targets) { var tb = tableFrom(bytesOrHandle, name); var by = bytesFrom(bytesOrHandle); if (!tb || !by) return { error: 'مش قادر أوصل للجدول أو البايتات' }; return probeAmounts(by, tb, targets); }, _test: { layoutCandidates: layoutCandidates, pickLayout: pickLayout, decodeRow: decodeRow, scoreLayout: scoreLayout, calibrate: calibrate, probeAmounts: probeAmounts } };
+  var api = { dumpTableRows: dumpTableRows, open: openFile, openBytes: openBytes, types: T, version: '3.3.0-row-layout-dropped-cols', probeAmounts: function (bytesOrHandle, name, targets) { var tb = tableFrom(bytesOrHandle, name); var by = bytesFrom(bytesOrHandle); if (!tb || !by) return { error: 'مش قادر أوصل للجدول أو البايتات' }; return probeAmounts(by, tb, targets); }, _test: { layoutCandidates: layoutCandidates, pickLayout: pickLayout, decodeRow: decodeRow, scoreLayout: scoreLayout, calibrate: calibrate, probeAmounts: probeAmounts } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.HSBAK = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -2165,6 +2216,15 @@
           if (rows.length) ex.customers = rows;
           ex.customers_read_pass2 = rows.length;
           ex.customers_pass2_pages = res && res.pages;
+          /* إحصاء قراءة الجداول الحرجة: كام صف اتقرأ، وكام صف رُفض، وكام اتقرأ
+             بالمسار المتسامح — عشان التشخيص يقول الحقيقة بدل التخمين. */
+          try {
+            ex.diag_tables = ['inventory', 'halek', 'solf', 'kazna_move'].map(function (nm) {
+              var t = hb.table && hb.table(nm);
+              if (!t) return { name: nm, present: false };
+              return { name: nm, present: true, cols: (t.columns || []).length, bad: t._bad || 0, lenient: t._lenient || 0 };
+            });
+          } catch (eD) { ex.diag_tables_error = String(eD && eD.message || eD); }
           /* كشف عمود المبلغ في حركة الخزنة: بيتشغّل مرة واحدة هنا على الملف كامل،
              وبيتحفظ في التشخيص. لو فشل، مفيش أي حساب بيتغيّر. */
           try {
