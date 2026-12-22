@@ -880,6 +880,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     const DS = {meta,days,invoices:rows,allInvoices:eligible,sourceInvoices:invoices,futureInvoices,invalidDateInvoices,
       allPayments:payAll,sourcePayments,invalidDatePayments,futurePayments,customers,items:raw.items||[],movements,inventory:inv,payments,openings,ledgers:ledger,rawInvoices:(raw.invoices||[]),openingsAvailable:raw.openings_available!==false,unknownCodes:raw.unknown_codes||[],expenses:(raw.expenses||[]),expensesTotal:(raw.expenses||[]).reduce(function(a,x){return a+(Number(x.amount)||0);},0),inventoryOpening:raw.inventory_opening||[],inventory_opening:raw.inventory_opening||[],
       suppliers:raw.suppliers||[],
+      payments_after_cutoff:(function(){
+        try {
+          var src=Array.isArray(raw.payments)?raw.payments:[];
+          var kept=payAll||[];
+          var ex=src.filter(function(p){ return kept.indexOf(p)<0; });
+          return {count:ex.length,value:Math.round(ex.reduce(function(a,p){return a+(Number(p&&p.amount)||0);},0)*100)/100};
+        } catch(e){ return {count:0,value:0}; }
+      })(),
       profitSource:{invoices,cutoff},activity:{movements:raw.movements||[],payments:payAll}};
     return DS;
   }
