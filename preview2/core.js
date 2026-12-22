@@ -1166,7 +1166,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       if (isSabq(b)) { add(b.supplier_code, b.supplier_name, 'buy'); return; }
       var it = add(b.supplier_code, b.supplier_name, 'buy');
       /* «فاتورة مرتجع شراء» مش مشتريات: بتتجمّع في بند مرتجعات لوحدها وبتقلل اللي علينا. */
-      var isRet = /مرتجع|back|return/i.test(String(b.type_label || b.type || b.statement || ''));
+      var isRet = b.kind === 'purchaseback' || b.kind === 'buyback' || /مرتجع|back|return/i.test(String(b.type_label || b.type || b.statement || ''));
       if (isRet) {
         it.returns = (it.returns || 0) + num(b.creditor != null ? b.creditor : b.total);
         it.returnRows = (it.returnRows || 0) + 1;
@@ -1237,7 +1237,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     else outRows.push({ missingOpening: true, number: '', date: '', credit: null, debit: null, discount: null, balance: null, label: 'رصيد أول المدة غير موجود في النسخة' });
     rows.forEach(function (b) {
       /* مرتجع الشراء بيقلل اللي علينا: بيتعرض مدين بدل دائن. */
-      var isRet = /مرتجع|back|return/i.test(String(b.type_label || b.type || b.statement || ''));
+      var isRet = b.kind === 'purchaseback' || b.kind === 'buyback' || /مرتجع|back|return/i.test(String(b.type_label || b.type || b.statement || ''));
       var credit = num(b.creditor != null ? b.creditor : b.total);
       var debit = num(b.debit != null ? b.debit : (b.debtor != null ? b.debtor : b.paid));
       if (isRet) { var tmp = credit; credit = debit; debit = tmp; }
