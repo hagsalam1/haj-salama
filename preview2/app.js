@@ -683,8 +683,9 @@
         var cv = s.D && s.D.meta && s.D.meta.line_coverage;
         if (!cv || cv.pct == null) return '';
         return '<div class="item-sub" style="white-space:normal;margin:0 0 8px">' +
-          (cv.partial ? ('<b>تغطية غير مكتملة:</b> سطور الأصناف مقروءة لـ' + cv.with_lines + ' من ' + cv.invoices + ' فاتورة (' + cv.pct + '%) — ' + cv.missing + ' فاتورة سطورها غير متاحة في هذه النسخة، وأي رصيد أو هامش صنف مبني على السطور جزئي.')
-            : ('تغطية السطور كاملة (' + cv.invoices + ' فاتورة).')) +
+          (cv.partial ? ('<b>تغطية سطور الأصناف:</b> ' + cv.with_lines + ' من ' + cv.invoices + ' فاتورة (' + cv.pct + '%) — ' + cv.missing + ' فاتورة سطورها غير متاحة في هذه النسخة، وأي رصيد أو هامش صنف مبني على السطور جزئي.')
+            : ('تغطية سطور الأصناف كاملة (' + cv.invoices + ' فاتورة).')) +
+          ((cv.missing > 0) ? ' <button type="button" class="chip" id="hsxMissingLines">عرض الفواتير الناقصة</button>' : '') +
           '</div>';
       })() +
       '<div class="search">' + ICONS.search + '<input type="search" id="invQ" value="' + esc(state.invQ) + '" placeholder="ابحث باسم الصنف أو الكود..."></div>' +
@@ -706,6 +707,19 @@
     var qEl = $('invQ');
     if (qEl) qEl.oninput = debounced('inv', function () { state.invQ = qEl.value; renderInventory(snap()); var n = $('invQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250);
     Array.prototype.forEach.call(el.querySelectorAll('[data-if]'), function (b) { b.onclick = function () { state.invFilter = b.dataset.if; renderInventory(snap()); }; });
+    var mlBtn = $('hsxMissingLines');
+    if (mlBtn) mlBtn.onclick = function () {
+      var cv2 = s.D && s.D.meta && s.D.meta.line_coverage;
+      var list = (cv2 && cv2.missing_list) || [];
+      var html = list.length
+        ? '<div class="list">' + list.map(function (x) {
+            return '<div class="item-row"><div class="item-main"><div class="item-title">فاتورة ' + esc(x.number) + '</div>' +
+              '<div class="item-sub">' + esc(x.date || '—') + ' · ' + esc(x.kind === 'purchase' ? 'شراء' : (x.kind === 'saleback' ? 'مرتجع' : 'بيع')) + '</div></div>' +
+              '<div class="item-val">' + money(x.total) + '</div></div>';
+          }).join('') + '</div>'
+        : '<div class="empty">مفيش فواتير ناقصة في هذه النسخة.</div>';
+      openDrawer('فواتير سطورها غير متاحة (' + list.length + ')', 'المجموع من إجمالي رأس الفاتورة', html);
+    };
   }
 
   /* 6. الأرباح والخزينة */
