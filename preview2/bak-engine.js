@@ -1590,6 +1590,33 @@
     return row;
   }
 
+
+  /* ===== بديل لاكتشاف السلوتس =====
+     بعض الصفحات (زي inventory) عدد السلوتس في ترويستها غلط أو صغير، فبنكتشف مصفوفة
+     السلوتس من آخر الصفحة: القيم uint16 اللي بترجع لورا لازم تكون **متناقصة** وكلها
+     بين 96 و PAGE-4. أول قيمة تكسر الشرط = نهاية المصفوفة. ده بيدي عدد الصفوف الحقيقي
+     في الصفحة من غير الاعتماد على عدّاد الترويسة. */
+  function slotListScan(pg) {
+    var dv = new DataView(pg.buffer, pg.byteOffset, PAGE);
+    var offs = [];
+    for (var i = 1; i <= 2000; i++) {
+      var at = PAGE - 2 * i;
+      if (at < 96) break;
+      var v = dv.getUint16(at, true);
+      if (v < 96 || v > PAGE - 4) break;
+      if (offs.length && v >= offs[offs.length - 1]) break;
+      offs.push(v);
+    }
+    if (!offs.length) return [];
+    offs.reverse();
+    var out = [];
+    var arrEnd = PAGE - 2 * offs.length;
+    for (var k = 0; k < offs.length; k++) {
+      out.push({ off: offs[k], end: (k + 1 < offs.length) ? offs[k + 1] : arrEnd });
+    }
+    return out;
+  }
+
   function decodePages(u8, table, rows, limit) {
     var nPages = Math.floor(u8.length / PAGE);
     var pages = 0, truncated = false;
@@ -1602,6 +1629,10 @@
       pages++;
       var pg = u8.subarray(off, off + PAGE);
       var slots = slotList(pg);
+      /* لو عدّاد الترويسة طلّع سلوتس أقل من المعقول، بنكتشف المصفوفة من آخر الصفحة. */
+      if (slots.length < 8) {
+        try { var alt = slotListScan(pg); if (alt.length > slots.length) { slots = alt; table._scanned = (table._scanned || 0) + 1; } } catch (eS) {}
+      }
       /* معايرة مرة واحدة لكل جدول من أول صفحة فيها سطور. */
       if (!table._cal && slots.length) {
         try { table._cal = calibrate(pg, slots, table) || { delta: 0, avg: 0 }; }
