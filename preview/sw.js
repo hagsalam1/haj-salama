@@ -1,7 +1,7 @@
 /* Only deploy-manifest shell files are cached. Not accounts, data, uploads or reports. */
 const BASE=new URL(self.registration.scope);
 const PREFIX='hsbi-shell:'+BASE.pathname+':';
-const CACHE=PREFIX+'haj-salama-fullbak-v203-20261222-0939';
+const CACHE=PREFIX+'haj-salama-fullbak-v204-20261222-0943';
 const INDEX=new URL('index.html',BASE).href;
 /* الملفات دي بتتخزن بنسخها اللي index.html بيطلبها بالظبط. النسخ مش مكتوبة هنا:
    قبل كده كانت ثابتة (css v=12 / js v=23) والصفحة بتطلب حاجة تانية، فالنسخة
