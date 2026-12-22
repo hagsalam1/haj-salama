@@ -764,7 +764,23 @@
                     try { _sv = readVarSlot(page, sl.sOff, sl.endOff, _si, 'cp1256') || ''; } catch (e) { _sv = ''; }
                     saleSlots.push(_sv);
                   }
-                  const saleNotes = readNotesSlot(page, sl, 'invoice_sale', tableMeta);
+                  /* الملاحظات: بالعمود أولًا، ولو فاضي بناخد أول سلوت نصي مش معروف
+                     (غير التاريخ/البيان/النوع/رصيد سابق) — ده اللي بيحصل في 19384
+                     حيث الملاحظة «بعد 20992» في سلوت حرّ. */
+                  let saleNotes = readNotesSlot(page, sl, 'invoice_sale', tableMeta);
+                  if (!saleNotes) {
+                    const known = [date, statement, type].map(function (x) { return String(x || '').trim(); });
+                    for (const sv2 of saleSlots) {
+                      const t2 = String(sv2 || '').trim();
+                      if (!t2) continue;
+                      if (known.indexOf(t2) >= 0) continue;
+                      if (/^(sale|buy|saleback|buyback|رصيد سابق|True|False)$/i.test(t2)) continue;
+                      if (/^\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2}$/.test(t2)) continue;
+                      if (/^\d+$/.test(t2)) continue;
+                      saleNotes = t2;
+                      break;
+                    }
+                  }
                   structuredSaleInvoices.push({
                     id: invId,
                     notes: saleNotes,
