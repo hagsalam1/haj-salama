@@ -84,7 +84,7 @@
         answer = 'ملخص حالة الشركة:\n' +
           '• إجمالي المبيعات: ' + m(a.sales.salesTotal) + ' (' + c(a.sales.saleCount) + ' فاتورة)\n' +
           '• التحصيلات: ' + m(a.sales.totalCollected) + (a.sales.collectionRatio != null ? (' (' + a.sales.collectionRatio + '%)') : '') + '\n' +
-          '• مديونيات العملاء: ' + m(a.customers.totalClosing) + ' (' + c(a.customers.debtorsCount) + ' عميل مدين)\n' +
+          '• مديونيات العملاء: ' + (a.customers.totalClosing == null ? 'غير متاح' : m(a.customers.totalClosing)) + ' (' + c(a.customers.debtorsCount) + ' عميل مدين)\n' +
           '• مستحق للموردين: ' + m(a.suppliers.totalDue) + '\n' +
           '• المخزون: ناقص ' + c(a.inventory.available ? a.inventory.missing.length : null) + ' · سالب ' + c(a.inventory.available ? a.inventory.negative.length : null) + ' · راكد ' + c(a.inventory.available ? a.inventory.stale.length : null) + '\n' +
           '• التنبيهات النشطة: ' + c(state.anomalies.length) + '.';
