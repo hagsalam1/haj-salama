@@ -27,6 +27,7 @@
       '<span class="ai-kpi-label">' + esc(kpi.label) + '</span>' +
       '<strong class="ai-kpi-val num">' + esc(kpi.display) + '</strong>' +
       '<span class="ai-kpi-foot">' + esc(kpi.foot || 'اضغط لعرض المصدر') + '</span>' +
+      (kpi.note ? '<span class="ai-kpi-note">' + esc(kpi.note) + '</span>' : '') +
     '</button>';
   }
 
