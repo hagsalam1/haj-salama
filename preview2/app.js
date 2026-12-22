@@ -322,7 +322,8 @@
           : '<span class="tag tag-info">بيع</span>'));
         return '<div class="item-row">' +
           '<div class="item-main"><div class="item-title">' + esc(lbl) + ' ' + tag + '</div>' +
-          '<div class="item-sub">' + esc(r.date || '—') + ' · مدين ' + money(r.debit) + ' · دائن ' + money(r.credit) + '</div></div>' +
+          '<div class="item-sub">' + esc(r.date || '—') + ' · مدين ' + money(r.debit) + ' · دائن ' + money(r.credit) + '</div>' +
+          (String(r.note || '').trim() ? '<div class="item-sub" style="white-space:normal;opacity:.85">ملاحظة: ' + esc(String(r.note).trim()) + '</div>' : '') + '</div>' +
           '<div class="item-val">' + money(r.balance) + '<small>رصيد</small></div>' +
         '</div>';
       }).join('') + '</div>' : '<div class="empty">لا توجد حركات مسجّلة لهذا العميل.</div>');
