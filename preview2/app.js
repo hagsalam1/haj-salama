@@ -678,6 +678,15 @@
         })() + '</b></div>' +
         '<div class="strip-item"><span>الراكد</span><b class="c-ret">' + num(s.wh && s.wh.ok ? wh.stale.length : null, 'count') + '</b></div>' +
       '</div>' +
+      (function () {
+        /* تغطية السطور: أي رقم مبني على سطور الأصناف لازم يبان معاه إن التغطية جزئية. */
+        var cv = s.D && s.D.meta && s.D.meta.line_coverage;
+        if (!cv || cv.pct == null) return '';
+        return '<div class="item-sub" style="white-space:normal;margin:0 0 8px">' +
+          (cv.partial ? ('<b>تغطية غير مكتملة:</b> سطور الأصناف مقروءة لـ' + cv.with_lines + ' من ' + cv.invoices + ' فاتورة (' + cv.pct + '%) — ' + cv.missing + ' فاتورة سطورها غير متاحة في هذه النسخة، وأي رصيد أو هامش صنف مبني على السطور جزئي.')
+            : ('تغطية السطور كاملة (' + cv.invoices + ' فاتورة).')) +
+          '</div>';
+      })() +
       '<div class="search">' + ICONS.search + '<input type="search" id="invQ" value="' + esc(state.invQ) + '" placeholder="ابحث باسم الصنف أو الكود..."></div>' +
       '<div class="chips">' +
         '<button type="button" class="chip' + (flt === 'all' ? ' active' : '') + '" data-if="all">الكل</button>' +
