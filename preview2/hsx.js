@@ -265,8 +265,14 @@
     var lines = v.lines || [];
     openDrawer('فاتورة رقم ' + number, (normDate(v.date) || NA) + (v.customer_name ? ' · ' + v.customer_name : ''),
       '<div class="ledger-box"><div class="ledger-row"><span>إجمالي الفاتورة</span><b>' + money(v.total) + '</b></div>' +
-      '<div class="ledger-row"><span>المدفوع</span><b class="c-ok">' + money(v.creditor) + '</b></div>' +
-      '<div class="ledger-row"><span>المتبقي</span><b class="c-bad">' + money(num(v.total) !== null && num(v.creditor) !== null ? num(v.total) - num(v.creditor) : null) + '</b></div></div>' +
+      /* في فاتورة الشراء: creditor = قيمة الفاتورة و debtor = المدفوع (العكس في البيع). */
+      (function () {
+        var isBuy = String(v.kind || '') === 'purchase';
+        var paid = isBuy ? num(v.debtor) : num(v.creditor);
+        var total = isBuy ? num(v.creditor != null ? v.creditor : v.total) : num(v.total);
+        return '<div class="ledger-row"><span>المدفوع</span><b class="c-ok">' + money(paid) + '</b></div>' +
+          '<div class="ledger-row"><span>المتبقي</span><b class="c-bad">' + money(total !== null && paid !== null ? total - paid : null) + '</b></div></div>';
+      })() +
       (function () {
         var st = String(v.statement || v.type_label || '').trim();
         if (!st || /^فاتورة (بيع|شراء) رقم/.test(st)) return '';
