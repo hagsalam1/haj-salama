@@ -440,6 +440,18 @@
       ['الفواتير', invoices().length],
       ['أصناف', (d.items || []).length],
       ['الموردين', sups.length],
+      ['حركة الخزنة', (function () {
+        var k = d.kazna || (ext && ext.kazna_amounts) || null;
+        if (k && k.ok !== false && (k.sales_sum != null || k.offset != null)) {
+          return 'مقروءة · إزاحة ' + k.offset + ' (' + (k.kind || 'double') + ') · مبيعات ' + money(k.sales_sum) + ' · سداد نقدي ' + money(k.cash_sum) + ' · ' + (k.rows || 0) + ' صف';
+        }
+        var pr = ext && ext.kazna_probe;
+        if (pr && pr.candidates && pr.candidates.length) {
+          var b = pr.candidates[0];
+          return 'مرشح إزاحة ' + b.offset + ' (' + b.kind + ') · مبيعات ' + money(b.sale) + ' · سداد ' + money(b.cash) + ' — محتاج تأكيد';
+        }
+        return 'غير مقروءة — عمود المبلغ مش متعرف عليه';
+      })()],
       ['أول المدة', meta.filename || NA],
       ['تاريخ النسخة', meta.day || meta.period_to || NA],
       ['آخر فتح على الجهاز', (function () { var l = readState().lastLoad; return l && l.at ? String(l.at).slice(0, 16).replace('T', ' ') + ' — ' + (l.file || '') : NA; })()],
