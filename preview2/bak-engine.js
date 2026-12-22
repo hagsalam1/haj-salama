@@ -1720,19 +1720,28 @@
      للترويسة (statusA/B · عدد الأعمدة · بايتات الـnull bitmap · إزاحات محتملة).
      تشخيص بحت — مفيش تفسير أرقام ولا اختراع قيم. */
   function dumpTableRows(u8, table, n) {
-    n = n || 3;
+    var opts = (n && typeof n === 'object') ? n : { n: n };
+    n = opts.n || 3;
+    var wantPages = !!opts.pageHexes;
+    var maxPages = opts.maxPages || 20;
     var out = { table: table && table.name, pages: 0, slots: 0, rows: [], bad: (table && table._bad) || 0, lenient: (table && table._lenient) || 0 };
+    if (wantPages) out.pageHexes = [];
     if (!u8 || !table) return out;
     var nPages = Math.floor(u8.length / PAGE), wanted = table.mObjs || [];
     var cols = (table.columns || []).length;
     var bmLen = Math.ceil(cols / 8);
-    for (var p = 0; p < nPages && out.rows.length < n; p++) {
+    for (var p = 0; p < nPages && (wantPages ? out.pageHexes.length < maxPages : out.rows.length < n); p++) {
       var off = p * PAGE;
       if (u8[off] !== 1 || u8[off + 1] !== 1) continue;
       var hdr = new DataView(u8.buffer, u8.byteOffset + off, PAGE);
       if (wanted.indexOf(hdr.getUint32(24, true)) < 0) continue;
       out.pages++;
       var pg = u8.subarray(off, off + PAGE);
+      if (wantPages && out.pageHexes.length < maxPages) {
+        var hx = '';
+        for (var hb = 0; hb < PAGE; hb++) hx += ('0' + pg[hb].toString(16)).slice(-2);
+        out.pageHexes.push({ pageNo: out.pages, offset: off, countAt22: (new DataView(pg.buffer, pg.byteOffset, PAGE)).getUint16(22, true), hex: hx });
+      }
       var slots = slotList(pg);
       out.slots += slots.length;
       if (!table._cal && slots.length) { try { table._cal = calibrate(pg, slots, table) || { delta: 0 }; } catch (e0) { table._cal = { delta: 0 }; } }
