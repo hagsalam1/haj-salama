@@ -463,19 +463,19 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
        «رصيد سابق»** — من غير ما نزوّد جدول openings (نفس المبلغ، فبيتضاعف).
        أعمدة الفاتورة نفسها هي المصدر؛ مش جدول الدفعات. */
     const custAgg=new Map();
-    const aggOf=(code)=>{const k=String(code==null?'':code).trim();let o=custAgg.get(k);if(!o){o={debit:0,credit:0,count:0,last:'',openingRows:0};custAgg.set(k,o);}return o;};
+    const aggOf=(code)=>{const k=String(code==null?'':code).trim();let o=custAgg.get(k);if(!o){o={balance:0,sales:0,paid:0,count:0,last:'',openingRows:0};custAgg.set(k,o);}return o;};
     for(const v of invoices){
       if(!v)continue;
       const isOpen=!!v.is_opening_row||String(v.statement||'').trim()==='رصيد سابق';
       if(!isOpen&&!isWin(v))continue;
       const o=aggOf(v.customer_code);
-      /* صفوف «رصيد سابق» في النسخة بتحمل المبلغ في debtor وtotal=0 — فلازم ناخد
-         debtor منها، وإلا الافتتاحي يضيع (وده اللي كان بيخلي الأرصدة ناقصة). */
-      const t=isOpen?Number(v.debtor):Number(v.total!=null?v.total:v.debtor);
-      const cr=Number(v.creditor);
-      if(v.kind==='saleback'){ if(Number.isFinite(t))o.debit-=t; }
-      else { if(Number.isFinite(t))o.debit+=t; if(isOpen)o.openingRows++; else o.count++; }
-      if(Number.isFinite(cr))o.credit+=cr;
+      /* الرصيد من الأعمدة نفسها: مدين − دائن. مش من total — صفوف «رصيد سابق» و«سداد
+         نقدي» total بتاعها صفر والمبلغ في debtor/creditor، فـtotal بيضيّع الافتتاحي. */
+      const dr=Number(v.debtor), cr=Number(v.creditor);
+      const t=Number(v.total!=null?v.total:v.debtor);
+      if(v.kind==='saleback'){ if(Number.isFinite(dr))o.balance-=dr; if(Number.isFinite(t))o.sales-=t; }
+      else { if(Number.isFinite(dr))o.balance+=dr; if(Number.isFinite(t))o.sales+=t; if(isOpen)o.openingRows++; else o.count++; }
+      if(Number.isFinite(cr)){ o.balance-=cr; o.paid+=cr; }
       if(v.date&&v.date>o.last)o.last=v.date;
     }
     const openingsKnown=(raw.openings_available!==false);
@@ -483,9 +483,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       const o=custAgg.get(String(c.code==null?'':c.code).trim());
       const sabq=(c.sabq!=null&&Number.isFinite(Number(c.sabq)))?Number(c.sabq):0;
       const tableOpen=(o&&o.openingRows>0)?0:(openingsKnown?sabq:0);
-      const closing=Math.round(((o?o.debit:0)-(o?o.credit:0)+tableOpen)*100)/100;
+      const closing=Math.round(((o?o.balance:0)+tableOpen)*100)/100;
       return Object.assign({},c,{last_purchase:lastPurchase.get(String(c.code))||c.last_purchase||null,last_payment:lastPayment.get(String(c.code))||null,
-        sales:o?Math.round(o.debit*100)/100:0,paid:o?Math.round(o.credit*100)/100:0,
+        sales:o?Math.round(o.sales*100)/100:0,paid:o?Math.round(o.paid*100)/100:0,
         invoice_count:o?o.count:0,last:(o&&o.last)||'',balance:closing,balance_known:true,opening:tableOpen});
     });
     for(const l of raw.ledgers||[])if(l.id!=null)ledger[String(l.id)]=l;
