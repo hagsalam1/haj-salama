@@ -334,11 +334,57 @@
     });
   }
 
+
+  /* ---------- التشخيص ---------- */
+  function renderDiag() {
+    var v = ensureView('view-diag-x');
+    var d = D() || {}, meta = d.meta || {};
+    var tot = null;
+    try { tot = (root.HSBI_ACCOUNTS && root.HSBI_ACCOUNTS.totals) ? root.HSBI_ACCOUNTS.totals(d) : null; } catch (e) {}
+    var sups = supplierRows();
+    var supCard = sups.filter(function (x) { return x.assumedFromCard; }).length;
+    var supMoves = sups.filter(function (x) { return x.cardWithMoves; }).length;
+    var supNoOpen = sups.filter(function (x) { return x.noOpening && !x.assumedFromCard; }).length;
+    var ext = d.ext || {};
+    var rows = [
+      ['مصدر النسخة', meta.source || NA],
+      ['الفترة', (meta.period_from && meta.period_to) ? (meta.period_from + ' ← ' + meta.period_to) : (meta.period_to || NA)],
+      ['العملاء', (d.customers || []).length],
+      ['الفواتير', invoices().length],
+      ['أصناف', (d.items || []).length],
+      ['الموردين', sups.length],
+      ['أول المدة', meta.filename || NA]
+    ];
+    var cust = [
+      ['عملاء رصيدهم معروف', tot ? tot.known : NA],
+      ['عملاء رصيدهم غير متاح (حركة ناقصة)', tot ? tot.unknown : NA],
+      ['افتتاحي مفترض صفر (مفيش سجل ومفيش رصيد بطاقة)', tot ? tot.assumedZero : NA],
+      ['افتتاحي مفترض من بطاقة العميل (مالوش أي حركة)', tot ? tot.assumedCard : NA],
+      ['عندهم حركة ورصيد بطاقة ≠ 0 → اتحسبوا بالحركات', tot ? (tot.cardWithMoves || 0) : NA]
+    ];
+    var supRows = [
+      ['موردين افتتاحي مفترض صفر', supNoOpen],
+      ['موردين افتتاحي مفترض من بطاقتهم', supCard],
+      ['موردين عندهم حركة ورصيد بطاقة ≠ 0 → اتحسبوا بالحركات', supMoves]
+    ];
+    function box(title, arr) {
+      return '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>' + esc(title) + '</h2></div>' +
+        '<div class="ledger-box">' + arr.map(function (r) {
+          return '<div class="ledger-row"><span>' + esc(r[0]) + '</span><b>' + (r[1] === null || r[1] === undefined ? NA : esc(r[1])) + '</b></div>';
+        }).join('') + '</div></div>';
+    }
+    v.innerHTML =
+      '<div class="note note-warn" style="margin-bottom:10px">كل الأرقام محسوبة على الجهاز من النسخة النشطة. مفيش أي حاجة بتتبعت لأي مكان.</div>' +
+      box('النسخة', rows) + box('أرصدة العملاء', cust) + box('الموردين', supRows);
+    activate('view-diag-x', 'التشخيص', 'حالة النسخة وأرصدة العملاء والموردين');
+  }
+  function showDiag() { current = 'diag'; renderDiag(); reapply(); }
+
   /* ---------- الربط مع تنقل المنصة ---------- */
   var current = null;
   function reapply() {
     if (!current) return;
-    var id = current === 'suppliers' ? 'view-suppliers' : 'view-prices-x';
+    var id = current === 'suppliers' ? 'view-suppliers' : (current === 'prices' ? 'view-prices-x' : 'view-diag-x');
     Array.prototype.forEach.call(document.querySelectorAll('.view'), function (v) {
       var on = v.id === id;
       v.classList.toggle('active', on);
@@ -356,6 +402,7 @@
     ui.go = function (key) {
       if (key === 'suppliers') { showSuppliers(); return; }
       if (key === 'prices') { showPrices(); return; }
+      if (key === 'diag') { showDiag(); return; }
       current = null;
       return go.apply(this, arguments);
     };
@@ -380,6 +427,10 @@
     b.textContent = 'الموردين';
     b.onclick = function () { var sh = $('moreSheet'), bd = $('moreBackdrop'); if (sh) sh.hidden = true; if (bd) bd.hidden = true; showSuppliers(); };
     g.appendChild(b);
+    var b2 = document.createElement('button');
+    b2.type = 'button'; b2.className = 'more-btn'; b2.textContent = 'التشخيص';
+    b2.onclick = function () { var sh = $('moreSheet'), bd = $('moreBackdrop'); if (sh) sh.hidden = true; if (bd) bd.hidden = true; showDiag(); };
+    g.appendChild(b2);
   }
 
   function init() {
@@ -396,5 +447,5 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 
-  root.HSX = { suppliers: showSuppliers, prices: showPrices, openParty: openParty, openInvoice: openInvoice };
+  root.HSX = { suppliers: showSuppliers, prices: showPrices, diag: showDiag, openParty: openParty, openInvoice: openInvoice };
 })(window);
