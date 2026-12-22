@@ -414,10 +414,26 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
           if(n!=null)withLines.add(String(n).trim());
         });
       });
-      const total=(invoices||[]).length;
-      const covered=(invoices||[]).filter(function(v){ return v&&v.number!=null&&withLines.has(String(v.number).trim()); }).length;
+      /* المقام = الفواتير الحقيقية بس: صفوف «رصيد سابق» (افتتاحي) و«سداد نقدي» (دفعة)
+         مش فواتير وعمرها ما بيكون لها سطور — دخولها في المقام بيخلي التغطية تبان 78%
+         وهي في الحقيقة 98%. */
+      const isRealInvoice=function(v){
+        if(!v)return false;
+        if(v.is_opening_row)return false;
+        const st=String(v.statement||'').trim();
+        if(/سداد\s*نقدي/.test(st))return false;
+        if(/رصيد سابق/.test(st))return false;
+        return v.number!=null;
+      };
+      const real=(invoices||[]).filter(isRealInvoice);
+      const coveredList=real.filter(function(v){ return withLines.has(String(v.number).trim()); });
+      const missingList=real.filter(function(v){ return !withLines.has(String(v.number).trim()); })
+        .slice(0,300)
+        .map(function(v){ return {number:String(v.number),date:String(v.date||''),kind:String(v.kind||''),total:v.total==null?null:Number(v.total)}; });
+      const total=real.length, covered=coveredList.length;
       const pct=total?Math.round(covered*1000/total)/10:null;
-      return {invoices:total,with_lines:covered,missing:Math.max(0,total-covered),pct:pct,partial:total>0&&covered<total};
+      return {invoices:total,with_lines:covered,missing:Math.max(0,total-covered),pct:pct,partial:total>0&&covered<total,
+        all_rows:(invoices||[]).length, missing_list:missingList};
     })();
     /* ملاحظات الفواتير: عمود nots في invoice_sale/invoice_buy. المستندات نفسها
        (raw.invoices) مابتوصلهاش، فبنربطها بالرقم + النوع + التاريخ. */
