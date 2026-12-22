@@ -237,6 +237,18 @@
     for (var n = 0; n < parts.length; n++) {
       await fs.setDoc(fs.doc(db, 'snapshots', id, 'chunks', String(n)), clean({ i: n, data: parts[n] }));
     }
+    /* ما نحركش مؤشر النسخة المشتركة غير بعد ما نتأكد إن كل الأجزاء مكتوبة فعلًا.
+       نشر جزئي معناه نسخة ناقصة للمناديب — أسوأ من فشل واضح. */
+    var missing = [];
+    for (var v = 0; v < parts.length; v++) {
+      var chk = await fs.getDoc(fs.doc(db, 'snapshots', id, 'chunks', String(v)));
+      if (!chk.exists() || String(chk.data().data || '').length !== parts[v].length) missing.push(v);
+    }
+    if (missing.length) {
+      try { for (var dd = 0; dd < parts.length; dd++) { await fs.deleteDoc(fs.doc(db, 'snapshots', id, 'chunks', String(dd))); } } catch (e2) {}
+      try { await fs.deleteDoc(fs.doc(db, 'snapshots', id)); } catch (e3) {}
+      throw Error('النشر ما كملش: ' + missing.length + ' جزء من ' + parts.length + ' مش مكتوب (' + missing.slice(0, 8).join(', ') + '). اتلغت النسخة والمؤشر ما اتحركش — جرّب تاني.');
+    }
     await fs.setDoc(fs.doc(db, 'company', 'state'), clean({ latest: id, updatedAt: meta.createdAt, by: meta.by }));
     return { id: id, chunks: parts.length, writes: parts.length + 2, bytes: g.data.length, gz: g.gz };
   }
@@ -260,8 +272,11 @@
     }
     var b64 = parts.join('');
     var u8 = bytesFromB64(b64);
+    /* البصمة بتتحسب وقت النشر على المضغوطة، فلازم تتحسب هنا على المضغوطة كمان
+       قبل gunzip — وإلا كل سحب يفشل ببصمة مش مطابقة. */
+    var got = checksum(u8);
     if (meta.gz) u8 = await gunzip(u8);
-    if (checksum(u8) !== meta.checksum) return { ok: false, reason: 'بصمة النسخة مش مطابقة (ملف ناقص أو تالف).' };
+    if (got !== meta.checksum) return { ok: false, reason: 'بصمة النسخة مش مطابقة (ملف ناقص أو تالف).' };
     var raw = JSON.parse(new TextDecoder().decode(u8));
     await snapCachePut({ id: latest, at: new Date().toISOString(), raw: raw });
     return { ok: true, cached: false, id: latest, meta: meta, raw: raw, reads: meta.chunks + 2 };
