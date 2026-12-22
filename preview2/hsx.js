@@ -442,15 +442,16 @@
       ['الموردين', sups.length],
       ['حركة الخزنة', (function () {
         var k = d.kazna || (ext && ext.kazna_amounts) || null;
-        if (k && k.ok !== false && (k.sales_sum != null || k.offset != null)) {
-          return 'مقروءة · إزاحة ' + k.offset + ' (' + (k.kind || 'double') + ') · مبيعات ' + money(k.sales_sum) + ' · سداد نقدي ' + money(k.cash_sum) + ' · ' + (k.rows || 0) + ' صف';
+        if (k && k.ok) {
+          var t = k.rows != null ? (k.rows + ' حركة') : 'عدد غير معروف';
+          t += k.wared != null ? (' · وارد ' + money(k.wared)) : '';
+          t += k.sader != null ? (' · صادر ' + money(k.sader)) : '';
+          t += ' · البيان ' + (k.pyan === 'read' ? 'مقروء' : 'غير مقروء');
+          if (k.pyan_hunt && k.pyan_hunt.with_text) t += ' (نص مستنتج في ' + k.pyan_hunt.with_text + ' صف)';
+          return t;
         }
-        var pr = ext && ext.kazna_probe;
-        if (pr && pr.candidates && pr.candidates.length) {
-          var b = pr.candidates[0];
-          return 'مرشح إزاحة ' + b.offset + ' (' + b.kind + ') · مبيعات ' + money(b.sale) + ' · سداد ' + money(b.cash) + ' — محتاج تأكيد';
-        }
-        return 'غير مقروءة — عمود المبلغ مش متعرف عليه';
+        if (k && k.reason) return k.reason + ' — مش داخلة في الحسابات';
+        return 'مش مقروءة في النسخة دي';
       })()],
       ['أول المدة', meta.filename || NA],
       ['تاريخ النسخة', meta.day || meta.period_to || NA],
