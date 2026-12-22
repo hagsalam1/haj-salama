@@ -660,6 +660,14 @@
     var rows = (src || []).filter(function (r) { return !q || normSearch(r.name).indexOf(q) >= 0 || normSearch(r.code).indexOf(q) >= 0; });
 
     el.innerHTML =
+      (function () {
+        var v = (s.D && s.D.inventory && s.D.inventory.valuation) || null;
+        return '<div class="strip">' +
+          '<div class="strip-item"><span>قيمة المخزون (تكلفة)</span><b>' + (v && v.cost != null ? money(v.cost) : 'غير محتسبة') + '</b></div>' +
+          '<div class="strip-item"><span>قيمة المخزون (بيع)</span><b>' + (v && v.sale != null ? money(v.sale) : 'غير محتسبة') + '</b></div>' +
+        '</div>' +
+        (v ? '<div class="item-sub" style="white-space:normal;margin:0 0 8px">الرصيد بالوحدة الأساسية × سعر القطعة · ' + (v.items || 0) + ' صنف · أصناف برصيد سالب: ' + (v.negatives_count || 0) + (v.unit_unknown_lines ? (' · ' + v.unit_unknown_lines + ' سطر وحدته غير معروفة') : '') + '</div>' : '');
+      })() +
       '<div class="strip">' +
         '<div class="strip-item"><span>الناقص</span><b class="c-warn">' + num(s.wh && s.wh.ok ? wh.missing.length : null, 'count') + '</b></div>' +
         '<div class="strip-item"><span>سالب</span><b class="c-bad">' + num(s.wh && s.wh.ok ? wh.neg.length : null, 'count') + '</b></div>' +
