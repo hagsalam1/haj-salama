@@ -1495,6 +1495,54 @@
     return null;
   }
 
+
+  /* ===== قراءة صف بالأعمدة المتغيرة من السجل مباشرة =====
+     تخطيط SQL Server الفعلي (زي جدول inventory: ٨ أعمدة نص + عمود int ثابت):
+       [0..1] بايتا الحالة · [2..3] طول الجزء الثابت fl · [fl..] عدد الأعمدة (uint16) ·
+       null bitmap بطول ⌈nc/8⌉ · عدد المتغيّرات nvar (uint16) · إزاحات نهاية nvar (uint16) ·
+       ثم بيانات الأعمدة المتغيّرة (CP1256).
+     الأعمدة الثابتة بتتقرا من start+4+fixedOffset. الدالة مستقلة تمامًا عن أي قارئ تاني. */
+  function decodeRowBySlots(pg, start, maxLen, cols, encoding) {
+    var rowEnd = start + Math.min(maxLen, pg.length - start);
+    var len = rowEnd - start;
+    if (len < 8) return null;
+    var dv = new DataView(pg.buffer, pg.byteOffset + start, len);
+    var fl = dv.getUint16(2, true);
+    if (fl + 2 > len) return null;
+    var nc = dv.getUint16(fl, true);
+    if (!(nc > 0) || nc > 512) return null;
+    var vp = fl + 2 + Math.ceil(nc / 8);
+    if (vp + 2 > len) return null;
+    var nvar = dv.getUint16(vp, true);
+    if (nvar > 512 || vp + 2 + 2 * nvar > len) return null;
+    var dataAt = start + vp + 2 + 2 * nvar;
+    var row = {}, vi = 0, any = false;
+    for (var i = 0; i < cols.length; i++) {
+      var col = cols[i];
+      if (col.fixedOffset >= 0) {
+        var at = start + 4 + col.fixedOffset;
+        try { row[col.name] = (at + (needBytes(col.type) || 1) <= pg.length) ? readValue(pg.subarray(at, pg.length), 0, col) : null; } catch (e) { row[col.name] = null; }
+        any = true;
+        continue;
+      }
+      if (vi >= nvar) { row[col.name] = null; continue; }
+      /* الإزاحات في هذا التخطيط نسبية لبداية السجل (مش لبداية البيانات)، والعمود
+         الأول بيبدأ من أول منطقة البيانات. جربنا الاتنين على hex حقيقي من ملف العميل. */
+      var from = vi ? (dv.getUint16(vp + 2 + 2 * (vi - 1), true) & 0x7fff) : (dataAt - start);
+      var to = dv.getUint16(vp + 2 + 2 * vi, true) & 0x7fff;
+      var txt = '';
+      if (to > from && start + to <= pg.length) {
+        try { txt = decodeString(pg.subarray(start + from, start + to), false); } catch (e2) { txt = ''; }
+      }
+      row[col.name] = txt.replace(/\u0000+$/, '');
+      if (txt) any = true;
+      vi++;
+    }
+    if (!any) return null;
+    row._lenient = true; row._slots = true;
+    return row;
+  }
+
   function decodeRowLenient(pg, start, maxLen, cols, varCols) {
     if (start < 0 || start + 6 > pg.length) return null;
     var row = {}, fixedBytes = 0, varList = [];
@@ -1567,7 +1615,9 @@
         if (ml < 8) continue;
         var row = null;
         try { row = decodeRow(pg, st, ml, table.columns, table.varColumns, table._cal); } catch (e) { row = null; }
-        if (!row) { try { row = decodeRowLenient(pg, st, ml, table.columns, table.varColumns); } catch (e3) { row = null; } if (row) table._lenient = (table._lenient || 0) + 1; }
+        if (!row) { try { row = decodeRowBySlots(pg, st, ml, table.columns, 'cp1256'); } catch (e4) { row = null; } }
+        if (!row) { try { row = decodeRowLenient(pg, st, ml, table.columns, table.varColumns); } catch (e3) { row = null; } }
+        if (row) table._lenient = (table._lenient || 0) + 1;
         if (row) rows.push(row); else table._bad = (table._bad || 0) + 1;
       }
     }
