@@ -128,12 +128,19 @@
     if (n === null || n === undefined || n === '') return '\u2014';
     var v = Number(n);
     if (!isFinite(v)) return '\u2014';
+    /* القاعدة: منزلتين للفلوس، والأصفار الزايدة بتتشال (12,500 و12,500.25).
+       قبل كده كان بيقرّب لـ0 منازل فـ3,196,045.50 كان يطلع 3,196,046 — نفس الرقم
+       بشكلين مختلفين على شاشتين. التقريب الصحيح للأعداد الصحيحة بقى في int(). */
     var r;
-    if (Dec) {                              /* تقريب عشري دقيق (decimal.js) بدل عومة الفلوت */
-      try { r = new Dec(v).toDecimalPlaces(0, Dec.ROUND_HALF_UP).toNumber(); } catch (e) { r = Math.round(v); }
-    } else { r = Math.round(v); }
+    if (Dec) {
+      try { r = new Dec(v).toDecimalPlaces(2, Dec.ROUND_HALF_UP).toNumber(); } catch (e) { r = Math.round(v * 100) / 100; }
+    } else { r = Math.round(v * 100) / 100; }
     if (r === 0) return '0';
-    return r.toLocaleString('en-US');
+    var parts = r.toFixed(2).split('.');
+    var whole = Number(parts[0]).toLocaleString('en-US');
+    /* مبلغ فيه كسور بيتعرض بقرشين (3,196,045.50 · 6,476.25)، والمبلغ الصحيح
+       بيتعرض من غير كسور (12,500). */
+    return (parts[1] === '00') ? whole : whole + '.' + parts[1];
   }
 
   /* شكل مختصر للأرقام الكبيرة: 35.0 مليون / 540 ألف */
@@ -417,23 +424,49 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       /* المقام = الفواتير الحقيقية بس: صفوف «رصيد سابق» (افتتاحي) و«سداد نقدي» (دفعة)
          مش فواتير وعمرها ما بيكون لها سطور — دخولها في المقام بيخلي التغطية تبان 78%
          وهي في الحقيقة 98%. */
+      /* تطبيع عربي قبل أي مطابقة: ى→ي · ة→ه · أإآ→ا · شيل تشكيل وتطويل.
+         المقارنة الحرفية كانت بتفلت من «سداد نقدى» و«رصيدٌ سابق» فالتغطية تطلع غلط. */
+      const normAr=function(v){
+        return String(v==null?'':v)
+          .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g,'')
+          .replace(/\u0640/g,'')
+          .replace(/[\u0623\u0625\u0622]/g,'\u0627')
+          .replace(/\u0649/g,'\u064A')
+          .replace(/\u0626/g,'\u064A')
+          .replace(/\u0624/g,'\u0648')
+          .replace(/\u0629/g,'\u0647')
+          .replace(/\s+/g,' ')
+          .trim();
+      };
+      const cvDiag={opening:0,cash:0,notInvoiceKind:0,kept:0};
       const isRealInvoice=function(v){
         if(!v)return false;
-        if(v.is_opening_row)return false;
-        const st=String(v.statement||'').trim();
-        if(/سداد\s*نقدي/.test(st))return false;
-        if(/رصيد سابق/.test(st))return false;
-        return v.number!=null;
+        if(v.number==null)return false;
+        if(v.is_opening_row){cvDiag.opening++;return false;}
+        const st=normAr(v.statement);
+        if(st.indexOf('سداد نقدي')>=0||st.indexOf('سداد نقدى')>=0){cvDiag.cash++;return false;}
+        if(st.indexOf('رصيد سابق')>=0){cvDiag.opening++;return false;}
+        /* النوع من الرأس: البيع والشراء والمرتجعات فواتير؛ أي نوع تاني (حجز/عرض سعر/دفعة) مش فاتورة. */
+        const k=String(v.kind||'').toLowerCase();
+        if(k&&k!=='sale'&&k!=='purchase'&&k!=='saleback'&&k!=='buyback'){cvDiag.notInvoiceKind++;return false;}
+        cvDiag.kept++;
+        return true;
       };
       const real=(invoices||[]).filter(isRealInvoice);
-      const coveredList=real.filter(function(v){ return withLines.has(String(v.number).trim()); });
-      const missingList=real.filter(function(v){ return !withLines.has(String(v.number).trim()); })
+      /* «ليها سطور» = السطور مربوطة بالفاتورة نفسها (v.lines) أو رقمها موجود في
+         جداول سطور المستخرج. الداتا الخفيفة بتربط السطور جوه الفاتورة نفسها. */
+      const hasLinesFor=function(v){
+        if(v&&Array.isArray(v.lines)&&v.lines.length)return true;
+        return withLines.has(String(v.number==null?'':v.number).trim());
+      };
+      const coveredList=real.filter(hasLinesFor);
+      const missingList=real.filter(function(v){ return !hasLinesFor(v); })
         .slice(0,300)
         .map(function(v){ return {number:String(v.number),date:String(v.date||''),kind:String(v.kind||''),total:v.total==null?null:Number(v.total)}; });
       const total=real.length, covered=coveredList.length;
       const pct=total?Math.round(covered*1000/total)/10:null;
       return {invoices:total,with_lines:covered,missing:Math.max(0,total-covered),pct:pct,partial:total>0&&covered<total,
-        all_rows:(invoices||[]).length, missing_list:missingList};
+        all_rows:(invoices||[]).length, diag:cvDiag, missing_list:missingList};
     })();
     /* ملاحظات الفواتير: عمود nots في invoice_sale/invoice_buy. المستندات نفسها
        (raw.invoices) مابتوصلهاش، فبنربطها بالرقم + النوع + التاريخ. */
