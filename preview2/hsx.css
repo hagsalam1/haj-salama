@@ -21,3 +21,7 @@
   .card, .ai-panel, .ai-alert-row, .ai-kpi, .hero-stat { background: #fff !important; color: #111 !important; border-color: #d1d5db !important; }
   .sec-head h2, .ai-kpi b, .item-title, h1, h2, h3 { color: #111 !important; }
 }
+
+/* صفوف «سداد نقدي»: فلوس محصّلة مش فاتورة — لون مختلف عشان تتفرّق بالعين. */
+.tag-cash { background: #ecfeff !important; color: #0e7490 !important; border: 1px solid #a5f3fc !important; font-weight: 700; }
+.row-cash { background: #f2feff !important; border-inline-start: 3px solid #06b6d4 !important; }
