@@ -365,15 +365,16 @@
     if (root.HSBI_SUPPLIERS && typeof root.HSBI_SUPPLIERS.list === 'function' && ctx.hasData) {
       try {
         var list = root.HSBI_SUPPLIERS.list() || [];
-        var due = 0, adv = 0, buys = 0, paid = 0, missingOpening = 0;
+        var due = 0, adv = 0, buys = 0, paid = 0, missingOpening = 0, net = 0;
         list.forEach(function (s) {
           buys += num(s.purchases);
           paid += num(s.paid);
           if (s.noOpening) missingOpening++;
+          net += num(s.balance);
           if (s.balance > 0.01) due += s.balance;
           else if (s.balance < -0.01) adv += Math.abs(s.balance);
         });
-        return { rows: list, totalPurchases: round2(buys), totalPaid: round2(paid), totalDue: round2(due), totalAdvance: round2(adv), missingOpening: missingOpening };
+        return { rows: list, totalPurchases: round2(buys), totalPaid: round2(paid), totalDue: round2(due), totalNet: round2(net), totalForUs: round2(adv), totalAdvance: round2(adv), missingOpening: missingOpening };
       } catch (e) {}
     }
     return { rows: [], totalPurchases: 0, totalPaid: 0, totalDue: 0, totalAdvance: 0, missingOpening: 0 };
