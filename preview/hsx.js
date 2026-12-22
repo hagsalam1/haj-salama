@@ -466,6 +466,43 @@
     };
     activate('view-diag-x', 'التشخيص', 'حالة النسخة وأرصدة العملاء والموردين');
   }
+
+
+  function verLine() {
+    var out = [];
+    try {
+      var sw = navigator.serviceWorker && navigator.serviceWorker.controller;
+      out.push(sw ? 'SW شغال' : 'SW مش نشط');
+    } catch (e) {}
+    try { out.push('الملف: ' + (document.lastModified || 'غير معروف')); } catch (e) {}
+    try {
+      if (root.__HSX_BUILD) out.push('بناء ' + root.__HSX_BUILD);
+      var st = readState && readState();
+      if (st && st.lastLoad && st.lastLoad.at) out.push('آخر فتح ' + st.lastLoad.at.slice(0, 16).replace('T', ' '));
+    } catch (e) {}
+    return out.join(' · ');
+  }
+  function memLine() {
+    try {
+      var m = performance && performance.memory;
+      if (!m) return 'غير متاح في المتصفح ده';
+      return Math.round(m.usedJSHeapSize / 1048576) + ' ميجا من ' + Math.round(m.jsHeapSizeLimit / 1048576) + ' ميجا';
+    } catch (e) { return 'غير متاح'; }
+  }
+  function devLine() {
+    try {
+      var dm = navigator.deviceMemory ? (navigator.deviceMemory + ' جيجا') : 'غير معروف';
+      var mob = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent || '') ? 'موبايل' : 'كمبيوتر';
+      return mob + ' · ' + dm;
+    } catch (e) { return 'غير متاح'; }
+  }
+  function capsLine() {
+    try {
+      var c = root.HSBI_MDF_EXT && root.HSBI_MDF_EXT._rowCaps;
+      if (!c) return 'غير متاح';
+      return 'فواتير ' + c.invoice.toLocaleString('en-US') + ' · سطور ' + c.lines.toLocaleString('en-US');
+    } catch (e) { return 'غير متاح'; }
+  }
   function showDiag() { current = 'diag'; renderDiag(); reapply(); }
 
   /* ---------- أدوات مشتركة للشاشات الجديدة ---------- */
@@ -569,7 +606,7 @@
       function go() {
         if (done) return; done = true;
         if (root.HSX && root.HSX._reading) { say('فيه قراءة شغالة بالفعل — استنى لحد ما تخلص.', 'warn'); return; }
-        if (root.HSX) root.HSX._reading = true;
+        if (root.HSX) { root.HSX._reading = true; root.HSX._stage = 'استخراج'; }
         var USE_WORKER = false; /* العامل مش مرفوع على اللايف (404)؛ بنقرأ على الخيط الرئيسي */
         var run = (USE_WORKER && typeof Worker === 'function')
           ? function () { return ingestInWorker(file); }
@@ -582,10 +619,14 @@
           });
         };
         runner().then(function (out) {
+          if (root.HSX) root.HSX._stage = 'تحويل';
           var raw = out.raw, rep = out.report;
+          if (root.HSX) root.HSX._stage = 'شكل البيانات';
           var nd = root.HSBI_DATASET.shape(raw, { filename: file.name });
           nd._raw = raw;
+          if (root.HSX) root.HSX._stage = 'تحميل';
           root.HSBI_USE_DATA(nd, 'bak-file');
+          if (root.HSX) root.HSX._stage = 'خلص';
           var g = root.HSBI_GET_DATA();
           if (g) g.ext = raw.ext || g.ext || {};
           if (root.HSAI_ENGINE && root.HSAI_ENGINE.reset) { try { root.HSAI_ENGINE.reset(); } catch (e) {} }
@@ -639,7 +680,9 @@
           if (root.HSX) root.HSX._reading = false;
           if (barWrap) barWrap.hidden = true;
           logStep('قراءة الملف فشلت: ' + file.name, false, (e && e.message || e));
-          say('مش قادر يقرأ الملف: ' + (e && e.message || e), 'warn');
+          say('فشل في مرحلة «' + ((root.HSX && root.HSX._stage) || 'القراءة') + '»: ' + (e && (e.arabic || ((e.name || 'Error') + ' — ' + (e.message || ''))) || e) +
+            (e && e.mem ? ' · ذاكرة مستخدمة ' + Math.round(e.mem.used / 1048576) + ' ميجا' : '') +
+            (e && e.fileSize ? ' · الملف ' + Math.round(e.fileSize / 1048576) + ' ميجا' : ''), 'warn');
           retryButton(file);
         });
       }
@@ -788,6 +831,11 @@
         ['آخر حفظ', stamp(rec.savedAt)],
         ['آخر فترة', rec.periodTo || NA],
         ['الحجم المشفّر', kbytes(rec.bytes != null ? rec.bytes : (rec.body && rec.body.byteLength))],
+        ['إصدار الكود', verLine()],
+        ['المرحلة', (root.HSX && root.HSX._stage) || 'مفيش قراءة حصلت'],
+        ['الذاكرة المستخدمة', memLine()],
+        ['ذاكرة الجهاز', devLine()],
+        ['سقوف القراءة', capsLine()],
         ['الحالة', 'محفوظة على الجهاز · محتاجة كلمة السر للفتح']
       ]);
     }
