@@ -1757,18 +1757,33 @@
     var wantPages = !!opts.pageHexes;
     var maxPages = opts.maxPages || 20;
     var out = { table: table && table.name, pages: 0, slots: 0, rows: [], bad: (table && table._bad) || 0, lenient: (table && table._lenient) || 0 };
-    if (wantPages) out.pageHexes = [];
+    if (wantPages) { out.pageHexes = []; out.perPage = []; }
     if (!u8 || !table) return out;
     var nPages = Math.floor(u8.length / PAGE), wanted = table.mObjs || [];
     var cols = (table.columns || []).length;
     var bmLen = Math.ceil(cols / 8);
-    for (var p = 0; p < nPages && (wantPages ? out.pageHexes.length < maxPages : out.rows.length < n); p++) {
+    /* في وضع pageHexes بنعدّ كل صفحات الجدول في الملف (مش بنقف عند maxPages)،
+       والـhex بيتجمع لأول maxPages بس. كده «عدد الصفحات» رقم حقيقي مش سقف الأداة. */
+    for (var p = 0; p < nPages && (wantPages || out.rows.length < n); p++) {
       var off = p * PAGE;
       if (u8[off] !== 1 || u8[off + 1] !== 1) continue;
       var hdr = new DataView(u8.buffer, u8.byteOffset + off, PAGE);
       if (wanted.indexOf(hdr.getUint32(24, true)) < 0) continue;
       out.pages++;
       var pg = u8.subarray(off, off + PAGE);
+      if (wantPages) {
+        var pgSlots = slotList(pg);
+        if (out.perPage.length < 60) {
+          out.perPage.push({
+            pageNo: out.pages, offset: off, mObj: hdr.getUint32(24, true),
+            typeA: pg[0], typeB: pg[1], countAt22: hdr.getUint16(22, true),
+            slots: pgSlots.length,
+            firstSlot: pgSlots.length ? pgSlots[0].off : null,
+            lastSlot: pgSlots.length ? pgSlots[pgSlots.length - 1].off : null,
+            freeCntAt26: (function () { try { return hdr.getUint16(26, true); } catch (e1) { return null; } })()
+          });
+        }
+      }
       if (wantPages && out.pageHexes.length < maxPages) {
         var hx = '';
         for (var hb = 0; hb < PAGE; hb++) hx += ('0' + pg[hb].toString(16)).slice(-2);
