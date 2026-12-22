@@ -577,7 +577,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     for(const o of _opRows){const k=String(o.customer_code).trim().replace(/^0+(?=\d)/,"");const cur=_opMap.get(k);if(cur){cur.amount=Math.round(((cur.amount||0)+o.amount)*100)/100;cur.merged=(cur.merged||1)+1;}else _opMap.set(k,Object.assign({},o));}
     const openings=Array.from(_opMap.values());
     return {meta,days,invoices:rows,allInvoices:eligible,sourceInvoices:invoices,futureInvoices,invalidDateInvoices,
-      allPayments:payAll,sourcePayments,invalidDatePayments,futurePayments,customers,items:raw.items||[],movements,inventory:inv,payments,openings,ledgers:ledger,rawInvoices:(raw.invoices||[]),
+      allPayments:payAll,sourcePayments,invalidDatePayments,futurePayments,customers,items:raw.items||[],movements,inventory:inv,payments,openings,ledgers:ledger,rawInvoices:(raw.invoices||[]),openingsAvailable:raw.openings_available!==false,unknownCodes:raw.unknown_codes||[],inventoryOpening:raw.inventory_opening||[],
       profitSource:{invoices,cutoff},activity:{movements:raw.movements||[],payments:payAll}};
   }
   async function fromSnapshot(fb,slot){
@@ -681,7 +681,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       if(normCode(p.customer_code)!==normCode(code))continue;
       /* صف الدفعة المرآة بيتشال بس لو الفاتورة نفسها شايلة المبلغ في عمود الدائن،
          وإلا يبقى هو المصدر الوحيد للمبلغ ومش بنشيله. */
-      if(p.source==='invoice_creditor')continue; /* دائن الفاتورة هو المصدر؛ الصف ده مرآة ليه */
+      /* المرآة بتتشال بس لو الفاتورة شايلة المبلغ في عمود الدائن؛ غير كده هي المصدر الوحيد */
+      if(p.source==='invoice_creditor'&&mirrorCovered(p,D))continue;
       const amount=num(p.amount);
       out.push({date:iso(p.date)||'',type:'receipt',number:'',debit:null,credit:amount==null?null:round(amount),payment:p});
     }
@@ -710,6 +711,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     const matches=(D.customers||[]).filter(c=>normCode(c.code)===normCode(code));
     const customer=matches.length===1?matches[0]:null;
     const opening=openingOf(D,code), rows=movements(D,code), unresolved=unresolvedDateRows(D,code);
+    const openingsMissing=D.openingsAvailable===false;
     if(matches.length!==1)return {customer:null,opening,rows,debit:null,credit:null,missing:0,closing:null,count:rows.length,reason:matches.length?'كود العميل مكرر في جدول العملاء.':'العميل غير موجود في النسخة.'};
     const debit=sum(rows.filter(r=>r.type!=='receipt'),'debit'), credit=sum(rows,'credit');
     /* The backup contains the complete historical invoice/payment sets. If a
@@ -731,10 +733,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     /* تاريخ الحركة مش شرط لصحة المبلغ: الرصيد = افتتاحي + مدين − دائن. الحركات اللي
        تاريخها ناقص بتتعدّ في الرصيد وبتتعلّم كتحذير، مش بتوقف الرصيد. الرصيد بيتوقف
        بس لو فيه مبلغ نفسه غير صالح. */
-    const closing=!debit.missing&&!credit.missing&&debitTotal!=null&&creditTotal!=null?round(openingAmount+debitTotal-creditTotal):null;
+    /* مفيش جدول عملاء = مفيش أرصدة افتتاحية: «غير متاح»، ممنوع صفر مخترع. */
+    const closing=openingsMissing?null:(!debit.missing&&!credit.missing&&debitTotal!=null&&creditTotal!=null?round(openingAmount+debitTotal-creditTotal):null);
     return {customer,opening,openingMissing:!opening.available,openingAssumed:assumed,openingFromCard:cardAsOpening,cardWithMoves:(assumed&&hasMoves&&cardBal!=null&&cardBal!==0),rows,unresolved,debit:debit.total,credit:credit.total,missing:debit.missing+credit.missing+unresolved.length,closing,count:rows.length,complete:!unresolved.length&&!debit.missing&&!credit.missing,
       undatedCount:unresolved.length,
-      reason:(debit.missing||credit.missing)?'توجد مبالغ غير صالحة؛ الرصيد النهائي غير معتمد.':(unresolved.length?'فيه '+unresolved.length+' حركة بدون تاريخ صالح — داخلة في الرصيد ومعلّمة للتنبيه.':'')};
+      reason:openingsMissing?'الأرصدة الافتتاحية غير متاحة — جدول العملاء مش مقروء من الملف.':(debit.missing||credit.missing)?'توجد مبالغ غير صالحة؛ الرصيد النهائي غير معتمد.':(unresolved.length?'فيه '+unresolved.length+' حركة بدون تاريخ صالح — داخلة في الرصيد ومعلّمة للتنبيه.':'')};
   }
   /* Rows carry their running balance; the undated opening is always first and has
      no invented date. A range shows a derived opening that says it is derived. */
