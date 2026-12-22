@@ -1698,6 +1698,59 @@
     return out;
   }
 
+  /* نسخة مستقلة (نفس نطاق decodePages) لقراءة سطر جدول invoice بخريطة الأعمدة الحقيقية.
+     لازم تكون مستقلة لأن كل IIFE في الملف نطاق لوحده. */
+  function decodeLineRowLocal(pg, start, maxLen) {
+    var len = Math.min(maxLen, pg.length - start);
+    if (len < 44) return null;
+    var dv = new DataView(pg.buffer, pg.byteOffset + start, len);
+    var statusA = pg[start];
+    var fl = dv.getUint16(2, true);
+    if (fl < 40 || fl + 4 > len) return null;
+    var nc = dv.getUint16(fl, true);
+    if (!(nc >= 20 && nc <= 64)) return null;
+    var bmLen = Math.ceil(nc / 8), bmAt = fl + 2, nvarAt = bmAt + bmLen;
+    if (nvarAt + 2 > len) return null;
+    var nvar = dv.getUint16(nvarAt, true);
+    if (nvar > 40 || nvarAt + 2 + 2 * nvar > len) return null;
+    var offsAt = nvarAt + 2, dataStart = offsAt + 2 * nvar;
+    var intAt = function (o) { return (4 + o + 4 <= len) ? dv.getInt32(4 + o, true) : null; };
+    var num = function (t) {
+      var x = String(t == null ? '' : t).trim();
+      if (!x) return null;
+      x = x.replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+           .replace(/[\u06F0-\u06F9]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); })
+           .replace(/\u066B/g, '.').replace(/,/g, '.');
+      var n = Number(x);
+      return Number.isFinite(n) ? n : null;
+    };
+    var vals = [], vi = 0;
+    for (var ord = 0; ord < nc; ord++) {
+      var isNull = (pg[start + bmAt + (ord >> 3)] >> (ord & 7)) & 1;
+      if (ord < 18) continue;
+      if (isNull) continue;
+      if (vi >= nvar) break;
+      var vend = dv.getUint16(offsAt + 2 * vi, true) & 0x7fff;
+      var from = vi ? (dv.getUint16(offsAt + 2 * (vi - 1), true) & 0x7fff) : dataStart;
+      var txt = '';
+      if (vend > from && from >= 0 && start + vend <= pg.length) {
+        try { txt = decodeString(pg.subarray(start + from, start + vend), false); } catch (e) { txt = ''; }
+      }
+      vals[ord - 18] = String(txt).replace(/\u0000+$/, '').trim();
+      vi++;
+    }
+    var g = function (i) { return vals[i] == null ? '' : String(vals[i]).trim(); };
+    return {
+      forwarded: !!(statusA & 0x10),
+      invoice_id: intAt(0), store_cod: intAt(4), supplier_cod: intAt(8), customer_cod: intAt(12),
+      delegate_cod: intAt(16), item_cod: intAt(20), branch_cod: intAt(24),
+      invoice_number: g(0), invoice_date: g(1), sale_type: g(2), invoice_type: g(3),
+      item_name: g(4), item_unit: g(5),
+      item_quantity: num(g(6)), item_price: num(g(7)), item_total: num(g(8)), price_buy: num(g(9)),
+      item_in: num(g(11)), item_oute: num(g(12)), itemNotes: g(20)
+    };
+  }
+
   function decodePages(u8, table, rows, limit) {
     var nPages = Math.floor(u8.length / PAGE);
     var pages = 0, truncated = false;
@@ -1726,7 +1779,15 @@
         var st = s.off + delta, ml = s.end - st;
         if (ml < 8) continue;
         var row = null;
-        try { row = decodeRow(pg, st, ml, table.columns, table.varColumns, table._cal); } catch (e) { row = null; }
+        /* جدول سطور الفواتير: ميتاداتاه غلط (أرقامه نصوص وترتيبه مختلف)، فبنقراه
+           بخريطة الأعمدة الحقيقية بدل الميتاداتا. */
+        if (table.name === 'invoice') {
+          var lr = null;
+          try { lr = decodeLineRowLocal(pg, st, ml); } catch (eL) { lr = null; }
+          if (lr && !lr.forwarded) row = lr;
+          else if (lr && lr.forwarded) table._forwarded = (table._forwarded || 0) + 1;
+        }
+        if (!row) { try { row = decodeRow(pg, st, ml, table.columns, table.varColumns, table._cal); } catch (e) { row = null; } }
         if (!row) { try { row = decodeRowBySlots(pg, st, ml, table.columns, 'cp1256'); } catch (e4) { row = null; } }
         if (!row) { try { row = decodeRowLenient(pg, st, ml, table.columns, table.varColumns); } catch (e3) { row = null; } }
         if (row) table._lenient = (table._lenient || 0) + 1;
@@ -1852,8 +1913,10 @@
           for (var k = 0; k <= cols && k < 14; k++) a.push(pg[base + 2 * k] | (pg[base + 2 * k + 1] << 8));
           return a;
         };
+        var decodedLine = null;
+        if (table.name === 'invoice') { try { decodedLine = decodeLineRowLocal(pg, st, len); } catch (eD) { decodedLine = null; } }
         out.rows.push({
-          slot: i, pageOffset: off, inPage: sl.off, delta: delta, start: st, len: len, hex: hex,
+          slot: i, pageOffset: off, inPage: sl.off, delta: delta, start: st, len: len, hex: hex, decoded: decodedLine,
           guess: {
             statusA: pg[st], statusB: pg[st + 1], byte2: pg[st + 2], byte3: pg[st + 3],
             /* طول الجزء الثابت من ترويسة السجل نفسه (uint16@2) — لو مش = fixedBytes
