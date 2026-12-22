@@ -637,6 +637,7 @@
     activate(id, title, sub);
   }
   function showUsers() {
+    if (root.HSBI_TEST_AUTH && root.HSBI_TEST_AUTH.enabled && root.HSBI_TEST_AUTH.users) { root.HSBI_TEST_AUTH.users(); return; }
     emptyScreen('users', 'view-users-x', 'المستخدمين', 'حسابات المستخدمين والصلاحيات',
       'الحسابات كانت على النسخة السحابية. النسخة المحلية دي مفيش فيها حسابات.',
       ['مفيش أي حساب مستخدم محفوظ على الجهاز.',
@@ -786,6 +787,7 @@
     [['رفع النسخة', showUpload], ['النسخ الاحتياطي', showBackup], ['الخزنة', showVault], ['المستخدمين', showUsers], ['الرسائل', showMessages], ['سجل الدخول', showLogin]].forEach(function (pair) {
       var b3 = document.createElement('button');
       b3.type = 'button'; b3.className = 'more-btn'; b3.textContent = pair[0];
+      if (pair[0] === 'المستخدمين') b3.setAttribute('data-hsx-test-users', '1');
       b3.onclick = function () { var sh = $('moreSheet'), bd = $('moreBackdrop'); if (sh) sh.hidden = true; if (bd) bd.hidden = true; pair[1](); };
       g.appendChild(b3);
     });
