@@ -469,7 +469,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       const isOpen=!!v.is_opening_row||String(v.statement||'').trim()==='رصيد سابق';
       if(!isOpen&&!isWin(v))continue;
       const o=aggOf(v.customer_code);
-      const t=Number(v.total!=null?v.total:v.debtor);
+      /* صفوف «رصيد سابق» في النسخة بتحمل المبلغ في debtor وtotal=0 — فلازم ناخد
+         debtor منها، وإلا الافتتاحي يضيع (وده اللي كان بيخلي الأرصدة ناقصة). */
+      const t=isOpen?Number(v.debtor):Number(v.total!=null?v.total:v.debtor);
       const cr=Number(v.creditor);
       if(v.kind==='saleback'){ if(Number.isFinite(t))o.debit-=t; }
       else { if(Number.isFinite(t))o.debit+=t; if(isOpen)o.openingRows++; else o.count++; }
