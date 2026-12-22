@@ -3,6 +3,8 @@
    Strictly preserves platform accounting rules:
    - Customer balance = Opening + Debits - Credits (overpayment yields credit balance)
    - Never confuses single-invoice remaining with total customer balance
+   - Zero and negative balances are preserved, never hidden or dropped
+   - Full running account statement per customer & supplier (opening, date, type, ref, debit, credit, balanceBefore, balanceAfter)
    - Supplier balance = Opening + Purchases - Payments (flags missing opening)
    - Profit strictly requires recorded cost; flags incompleteCost when missing. */
 (function (root) {
@@ -101,7 +103,7 @@
 
     var rows = [];
     var seen = new Set();
-    var totalClosing = 0, totalOpening = 0, debtorsCount = 0, creditCount = 0, unknownCount = 0, completeCount = 0;
+    var totalClosing = 0, totalOpening = 0, debtorsCount = 0, creditCount = 0, zeroCount = 0, unknownCount = 0, completeCount = 0;
 
     (ctx.customers || []).forEach(function (c) {
       var code = normCode(c && c.code);
@@ -132,6 +134,7 @@
           totalClosing += closing;
           if (closing > 0.01) debtorsCount++;
           else if (closing < -0.01) creditCount++;
+          else zeroCount++;
         } else {
           unknownCount++;
         }
@@ -165,7 +168,182 @@
       partial: unknownCount > 0,
       debtorsCount: debtorsCount,
       creditCount: creditCount,
+      zeroCount: zeroCount,
       unknownCount: unknownCount
+    };
+  }
+
+  /* Full running account statement for a customer:
+     opening + all actual movements chronologically (overpayments reduce prior debt & yield credit balance) */
+  function buildCustomerStatement(ctx, customerCode) {
+    var code = normCode(customerCode);
+    if (!ctx || !code) return { found: false, code: code, rows: [], opening: 0, closing: 0, totalDebit: 0, totalCredit: 0 };
+
+    var customer = (ctx.customers || []).find(function (c) { return normCode(c && c.code) === code; }) || null;
+    var opening = 0;
+    var openingFound = false;
+    var duplicateOpening = false;
+    (ctx.openings || []).forEach(function (o) {
+      if (!o) return;
+      if (normCode(o.customer_code != null ? o.customer_code : o.code) !== code) return;
+      if (openingFound) { duplicateOpening = true; return; }
+      if (o.amount != null && isFinite(Number(o.amount))) {
+        opening = round2(o.amount);
+        openingFound = true;
+      }
+    });
+
+    var entries = [];
+    var seq = 0;
+    (ctx.invoices || []).forEach(function (v) {
+      if (!v || isOpeningRow(v)) return;
+      if (normCode(v.customer_code) !== code) return;
+      if (v.kind !== 'sale' && v.kind !== 'saleback') return;
+      var ref = String(v.invoice_no || v.no || v.ref || v.id || '');
+      var debit = v.debtor != null && isFinite(Number(v.debtor))
+        ? round2(v.debtor)
+        : (v.kind === 'sale' ? round2(v.total) : 0);
+      var credit = v.creditor != null && isFinite(Number(v.creditor))
+        ? round2(v.creditor)
+        : (v.kind === 'saleback' ? round2(v.total) : 0);
+      entries.push({
+        date: String(v.date || ''),
+        seq: seq++,
+        type: v.kind === 'sale' ? 'فاتورة بيع' : 'مرتجع بيع',
+        ref: ref,
+        debit: debit,
+        credit: credit
+      });
+    });
+
+    (ctx.payments || []).forEach(function (p) {
+      if (!p) return;
+      if (normCode(p.customer_code) !== code) return;
+      var amt = round2(p.amount);
+      entries.push({
+        date: String(p.date || ''),
+        seq: seq++,
+        type: 'سند قبض / تحصيل',
+        ref: String(p.voucher_no || p.no || p.ref || p.id || ''),
+        debit: 0,
+        credit: amt
+      });
+    });
+
+    entries.sort(function (a, b) {
+      if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+      return a.seq - b.seq;
+    });
+
+    var running = opening;
+    var totalDebit = 0;
+    var totalCredit = 0;
+    var rows = entries.map(function (e) {
+      var before = round2(running);
+      running = round2(running + e.debit - e.credit);
+      totalDebit = round2(totalDebit + e.debit);
+      totalCredit = round2(totalCredit + e.credit);
+      return {
+        date: e.date,
+        type: e.type,
+        ref: e.ref,
+        debit: e.debit,
+        credit: e.credit,
+        balanceBefore: before,
+        balanceAfter: running
+      };
+    });
+
+    var balanceType = running > 0.01 ? 'debit' : (running < -0.01 ? 'credit' : 'zero');
+    return {
+      found: !!customer || rows.length > 0 || openingFound,
+      code: code,
+      name: customer ? String(customer.name || ('عميل ' + code)) : ('عميل ' + code),
+      opening: opening,
+      openingFound: openingFound,
+      duplicateOpening: duplicateOpening,
+      totalDebit: totalDebit,
+      totalCredit: totalCredit,
+      closing: running,
+      balanceType: balanceType,
+      rows: rows
+    };
+  }
+
+  /* Full running account statement for a supplier:
+     opening + purchases (debit/due) - payments/returns (credit/paid) */
+  function buildSupplierStatement(ctx, supplierKey) {
+    var key = normCode(supplierKey);
+    if (!ctx || !key) return { found: false, key: key, rows: [], opening: 0, closing: 0, totalDebit: 0, totalCredit: 0 };
+
+    var suppliers = Array.isArray(ctx.suppliersTable) ? ctx.suppliersTable : [];
+    var supplier = suppliers.find(function (s) {
+      return normCode(s && (s.code != null ? s.code : s.id)) === key ||
+        String((s && s.name) || '').trim() === String(supplierKey || '').trim();
+    }) || null;
+
+    var opening = (supplier && supplier.opening != null && isFinite(Number(supplier.opening)))
+      ? round2(supplier.opening)
+      : 0;
+    var missingOpening = !(supplier && supplier.opening != null && isFinite(Number(supplier.opening)));
+
+    var entries = [];
+    var seq = 0;
+    var buyInvoices = Array.isArray(ctx.buyInvoices) ? ctx.buyInvoices : [];
+    buyInvoices.forEach(function (b) {
+      if (!b) return;
+      var bCode = normCode(b.supplier_code != null ? b.supplier_code : b.supplier_id);
+      var bName = String(b.supplier_name || b.supplier || '').trim();
+      var match = (bCode && bCode === key) || (supplier && bName && bName === String(supplier.name || '').trim()) || (bName && bName === String(supplierKey || '').trim());
+      if (!match) return;
+      var isReturn = b.kind === 'buyback' || b.type === 'return';
+      var total = round2(b.total);
+      var paid = round2(b.paid != null ? b.paid : b.creditor);
+      entries.push({
+        date: String(b.date || ''),
+        seq: seq++,
+        type: isReturn ? 'مرتجع شراء' : 'فاتورة شراء',
+        ref: String(b.invoice_no || b.no || b.ref || b.id || ''),
+        debit: isReturn ? 0 : total,
+        credit: isReturn ? total : paid
+      });
+    });
+
+    entries.sort(function (a, b) {
+      if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+      return a.seq - b.seq;
+    });
+
+    var running = opening;
+    var totalDebit = 0;
+    var totalCredit = 0;
+    var rows = entries.map(function (e) {
+      var before = round2(running);
+      running = round2(running + e.debit - e.credit);
+      totalDebit = round2(totalDebit + e.debit);
+      totalCredit = round2(totalCredit + e.credit);
+      return {
+        date: e.date,
+        type: e.type,
+        ref: e.ref,
+        debit: e.debit,
+        credit: e.credit,
+        balanceBefore: before,
+        balanceAfter: running
+      };
+    });
+
+    return {
+      found: !!supplier || rows.length > 0,
+      key: key,
+      name: supplier ? String(supplier.name || key) : String(supplierKey || key),
+      opening: opening,
+      missingOpening: missingOpening,
+      totalDebit: totalDebit,
+      totalCredit: totalCredit,
+      closing: running,
+      balanceType: running > 0.01 ? 'due' : (running < -0.01 ? 'advance' : 'zero'),
+      rows: rows
     };
   }
 
@@ -220,6 +398,8 @@
     isOpeningRow: isOpeningRow,
     isCashCustomer: isCashCustomer,
     computeCustomerLedgers: computeCustomerLedgers,
+    buildCustomerStatement: buildCustomerStatement,
+    buildSupplierStatement: buildSupplierStatement,
     computeSuppliers: computeSuppliers,
     computeProfit: computeProfit
   });
