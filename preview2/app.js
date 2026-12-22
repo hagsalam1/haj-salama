@@ -663,10 +663,10 @@
       (function () {
         var v = (s.D && s.D.inventory && s.D.inventory.valuation) || null;
         return '<div class="strip">' +
-          '<div class="strip-item"><span>قيمة المخزون (تكلفة)</span><b>' + (v && v.cost != null ? money(v.cost) : 'غير محتسبة') + '</b></div>' +
-          '<div class="strip-item"><span>قيمة المخزون (بيع)</span><b>' + (v && v.sale != null ? money(v.sale) : 'غير محتسبة') + '</b></div>' +
+          '<div class="strip-item"><span>قيمة المخزون (تكلفة)</span><b>' + (v && v.cost != null ? money(v.cost) : (v && v.reason ? 'غير مقروءة' : 'غير محتسبة')) + '</b></div>' +
+          '<div class="strip-item"><span>قيمة المخزون (بيع)</span><b>' + (v && v.sale != null ? money(v.sale) : (v && v.reason ? 'غير مقروءة' : 'غير محتسبة')) + '</b></div>' +
         '</div>' +
-        (v ? '<div class="item-sub" style="white-space:normal;margin:0 0 8px">' + (v.value_source === 'inventory_table' ? ('من جدول المخزون في البرنامج' + (v.table_rows_expected ? (' (' + v.table_rows + ' من ' + v.table_rows_expected + ' صف' + (v.table_complete ? '' : ' — قراءة جزئية') + ')') : '')) : 'محسوبة من الحركة (جدول المخزون مش مقروء)') + ' · ' + (v.items || 0) + ' صنف · ' + (v.converted_lines || 0) + ' سطر محوّل · ' + (v.negatives_count || 0) + ' صنف برصيد سالب (بيانات ناقصة في حساباتي)' + (v.unit_unknown_lines ? (' · ' + v.unit_unknown_lines + ' سطر وحدة غير معروفة') : '') + '</div>' : '');
+        (v ? '<div class="item-sub" style="white-space:normal;margin:0 0 8px">' + (v.reason ? esc(v.reason) : (v.value_source === 'inventory_table' ? ('من جدول المخزون في البرنامج' + (v.table_rows_expected ? (' (' + v.table_rows + ' من ' + v.table_rows_expected + ' صف)') : '')) : 'محسوبة من الحركة (جدول المخزون مش مقروء)')) + ' · ' + (v.items || 0) + ' صنف · ' + (v.converted_lines || 0) + ' سطر محوّل · ' + (v.negatives_count || 0) + ' صنف برصيد سالب (بيانات ناقصة في حساباتي)' + (v.unit_unknown_lines ? (' · ' + v.unit_unknown_lines + ' سطر وحدة غير معروفة') : '') + '</div>' : '');
       })() +
       '<div class="strip">' +
         '<div class="strip-item"><span>الناقص</span><b class="c-warn">' + num(s.wh && s.wh.ok ? wh.missing.length : null, 'count') + '</b></div>' +
