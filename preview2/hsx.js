@@ -743,7 +743,6 @@
           if (g) g.ext = raw.ext || g.ext || {};
           if (root.HSAI_ENGINE && root.HSAI_ENGINE.reset) { try { root.HSAI_ENGINE.reset(); } catch (e) {} }
           if (root.HSBI_UI && root.HSBI_UI.refresh) { try { root.HSBI_UI.refresh(); } catch (e) {} }
-          shareSnapshot(raw, rep);
           var tot = null;
           try { tot = root.HSBI_ACCOUNTS.totals(root.HSBI_GET_DATA()); } catch (e) {}
           var sup = 0; try { sup = (root.HSBI_SUPPLIERS.list() || []).reduce(function (a, x) { return a + (Number(x.balance) || 0); }, 0); } catch (e) {}
@@ -826,7 +825,7 @@
       var f = inp.files && inp.files[0];
       if (!f) return;
       var name = String(f.name || '');
-      if (!signedIn()) { say('سجّل دخول الأول عشان النسخة تتنشر للمناديب — من شاشة الدخول في «المزيد».', 'warn'); return; }
+      if (!signedIn()) { say('النسخة هتتحمل على الجهاز محليًا — مش هتتنشر للمناديب لحد ما تسجل دخول من «المزيد».', 'warn'); }
       logStep('اختار ملف: ' + name + ' (' + Math.round((f.size || 0) / 1024) + ' كيلوبايت)');
       showPick(f);
       /* ملف .bak: زرار «قراءة الملف» هو اللي بيبدأ (عشان مايحصلش قراءتين). JSON: بيتقرا على طول. */
@@ -1194,7 +1193,8 @@
       TA.pull().then(function (r) {
         /* لو النسخة المحلية أحدث من المشتركة، منسيبهاش تتغيّر. */
         var local = (D() && D().meta && D().meta.day) || (readState().lastLoad && readState().lastLoad.day) || '';
-        var remote = (r && r.meta && r.meta.createdAt) || '';
+        /* المقارنة بتاريخ النسخة (meta.day) مش بتاريخ النشر (createdAt) — ده وقت حصل، وده يوم البيانات. */
+        var remote = (r && r.raw && r.raw.meta && r.raw.meta.day) || (r && r.meta && r.meta.day) || '';
         if (local && remote && String(remote).slice(0, 10) < String(local).slice(0, 10)) {
           logStep('النسخة المشتركة أقدم من المحلية (' + String(remote).slice(0, 10) + ' < ' + String(local).slice(0, 10) + ') — سيبت المحلية.', true);
           return;
