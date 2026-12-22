@@ -427,9 +427,36 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       const pick=(arr)=>(Array.isArray(arr)?arr:[]);
       const key=(kind,num,date)=>kind+'|'+String(num)+'|'+String(iso(date)||'');
       const map=new Map(), loose=new Map();
-      /* الملاحظة ممكن تكون في عمود nots، وممكن تكون نص حر في سلوتات الصف
-         (زي 19384: «بعد 20992»). بناخد أول نص حر مش معروف. */
+      /* المصدر الأول للملاحظة: جدول invoice_sale/invoice_buy الخام (ext.tables) —
+         ده النص الصح. slots بقت احتياطي بس (فيها نسخة متزحلقة زي «(9/ 20992»). */
+      const tableNotes=(function(){
+        const map=new Map();
+        const T=(raw.ext&&raw.ext.tables)||{};
+        ['invoice_sale','invoice_buy'].forEach(function(tn){
+          const rows=Array.isArray(T[tn])?T[tn]:[];
+          rows.forEach(function(cells){
+            if(!Array.isArray(cells)||!cells.length)return;
+            let num=null;
+            for(const c of cells){
+              const m=String(c==null?'':c).match(/رقم\s*(\d{2,})/);
+              if(m){num=m[1];break;}
+            }
+            if(!num)return;
+            const isJunk=(t)=>!t||/^\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2}$/.test(t)||/^\d+([.,]\d+)?$/.test(t)||/^(sale|buy|saleback|buyback|True|False|رصيد سابق|رصيد افتتاحي)$/i.test(t)||/فاتورة (بيع|شراء) رقم/.test(t);
+            let note='';
+            for(const c of cells){
+              const t=String(c==null?'':c).trim();
+              if(!t||isJunk(t))continue;
+              note=t; break;
+            }
+            if(note&&!map.has(num))map.set(num,note);
+          });
+        });
+        return map;
+      })();
       const freeText=(h)=>{
+        const tn=tableNotes.get(String(h.number==null?'':h.number).trim());
+        if(tn)return tn;
         const own=String(h.notes||'').trim();
         if(own)return own;
         const slots=Array.isArray(h.slots)?h.slots:[];
