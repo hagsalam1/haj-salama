@@ -380,11 +380,182 @@
   }
   function showDiag() { current = 'diag'; renderDiag(); reapply(); }
 
+  /* ---------- أدوات مشتركة للشاشات الجديدة ---------- */
+  function box(title, rows) {
+    return '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>' + esc(title) + '</h2></div>' +
+      '<div class="ledger-box">' + rows.map(function (r) {
+        return '<div class="ledger-row"><span>' + esc(r[0]) + '</span><b>' + (r[1] === null || r[1] === undefined || r[1] === '' ? NA : esc(r[1])) + '</b></div>';
+      }).join('') + '</div></div>';
+  }
+  function stamp(iso) { return iso ? String(iso).slice(0, 16).replace('T', ' ') : NA; }
+  function kbytes(n) { return (n == null) ? NA : (Math.round(Number(n) / 1024)).toLocaleString('en-US') + ' كيلوبايت'; }
+
+  /* ---------- رفع النسخة ---------- */
+  function rawSnapshot() { return root.HSBI_LAST_RAW || (D() && D()._raw) || null; }
+  function renderUpload() {
+    var v = ensureView('view-upload-x');
+    var d = D(), m = (d && d.meta) || {};
+    var active = [
+      ['اسم الملف', m.filename || m.source || NA],
+      ['الفترة', (m.period_from && m.period_to) ? (m.period_from + ' ← ' + m.period_to) : (m.period_to || NA)],
+      ['العملاء', (d && d.customers || []).length],
+      ['الفواتير', invoices().length],
+      ['الأصناف', (d && d.items || []).length]
+    ];
+    v.innerHTML =
+      box('النسخة النشطة', active) +
+      '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>افتح نسخة من الجهاز</h2></div>' +
+      '<div class="upload-box"><strong>ملف النسخة (JSON)</strong>الملف اللي بيطلع من زر «نزّل نسخة» تحت، أو أي نسخة اتحفظت من نفس المنصة.' +
+      '<label class="chip" style="display:inline-block;margin-top:10px;cursor:pointer">اختار ملف النسخة<input type="file" id="hsxUpInput" accept=".json,application/json" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden"></label>' +
+      '<div id="hsxUpName" class="hint" style="margin-top:6px">مفيش ملف مختار</div></div>' +
+      '<div id="hsxUpMsg" class="note" style="margin-top:10px" hidden></div></div>' +
+      '<div class="card"><div class="sec-head"><h2>نزّل نسخة</h2></div>' +
+      '<p class="hint">بينزّل جداول النسخة النشطة زي ما هي، من غير أي تعديل على الأرقام. نفس الملف بيتقرأ تاني من الشاشة اللي فوق.</p>' +
+      '<button type="button" class="chip" id="hsxDl">نزّل نسخة (JSON)</button></div>';
+
+    var inp = $('hsxUpInput'), msg = $('hsxUpMsg'), dl = $('hsxDl');
+    function say(text, kind) {
+      if (!msg) return;
+      msg.hidden = false;
+      msg.className = 'note' + (kind === 'warn' ? ' note-warn' : '');
+      msg.textContent = text;
+    }
+    if (inp) inp.onchange = function () {
+      var f = inp.files && inp.files[0];
+      if (!f) return;
+      var name = String(f.name || '');
+      var nm = $('hsxUpName'); if (nm) nm.textContent = 'الملف المختار: ' + name;
+      if (!/\.json$/i.test(name)) {
+        say('الملف «' + name + '» مش نسخة JSON. النسخة المحلية دي بتفتح ملفات النسخ اللي بتطلع من زر «نزّل نسخة»؛ ملفات .bak القديمة محتاجة قارئ النسخ الاحتياطية القديم اللي مش جزء من النسخة دي.', 'warn');
+        return;
+      }
+      say('بيقرأ الملف…');
+      var fr = new FileReader();
+      fr.onerror = function () { say('مش قادر يقرأ الملف من الجهاز.', 'warn'); };
+      fr.onload = function () {
+        try {
+          var raw = JSON.parse(String(fr.result || ''));
+          if (!raw || !raw.meta) throw new Error('الملف مش نسخة صالحة (مفيش بيانات وصفية).');
+          var nd = root.HSBI_DATASET.shape(raw, { filename: name });
+          if (!nd || !nd.meta || nd.meta.ok !== true) throw new Error('النسخة ناقصة أو مش مقروءة.');
+          nd._raw = raw;
+          root.HSBI_USE_DATA(nd, 'local-file');
+          var g = root.HSBI_GET_DATA();
+          if (g) g.ext = raw.ext || g.ext || {};
+          if (root.HSAI_ENGINE && root.HSAI_ENGINE.reset) { try { root.HSAI_ENGINE.reset(); } catch (e) {} }
+          if (root.HSBI_UI && root.HSBI_UI.refresh) { try { root.HSBI_UI.refresh(); } catch (e) {} }
+          say('النسخة اتفتحت: ' + (nd.meta.filename || name) + ' · ' + (nd.allInvoices || nd.invoices || []).length + ' فاتورة · ' + (nd.customers || []).length + ' عميل.');
+          renderUpload();
+        } catch (e) {
+          say('الملف مش مقروء كنسخة: ' + (e && e.message || e), 'warn');
+        }
+      };
+      fr.readAsText(f);
+    };
+    if (dl) dl.onclick = function () {
+      var raw = rawSnapshot();
+      if (!raw) { say('جداول النسخة مش متاحة للنزول. افتح نسخة الأول.', 'warn'); return; }
+      var m2 = (D() && D().meta) || {};
+      var name = 'haj-salama-' + (m2.day || m2.period_to || 'copy') + '.json';
+      var blob = new Blob([JSON.stringify(raw)], { type: 'application/json' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url; a.download = name;
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1500);
+      say('نزّل الملف: ' + name);
+    };
+    activate('view-upload-x', 'رفع النسخة', 'افتح نسخة من الجهاز أو نزّل النسخة النشطة');
+  }
+
+  /* ---------- النسخ الاحتياطي ---------- */
+  function renderBackup() {
+    var v = ensureView('view-backup-x');
+    var st = null;
+    try { st = (root.HSBI_POLICY && root.HSBI_POLICY.loadState) ? root.HSBI_POLICY.loadState() : null; } catch (e) { st = null; }
+    st = st || {};
+    var chk = null;
+    try { chk = (root.HSBI_POLICY && root.HSBI_POLICY.validateSnapshot) ? root.HSBI_POLICY.validateSnapshot(D()) : null; } catch (e) { chk = null; }
+    function slot(title, s, note) {
+      if (!s) return '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>' + esc(title) + '</h2></div><p class="hint">' + esc(note) + '</p></div>';
+      return box(title, [
+        ['اسم الملف', s.fileName || NA],
+        ['تاريخ الرفع', stamp(s.uploadedAt)],
+        ['عدد السجلات', s.recordCount == null ? NA : Number(s.recordCount).toLocaleString('en-US')],
+        ['الحالة', s.status || NA],
+        ['البصمة', s.fingerprint ? String(s.fingerprint).slice(0, 24) : NA]
+      ]);
+    }
+    var checks = '';
+    if (chk && Array.isArray(chk.checks)) {
+      checks = '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>فحص النسخة النشطة</h2></div><div class="ledger-box">' +
+        chk.checks.map(function (c) {
+          return '<div class="ledger-row"><span>' + esc(c.label) + '</span><b>' + (c.pass ? '✔ ' : '✖ ') + esc(c.detail) + '</b></div>';
+        }).join('') + '</div><p class="hint">' + (chk.ok ? 'النسخة النشطة مكتملة.' : 'النسخة النشطة ناقصة — الأرقام المعتمدة عليها متوقفة.') + '</p></div>';
+    }
+    var last = st.lastImport
+      ? box('آخر استيراد', [['الملف', st.lastImport.fileName || NA], ['النوع', st.lastImport.slot || NA], ['الوقت', stamp(st.lastImport.at)], ['النتيجة', st.lastImport.ok ? 'ناجح' : 'فاشل'], ['السبب', st.lastImport.reason || '—'], ['عدد السجلات', st.lastImport.recordCount == null ? NA : Number(st.lastImport.recordCount).toLocaleString('en-US')]])
+      : '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>آخر استيراد</h2></div><p class="hint">مفيش استيراد مسجّل على الجهاز.</p></div>';
+    v.innerHTML =
+      '<div class="note note-warn" style="margin-bottom:10px">النسخة الأساسية بتتسجل مرة واحدة ومش بتتعدّل. نسخة التشغيل اليومية بتتستبدل بالكامل بعد ما تفحص.</div>' +
+      slot('النسخة الأساسية الدائمة', st.main, 'لسه مفيش نسخة أساسية متثبتة على الجهاز. بتتسجل لما ترفع نسخة وتختار «النسخة الأساسية».') +
+      slot('نسخة التشغيل اليومية', st.daily, 'مفيش نسخة تشغيل يومية مسجّلة على الجهاز.') +
+      last + checks;
+    activate('view-backup-x', 'النسخ الاحتياطي', 'النسخة الأساسية ونسخة التشغيل وفحص السلامة');
+  }
+
+  /* ---------- الخزنة (النسخة المشفرة) ---------- */
+  function vaultDbName() {
+    return 'hsbi-offline:' + String((root.location && root.location.pathname) || '/').replace(/index\.html$/, '');
+  }
+  function vaultRead(cb) {
+    try {
+      var r = indexedDB.open(vaultDbName(), 1);
+      r.onupgradeneeded = function () { try { r.result.createObjectStore('encrypted'); } catch (e) {} };
+      r.onsuccess = function () {
+        var db = r.result;
+        try {
+          var t = db.transaction('encrypted', 'readonly');
+          var q = t.objectStore('encrypted').get('copy');
+          q.onsuccess = function () { try { db.close(); } catch (e) {} cb(q.result || null); };
+          q.onerror = function () { try { db.close(); } catch (e) {} cb(null); };
+        } catch (e) { try { db.close(); } catch (e2) {} cb(null); }
+      };
+      r.onerror = function () { cb(null); };
+    } catch (e) { cb(null); }
+  }
+  function renderVault() {
+    var v = ensureView('view-vault-x');
+    var head = '<div class="note note-warn" style="margin-bottom:10px">الخزنة نسخة مشفّرة بتتحفظ على الجهاز بكلمة سر. مفيش أي حاجة بتطلع من الجهاز، ومسح بيانات المتصفح بيمسحها.</div>';
+    v.innerHTML = head + '<div id="hsxVaultBox"><div class="card"><div class="sec-head"><h2>حالة الخزنة</h2></div><p class="hint">بيقرأ…</p></div></div>';
+    activate('view-vault-x', 'الخزنة', 'النسخة المشفّرة المحفوظة على الجهاز');
+    var done = false;
+    function finish(rec) {
+      if (done) return; done = true;
+      var b = $('hsxVaultBox');
+      if (!b) return;
+      if (!rec) {
+        b.innerHTML = '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>حالة الخزنة</h2></div>' +
+          '<p class="hint">مفيش نسخة مشفّرة محفوظة على الجهاز. الخزنة بتتحفظ بكلمة سر من جهازك، ومسح بيانات المتصفح بيمسحها.</p></div>';
+        return;
+      }
+      b.innerHTML = box('النسخة المشفّرة المحفوظة', [
+        ['آخر حفظ', stamp(rec.savedAt)],
+        ['آخر فترة', rec.periodTo || NA],
+        ['الحجم المشفّر', kbytes(rec.bytes != null ? rec.bytes : (rec.body && rec.body.byteLength))],
+        ['الحالة', 'محفوظة على الجهاز · محتاجة كلمة السر للفتح']
+      ]);
+    }
+    vaultRead(finish);
+    setTimeout(function () { finish(null); }, 1500);
+  }
+
   /* ---------- الربط مع تنقل المنصة ---------- */
   var current = null;
   function reapply() {
     if (!current) return;
-    var id = current === 'suppliers' ? 'view-suppliers' : (current === 'prices' ? 'view-prices-x' : 'view-diag-x');
+    var map = { suppliers: 'view-suppliers', prices: 'view-prices-x', diag: 'view-diag-x', upload: 'view-upload-x', backup: 'view-backup-x', vault: 'view-vault-x' };
+    var id = map[current] || 'view-diag-x';
     Array.prototype.forEach.call(document.querySelectorAll('.view'), function (v) {
       var on = v.id === id;
       v.classList.toggle('active', on);
@@ -393,6 +564,9 @@
   }
   function showSuppliers() { current = 'suppliers'; activate('view-suppliers', 'الموردين', 'كل الموردين وأرصدتهم وكشوفهم'); renderSuppliers(); reapply(); }
   function showPrices() { current = 'prices'; activate('view-prices-x', 'قائمة الأسعار', 'أسعار من فواتير البيع والشراء'); renderPrices(); reapply(); }
+  function showUpload() { current = 'upload'; renderUpload(); reapply(); }
+  function showBackup() { current = 'backup'; renderBackup(); reapply(); }
+  function showVault() { current = 'vault'; renderVault(); reapply(); }
 
   function hook() {
     var ui = root.HSBI_UI;
@@ -403,6 +577,9 @@
       if (key === 'suppliers') { showSuppliers(); return; }
       if (key === 'prices') { showPrices(); return; }
       if (key === 'diag') { showDiag(); return; }
+      if (key === 'upload') { showUpload(); return; }
+      if (key === 'backup') { showBackup(); return; }
+      if (key === 'vault') { showVault(); return; }
       current = null;
       return go.apply(this, arguments);
     };
@@ -431,6 +608,12 @@
     b2.type = 'button'; b2.className = 'more-btn'; b2.textContent = 'التشخيص';
     b2.onclick = function () { var sh = $('moreSheet'), bd = $('moreBackdrop'); if (sh) sh.hidden = true; if (bd) bd.hidden = true; showDiag(); };
     g.appendChild(b2);
+    [['رفع النسخة', showUpload], ['النسخ الاحتياطي', showBackup], ['الخزنة', showVault]].forEach(function (pair) {
+      var b3 = document.createElement('button');
+      b3.type = 'button'; b3.className = 'more-btn'; b3.textContent = pair[0];
+      b3.onclick = function () { var sh = $('moreSheet'), bd = $('moreBackdrop'); if (sh) sh.hidden = true; if (bd) bd.hidden = true; pair[1](); };
+      g.appendChild(b3);
+    });
   }
 
   function init() {
@@ -447,5 +630,5 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 
-  root.HSX = { suppliers: showSuppliers, prices: showPrices, diag: showDiag, openParty: openParty, openInvoice: openInvoice };
+  root.HSX = { suppliers: showSuppliers, prices: showPrices, diag: showDiag, upload: showUpload, backup: showBackup, vault: showVault, openParty: openParty, openInvoice: openInvoice };
 })(window);
