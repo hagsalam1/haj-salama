@@ -827,7 +827,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     return slots;
   }
 
-  function extractFromBufferReader(totalSize, readSliceAsync) {
+  function extractFromBufferReader(totalSize, readSliceAsync, onProgress) {
     const t0 = Date.now();
     return readSliceAsync(0, Math.min(totalSize, 262144)).then(async (headU8) => {
       const mdfOff = findMdfOffset(headU8);
@@ -913,6 +913,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
           }
         }
         pageIdx += take;
+        if (typeof onProgress === 'function') { try { onProgress(0.45 * pageIdx / nPages, 'فهرس الجداول'); } catch (e) {} }
       }
 
       // Join sysschobjs -> sysrowsets -> sysallocunits
@@ -1217,6 +1218,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
           }
         }
         pageIdx += take;
+        if (typeof onProgress === 'function') { try { onProgress(0.45 + 0.55 * pageIdx / nPages, 'قراءة السجلات'); } catch (e) {} }
       }
 
       const counts = {};
@@ -1534,14 +1536,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     });
   }
 
-  async function extractFromFile(file) {
+  async function extractFromFile(file, opts) {
     if (!file || typeof file.slice !== 'function') {
       return { ok: false, error: 'ملف غير صالح' };
     }
+    const onProgress = opts && opts.onProgress;
     return extractFromBufferReader(file.size, async (offset, length) => {
       const ab = await file.slice(offset, offset + length).arrayBuffer();
       return new Uint8Array(ab);
-    });
+    }, onProgress);
   }
 
   async function extractFromUint8(u8) {
@@ -3545,7 +3548,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
   root.HSBI_BAK_TO_RAW = toRaw;
   root.HSBI_BAK_INGEST = async function (file, onProgress) {
     if (!root.HSBI_MDF_EXT || !root.HSBI_MDF_EXT.extractFromFile) throw Error('مستخرج MDF مش محمّل.');
-    var ex = await root.HSBI_MDF_EXT.extractFromFile(file);
+    var ex = await root.HSBI_MDF_EXT.extractFromFile(file, { onProgress: onProgress });
     if (!ex || ex.ok === false) throw Error((ex && ex.error) || 'الملف مش مقروء');
     var out = toRaw(ex, file && file.name);
     out.extraction = ex;
