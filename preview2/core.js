@@ -507,15 +507,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
         const tn=tableNotes.get(String(h.number==null?'':h.number).trim());
         if(tn)return tn;
         const own=String(h.notes||'').trim();
-        /* حتى لو جاية من العمود مباشرة: «بعد X» / «الرصيد بعد X» ليبل مش ملاحظة. */
-        if(own && !/^(ال)?رصيد\s*بعد/.test(own) && !/^بعد\s*[\d.,]+$/.test(own))return own;
+        /* الملاحظة = العمود زي ما هو مخزّن. «بعد <رقم>» عادة محاسبية عند المستخدم
+           (بيسجّل الرصيد بعد الفاتورة) — بتتعرض بالحرف، مفيش أي رفض. */
+        if(own)return own;
         const slots=Array.isArray(h.slots)?h.slots:[];
         const known=[h.date,h.statement,h.type,h.customer_name,h.number].map(x=>String(x==null?'':x).trim()).filter(Boolean);
         for(const sv of slots){
           const t=String(sv==null?'':sv).trim();
           if(!t)continue;
-          /* «الرصيد بعد X» / «بعد X» ليبل رصيد جاري مش ملاحظة — مرفوض. */
-          if(/^(ال)?رصيد\s*بعد/.test(t)||/^بعد\s*[\d.,]+$/.test(t))continue;
           if(known.indexOf(t)>=0)continue;
           if(/^(sale|buy|saleback|buyback|رصيد سابق|رصيد افتتاحي|True|False)$/i.test(t))continue;
           if(/^\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2}$/.test(t))continue;
