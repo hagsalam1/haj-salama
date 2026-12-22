@@ -562,7 +562,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     Object.assign(meta,{ok:true,source:source||'ملف على الجهاز',slot:opts.slot||'',period_from:_isoFrom,period_to:_isoTo,backup_cutoff:cutoff||null,warnings,dropped_future_dates:dropped,payments_available:payQualified,
       payments_count:payments.length,payments_total:payQualified?payments.reduce((n,p)=>n+Number(p.amount),0):null,
       future_invoice_count:futureInvoices.length,invalid_invoice_date_count:invalidDateInvoices.length,date_normalized:dateStats.converted,date_ambiguous_dmy:dateStats.ambiguous,date_excel_serial:dateStats.serial,date_unparsed:dateStats.unparsed,invoices_recovered_from_ext:recoveredStats.recovered,invoices_recovered_from_lines:recoveredStats.fromLines,invoices_merged_duplicate:recoveredStats.present,invoices_headers_in_ext:recoveredStats.headers,invoices_headers_already_present:recoveredStats.present,invoices_final:rows.length,invoices_recovered_in_final:recInRows,invoices_recovered_dropped_no_date:recNoDate,invoices_recovered_dropped_future:recFuture,invoices_source_count:baseInvoices.length,ext_recovery_recon:recon,invalid_payment_date_count:invalidDatePayments.length,future_payment_count:futurePayments.length});
-    const openings=(raw.openings||[]).map(o=>Object.assign({},o,{customer_code:String(o.customer_code),amount:finite(o.amount)?Number(o.amount):null})).filter(o=>o.customer_code&&o.amount!==null);
+    /* صف افتتاحي واحد لكل عميل: الملف بيكتب الافتتاحي على أكتر من سطر، ومينفعش نرفضه أو نعدّه مرتين. */
+    const _opRows=(raw.openings||[]).map(o=>Object.assign({},o,{customer_code:String(o.customer_code),amount:finite(o.amount)?Number(o.amount):null})).filter(o=>o.customer_code&&o.amount!==null);
+    const _opMap=new Map();
+    for(const o of _opRows){const k=String(o.customer_code).trim().replace(/^0+(?=\d)/,"");const cur=_opMap.get(k);if(cur){cur.amount=Math.round(((cur.amount||0)+o.amount)*100)/100;cur.merged=(cur.merged||1)+1;}else _opMap.set(k,Object.assign({},o));}
+    const openings=Array.from(_opMap.values());
     return {meta,days,invoices:rows,allInvoices:eligible,sourceInvoices:invoices,futureInvoices,invalidDateInvoices,
       allPayments:payAll,sourcePayments,invalidDatePayments,futurePayments,customers,items:raw.items||[],movements,inventory:inv,payments,openings,ledgers:ledger,
       profitSource:{invoices,cutoff},activity:{movements:raw.movements||[],payments:payAll}};
@@ -637,6 +641,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     }
     for(const p of (D.allPayments||D.payments||[])){
       if(normCode(p.customer_code)!==normCode(code))continue;
+      /* دائن الفاتورة بيتحسب من رأس الفاتورة نفسها؛ صف الدفعة ده مرآة ليه فمينفعش يتخصم تاني */
+      if(p.source==='invoice_creditor')continue;
       const amount=num(p.amount);
       out.push({date:iso(p.date)||'',type:'receipt',number:'',debit:null,credit:amount==null?null:round(amount),payment:p});
     }
@@ -652,6 +658,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     }
     for(const p of (D.invalidDatePayments||[])){
       if(normCode(p.customer_code)!==normCode(code))continue;
+      if(p.source==='invoice_creditor')continue;
       const amount=num(p.amount);
       out.push({date:'',type:'unresolved',number:'',debit:null,credit:amount==null?null:round(amount),payment:p,reason:'تاريخ السداد غير صالح'});
     }
