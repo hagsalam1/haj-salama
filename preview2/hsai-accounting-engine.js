@@ -103,7 +103,7 @@
 
     var rows = [];
     var seen = new Set();
-    var totalClosing = 0, totalOpening = 0, debtorsCount = 0, creditCount = 0, zeroCount = 0, unknownCount = 0, completeCount = 0;
+    var totalClosing = 0, totalPositive = 0, totalOpening = 0, debtorsCount = 0, creditCount = 0, zeroCount = 0, unknownCount = 0, completeCount = 0;
 
     (ctx.customers || []).forEach(function (c) {
       var code = normCode(c && c.code);
@@ -132,6 +132,7 @@
           completeCount++;
           totalOpening += opening || 0;
           totalClosing += closing;
+          if (closing > 0.01) totalPositive += closing;
           if (closing > 0.01) debtorsCount++;
           else if (closing < -0.01) creditCount++;
           else zeroCount++;
@@ -163,7 +164,9 @@
     return {
       rows: rows,
       totalOpening: round2(totalOpening),
-      totalClosing: completeCount ? round2(totalClosing) : null,
+      totalClosing: completeCount ? round2(totalPositive) : null,
+      totalPositive: completeCount ? round2(totalPositive) : null,
+      totalNet: completeCount ? round2(totalClosing) : null,
       completeCount: completeCount,
       partial: unknownCount > 0,
       debtorsCount: debtorsCount,
