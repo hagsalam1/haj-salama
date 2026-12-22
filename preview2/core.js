@@ -552,6 +552,58 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
         note:'الرصيد = افتتاحي الصنف + Σ(داخل − خارج) من سطور الحركة، مع استثناء الأصناف الخدمية. مجمّع على كل الفروع لأن سطر الحركة في النسخة مفيهوش فرع.'};
     })();
 
+    /* ---------- قيمة المخزون ----------
+       رصيد الصنف = الافتتاحي + المشتريات − المبيعات − المرتجعات، كله بالوحدة الأساسية:
+       المبيعات والمرتجعات بتستخدم qty_base اللي البرنامج مسجّله، والمشتريات والافتتاحي
+       بالقطعة أصلًا. لو سطر مالوش qty_base ووحدته هي الوحدة الكبيرة، بنحوّله بمعامل
+       التعبئة (pack_factor) بعد توحيد الكتابة العربية (ة/ه · أإآ/ا · ى/ي · بدون تشكيل).
+       القيمة = الرصيد × سعر القطعة (تكلفة/بيع) من جدول أسعار الأصناف. */
+    (function valuation(){
+      const ext=raw.ext||{};
+      const prices=Array.isArray(ext.item_prices)?ext.item_prices:[];
+      const packing=Array.isArray(ext.item_packing)?ext.item_packing:[];
+      const openingRows=Array.isArray(ext.item_opening)?ext.item_opening:[];
+      const lines=ext.invoice_lines||{};
+      if(!prices.length)return;
+      const nrm=(v)=>{let t=String(v==null?'':v);t=t.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g,'').replace(/\u0640/g,'');
+        t=t.replace(/[\u0623\u0625\u0622]/g,'\u0627').replace(/\u0649/g,'\u064A').replace(/\u0626/g,'\u064A').replace(/\u0624/g,'\u0648').replace(/\u0629/g,'\u0647');return t.trim().toLowerCase();};
+      const priceBy=new Map(),packBy=new Map();
+      prices.forEach(p=>{ if(!p||p.code==null)return; const k=nrm(p.code);
+        priceBy.set(k,{buy:Number(p.buy_piece),sell:Number(p.sell_piece),name:p.name||''});
+        const pf=Number(p.pack); if(Number.isFinite(pf)&&pf>1)packBy.set(k,{pack:pf,big:nrm(p.unit2),base:nrm(p.unit1)});
+      });
+      packing.forEach(p=>{ if(!p||p.code==null)return; const k=nrm(p.code); const pf=Number(p.pack_factor);
+        if(Number.isFinite(pf)&&pf>1&&!packBy.has(k))packBy.set(k,{pack:pf,big:nrm(p.unit_big),base:nrm(p.unit_base)}); });
+      const bal=new Map(),add=(c,q)=>{ if(!c)return; bal.set(c,(bal.get(c)||0)+q); };
+      openingRows.forEach(r=>{ if(!r||r.code==null&&r.item_code==null)return; const q=Number(r.qty); if(Number.isFinite(q))add(nrm(r.code!=null?r.code:r.item_code),q); });
+      let unitUnknown=0;
+      const qb=(r)=>{ const v=Number(r&&r.qty_base); return Number.isFinite(v)&&v>0?v:null; };
+      const conv=(r)=>{ const q=Number(r&&r.qty); if(!Number.isFinite(q))return 0; const k=nrm(r.item_code);
+        const info=packBy.get(k), u=nrm(r.unit);
+        if(info&&u&&u===info.big)return q*info.pack;
+        if(info&&u&&u===info.base)return q;
+        if(!u){unitUnknown++;return q;}
+        if(info)unitUnknown++;
+        return q; };
+      (lines.buy||[]).forEach(r=>{ add(nrm(r.item_code), Number(r.qty)||0); });
+      (lines.sale||[]).forEach(r=>{ const v=qb(r); add(nrm(r.item_code), -(v!=null?v:conv(r))); });
+      (lines.returns||[]).forEach(r=>{ const st=String(r.statement||r.type_raw||''); const sign=/buy|شراء/i.test(st)?-1:1; const v=qb(r); add(nrm(r.item_code), sign*(v!=null?v:conv(r))); });
+      let cost=0,sale=0,valued=0,neg=[];
+      bal.forEach((q,k)=>{ const p=priceBy.get(k); if(!p)return; valued++;
+        if(q<0)neg.push({code:k,name:p.name,qty:Math.round(q*1000)/1000});
+        if(Number.isFinite(p.buy))cost+=q*p.buy;
+        if(Number.isFinite(p.sell))sale+=q*p.sell;
+      });
+      neg.sort((a,b)=>a.qty-b.qty);
+      inv.valuation={available:true,cost:Math.round(cost*100)/100,sale:Math.round(sale*100)/100,items:valued,items_total:bal.size,
+        negatives:neg.slice(0,40),negatives_count:neg.length,unit_unknown_lines:unitUnknown,
+        source:'movement+item_prices',
+        note:'القيمة = رصيد كل صنف بالوحدة الأساسية × سعر القطعة. المشتريات والافتتاحي بالقطعة، والمبيعات بـqty_base.'};
+      inv.estimated_value=inv.valuation.cost;
+      inv.value_source='movement';
+      inv.value_reason=null;
+    })();
+
     /* ---------- النواقص من نفس مصدر الأرصدة ----------
        الحد الأدنى بييجي من بطاقة الصنف (item_prices.min). الكمية من نفس أرصدة الحركة،
        فمستحيل يظهر صنف بكمية في «الأرصدة» وكمية تانية في «النواقص». */
