@@ -543,3 +543,36 @@ html[data-theme="dark"] td.num.is-neg,html[data-theme="dark"] td.n.is-neg{color:
 .inv-note-empty{border-inline-start-color:var(--hs-line)}
 .iv-note-dot{margin-inline-start:6px;font-size:13px;line-height:1}
 .iv-has-note{border-inline-start:3px solid var(--hs-gold)!important}
+
+/* لوحة المساعد */
+.ai-panel{position:fixed;inset-block:auto 0;inset-inline:0;z-index:60;background:var(--hs-surface);border:1px solid var(--hs-line);border-radius:18px 18px 0 0;box-shadow:0 -18px 50px -24px rgba(9,20,35,.45);max-height:82vh;display:flex;flex-direction:column;padding:12px 14px 14px}
+.ai-head{display:flex;align-items:center;gap:10px;font-weight:800;color:var(--hs-ink)}
+.ai-mode{font-size:11px;font-weight:700;color:var(--hs-mut);border:1px solid var(--hs-line);border-radius:999px;padding:3px 9px}
+.ai-mode.on{color:#146c46;border-color:#bfe7d1;background:#f1fbf5}
+.ai-x{margin-inline-start:auto;background:none;border:0;font-size:22px;line-height:1;color:var(--hs-mut);cursor:pointer}
+.ai-log{overflow:auto;padding:10px 2px;display:flex;flex-direction:column;gap:8px;min-height:120px}
+.ai-msg{font-size:13.5px;line-height:1.8;padding:9px 12px;border-radius:12px;max-width:92%;white-space:pre-wrap}
+.ai-bot{background:var(--hs-surface-2);border:1px solid var(--hs-line);color:var(--hs-ink);align-self:flex-start}
+.ai-user{background:var(--hs-navy);color:#fff;align-self:flex-end}
+.ai-form{display:flex;gap:8px;margin-top:6px}
+.ai-form input{flex:1 1 auto;min-width:0}
+.ai-set{margin-top:8px;border-top:1px solid var(--hs-line);padding-top:8px}
+.ai-set summary{cursor:pointer;font-size:12.5px;font-weight:700;color:var(--hs-ink-2)}
+.ai-keyrow{display:flex;gap:8px;margin:8px 0 4px}
+.ai-keyrow input{flex:1 1 auto;min-width:0}
+@media (min-width:760px){.ai-panel{inset-inline:auto 20px;inset-block:auto 20px;width:420px;border-radius:18px;max-height:70vh}}
+
+/* بلوك المساعد على الرئيسية */
+.ai-home-form{display:flex;gap:8px;margin:0 0 10px}
+.ai-home-form input{flex:1 1 auto;min-width:0}
+.ai-chips{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}
+.ai-chip{font-family:inherit;font-size:12.5px;font-weight:700;color:var(--hs-ink-2);background:var(--hs-surface-2);border:1px solid var(--hs-line);border-radius:999px;padding:8px 13px;cursor:pointer;min-height:38px}
+.ai-chip:hover{background:var(--hs-surface);color:var(--hs-navy);border-color:#cfd9e8}
+.ai-home-out:empty{display:none}
+.ai-home-a{background:var(--hs-surface-2);border:1px solid var(--hs-line);border-radius:var(--hs-radius-sm);padding:12px 14px;font-size:14px;line-height:1.8;color:var(--hs-ink);white-space:pre-wrap}
+
+/* مورد/عميل بدون رصيد أول المدة: الرقم معروض بس مع علامة صريحة */
+.sup-noop{display:block;font-size:11px;font-weight:600;color:var(--mut);margin-top:2px}
+.sup-st-kpis .sup-noop{display:inline;margin:0 4px 0 0}
+.np-warn{display:inline-block;margin-inline-start:6px;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;background:#fdecec;color:#a11d1d;vertical-align:middle}
+html[data-theme="dark"] .np-warn{background:rgba(180,40,40,.3);color:#ffb4b4}
