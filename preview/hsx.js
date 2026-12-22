@@ -435,9 +435,21 @@
       }
       progress(0, 'بيفتح الملف');
       var done = false;
+      function ensureEngine() {
+        if (root.HSBI_BAK_INGEST) return Promise.resolve();
+        if (root.__bakEngineLoading) return root.__bakEngineLoading;
+        root.__bakEngineLoading = new Promise(function (ok, no) {
+          var sc = document.createElement('script');
+          sc.src = 'bak-engine.js';
+          sc.onload = function () { ok(); };
+          sc.onerror = function () { root.__bakEngineLoading = null; no(Error('محرك قراءة .bak مش موجود على السيرفر (bak-engine.js).')); };
+          document.head.appendChild(sc);
+        });
+        return root.__bakEngineLoading;
+      }
       function go() {
         if (done) return; done = true;
-        Promise.resolve(root.HSBI_BAK_INGEST(file, progress)).then(function (out) {
+        Promise.resolve(ensureEngine()).then(function () { return root.HSBI_BAK_INGEST(file, progress); }).then(function (out) {
           var raw = out.raw, rep = out.report;
           var nd = root.HSBI_DATASET.shape(raw, { filename: file.name });
           nd._raw = raw;
