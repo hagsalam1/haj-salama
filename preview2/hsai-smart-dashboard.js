@@ -1,0 +1,215 @@
+/* HAJ SALAMA AI — Home Command Center Dashboard
+   Renders directly into #view-home so HAJ SALAMA AI is the central analytical
+   axis of the platform — executive report, traceable KPIs, alerts, decisions,
+   printable reports, and context-aware smart chat (READ-ONLY). */
+(function (root) {
+  'use strict';
+
+  function $(id) { return document.getElementById(id); }
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function m(v) {
+    if (v == null || !isFinite(Number(v))) return '—';
+    return Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function c(v) {
+    if (v == null || !isFinite(Number(v))) return '—';
+    return Number(v).toLocaleString('en-US');
+  }
+
+  var activeAlertFilter = 'all';
+
+  function traceCard(kpi, idx) {
+    return '<button type="button" class="ai-kpi tone-' + esc(kpi.tone || 'blue') + '" data-trace="' + idx + '">' +
+      '<span class="ai-kpi-label">' + esc(kpi.label) + '</span>' +
+      '<strong class="ai-kpi-val num">' + esc(kpi.display) + '</strong>' +
+      '<span class="ai-kpi-foot">' + esc(kpi.foot || 'اضغط لعرض المصدر') + '</span>' +
+    '</button>';
+  }
+
+  function renderTrace(kpi, meta) {
+    var html =
+      '<div class="ledger-box">' +
+        '<div class="ledger-row"><span>القيمة</span><b class="num">' + esc(kpi.display) + '</b></div>' +
+        '<div class="ledger-row"><span>المصدر</span><b>' + esc(kpi.source) + '</b></div>' +
+        '<div class="ledger-row"><span>الفترة</span><b>' + esc(kpi.period) + '</b></div>' +
+        '<div class="ledger-row"><span>طريقة الحساب</span><b>' + esc(kpi.formula) + '</b></div>' +
+        '<div class="ledger-row"><span>عدد السجلات</span><b class="num">' + esc(kpi.count) + '</b></div>' +
+        '<div class="ledger-row"><span>ملف النسخة</span><b>' + esc(meta.source) + '</b></div>' +
+      '</div>' +
+      (kpi.note ? '<div class="note note-warn">' + esc(kpi.note) + '</div>' : '');
+    if (root.HSBI_UI && typeof root.HSBI_UI.openDrawer === 'function') {
+      root.HSBI_UI.openDrawer(kpi.label, 'تفاصيل التتبع والمصدر', html);
+    }
+  }
+
+  function renderReport(report) {
+    if (!report) return;
+    var body = !report.ok
+      ? '<div class="note note-warn">' + esc(report.note) + '</div>'
+      : ('<div class="note note-info">' + esc(report.note) + '</div>' +
+         '<div class="ledger-box">' +
+         report.rows.map(function (r) { return '<div class="ledger-row"><span>' + esc(r[0]) + '</span><b class="num">' + esc(r[1]) + '</b></div>'; }).join('') +
+         '</div>' +
+         '<button type="button" class="ai-btn" onclick="window.print()">طباعة / حفظ PDF</button>');
+    if (root.HSBI_UI && typeof root.HSBI_UI.openDrawer === 'function') {
+      root.HSBI_UI.openDrawer(report.title, 'تقرير صادر عن HAJ SALAMA AI', body);
+    }
+  }
+
+  function render(targetEl) {
+    if (!targetEl || !root.HSAI_ENGINE) return;
+    var st = root.HSAI_ENGINE.run(false);
+    var P = root.HSAI_PERMISSIONS;
+    var role = st.ctx.role;
+    var a = st.analytics;
+    var meta = st.ctx.meta;
+    var periodLabel = (meta.periodFrom && meta.periodTo) ? (meta.periodFrom + ' ← ' + meta.periodTo) : (meta.periodTo ? ('حتى ' + meta.periodTo) : 'كل الملف');
+
+    var kpis = [
+      { label: 'إجمالي المبيعات', display: m(st.ctx.hasData ? a.sales.salesTotal : null), tone: 'blue', foot: a.sales.saleCount + ' فاتورة', source: 'الفواتير (sale)', period: periodLabel, formula: 'مجموع المدين/الإجمالي لفواتير البيع', count: c(a.sales.saleCount) },
+      { label: 'إجمالي التحصيلات', display: m(st.ctx.hasData ? a.sales.totalCollected : null), tone: 'green', foot: a.sales.collectionRatio != null ? ('نسبة التحصيل ' + a.sales.collectionRatio + '%') : 'سداد + إيصالات', source: 'الفواتير + التحصيلات المستقلة', period: periodLabel, formula: 'المدفوع داخل الفواتير + التحصيلات المستقلة', count: c(st.ctx.payments.length) },
+      { label: 'مديونيات العملاء', display: (!st.ctx.hasData || a.customers.totalClosing == null) ? 'غير متاح' : m(a.customers.totalClosing), tone: 'red', foot: a.customers.debtorsCount + ' عميل مدين', source: 'دفتر العملاء (HSAI_ACCOUNTING)', period: periodLabel, formula: 'أول المدة + الحركات المدينة − الحركات الدائنة', count: c(a.customers.total), note: a.customers.partial ? (a.customers.unknownCount + ' عميل رصيده غير متاح' + (a.customers.completeCount ? ' — الرقم جزئي' : ' — الرقم غير متاح')) : '' },
+      { label: 'مستحق للموردين', display: m(st.ctx.hasData ? a.suppliers.totalDue : null), tone: 'amber', foot: a.suppliers.rows.length + ' مورد', source: 'حسابات الموردين (HSBI_SUPPLIERS)', period: periodLabel, formula: 'أول المدة + المشتريات − المدفوع', count: c(a.suppliers.rows.length), note: a.suppliers.missingOpening ? (a.suppliers.missingOpening + ' مورد بدون رصيد أول المدة') : '' },
+      { label: 'العملاء المتوقفون', display: c(st.ctx.hasData ? a.customers.stoppedCount : null), tone: 'purple', foot: 'أكثر من 45 يومًا', source: 'تواريخ فواتير العملاء', period: 'حتى ' + (a.sales.refDate || '—'), formula: 'عملاء غير نقديين بدون فاتورة منذ > 45 يومًا', count: c(a.customers.total) },
+      { label: 'أصناف ناقصة / سالبة', display: c(a.inventory.available ? (a.inventory.missing.length + a.inventory.negative.length) : null), tone: 'teal', foot: a.inventory.available ? ('سالب: ' + a.inventory.negative.length) : 'غير متاح', source: 'حركة المخزون (HSBI_WAREHOUSE)', period: a.inventory.ref || periodLabel, formula: 'الأصناف عند الصفر/الحد الأدنى + الرصيد السالب', count: c(a.inventory.totalItems), note: a.inventory.valueNote }
+    ];
+    if (!P || P.can('profits', role)) {
+      kpis.push({
+        label: 'مجمل الربح',
+        display: m(a.profit && a.profit.allowed ? a.profit.grossProfit : null),
+        tone: a.profit && a.profit.incompleteCost ? 'amber' : 'green',
+        foot: a.profit && a.profit.incompleteCost ? 'غير مكتمل' : 'من التكلفة المسجلة',
+        source: 'سطور الفواتير والتكلفة (HSBI_NET_PROFIT)',
+        period: periodLabel,
+        formula: 'صافي المبيعات − تكلفة البضاعة المباعة المسجلة',
+        count: c(a.profit ? a.profit.lines : 0),
+        note: a.profit && a.profit.incompleteCost ? 'توجد أصناف بدون تكلفة شراء مسجّلة؛ الربح جزئي.' : 'المصروفات غير مخصومة لعدم تسجيلها في المصدر.'
+      });
+    }
+    kpis.push({ label: 'الأسعار / هامش ضعيف', display: c(st.ctx.hasData ? a.prices.lowMargin.length : null), tone: 'slate', foot: a.prices.total + ' صنف مسعّر', source: 'قوائم الأسعار', period: periodLabel, formula: 'أصناف هامشها أقل من 10% بين الشراء والبيع', count: c(a.prices.total) });
+
+    var alerts = st.anomalies.filter(function (x) { return activeAlertFilter === 'all' || x.severity === activeAlertFilter; });
+    var urgentCnt = st.anomalies.filter(function (x) { return x.severity === 'high'; }).length;
+    var medCnt = st.anomalies.filter(function (x) { return x.severity === 'medium'; }).length;
+    var chatMsgs = root.HSAI_CHAT ? root.HSAI_CHAT.history() : [];
+    var reportBtns = (root.HSAI_REPORTS && root.HSAI_REPORTS.CATALOG || []).slice(0, 6);
+
+    targetEl.innerHTML =
+      /* 1. هوية المدير الذكي */
+      '<div class="ai-hero">' +
+        '<div class="ai-hero-top">' +
+          '<div class="ai-avatar" aria-hidden="true">AI</div>' +
+          '<div class="ai-hero-txt">' +
+            '<div class="ai-brand">HAJ SALAMA AI <span class="ai-ro">قراءة فقط</span></div>' +
+            '<p>المدير الذكي والخبير المحاسبي والتجاري لشركة الحاج سلامة للمجمدات</p>' +
+          '</div>' +
+        '</div>' +
+        '<div class="ai-hero-meta">' +
+          '<span>المصدر: <b>' + esc(meta.source) + '</b></span>' +
+          '<span>الوضع: <b>' + esc(st.provider.label) + '</b></span>' +
+          '<span>الدور: <b>' + esc(P ? P.roleLabel(role) : role) + '</b></span>' +
+        '</div>' +
+      '</div>' +
+
+      /* 2. مؤشرات الأداء القابلة للتتبع */
+      '<div class="sec-head"><h2>التقرير التنفيذي ومؤشرات الأداء</h2><span class="tag tag-info">اضغط أي رقم لمصدره</span></div>' +
+      '<div class="ai-kpi-grid">' + kpis.map(traceCard).join('') + '</div>' +
+
+      /* 3. المحادثة الذكية */
+      '<div class="ai-panel">' +
+        '<div class="ai-panel-head"><strong>اسأل المدير الذكي</strong><span class="tag tag-ok">ذاكرة سياق نشطة</span></div>' +
+        '<form class="ai-chat-form" id="hsaiChatForm">' +
+          '<input type="text" id="hsaiChatInput" placeholder="مثال: ما حالة الشركة اليوم؟ أو من أكبر عملاء مديونية؟" autocomplete="off">' +
+          '<button type="submit" class="ai-send">إرسال</button>' +
+        '</form>' +
+        '<div class="chips" style="margin-bottom:8px">' +
+          '<button type="button" class="chip" data-q="ما حالة الشركة اليوم؟">حالة الشركة</button>' +
+          '<button type="button" class="chip" data-q="من أكبر عشرة عملاء مديونية؟">أكبر المديونيات</button>' +
+          '<button type="button" class="chip" data-q="حلل أول ثلاثة">حلل أول ثلاثة</button>' +
+          '<button type="button" class="chip" data-q="ما العملاء الذين توقفوا عن الشراء؟">عملاء متوقفون</button>' +
+          '<button type="button" class="chip" data-q="ما الأصناف الناقصة؟">الأصناف الناقصة</button>' +
+          '<button type="button" class="chip" data-q="قارن هذا الشهر بالشهر السابق">مقارنة الشهور</button>' +
+        '</div>' +
+        '<div class="ai-chat-log" id="hsaiChatLog">' +
+          (chatMsgs.length
+            ? chatMsgs.slice(-6).map(function (msg) {
+                return '<div class="ai-msg ai-msg-' + msg.role + '"><div>' + esc(msg.text).replace(/\n/g, '<br>') + '</div>' + (msg.source ? '<small>' + esc(msg.source) + '</small>' : '') + '</div>';
+              }).join('')
+            : '<div class="ai-msg ai-msg-assistant">أهلًا بك. أنا جاهز لتحليل بيانات الشركة الفعلية والإجابة بالأرقام والمصادر دون تنفيذ أي تعديلات.</div>') +
+        '</div>' +
+      '</div>' +
+
+      /* 4. مركز التنبيهات المصنف */
+      '<div class="sec-head"><h2>مركز التنبيهات (' + st.anomalies.length + ')</h2><span class="tag tag-bad">عاجل ' + urgentCnt + ' · مراجعة ' + medCnt + '</span></div>' +
+      '<div class="chips">' +
+        '<button type="button" class="chip' + (activeAlertFilter === 'all' ? ' active' : '') + '" data-af="all">الكل</button>' +
+        '<button type="button" class="chip' + (activeAlertFilter === 'high' ? ' active' : '') + '" data-af="high">عاجل</button>' +
+        '<button type="button" class="chip' + (activeAlertFilter === 'medium' ? ' active' : '') + '" data-af="medium">مراجعة</button>' +
+        '<button type="button" class="chip' + (activeAlertFilter === 'low' ? ' active' : '') + '" data-af="low">معلوماتي</button>' +
+      '</div>' +
+      '<div class="list" style="margin-bottom:14px">' +
+        (alerts.length ? alerts.map(function (al) {
+          var cls = al.severity === 'high' ? 'tag-bad' : (al.severity === 'medium' ? 'tag-warn' : 'tag-mute');
+          return '<div class="ai-alert-row">' +
+            '<div class="item-title" style="justify-content:space-between"><span>' + esc(al.title) + '</span><span class="tag ' + cls + '">' + esc(al.severityLabel) + '</span></div>' +
+            '<p class="ai-alert-desc">' + esc(al.description) + '</p>' +
+            '<div class="ai-alert-meta"><span>النوع: ' + esc(al.factVsForecast) + '</span><span>الثقة: ' + esc(al.confidence) + '</span><span>الفترة: ' + esc(al.period) + '</span></div>' +
+          '</div>';
+        }).join('') : '<div class="empty">لا توجد تنبيهات ضمن هذا التصنيف.</div>') +
+      '</div>' +
+
+      /* 5. القرارات والتوصيات المقترحة */
+      '<div class="sec-head"><h2>القرارات والتوصيات المقترحة</h2><span class="tag tag-mute">بموافقة المالك فقط</span></div>' +
+      '<div class="list" style="margin-bottom:14px">' +
+        (st.decisions.length ? st.decisions.slice(0, 6).map(function (d) {
+          return '<div class="ai-alert-row">' +
+            '<div class="item-title">' + d.priority + '. ' + esc(d.title) + '</div>' +
+            '<p class="ai-alert-desc"><b>السبب:</b> ' + esc(d.basedOn) + ' — ' + esc(d.evidence) + '</p>' +
+            '<div class="ai-alert-meta"><span>الأثر المتوقع: ' + esc(d.expectedImpact) + '</span></div>' +
+          '</div>';
+        }).join('') : '<div class="empty">لا توجد توصيات حالية قبل تحميل النسخة النشطة.</div>') +
+      '</div>' +
+
+      /* 6. التقارير الذكية القابلة للطباعة */
+      ((!P || P.can('reports', role))
+        ? ('<div class="sec-head"><h2>التقارير الذكية</h2></div>' +
+           '<div class="quick-grid">' +
+           reportBtns.map(function (r) {
+             return '<button type="button" class="quick-btn" data-rep="' + r.id + '"><strong>' + esc(r.label) + '</strong><span>عرض وطباعة</span></button>';
+           }).join('') +
+           '</div>')
+        : '');
+
+    /* ربط الأحداث */
+    Array.prototype.forEach.call(targetEl.querySelectorAll('[data-trace]'), function (btn) {
+      btn.onclick = function () { renderTrace(kpis[Number(btn.dataset.trace)], meta); };
+    });
+    Array.prototype.forEach.call(targetEl.querySelectorAll('[data-af]'), function (btn) {
+      btn.onclick = function () { activeAlertFilter = btn.dataset.af; render(targetEl); };
+    });
+    Array.prototype.forEach.call(targetEl.querySelectorAll('[data-rep]'), function (btn) {
+      btn.onclick = function () { renderReport(root.HSAI_REPORTS.generate(btn.dataset.rep, st)); };
+    });
+    var form = $('hsaiChatForm');
+    if (form) form.onsubmit = function (ev) {
+      ev.preventDefault();
+      var inp = $('hsaiChatInput');
+      var txt = inp ? inp.value.trim() : '';
+      if (!txt) return;
+      root.HSAI_CHAT.ask(txt, st);
+      render(targetEl);
+    };
+    Array.prototype.forEach.call(targetEl.querySelectorAll('[data-q]'), function (btn) {
+      btn.onclick = function () {
+        root.HSAI_CHAT.ask(btn.dataset.q, st);
+        render(targetEl);
+      };
+    });
+  }
+
+  root.HSAI_DASHBOARD = Object.freeze({ render: render });
+})(typeof window !== 'undefined' ? window : globalThis);
