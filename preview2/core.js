@@ -410,51 +410,6 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     /* ===== تغطية سطور الأصناف =====
        مش كل الفواتير ليها سطور مقروءة من النسخة. بنحسب النسبة وبنعرضها للمستخدم،
        وبنعلّم أي رقم مبني على سطور إنه على تغطية جزئية — بدل رقم ناقص شكله كامل. */
-    /* ===== الرصيد الجاري للعميل =====
-       `customers[].balance` في الملف هو رصيد أول المدة (sabq) مش الرصيد الحالي.
-       بنحسب هنا مرة واحدة بنفس قاعدة الكارت والكشف: Σ(مدين) − Σ(دائن) على كل
-       الفواتير + الافتتاحي لو مفيش صف افتتاحي. بنحطه في حقل جديد `balance_current`
-       ومبنلمسش `balance` نفسه (كارت العميل بيستخدمه كافتتاحي). */
-    (function(){
-      const balMap=new Map();
-      const kOf=function(v){ return String(v==null?'':v).trim().replace(/^0+(?=\d)/,''); };
-      for(const v of (invoices||[])){
-        if(!v)continue;
-        const k=kOf(v.customer_code);
-        if(!k)continue;
-        const dr=Number(v.debtor), cr=Number(v.creditor);
-        if(!Number.isFinite(dr)&&!Number.isFinite(cr))continue;
-        let o=balMap.get(k);
-        if(!o){o={deb:0,cred:0,openRows:0};balMap.set(k,o);}
-        const d0=Number.isFinite(dr)?dr:0, c0=Number.isFinite(cr)?cr:0;
-        if(v.kind==='saleback')o.deb-=d0; else o.deb+=d0;
-        o.cred+=c0;
-        if(v.is_opening_row||/رصيد سابق/.test(String(v.statement||'')))o.openRows++;
-      }
-      const openMap=new Map();
-      for(const op of (raw.openings||[])){
-        if(!op)continue;
-        const k=kOf(op.customer_code!=null?op.customer_code:op.code);
-        const a=Number(op.amount);
-        if(!k||!Number.isFinite(a))continue;
-        openMap.set(k,(openMap.get(k)||0)+a);
-      }
-      const out=[];
-      for(const c of (raw.customers||[])){
-        if(!c)continue;
-        const k=kOf(c.code);
-        const m=balMap.get(k);
-        /* الافتتاحي بيتضاف مرة واحدة: لو الفواتير فيها صف «رصيد سابق» يبقى محسوب
-           جوّاها، وممنوع نضيفه تاني (ده اللي كان بيطلّع 87,370 بدل 66,890). */
-        const openingUsed=(m&&m.openRows)?0:(openMap.get(k)||0);
-        const val=m?Math.round((openingUsed+m.deb-m.cred)*100)/100:null;
-        /* بنحطها على كائن العميل نفسه كمان عشان القوايم تقراها على طول. */
-        try { c.balance_current = val; c.balance_opening = openingUsed; } catch (e0) {}
-        out.push({code:c.code,balance_current:val,balance_opening:openingUsed});
-      }
-      meta.customer_balances={count:out.length,sum_current:Math.round(out.reduce(function(a,x){return a+(x.balance_current||0);},0)*100)/100,map:out};
-    })();
-
     meta.line_coverage=(function(){
       const e0=raw.ext||{};
       const L=e0.invoice_lines||{};
@@ -922,9 +877,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     const _opMap=new Map();
     for(const o of _opRows){const k=String(o.customer_code).trim().replace(/^0+(?=\d)/,"");const cur=_opMap.get(k);if(cur){cur.amount=Math.round(((cur.amount||0)+o.amount)*100)/100;cur.merged=(cur.merged||1)+1;}else _opMap.set(k,Object.assign({},o));}
     const openings=Array.from(_opMap.values());
-    return {meta,days,invoices:rows,allInvoices:eligible,sourceInvoices:invoices,futureInvoices,invalidDateInvoices,
+    const DS = {meta,days,invoices:rows,allInvoices:eligible,sourceInvoices:invoices,futureInvoices,invalidDateInvoices,
       allPayments:payAll,sourcePayments,invalidDatePayments,futurePayments,customers,items:raw.items||[],movements,inventory:inv,payments,openings,ledgers:ledger,rawInvoices:(raw.invoices||[]),openingsAvailable:raw.openings_available!==false,unknownCodes:raw.unknown_codes||[],expenses:(raw.expenses||[]),expensesTotal:(raw.expenses||[]).reduce(function(a,x){return a+(Number(x.amount)||0);},0),inventoryOpening:raw.inventory_opening||[],inventory_opening:raw.inventory_opening||[],
       profitSource:{invoices,cutoff},activity:{movements:raw.movements||[],payments:payAll}};
+    return DS;
   }
   async function fromSnapshot(fb,slot){
     const S=root.HSBI_SNAP, opened=await S.open(fb,slot);
@@ -1254,7 +1210,28 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
   /* جسر كارت العميل: app.js بينادي HSBI_CUSTOMERS.list/statement، والوحدة دي ما كانتش
      موجودة أصلًا — فكل كارت عميل كان بيقول «لا توجد حركات» مهما كان عنده. */
   root.HSBI_CUSTOMERS = {
-    list: function () { var d = (root.HSBI_GET_DATA && root.HSBI_GET_DATA()) || {}; return d.customers || []; },
+    /* الرصيد الجاري بيتحسب هنا من نفس دالة الكارت (account) مرة واحدة وبيتحط على
+       كائن العميل كـ`balance_current`. `balance` الخام في الملف = رصيد أول المدة
+       (مجموعه = مجموع صفوف الافتتاحي)، فمينفعش يتعرض كرصيد جاري. */
+    list: function () {
+      var d = (root.HSBI_GET_DATA && root.HSBI_GET_DATA()) || {};
+      var cs = d.customers || [];
+      if (d.__balDone === cs.length) return cs;
+      var ok = 0, failed = 0, sum = 0;
+      for (var i = 0; i < cs.length; i++) {
+        var c = cs[i];
+        if (!c) continue;
+        var v = null;
+        try { var a = account(d, String(c.code)); if (a && a.customer) v = a.closing; } catch (e) { v = null; }
+        if (v == null) { failed++; continue; }
+        c.balance_current = v;
+        try { var o = openingOf(d, String(c.code)); c.balance_opening = o.available ? o.amount : null; } catch (e2) {}
+        sum += Number(v) || 0; ok++;
+      }
+      d.__balDone = cs.length;
+      if (d.meta) d.meta.customer_balances = { count: ok, failed: failed, sum_current: Math.round(sum * 100) / 100 };
+      return cs;
+    },
     statement: function (code) {
       var d = (root.HSBI_GET_DATA && root.HSBI_GET_DATA()) || {};
       var r = null;
