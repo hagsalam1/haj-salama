@@ -729,8 +729,10 @@
       (function () {
         /* الجرد نفسه «غير مقروء»؟ مفيش أرقام ناقص/سالب/راكد — النص بس. رقم مبني على
            جرد ناقص شكله كامل وبيضلّل. */
+        /* الشرائط بتتحسب من نفس مصدر القايمة اللي تحتها (s.wh). «غير متاح» بس لو
+           القايمة نفسها مش متاحة — مش لما قيمة المخزون المالية غير مقروءة. */
         var v0 = (s.D && s.D.inventory && s.D.inventory.valuation) || null;
-        var unread = !!(v0 && v0.available === false);
+        var unread = !(s.wh && s.wh.ok);
         if (unread) {
           return '<div class="strip">' +
             '<div class="strip-item"><span>الناقص</span><b>غير متاح</b></div>' +
