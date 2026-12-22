@@ -773,8 +773,6 @@
                     for (const sv2 of saleSlots) {
                       const t2 = String(sv2 || '').trim();
                       if (!t2) continue;
-                      /* ليبل «الرصيد بعد X» مش ملاحظة — مرفوض. */
-                      if (/^(ال)?رصيد\s*بعد/.test(t2) || /^بعد\s*[\d.,]+$/.test(t2)) continue;
                       if (known.indexOf(t2) >= 0) continue;
                       if (/^(sale|buy|saleback|buyback|رصيد سابق|True|False)$/i.test(t2)) continue;
                       if (/^\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2}$/.test(t2)) continue;
