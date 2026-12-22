@@ -90,7 +90,16 @@
         period: periodLabel,
         formula: 'صافي المبيعات − تكلفة البضاعة المباعة المسجلة',
         count: c(a.profit ? a.profit.lines : 0),
-        note: a.profit && a.profit.incompleteCost ? 'توجد أصناف بدون تكلفة شراء مسجّلة؛ الربح جزئي.' : 'المصروفات غير مخصومة لعدم تسجيلها في المصدر.'
+        note: (function () {
+          var bits = [];
+          if (a.profit && a.profit.incompleteCost) bits.push('توجد أصناف بدون تكلفة شراء مسجّلة؛ الربح جزئي.');
+          else bits.push('المصروفات غير مخصومة لعدم تسجيلها في المصدر.');
+          try {
+            var cv = (root.HSBI_GET_DATA && root.HSBI_GET_DATA().meta || {}).line_coverage;
+            if (cv && cv.partial) bits.push('تغطية سطور الأصناف ' + cv.pct + '% (' + cv.with_lines + ' من ' + cv.invoices + ' فاتورة) — الربح مبني على تغطية جزئية.');
+          } catch (e) {}
+          return bits.join(' ');
+        })()
       });
     }
     kpis.push({ label: 'الأسعار / هامش ضعيف', display: c(st.ctx.hasData ? a.prices.lowMargin.length : null), tone: 'slate', foot: a.prices.total + ' صنف مسعّر', source: 'قوائم الأسعار', period: periodLabel, formula: 'أصناف هامشها أقل من 10% بين الشراء والبيع', count: c(a.prices.total) });
