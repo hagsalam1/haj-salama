@@ -427,9 +427,27 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       const pick=(arr)=>(Array.isArray(arr)?arr:[]);
       const key=(kind,num,date)=>kind+'|'+String(num)+'|'+String(iso(date)||'');
       const map=new Map(), loose=new Map();
+      /* الملاحظة ممكن تكون في عمود nots، وممكن تكون نص حر في سلوتات الصف
+         (زي 19384: «بعد 20992»). بناخد أول نص حر مش معروف. */
+      const freeText=(h)=>{
+        const own=String(h.notes||'').trim();
+        if(own)return own;
+        const slots=Array.isArray(h.slots)?h.slots:[];
+        const known=[h.date,h.statement,h.type,h.customer_name,h.number].map(x=>String(x==null?'':x).trim()).filter(Boolean);
+        for(const sv of slots){
+          const t=String(sv==null?'':sv).trim();
+          if(!t)continue;
+          if(known.indexOf(t)>=0)continue;
+          if(/^(sale|buy|saleback|buyback|رصيد سابق|رصيد افتتاحي|True|False)$/i.test(t))continue;
+          if(/^\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2}$/.test(t))continue;
+          if(/^\d+([.,]\d+)?$/.test(t))continue;
+          return t;
+        }
+        return '';
+      };
       const put=(h,kind)=>{
         if(!h||h.number==null)return;
-        const nt=String(h.notes||'').trim();
+        const nt=freeText(h);
         if(!nt)return;
         map.set(key(kind,h.number,h.date),nt);
         const lk=kind+'|'+String(h.number);
