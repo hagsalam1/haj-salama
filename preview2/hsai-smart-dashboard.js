@@ -90,7 +90,7 @@
         /* نفس نداء الشاشة بالحرف (HSBI_NET_PROFIT.calc) — مش من كاش المحرك،
            عشان الرقمين ما يختلفوش لو الكاش اتحسب على داتا لسه بتتحمّل. */
         display: (function () {
-          try { var r = root.HSBI_NET_PROFIT && root.HSBI_NET_PROFIT.calc ? root.HSBI_NET_PROFIT.calc() : null; if (r) return m(r.gross); } catch (e) {}
+          try { var r = root.HSBI_NET_PROFIT && root.HSBI_NET_PROFIT.calc ? root.HSBI_NET_PROFIT.calc() : null; if (r && r.gross != null) return m(r.gross); } catch (e) {}
           return m(a.profit && a.profit.allowed ? a.profit.grossProfit : null);
         })(),
         tone: a.profit && a.profit.incompleteCost ? 'amber' : 'green',
