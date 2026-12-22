@@ -95,14 +95,11 @@
         formula: 'صافي المبيعات − تكلفة البضاعة المباعة المسجلة',
         count: c(a.profit ? a.profit.lines : 0),
         note: (function () {
+          /* تغطية التكلفة — مش تغطية سطور المخزون. رقمين مختلفين تمامًا. */
           var bits = [];
-          if (a.profit && a.profit.incompleteCost) bits.push('توجد أصناف بدون تكلفة شراء مسجّلة؛ الربح جزئي.');
-          else bits.push('المصروفات غير مخصومة لعدم تسجيلها في المصدر.');
-          try {
-            var cv = (root.HSBI_GET_DATA && root.HSBI_GET_DATA().meta || {}).line_coverage;
-            if (cv && cv.partial) bits.push('تغطية سطور الأصناف ' + cv.pct + '% (' + cv.with_lines + ' من ' + cv.invoices + ' فاتورة) — الربح مبني على تغطية جزئية.');
-          } catch (e) {}
-          return bits.join(' ');
+          if (a.profit && a.profit.costCoverage != null) bits.push('تغطية التكلفة ' + a.profit.costCoverage + '% · ' + (a.profit.costUnavailable || 0) + ' سطر غير متاح');
+          if (a.profit && a.profit.costTier === 'low') bits.push('الربح مبالغ فيه لأن تكلفة سطور مش محسوبة');
+          return bits.join(' · ');
         })()
       });
     }
