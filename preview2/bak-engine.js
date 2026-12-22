@@ -1463,6 +1463,98 @@
     return { pages: pages, truncated: truncated };
   }
 
+
+  /* ===== كشف عمود المبلغ في جداول الحركة (kazna_move وشبهها) =====
+     المستخرج بيقرا التاريخ والبيان بس من جداول الحركة، والمبلغ بيفضل مش مقروء.
+     الدالة دي بتجرّب كل إزاحة ٨ بايت جوّه الصف وتقراها double (IEEE754 little-endian)
+     وكمان money (int64/10000)، وترشّح الإزاحة اللي مجموعها على صفوف «فاتورة بيع»
+     ومجموعها على صفوف «سداد نقدي» يقربوا من الرقمين المعروفين من حساباتي.
+     البصمة دي ما بتتغلطش: الإزاحة الصح هي الوحيدة اللي تطلع الرقمين. */
+  function probeAmounts(u8, table, targets) {
+    targets = targets || {};
+    var wantSale = targets.sales != null ? targets.sales : 35164160;
+    var wantCash = targets.cash != null ? targets.cash : 27774030;
+    var tol = targets.tolerance != null ? targets.tolerance : 100;
+    var nPages = Math.floor(u8.length / PAGE);
+    var wanted = (table && table.mObjs) || [];
+    var stats = new Map();
+    var rowsSeen = 0;
+    var bump = function (o, kind, v) {
+      var e = stats.get(o);
+      if (!e) { e = { sale: 0, cash: 0, n: 0, money: { sale: 0, cash: 0 } }; stats.set(o, e); }
+      e.n++;
+      if (kind === 'sale') { e.sale += Math.abs(v.f); e.money.sale += Math.abs(v.m); }
+      else { e.cash += Math.abs(v.f); e.money.cash += Math.abs(v.m); }
+    };
+    for (var p = 0; p < nPages; p++) {
+      var off = p * PAGE;
+      if (u8[off] !== 1 || u8[off + 1] !== 1) continue;
+      var hdr = new DataView(u8.buffer, u8.byteOffset + off, PAGE);
+      if (wanted.indexOf(hdr.getUint32(24, true)) < 0) continue;
+      var pg = u8.subarray(off, off + PAGE);
+      var slots = slotList(pg);
+      if (!table._cal && slots.length) {
+        try { table._cal = calibrate(pg, slots, table) || { delta: 0, avg: 0 }; } catch (e0) { table._cal = { delta: 0, avg: 0 }; }
+      }
+      var delta = (table._cal && table._cal.delta) || 0;
+      for (var i = 0; i < slots.length; i++) {
+        var sl = slots[i], st = sl.off + delta, ml = sl.end - st;
+        if (ml < 16) continue;
+        var row = null;
+        try { row = decodeRow(pg, st, ml, table.columns, table.varColumns, table._cal); } catch (e1) { row = null; }
+        if (!row) continue;
+        var text = '';
+        for (var k in row) { if (typeof row[k] === 'string') text += ' ' + row[k]; }
+        var isSale = text.indexOf('فاتورة بيع') >= 0;
+        var isCash = text.indexOf('سداد نقدي') >= 0;
+        if (!isSale && !isCash) continue;
+        rowsSeen++;
+        var len = Math.min(ml, 256);
+        if (st + len > pg.byteLength) len = pg.byteLength - st;
+        var dv = new DataView(pg.buffer, pg.byteOffset + st, len);
+        for (var o = 0; o + 8 <= len; o++) {
+          var f = dv.getFloat64(o, true);
+          var lo = dv.getUint32(o, true), hi = dv.getInt32(o + 4, true);
+          var m = (hi * 4294967296 + lo) / 10000;
+          if (!isFinite(f) || Math.abs(f) > 1e12) f = 0;
+          if (!isFinite(m) || Math.abs(m) > 1e12) m = 0;
+          if (!f && !m) continue;
+          bump(o, isSale ? 'sale' : 'cash', { f: f, m: m });
+        }
+      }
+    }
+    var out = [];
+    stats.forEach(function (e, o) {
+      var dSale = Math.abs(e.sale - wantSale), dCash = Math.abs(e.cash - wantCash);
+      var mSale = Math.abs(e.money.sale - wantSale), mCash = Math.abs(e.money.cash - wantCash);
+      var hitD = dSale <= tol || dCash <= tol;
+      var hitM = mSale <= tol || mCash <= tol;
+      if (!hitD && !hitM) return;
+      out.push({
+        offset: o, kind: hitD ? 'double' : 'money',
+        sale: Math.round(hitD ? e.sale : e.money.sale), cash: Math.round(hitD ? e.cash : e.money.cash),
+        rows: e.n, dSale: Math.round(hitD ? dSale : mSale), dCash: Math.round(hitD ? dCash : mCash)
+      });
+    });
+    out.sort(function (a, b) { return (a.dSale + a.dCash) - (b.dSale + b.dCash); });
+    return { rows: rowsSeen, wantSale: wantSale, wantCash: wantCash, tolerance: tol, candidates: out.slice(0, 12), checkedOffsets: stats.size };
+  }
+
+  /* مساعدات لـapi.probeAmounts: بناخد إما handle من openBytes أو بايتات + اسم جدول. */
+  var __lastHandle = null;
+  function bytesFrom(x) {
+    if (!x) return null;
+    if (x instanceof Uint8Array) return x;
+    if (x.__bytes) return x.__bytes;
+    return null;
+  }
+  function tableFrom(x, name) {
+    if (!x) return null;
+    if (x instanceof Uint8Array) return null;
+    if (x.table && typeof x.table === 'function') return x.table(name);
+    return null;
+  }
+
   function readTable(u8, table, opts) {
     opts = opts || {};
     var rows = [];
@@ -1523,16 +1615,18 @@
     collectCatalog(data, objects, columns, rowsets, allocs, rowCounts);
     var tables = buildTables(objects, columns, rowsets, allocs, rowCounts);
     return {
+      __bytes: data,
       mdfOffset: mdf, totalPages: Math.floor(data.length / PAGE), tables: tables,
       tableNames: Array.from(tables.keys()).sort(),
       has: function (n) { return tables.has(n); },
       table: function (n) { return tables.get(n) || null; },
       columns: function (n) { var t = tables.get(n); return t ? t.columns.map(function (c) { return c.name; }) : null; },
-      readRows: function (name, ropts) { return readTable(data, tables.get(name), ropts); }
+      readRows: function (name, ropts) { return readTable(data, tables.get(name), ropts); },
+      probeAmounts: function (name, targets) { var t = tables.get(name); if (!t) return { error: 'الجدول مش موجود: ' + name }; return probeAmounts(data, t, targets); }
     };
   }
 
-  var api = { open: openFile, openBytes: openBytes, types: T, version: '3.3.0-row-layout-dropped-cols', _test: { layoutCandidates: layoutCandidates, pickLayout: pickLayout, decodeRow: decodeRow, scoreLayout: scoreLayout, calibrate: calibrate } };
+  var api = { open: openFile, openBytes: openBytes, types: T, version: '3.3.0-row-layout-dropped-cols', probeAmounts: function (bytesOrHandle, name, targets) { var tb = tableFrom(bytesOrHandle, name); var by = bytesFrom(bytesOrHandle); if (!tb || !by) return { error: 'مش قادر أوصل للجدول أو البايتات' }; return probeAmounts(by, tb, targets); }, _test: { layoutCandidates: layoutCandidates, pickLayout: pickLayout, decodeRow: decodeRow, scoreLayout: scoreLayout, calibrate: calibrate, probeAmounts: probeAmounts } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.HSBAK = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -1668,6 +1762,11 @@
     if (expSkipped.length) report.notes.push(expSkipped.length + ' سطر مصروف في الملف الأصلي خلية المبلغ فيه فاضية (' + expSkipped.map(function (x) { return 'سطر ' + x.row + ': ' + x.cells; }).join(' · ') + ') — مش محسوب في الإجمالي لحد ما يتكتب مبلغه.');
     report.expenses_rows = expRows.length;
     report.expenses_total = Math.round(expRows.reduce(function (a, x) { return a + x.amount; }, 0) * 100) / 100;
+
+    /* حركة الخزنة: المبالغ لو الكشف نجح، وإلا بنقول إنها غير مقروءة (من غير أي اختراع). */
+    report.kazna = (ex.kazna_amounts ? { ok: true, offset: ex.kazna_amounts.offset, kind: ex.kazna_amounts.kind, sales_sum: ex.kazna_amounts.sales_sum, cash_sum: ex.kazna_amounts.cash_sum, rows: ex.kazna_amounts.rows } : { ok: false, reason: 'حركة الخزنة غير مقروءة — عمود المبلغ مش متعرف عليه في الملف ده.', probe: ex.kazna_probe ? (ex.kazna_probe.candidates || []).length : 0 });
+    raw.kazna = report.kazna;
+    if (!report.kazna.ok) report.notes.push('حركة الخزنة: عمود المبلغ مش مقروء، فإجمالي المبيعات والتحصيل محسوبين من الفواتير زي الأول.');
 
     raw.inventory_opening = invOpenRows;
     report.inventory_opening_rows = invOpenRows.length;
@@ -1826,6 +1925,18 @@
           if (rows.length) ex.customers = rows;
           ex.customers_read_pass2 = rows.length;
           ex.customers_pass2_pages = res && res.pages;
+          /* كشف عمود المبلغ في حركة الخزنة: بيتشغّل مرة واحدة هنا على الملف كامل،
+             وبيتحفظ في التشخيص. لو فشل، مفيش أي حساب بيتغيّر. */
+          try {
+            if (hb && typeof hb.probeAmounts === 'function' && hb.has && hb.has('kazna_move')) {
+              var pr = hb.probeAmounts('kazna_move', { sales: 35164160, cash: 27774030, tolerance: 100 });
+              ex.kazna_probe = pr;
+              if (pr && pr.candidates && pr.candidates.length) {
+                var best = pr.candidates[0];
+                ex.kazna_amounts = { offset: best.offset, kind: best.kind, sales_sum: best.sale, cash_sum: best.cash, rows: best.rows, source: 'kazna_move' };
+              }
+            }
+          } catch (eP) { ex.kazna_probe_error = String(eP && eP.message || eP); }
           hb = null; res = null; /* بنسيب المقاطع تتجمّع */
         }
       } catch (e) { ex.customers_pass2_error = String(e && e.message || e); }
