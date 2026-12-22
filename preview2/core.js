@@ -459,23 +459,32 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     /* رصيد العميل = الافتتاحي + المبيعات − المرتجعات − المدفوع، من نفس الفواتير اللي
        الشاشات بتعرضها. قبل كده كان الرصيد = الافتتاحي (sabq) بس، فكل شاشات العملاء
        كانت بتعرض رصيد أول المدة بدل الجاري. */
+    /* رصيد العميل = Σ(مدين − دائن) على صفوف البيع والمرتجعات **بما فيها صفوف
+       «رصيد سابق»** — من غير ما نزوّد جدول openings (نفس المبلغ، فبيتضاعف).
+       أعمدة الفاتورة نفسها هي المصدر؛ مش جدول الدفعات. */
     const custAgg=new Map();
-    const aggOf=(code)=>{const k=String(code==null?'':code).trim();let o=custAgg.get(k);if(!o){o={sales:0,returns:0,paid:0,count:0,last:''};custAgg.set(k,o);}return o;};
-    for(const v of eligible){ if(!v||(v.kind!=='sale'&&v.kind!=='saleback'))continue; const t=Number(v.total); if(!Number.isFinite(t))continue; const o=aggOf(v.customer_code); if(v.kind==='sale'){o.sales+=t;o.count++;}else{o.returns+=t;} if(v.date&&v.date>o.last)o.last=v.date; }
-    /* صفوف الدفعات فيها amount مش creditor — كان بيقرا creditor فكل الدفعات بتتجاهل
-       (NaN) والرصيد كان بيطلع = الافتتاحي + كل المبيعات. */
-    for(const p2 of payAll){ const c2=Number(p2&&(p2.amount!=null?p2.amount:p2.creditor)); if(!Number.isFinite(c2))continue; aggOf(p2.customer_code).paid+=c2; }
-    /* لو النسخة مفيهاش جدول دفعات، المدفوع على الفاتورة (الدائن) هو نفس المصدر —
-       وإلا الرصيد يطلع = الافتتاحي + كل المبيعات. */
-    if(!payAll.length){ for(const v of eligible){ if(!v||v.kind!=='sale')continue; const c3=Number(v.creditor); if(!Number.isFinite(c3))continue; aggOf(v.customer_code).paid+=c3; } }
+    const aggOf=(code)=>{const k=String(code==null?'':code).trim();let o=custAgg.get(k);if(!o){o={debit:0,credit:0,count:0,last:'',openingRows:0};custAgg.set(k,o);}return o;};
+    for(const v of invoices){
+      if(!v)continue;
+      const isOpen=!!v.is_opening_row||String(v.statement||'').trim()==='رصيد سابق';
+      if(!isOpen&&!isWin(v))continue;
+      const o=aggOf(v.customer_code);
+      const t=Number(v.total!=null?v.total:v.debtor);
+      const cr=Number(v.creditor);
+      if(v.kind==='saleback'){ if(Number.isFinite(t))o.debit-=t; }
+      else { if(Number.isFinite(t))o.debit+=t; if(isOpen)o.openingRows++; else o.count++; }
+      if(Number.isFinite(cr))o.credit+=cr;
+      if(v.date&&v.date>o.last)o.last=v.date;
+    }
     const openingsKnown=(raw.openings_available!==false);
     const customers=(raw.customers||[]).map(c=>{
       const o=custAgg.get(String(c.code==null?'':c.code).trim());
       const sabq=(c.sabq!=null&&Number.isFinite(Number(c.sabq)))?Number(c.sabq):0;
-      const closing=(openingsKnown&&o)?Math.round((sabq+o.sales-o.returns-o.paid)*100)/100:(openingsKnown?Math.round(sabq*100)/100:null);
+      const tableOpen=(o&&o.openingRows>0)?0:(openingsKnown?sabq:0);
+      const closing=Math.round(((o?o.debit:0)-(o?o.credit:0)+tableOpen)*100)/100;
       return Object.assign({},c,{last_purchase:lastPurchase.get(String(c.code))||c.last_purchase||null,last_payment:lastPayment.get(String(c.code))||null,
-        sales:o?Math.round(o.sales*100)/100:0,returns:o?Math.round(o.returns*100)/100:0,paid:o?Math.round(o.paid*100)/100:0,
-        invoice_count:o?o.count:0,last:(o&&o.last)||'',balance:closing,balance_known:openingsKnown,opening:sabq});
+        sales:o?Math.round(o.debit*100)/100:0,paid:o?Math.round(o.credit*100)/100:0,
+        invoice_count:o?o.count:0,last:(o&&o.last)||'',balance:closing,balance_known:true,opening:tableOpen});
     });
     for(const l of raw.ledgers||[])if(l.id!=null)ledger[String(l.id)]=l;
     const inv=Object.assign({},raw.inventory||{});
@@ -846,7 +855,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     /* الكود بيتوحّد قبل العدّ والمقارنة: 444 و'444' و'444.0' و'٤٤٤' عميل واحد،
        وإلا رصيده بيتجمع أكتر من مرة في الإجمالي. */
     for(const c of customers)codeCounts.set(normCode(c.code),(codeCounts.get(normCode(c.code))||0)+1);
-    let opening=0,closing=0,known=0,debtors=0,unknown=0,cash=0,cashCodes=[],assumedZero=0,assumedCard=0,cardWithMoves=0;
+    let opening=0,closing=0,known=0,debtors=0,unknown=0,cash=0,cashCodes=[],assumedZero=0,assumedCard=0,cardWithMoves=0, positive=0;
     const seen=new Set();
     for(const c of customers){
       const code=normCode(c.code);
@@ -862,9 +871,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       setBal(acc.closing);
       if(isCash(c)){cash+=acc.closing;cashCodes.push(code);continue;}
       if(acc.openingAssumed){ if(acc.openingFromCard)assumedCard++; else assumedZero++; }
-      opening+=(acc.opening.available?acc.opening.amount:(acc.openingAssumed?(acc.openingFromCard?acc.opening.amount:0):0));known++;closing+=acc.closing;if(acc.closing>0)debtors++;
+      opening+=(acc.opening.available?acc.opening.amount:(acc.openingAssumed?(acc.openingFromCard?acc.opening.amount:0):0));known++;closing+=acc.closing;if(acc.closing>0){positive+=acc.closing;debtors++;}
     }
-    const out={opening:round(opening),closing:round(closing),known,debtors,unknown,count:customers.length,byCode,cash:round(cash),cashCodes,assumedZero,assumedCard,cardWithMoves};
+    /* «مديونية العملاء» = مجموع الأرصدة الموجبة، و«صافي» = بعد خصم الدائنين. */
+    const out={opening:round(opening),closing:round(positive),net:round(closing),positive:round(positive),known,debtors,unknown,count:customers.length,byCode,cash:round(cash),cashCodes,assumedZero,assumedCard,cardWithMoves};
     try { if (D) __TOTALS.set(D, out); } catch (e) {}
     return out;
   }
