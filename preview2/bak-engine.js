@@ -1640,18 +1640,26 @@
     var invOpenRows = (L.opening || []).map(function (r) {
       if (!r) return null;
       var amt = n(r.total); if (amt == null) { var q = n(r.qty), p = n(r.price); if (q != null && p != null) amt = q * p; }
-      return { item_code: code(r.item_code), item_name: r.item_name || '', qty: n(r.qty), price: n(r.price), amount: amt == null ? null : Math.round(amt * 100) / 100 };
+      return { item_code: code(r.item_code), item_name: r.item_name || '', qty: n(Number(r.qty_base) > 0 ? r.qty_base : r.qty), price: n(r.price), amount: amt == null ? null : Math.round(amt * 100) / 100 };
     }).filter(Boolean);
     /* المصروفات: من جدول expenses2 (كل صف: [الرقم، المبلغ، التاريخ، الفرع]) */
     var expSkipped = [];
     var expRows = (function () {
       var t = (ex.tables && ex.tables.expenses2) || ex.expenses || [];
+      /* المستخرج ما بيجيبش أسماء أعمدة (الصفوف مصفوفات)، فبنتحقق من شكل كل خلية بدل
+         ما نثق في الترتيب: المبلغ لازم يبقى رقم، والتاريخ لازم يبان تاريخ.
+         لو خلية المبلغ فيها تاريخ بدل رقم، يبقى السطر ناقص المبلغ وبيتسجل، مش بيتشال. */
+      var isDate = function (v) { return /^\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2}/.test(String(v == null ? '' : v).trim()); };
       return (Array.isArray(t) ? t : []).map(function (r, idx) {
         if (!r) return null;
-        var arr = Array.isArray(r) ? r : [r.id, r.amount != null ? r.amount : r.value, r.date, r.branch];
-        var amt = n(arr[1]);
-        if (amt == null) { expSkipped.push({ row: idx + 1, cells: arr.map(function (c) { return String(c == null ? '' : c).trim(); }).join(' | ') }); return null; }
-        return { id: code(arr[0]), amount: Math.round(amt * 100) / 100, date: String(arr[2] || '').trim(), branch: code(arr[3]) };
+        var arr = Array.isArray(r) ? r.slice() : [r.id, r.amount != null ? r.amount : r.value, r.date, r.branch];
+        var cells = arr.map(function (c) { return String(c == null ? '' : c).trim(); });
+        var amtCell = cells[1] == null ? '' : cells[1];
+        var amt = (!isDate(amtCell) && amtCell !== '') ? n(amtCell.replace(/,/g, '')) : null;
+        if (amt == null) { expSkipped.push({ row: idx + 1, cells: cells.join(' | ') }); return null; }
+        var dateCell = isDate(cells[2]) ? cells[2] : (isDate(amtCell) ? amtCell : '');
+        var branchCell = cells.length > 3 ? cells[cells.length - 1] : '';
+        return { id: code(cells[0]), amount: Math.round(amt * 100) / 100, date: dateCell, branch: isDate(branchCell) ? '' : code(branchCell) };
       }).filter(Boolean);
     })();
     raw.expenses = expRows;
