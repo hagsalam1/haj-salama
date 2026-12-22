@@ -570,6 +570,25 @@
       return true;
     });
     var saleInv = s.invoices.filter(function (v) { return v && (v.kind === 'sale' || v.kind === 'saleback'); });
+    /* عدّاد «فاتورة بيع» = نفس تعريف اللوحة الذكية بالحرف: بدون صفوف «سداد نقدي»،
+       بدون صفوف أول المدة، وبدون اللي بعد تاريخ النسخة. الصفوف دي بتفضل ظاهرة
+       في القايمة (الفلوس متضيعش) لكنها مش فواتير. */
+    var cutoff = String((s.meta && s.meta.period_to) || '').trim();
+    function isCashSettleRow(v) { return !!v && v.kind === 'sale' && String(v.statement || '').trim() === 'سداد نقدي'; }
+    var isOpenRow = function (v) {
+      if (!v) return false;
+      if (window.HSAI_ACCOUNTING && typeof window.HSAI_ACCOUNTING.isOpeningRow === 'function') {
+        try { if (window.HSAI_ACCOUNTING.isOpeningRow(v)) return true; } catch (e) {}
+      }
+      return !!v.is_opening_row;
+    };
+    var realInvCount = saleInv.filter(function (v) {
+      if (v.kind !== 'sale') return false;
+      if (isCashSettleRow(v)) return false;
+      if (isOpenRow(v)) return false;
+      if (cutoff && String(v.date || '') > cutoff) return false;
+      return true;
+    }).length;
     var invRows = saleInv.filter(function (v) {
       if (!v) return false;
       if (q && !matchQ(q, [v.customer_name, v.customer_code, v.number, v.statement])) return false;
@@ -599,7 +618,7 @@
       })() +
       '<div class="segmented">' +
         '<button type="button" class="seg-btn' + (state.salesMode === 'customers' ? ' active' : '') + '" data-sm="customers">العملاء (' + s.customers.length + ')</button>' +
-        '<button type="button" class="seg-btn' + (state.salesMode === 'invoices' ? ' active' : '') + '" data-sm="invoices">الفواتير (' + saleInv.length + ')</button>' +
+        '<button type="button" class="seg-btn' + (state.salesMode === 'invoices' ? ' active' : '') + '" data-sm="invoices">فاتورة بيع (' + realInvCount + ')</button>' +
       '</div>' +
       '<div class="search">' + ICONS.search + '<input type="search" id="salesQ" value="' + esc(state.salesQ) + '" placeholder="' + (state.salesMode === 'customers' ? 'ابحث باسم العميل أو الكود...' : 'ابحث برقم الفاتورة أو اسم العميل...') + '"></div>' +
       '<div class="chips">' +
@@ -624,10 +643,12 @@
           }).join('') + '</div>' : '<div class="empty">' + (s.has ? 'لا يوجد عملاء مطابقون.' : 'لا توجد بيانات عملاء محمّلة بعد.') + '</div>')
         : (invRows.length ? '<div class="list">' + invRows.slice(0, 50).map(function (v) {
             var isRet = v.kind === 'saleback';
-            return '<button type="button" class="item-row" data-inv="' + esc(v.number || '') + '" data-inv-kind="' + esc(v.kind || 'sale') + '">' +
-              '<div class="item-main"><div class="item-title">فاتورة ' + esc(v.number || '') + ' ' + (isRet ? '<span class="tag tag-ret">مرتجع</span>' : '<span class="tag tag-info">بيع</span>') + ((function () { var st = String(v.statement || '').trim(); return (st && !/^فاتورة (بيع|شراء) رقم/.test(st)) ? ' <span class="tag tag-warn" title="' + esc(st) + '">ملاحظة</span>' : ''; })()) + '</div>' +
+            var isCash = isCashSettleRow(v);
+            /* صف «سداد نقدي» فلوس محصّلة مش فاتورة: بادج مختلف عن «بيع» وعن «ملاحظة». */
+            return '<button type="button" class="item-row' + (isCash ? ' row-cash' : '') + '" data-inv="' + esc(v.number || '') + '" data-inv-kind="' + esc(v.kind || 'sale') + '">' +
+              '<div class="item-main"><div class="item-title">' + (isCash ? 'سداد نقدي' : ('فاتورة ' + esc(v.number || ''))) + ' ' + (isCash ? '<span class="tag tag-cash">سداد</span>' : (isRet ? '<span class="tag tag-ret">مرتجع</span>' : '<span class="tag tag-info">بيع</span>')) + ((function () { var st = String(v.statement || '').trim(); return (!isCash && st && !/^فاتورة (بيع|شراء) رقم/.test(st)) ? ' <span class="tag tag-warn" title="' + esc(st) + '">ملاحظة</span>' : ''; })()) + '</div>' +
               '<div class="item-sub">' + esc(v.customer_name || v.customer_code || '') + ' · ' + esc(v.date || '—') + '</div></div>' +
-              '<div class="item-val">' + num(v.debtor != null ? v.debtor : v.total) + '<small>مدفوع ' + money(v.creditor) + '</small></div>' +
+              '<div class="item-val">' + (isCash ? money(v.creditor) : num(v.debtor != null ? v.debtor : v.total)) + '<small>' + (isCash ? 'سداد نقدي' : ('مدفوع ' + money(v.creditor))) + '</small></div>' +
             '</button>';
           }).join('') + '</div>' : '<div class="empty">' + (s.has ? 'لا توجد فواتير مطابقة.' : 'لا توجد فواتير محمّلة بعد.') + '</div>'));
 
