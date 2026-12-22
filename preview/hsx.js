@@ -407,7 +407,10 @@
       '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>افتح نسخة من الجهاز</h2></div>' +
       '<div class="upload-box"><strong>ملف النسخة (JSON)</strong>الملف اللي بيطلع من زر «نزّل نسخة» تحت، أو أي نسخة اتحفظت من نفس المنصة.' +
       '<label class="chip" style="display:inline-block;margin-top:10px;cursor:pointer">اختار ملف النسخة<input type="file" id="hsxUpInput" accept=".json,application/json" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden"></label>' +
-      '<div id="hsxUpName" class="hint" style="margin-top:6px">مفيش ملف مختار</div></div>' +
+      '<div id="hsxUpName" class="hint" style="margin-top:6px">مفيش ملف مختار</div>' +
+      '<div id="hsxUpBarWrap" hidden style="margin-top:10px">' +
+      '<div style="height:8px;background:#334155;border-radius:4px;overflow:hidden"><div id="hsxUpFill" style="height:100%;width:0;background:#10b981;transition:width .2s"></div></div>' +
+      '<div id="hsxUpPct" class="hint" style="margin-top:4px">0%</div></div></div>' +
       '<div id="hsxUpMsg" class="note" style="margin-top:10px" hidden></div></div>' +
       '<div class="card"><div class="sec-head"><h2>نزّل نسخة</h2></div>' +
       '<p class="hint">بينزّل جداول النسخة النشطة زي ما هي، من غير أي تعديل على الأرقام. نفس الملف بيتقرأ تاني من الشاشة اللي فوق.</p>' +
@@ -416,10 +419,21 @@
     var inp = $('hsxUpInput'), msg = $('hsxUpMsg'), dl = $('hsxDl');
     function readBak(file) {
       say('بيقرأ ملف النسخة… ده بياخد وقت على الملفات الكبيرة (ممكن دقايق).');
+      var barWrap = $('hsxUpBarWrap'), fill = $('hsxUpFill'), pct = $('hsxUpPct');
+      if (barWrap) barWrap.hidden = false;
+      var last = 0;
+      function progress(p, phase) {
+        var v = Math.max(0, Math.min(1, Number(p) || 0));
+        if (v - last < 0.01 && v < 1) return;
+        last = v;
+        if (fill) fill.style.width = Math.round(v * 100) + '%';
+        if (pct) pct.textContent = Math.round(v * 100) + '%' + (phase ? ' — ' + phase : '') + ' — ' + file.name;
+      }
+      progress(0, 'بيفتح الملف');
       var done = false;
       function go() {
         if (done) return; done = true;
-        Promise.resolve(root.HSBI_BAK_INGEST(file)).then(function (out) {
+        Promise.resolve(root.HSBI_BAK_INGEST(file, progress)).then(function (out) {
           var raw = out.raw, rep = out.report;
           var nd = root.HSBI_DATASET.shape(raw, { filename: file.name });
           nd._raw = raw;
@@ -438,9 +452,19 @@
             var host = v.querySelector('.card');
             if (host && host.parentNode) host.parentNode.insertBefore(card, host.nextSibling);
           }
+          var ex = (out.extraction || {});
+          var discovered = ex.totalTables != null ? ex.totalTables : NA;
+          var extracted = ex.nonEmptyTables != null ? ex.nonEmptyTables : NA;
+          var trunc = Array.isArray(ex.truncatedTables) ? ex.truncatedTables.length : 0;
+          var completePct = (typeof discovered === 'number' && discovered > 0 && typeof extracted === 'number')
+            ? Math.round((extracted / discovered) * 100) + '%'
+            : (ex.extractionComplete === true ? '100%' : NA);
           var rows = [
             ['المصدر النشط', 'ملف .bak — ' + file.name],
-            ['جداول الملف', rep.tables],
+            ['جداول مكتشفة', discovered],
+            ['جداول مستخرجة', extracted],
+            ['جداول مقتطعة', trunc],
+            ['نسبة الاكتمال', completePct],
             ['رؤوس الفواتير', rep.invoices],
             ['سطور الفواتير', rep.lines],
             ['العملاء', rep.customers],
@@ -456,9 +480,11 @@
             rows.map(function (r) { return '<div class="ledger-row"><span>' + esc(r[0]) + '</span><b>' + (r[1] === null || r[1] === undefined || r[1] === '' ? NA : esc(r[1])) + '</b></div>'; }).join('') +
             '</div>' + (rep.missing && rep.missing.length ? '<div class="note note-warn" style="margin-top:8px">' + rep.missing.map(esc).join('<br>') + '</div>' : '') +
             '<p class="hint" style="margin-top:8px">' + esc((rep.notes || []).join(' ')) + '</p>';
+          progress(1, 'خلص');
           say('النسخة اتفتحت من ' + file.name + '. راجع الأرقام فوق وفي شاشة التشخيص.');
           renderUpload();
         }).catch(function (e) {
+          if (barWrap) barWrap.hidden = true;
           say('مش قادر يقرأ الملف: ' + (e && e.message || e), 'warn');
         });
       }
