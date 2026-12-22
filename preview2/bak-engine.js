@@ -1643,17 +1643,21 @@
       return { item_code: code(r.item_code), item_name: r.item_name || '', qty: n(r.qty), price: n(r.price), amount: amt == null ? null : Math.round(amt * 100) / 100 };
     }).filter(Boolean);
     /* المصروفات: من جدول expenses2 (كل صف: [الرقم، المبلغ، التاريخ، الفرع]) */
+    var expSkipped = [];
     var expRows = (function () {
       var t = (ex.tables && ex.tables.expenses2) || ex.expenses || [];
-      return (Array.isArray(t) ? t : []).map(function (r) {
+      return (Array.isArray(t) ? t : []).map(function (r, idx) {
         if (!r) return null;
         var arr = Array.isArray(r) ? r : [r.id, r.amount != null ? r.amount : r.value, r.date, r.branch];
         var amt = n(arr[1]);
-        if (amt == null) return null;
+        if (amt == null) { expSkipped.push({ row: idx + 1, cells: arr.map(function (c) { return String(c == null ? '' : c).trim(); }).join(' | ') }); return null; }
         return { id: code(arr[0]), amount: Math.round(amt * 100) / 100, date: String(arr[2] || '').trim(), branch: code(arr[3]) };
       }).filter(Boolean);
     })();
     raw.expenses = expRows;
+    raw.expenses_skipped = expSkipped;
+    report.expenses_skipped = expSkipped.length;
+    if (expSkipped.length) report.notes.push(expSkipped.length + ' سطر مصروف في الملف الأصلي خلية المبلغ فيه فاضية (' + expSkipped.map(function (x) { return 'سطر ' + x.row + ': ' + x.cells; }).join(' · ') + ') — مش محسوب في الإجمالي لحد ما يتكتب مبلغه.');
     report.expenses_rows = expRows.length;
     report.expenses_total = Math.round(expRows.reduce(function (a, x) { return a + x.amount; }, 0) * 100) / 100;
 
