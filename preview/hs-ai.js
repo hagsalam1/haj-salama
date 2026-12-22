@@ -285,12 +285,14 @@
       if (!k) return;
       var m = moveByCode.get(k);
       if (!m) { m = { sales: 0, returns: 0, invPaid: 0, receipts: 0, count: 0, lastDate: '', firstDate: '', debit: 0, credit: 0 }; moveByCode.set(k, m); }
-      var d = num(v.debtor != null ? v.debtor : (v.kind === 'sale' ? v.total : 0));
-      var cr = num(v.creditor != null ? v.creditor : (v.kind === 'saleback' ? v.total : 0));
+      /* قاعدة المنصة: ممنوع استبدال debtor بـ total. لو المدين مش مسجّل يبقى غير متاح. */
+      var d = v.debtor != null ? num(v.debtor) : null;
+      var cr = v.creditor != null ? num(v.creditor) : null;
+      if (d == null || cr == null) { m.incomplete = true; return; }
       m.debit += d;
       m.credit += cr;
       if (v.kind === 'sale') { m.sales += d; m.invPaid += cr; m.count++; }
-      else { m.returns += cr || num(v.total); }
+      else { m.returns += cr; }
       if (v.date) {
         if (!m.lastDate || v.date > m.lastDate) m.lastDate = v.date;
         if (!m.firstDate || v.date < m.firstDate) m.firstDate = v.date;
@@ -311,7 +313,7 @@
 
     var rows = [];
     var seen = new Set();
-    var totalClosing = 0, totalOpening = 0, debtorsCount = 0, creditCount = 0, unknownCount = 0;
+    var totalClosing = 0, totalOpening = 0, debtorsCount = 0, creditCount = 0, unknownCount = 0, completeCount = 0;
 
     (ctx.customers || []).forEach(function (c) {
       var code = normCode(c && c.code);
@@ -328,14 +330,16 @@
           if (acc && acc.closing != null) { closing = round2(acc.closing); complete = true; }
         } catch (e) {}
       }
+      /* قاعدة المنصة: الرصيد الجاري (closing) بييجي من HSBI_ACCOUNTS بس.
+         ممنوع نحسبه هنا بنفسنا؛ ولو المنصة رجّعت null يبقى «غير متاح». */
       if (!complete && codeCounts.get(code) === 1 && openByCode.has(code) && !dupOpen.has(code) && openByCode.get(code) != null) {
         opening = round2(openByCode.get(code));
-        closing = round2(opening + m.debit - m.credit);
-        complete = true;
       }
 
       if (!isCash) {
+        if (m.incomplete) complete = false;
         if (complete && closing != null) {
+          completeCount++;
           totalOpening += opening || 0;
           totalClosing += closing;
           if (closing > 0.01) debtorsCount++;
@@ -368,7 +372,11 @@
     return {
       rows: rows,
       totalOpening: round2(totalOpening),
-      totalClosing: round2(totalClosing),
+      /* الرقم الإجمالي بيبقى «غير متاح» لو مفيش ولا عميل رصيده معروف،
+         و«جزئي» لو فيه عملاء رصيدهم غير متاح — مش بنكمّل الناقص بصفر. */
+      totalClosing: completeCount ? round2(totalClosing) : null,
+      completeCount: completeCount,
+      partial: unknownCount > 0,
       debtorsCount: debtorsCount,
       creditCount: creditCount,
       unknownCount: unknownCount
@@ -555,6 +563,8 @@
       total: nonCash.length,
       totalOpening: ledgers.totalOpening,
       totalClosing: ledgers.totalClosing,
+      partial: !!ledgers.partial,
+      completeCount: ledgers.completeCount,
       debtorsCount: ledgers.debtorsCount,
       creditCount: ledgers.creditCount,
       unknownCount: ledgers.unknownCount,
@@ -1006,7 +1016,7 @@
         ['صافي المبيعات', m(a.sales.netSales)],
         ['إجمالي التحصيلات', m(a.sales.totalCollected)],
         ['نسبة التحصيل', a.sales.collectionRatio != null ? (a.sales.collectionRatio + '%') : 'غير متاح'],
-        ['إجمالي مديونيات العملاء', m(a.customers.totalClosing)],
+        ['إجمالي مديونيات العملاء', a.customers.totalClosing == null ? 'غير متاح' : m(a.customers.totalClosing)],
         ['مستحق للموردين (علينا)', m(a.suppliers.totalDue)],
         ['مجمل الربح', a.profit && a.profit.allowed && a.profit.grossProfit != null ? (m(a.profit.grossProfit) + (a.profit.incompleteCost ? ' (غير مكتمل)' : '')) : 'غير متاح'],
         ['الأصناف الناقصة', c(a.inventory.available ? a.inventory.missing.length : null)],
@@ -1183,7 +1193,7 @@
         answer = 'ملخص حالة الشركة:\n' +
           '• إجمالي المبيعات: ' + m(a.sales.salesTotal) + ' (' + c(a.sales.saleCount) + ' فاتورة)\n' +
           '• التحصيلات: ' + m(a.sales.totalCollected) + (a.sales.collectionRatio != null ? (' (' + a.sales.collectionRatio + '%)') : '') + '\n' +
-          '• مديونيات العملاء: ' + m(a.customers.totalClosing) + ' (' + c(a.customers.debtorsCount) + ' عميل مدين)\n' +
+          '• مديونيات العملاء: ' + (a.customers.totalClosing == null ? 'غير متاح' : m(a.customers.totalClosing)) + ' (' + c(a.customers.debtorsCount) + ' عميل مدين)\n' +
           '• مستحق للموردين: ' + m(a.suppliers.totalDue) + '\n' +
           '• المخزون: ناقص ' + c(a.inventory.available ? a.inventory.missing.length : null) + ' · سالب ' + c(a.inventory.available ? a.inventory.negative.length : null) + ' · راكد ' + c(a.inventory.available ? a.inventory.stale.length : null) + '\n' +
           '• التنبيهات النشطة: ' + c(state.anomalies.length) + '.';
@@ -1413,7 +1423,7 @@
     var kpis = [
       { label: 'إجمالي المبيعات', display: m(st.ctx.hasData ? a.sales.salesTotal : null), tone: 'blue', foot: a.sales.saleCount + ' فاتورة', source: 'الفواتير (sale)', period: periodLabel, formula: 'مجموع المدين/الإجمالي لفواتير البيع', count: c(a.sales.saleCount) },
       { label: 'إجمالي التحصيلات', display: m(st.ctx.hasData ? a.sales.totalCollected : null), tone: 'green', foot: a.sales.collectionRatio != null ? ('نسبة التحصيل ' + a.sales.collectionRatio + '%') : 'سداد + إيصالات', source: 'الفواتير + التحصيلات المستقلة', period: periodLabel, formula: 'المدفوع داخل الفواتير + التحصيلات المستقلة', count: c(st.ctx.payments.length) },
-      { label: 'مديونيات العملاء', display: m(st.ctx.hasData ? a.customers.totalClosing : null), tone: 'red', foot: a.customers.debtorsCount + ' عميل مدين', source: 'دفتر العملاء (HSAI_ACCOUNTING)', period: periodLabel, formula: 'أول المدة + الحركات المدينة − الحركات الدائنة', count: c(a.customers.total), note: a.customers.unknownCount ? (a.customers.unknownCount + ' عميل غير مكتمل البيانات') : '' },
+      { label: 'مديونيات العملاء', display: m(st.ctx.hasData ? a.customers.totalClosing : null), tone: 'red', foot: a.customers.debtorsCount + ' عميل مدين', source: 'دفتر العملاء (HSAI_ACCOUNTING)', period: periodLabel, formula: 'أول المدة + الحركات المدينة − الحركات الدائنة', count: c(a.customers.total), note: a.customers.partial ? (a.customers.unknownCount + ' عميل رصيده غير متاح' + (a.customers.completeCount ? ' — الرقم جزئي' : ' — الرقم غير متاح')) : '' },
       { label: 'مستحق للموردين', display: m(st.ctx.hasData ? a.suppliers.totalDue : null), tone: 'amber', foot: a.suppliers.rows.length + ' مورد', source: 'حسابات الموردين (HSBI_SUPPLIERS)', period: periodLabel, formula: 'أول المدة + المشتريات − المدفوع', count: c(a.suppliers.rows.length), note: a.suppliers.missingOpening ? (a.suppliers.missingOpening + ' مورد بدون رصيد أول المدة') : '' },
       { label: 'العملاء المتوقفون', display: c(st.ctx.hasData ? a.customers.stoppedCount : null), tone: 'purple', foot: 'أكثر من 45 يومًا', source: 'تواريخ فواتير العملاء', period: 'حتى ' + (a.sales.refDate || '—'), formula: 'عملاء غير نقديين بدون فاتورة منذ > 45 يومًا', count: c(a.customers.total) },
       { label: 'أصناف ناقصة / سالبة', display: c(a.inventory.available ? (a.inventory.missing.length + a.inventory.negative.length) : null), tone: 'teal', foot: a.inventory.available ? ('سالب: ' + a.inventory.negative.length) : 'غير متاح', source: 'حركة المخزون (HSBI_WAREHOUSE)', period: a.inventory.ref || periodLabel, formula: 'الأصناف عند الصفر/الحد الأدنى + الرصيد السالب', count: c(a.inventory.totalItems), note: a.inventory.valueNote }
