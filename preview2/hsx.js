@@ -267,6 +267,11 @@
       '<div class="ledger-box"><div class="ledger-row"><span>إجمالي الفاتورة</span><b>' + money(v.total) + '</b></div>' +
       '<div class="ledger-row"><span>المدفوع</span><b class="c-ok">' + money(v.creditor) + '</b></div>' +
       '<div class="ledger-row"><span>المتبقي</span><b class="c-bad">' + money(num(v.total) !== null && num(v.creditor) !== null ? num(v.total) - num(v.creditor) : null) + '</b></div></div>' +
+      (function () {
+        var st = String(v.statement || v.type_label || '').trim();
+        if (!st || /^فاتورة (بيع|شراء) رقم/.test(st)) return '';
+        return '<div class="note" style="margin-top:10px;white-space:normal"><b>بيان الفاتورة:</b> ' + esc(st) + '</div>';
+      })() +
       (lines.length ? '<div class="list" style="margin-top:12px">' + lines.map(function (l) {
         return '<div class="item-row"><div class="item-main"><div class="item-title">' + esc(l.item_name || l.item_code) + '</div>' +
           '<div class="item-sub">' + money(l.qty) + ' × ' + money(l.price) + (l.unit ? ' · ' + esc(l.unit) : '') + '</div></div>' +

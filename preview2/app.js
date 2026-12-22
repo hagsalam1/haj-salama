@@ -451,7 +451,7 @@
     var saleInv = s.invoices.filter(function (v) { return v && (v.kind === 'sale' || v.kind === 'saleback'); });
     var invRows = saleInv.filter(function (v) {
       if (!v) return false;
-      if (q && String(v.customer_name || '').indexOf(q) < 0 && String(v.customer_code || '').indexOf(q) < 0 && String(v.number || '').indexOf(q) < 0) return false;
+      if (q && String(v.customer_name || '').indexOf(q) < 0 && String(v.customer_code || '').indexOf(q) < 0 && String(v.number || '').indexOf(q) < 0 && String(v.statement || '').indexOf(q) < 0) return false;
       if (flt === 'return') return v.kind === 'saleback';
       return true;
     });
@@ -490,7 +490,7 @@
         : (invRows.length ? '<div class="list">' + invRows.slice(0, 50).map(function (v) {
             var isRet = v.kind === 'saleback';
             return '<button type="button" class="item-row" data-inv="' + esc(v.number || '') + '" data-inv-kind="' + esc(v.kind || 'sale') + '">' +
-              '<div class="item-main"><div class="item-title">فاتورة ' + esc(v.number || '') + ' ' + (isRet ? '<span class="tag tag-ret">مرتجع</span>' : '<span class="tag tag-info">بيع</span>') + '</div>' +
+              '<div class="item-main"><div class="item-title">فاتورة ' + esc(v.number || '') + ' ' + (isRet ? '<span class="tag tag-ret">مرتجع</span>' : '<span class="tag tag-info">بيع</span>') + ((function () { var st = String(v.statement || '').trim(); return (st && !/^فاتورة (بيع|شراء) رقم/.test(st)) ? ' <span class="tag tag-warn" title="' + esc(st) + '">ملاحظة</span>' : ''; })()) + '</div>' +
               '<div class="item-sub">' + esc(v.customer_name || v.customer_code || '') + ' · ' + esc(v.date || '—') + '</div></div>' +
               '<div class="item-val">' + num(v.debtor != null ? v.debtor : v.total) + '<small>مدفوع ' + money(v.creditor) + '</small></div>' +
             '</button>';
