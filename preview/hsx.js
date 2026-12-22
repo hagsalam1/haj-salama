@@ -339,6 +339,63 @@
   }
 
 
+  /* ---------- سجل الأخطاء والخطوات ---------- */
+  var LOGKEY = 'hsx-log-v1';
+  function readLog() { try { var a = JSON.parse(localStorage.getItem(LOGKEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+  function pushLog(entry) {
+    try {
+      var a = readLog();
+      a.unshift(entry);
+      localStorage.setItem(LOGKEY, JSON.stringify(a.slice(0, 50)));
+    } catch (e) {}
+  }
+  function logError(msg, src, line) {
+    pushLog({ t: new Date().toISOString(), kind: 'error', msg: String(msg || '').slice(0, 300), src: String(src || '').split('/').pop(), line: line || 0 });
+  }
+  function logStep(text, ok, reason) {
+    pushLog({ t: new Date().toISOString(), kind: 'step', msg: String(text || '').slice(0, 200), ok: ok !== false, reason: reason ? String(reason).slice(0, 200) : '' });
+  }
+  function deviceLabel() {
+    var ua = navigator.userAgent || '';
+    var os = /Android/i.test(ua) ? 'أندرويد' : /iPhone/i.test(ua) ? 'آيفون' : /iPad/i.test(ua) ? 'آيباد' : /Windows/i.test(ua) ? 'ويندوز' : /Mac/i.test(ua) ? 'ماك' : 'جهاز';
+    var br = /Chrome\//i.test(ua) ? 'كروم' : /Safari\//i.test(ua) ? 'سفاري' : /Firefox\//i.test(ua) ? 'فايرفوكس' : 'متصفح';
+    return os + ' · ' + br;
+  }
+  function cacheVersion() {
+    try { if (navigator.serviceWorker && navigator.serviceWorker.controller) return 'SW نشط'; } catch (e) {}
+    return 'SW مش نشط';
+  }
+  function diagText() {
+    var d = D() || {}, m = d.meta || {}, l = readState().lastLoad || {};
+    var lines = [];
+    lines.push('تشخيص المنصة — ' + new Date().toISOString());
+    lines.push('الجهاز: ' + deviceLabel());
+    lines.push('المصدر النشط: ' + (m.filename || m.source || 'غير محمّل'));
+    lines.push('الفترة: ' + (m.period_from || '?') + ' ← ' + (m.period_to || '?'));
+    lines.push('آخر فتح: ' + (l.at || '—') + ' — ' + (l.file || ''));
+    lines.push('حجم الملف: ' + (l.size ? Math.round(l.size / 1048576) + ' ميجا' : '—'));
+    lines.push('العملاء/الفواتير/الأصناف: ' + (d.customers || []).length + '/' + (d.allInvoices || d.invoices || []).length + '/' + (d.items || []).length);
+    lines.push('الذاكرة المستخدمة: ' + (performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) + ' ميجا' : 'غير متاح'));
+    lines.push('الكاش: ' + cacheVersion());
+    lines.push('');
+    lines.push('آخر الأحداث:');
+    readLog().slice(0, 20).forEach(function (e) {
+      lines.push('- ' + e.t.slice(11, 19) + ' [' + e.kind + '] ' + (e.msg || '') + (e.ok === false ? ' ✖ ' + (e.reason || '') : '') + (e.src ? ' @' + e.src + ':' + (e.line || 0) : ''));
+    });
+    return lines.join('\n');
+  }
+  function installErrorLog() {
+    if (root.__hsxLogInstalled) return;
+    root.__hsxLogInstalled = true;
+    root.addEventListener('error', function (e) {
+      logError(e && e.message, e && e.filename, e && e.lineno);
+    });
+    root.addEventListener('unhandledrejection', function (e) {
+      var r = e && e.reason;
+      logError((r && (r.message || r)) || 'رفض غير معالج', '', 0);
+    });
+  }
+
   /* ---------- التشخيص ---------- */
   function renderDiag() {
     var v = ensureView('view-diag-x');
@@ -379,9 +436,34 @@
           return '<div class="ledger-row"><span>' + esc(r[0]) + '</span><b>' + (r[1] === null || r[1] === undefined ? NA : esc(r[1])) + '</b></div>';
         }).join('') + '</div></div>';
     }
+    var log = readLog();
+    var errRows = log.slice(0, 8).map(function (e) {
+      return [e.t.slice(11, 19) + ' · ' + (e.kind === 'error' ? 'خطأ' : (e.ok === false ? 'خطوة فشلت' : 'خطوة')), (e.msg || '') + (e.ok === false && e.reason ? ' — ' + e.reason : '') + (e.src ? ' @' + e.src + ':' + (e.line || 0) : '')];
+    });
+    if (!errRows.length) errRows = [['آخر الأحداث', 'مفيش أخطاء مسجّلة']];
     v.innerHTML =
       '<div class="note note-warn" style="margin-bottom:10px">كل الأرقام محسوبة على الجهاز من النسخة النشطة. مفيش أي حاجة بتتبعت لأي مكان.</div>' +
-      box('النسخة', rows) + box('أرصدة العملاء', cust) + box('الموردين', supRows);
+      box('النسخة', rows) + box('أرصدة العملاء', cust) + box('الموردين', supRows) +
+      box('الجهاز والبيانات', [['الجهاز', deviceLabel()], ['آخر فتح على الجهاز', (readState().lastLoad && readState().lastLoad.at) ? String(readState().lastLoad.at).slice(0, 16).replace('T', ' ') : NA], ['حجم الملف', (readState().lastLoad && readState().lastLoad.size) ? Math.round(readState().lastLoad.size / 1048576) + ' ميجا' : NA], ['الكاش', cacheVersion()]]) +
+      box('آخر الأحداث والأخطاء', errRows) +
+      '<div class="card"><div class="sec-head"><h2>مشاركة التشخيص</h2></div>' +
+      '<p class="hint">بينسخ كل التفاصيل فوق في نص واحد تقدر تبعته للمالك.</p>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="chip" id="hsxDiagCopy">انسخ التشخيص</button>' +
+      '<button type="button" class="chip" id="hsxDiagShare">إرسال</button></div>' +
+      '<p class="hint" id="hsxDiagMsg" style="margin-top:8px"></p></div>';
+    var cp = $('hsxDiagCopy'), sh = $('hsxDiagShare');
+    function dmsg(t) { var el = $('hsxDiagMsg'); if (el) el.textContent = t; }
+    if (cp) cp.onclick = function () {
+      var txt = diagText();
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(function () { dmsg('اتنسخ.'); }, function () { dmsg('النسخ ما تمش.'); });
+      else dmsg('النسخ مش مدعوم على المتصفح ده.');
+    };
+    if (sh) sh.onclick = function () {
+      var txt = diagText();
+      if (navigator.share) navigator.share({ title: 'تشخيص المنصة', text: txt }).catch(function () {});
+      else if (navigator.clipboard) navigator.clipboard.writeText(txt).then(function () { dmsg('المشاركة مش مدعومة — اتنسخ بدل منها.'); });
+      else dmsg('المشاركة مش مدعومة على المتصفح ده.');
+    };
     activate('view-diag-x', 'التشخيص', 'حالة النسخة وأرصدة العملاء والموردين');
   }
   function showDiag() { current = 'diag'; renderDiag(); reapply(); }
@@ -546,9 +628,12 @@
             '<p class="hint" style="margin-top:8px">' + esc((rep.notes || []).join(' ')) + '</p>';
           writeState({ lastLoad: { at: new Date().toISOString(), file: file.name, from: (nd.meta && nd.meta.period_from) || '', to: (nd.meta && nd.meta.period_to) || '', day: (nd.meta && nd.meta.day) || '' } });
           progress(1, 'خلص');
+          logStep('قرأ الملف ونجح: ' + file.name, true);
+          writeState({ lastLoad: Object.assign({}, (readState().lastLoad || {}), { size: file.size || 0 }) });
           say('النسخة اتفتحت من ' + file.name + ' واتحفظت على الجهاز. راجع الأرقام فوق وفي شاشة التشخيص.');
         }).catch(function (e) {
           if (barWrap) barWrap.hidden = true;
+          logStep('قراءة الملف فشلت: ' + file.name, false, (e && e.message || e));
           say('مش قادر يقرأ الملف: ' + (e && e.message || e), 'warn');
           retryButton(file);
         });
@@ -576,6 +661,7 @@
       var f = inp.files && inp.files[0];
       if (!f) return;
       var name = String(f.name || '');
+      logStep('اختار ملف: ' + name + ' (' + Math.round((f.size || 0) / 1024) + ' كيلوبايت)');
       showPick(f);
       if (/\.bak$/i.test(name)) { setTimeout(function () { readBak(f); }, 600); return; }
       if (!/\.json$/i.test(name)) {
@@ -905,6 +991,7 @@
     host.insertBefore(b, host.firstChild || null);
   }
   function init() {
+    installErrorLog();
     ensureBack();
     watchMore();
     headerUploadButton();
