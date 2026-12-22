@@ -1,7 +1,7 @@
 /* Only deploy-manifest shell files are cached. Not accounts, data, uploads or reports. */
 const BASE = new URL(self.registration.scope);
 const PREFIX = 'hsbi-shell:' + BASE.pathname + ':';
-const CACHE = PREFIX + 'haj-salama-his-v2-20261222-1035';
+const CACHE = PREFIX + 'haj-salama-his-v3-20261222-1041';
 const INDEX = new URL('index.html', BASE).href;
 const SHELL_FILES = [
   'index.html', 'styles.css', 'app.js', 'core.js',
