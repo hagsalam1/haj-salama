@@ -1561,6 +1561,7 @@
         number: code(h.number), date: h.date || '', kind: back ? 'saleback' : 'sale',
         customer_code: code(h.customer_code), customer_name: h.customer_name || '',
         total: n(h.total), discount: n(h.discount), debtor: n(h.debtor), creditor: n(h.creditor),
+        statement: String(h.statement || h.type_label || '').trim(),
         is_opening_row: !!h.is_opening_row, lines: []
       });
     });
@@ -1570,6 +1571,7 @@
         number: code(h.number), date: h.date || '', kind: 'purchase',
         supplier_code: code(h.supplier_code || h.customer_code), supplier_name: h.supplier_name || h.customer_name || '',
         total: n(h.total), discount: n(h.discount), debtor: n(h.debtor), creditor: n(h.creditor),
+        statement: String(h.statement || h.type_label || '').trim(),
         is_opening_row: !!h.is_opening_row, lines: []
       });
     });
