@@ -1039,6 +1039,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     return out;
   }
 
+
+  /* توحيد الكتابة العربية قبل أي بحث: ة→ه · أإآ→ا · ى→ي · ئ→ي · ؤ→و ·
+     شيل التشكيل والتطويل · trim · toLowerCase. لازم يتطبق على الطرفين
+     (المستخدم والبيانات) وإلا «علي» مش هيلاقي «على». */
+  function normSearch(v) {
+    var s = String(v == null ? '' : v);
+    s = s.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, '').replace(/\u0640/g, '');
+    s = s.replace(/[\u0623\u0625\u0622]/g, '\u0627').replace(/\u0649/g, '\u064A').replace(/\u0626/g, '\u064A').replace(/\u0624/g, '\u0648').replace(/\u0629/g, '\u0647');
+    return s.trim().toLowerCase();
+  }
+
   function statement(code, name) {
     var rows = buyRows().filter(function (b) {
       if (String(b && (b.statement || b.type) || '').indexOf('رصيد سابق') >= 0) return false;
@@ -1076,11 +1087,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     var wrap = document.getElementById('supList');
     if (!wrap) return;
     var q = (document.getElementById('supQ') || {}).value || '';
-    q = String(q).trim();
+    q = normSearch(q);
     var list = suppliers().filter(function (s) {
       if (!q) return true;
       if (q.length < 1) return true;
-      return String(s.name).indexOf(q) >= 0 || String(s.code).indexOf(q) >= 0 || statement(s.code, s.name).some(function (r) { return String(r.number).indexOf(q) >= 0; });
+      return normSearch(s.name).indexOf(q) >= 0 || normSearch(s.code).indexOf(q) >= 0 || statement(s.code, s.name).some(function (r) { return normSearch(r.number).indexOf(q) >= 0; });
     });
     if (!list.length) {
       wrap.innerHTML = '<p class="hint" style="margin:0">' + (q ? 'مفيش مورد بالاسم أو الكود ده.' : 'مفيش موردين في النسخة دي.') + '</p>';
@@ -1361,6 +1372,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     if (c) c.onclick = function () { box.hidden = true; };
   }
 
+  function normSearch(v) {
+    var s = String(v == null ? '' : v);
+    s = s.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, '').replace(/\u0640/g, '');
+    s = s.replace(/[\u0623\u0625\u0622]/g, '\u0627').replace(/\u0649/g, '\u064A').replace(/\u0626/g, '\u064A').replace(/\u0624/g, '\u0648').replace(/\u0629/g, '\u0647');
+    return s.trim().toLowerCase();
+  }
+
   var SECS = [
     ['missing', 'الناقص'], ['neg', 'رصيد سالب (خطأ تسجيل)'], ['stale', 'الراكد'], ['rest', 'الباقي'], ['move', 'الحركة']
   ];
@@ -1387,19 +1405,19 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       return;
     }
     var sec = host.dataset.sec || 'missing';
-    var q = ((host.querySelector('.wh-q') || {}).value || '').trim();
+    var q = normSearch((host.querySelector('.wh-q') || {}).value);
     var pickCat = host.dataset.cat || '';
     var list = sec === 'move' ? [] : (b[sec] || []);
     var cats = {};
     list.forEach(function (r) { cats[r.cat] = true; });
     var catNames = Object.keys(cats).sort();
     var view = list.filter(function (r) {
-      if (q && String(r.name).indexOf(q) < 0 && String(r.code).indexOf(q) < 0) return false;
+      if (q && normSearch(r.name).indexOf(q) < 0 && normSearch(r.code).indexOf(q) < 0) return false;
       if (pickCat && r.cat !== pickCat) return false;
       return true;
     });
     var t = totals(view);
-    var mvView = b.movements.filter(function (m) { return !q || String(m.name).indexOf(q) >= 0 || m.code.indexOf(q) >= 0; }).slice(0, 60);
+    var mvView = b.movements.filter(function (m) { return !q || normSearch(m.name).indexOf(q) >= 0 || normSearch(m.code).indexOf(q) >= 0; }).slice(0, 60);
     host.innerHTML =
       (b.neg.length ? '<button type="button" class="wh-warn" data-sec="neg">⚠ فيه ' + b.neg.length + ' صنف برصيد سالب — اعرضهم</button>' : '') +
       '<div class="wh-secs">' + SECS.map(function (s) {
