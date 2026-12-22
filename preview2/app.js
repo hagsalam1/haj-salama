@@ -152,7 +152,14 @@
       salesTotal = st; returnsTotal = rt;
     }
     if (has && Array.isArray(D.allPayments || D.payments)) {
-      receiptsTotal = (D.allPayments || D.payments).reduce(function (a, p) { return a + (Number(p && p.amount) || 0); }, 0);
+      /* التحصيل = الدائن في فواتير البيع من غير صفوف «سداد نقدي» (دي بتتحسب في رصيد العميل بس). */
+      var cashNums = {};
+      (D.invoices || []).forEach(function (v) { if (v && String(v.statement || '').trim() === 'سداد نقدي' && v.number != null) cashNums[String(v.number)] = 1; });
+      receiptsTotal = (D.allPayments || D.payments).reduce(function (a, p) {
+        if (p && p.invoice_number != null && cashNums[String(p.invoice_number)]) return a;
+        return a + (Number(p && p.amount) || 0);
+      }, 0);
+      receiptsTotal = Math.round(receiptsTotal * 100) / 100;
     }
 
     /* قائمة الأسعار من ext.item_prices أو D.items كما هي في النسخة */
