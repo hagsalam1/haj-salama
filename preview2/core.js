@@ -951,7 +951,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     const start=iso(from), end=iso(to), full=!start&&!end;
     if((from&&!start)||(to&&!end)||(start&&end&&start>end))return {valid:false,reason:'اختار تاريخًا صحيحًا، وخلي تاريخ البداية قبل النهاية.'};
     /* تعريف الدالة قبل أي استخدام (كان بيقع في TDZ فيرجّع الكشف فاضي). */
-    const isOpenRowFn=function(r){return r&&(r.openingRow||/رصيد سابق/.test(String(r.statement||'')));};
+    /* الصفوف المجهولة التاريخ (unresolved) مابيكونش عليها حقل statement — النص في
+       r.invoice.statement. من غير كده صف «رصيد سابق» كان بيتعرض مرتين: مرة كافتتاحي
+       ومرة كحركة «تاريخ غير صالح»، فيتضاعف الرصيد في آخر الكشف. */
+    const isOpenRowFn=function(r){return r&&(r.openingRow||/رصيد سابق/.test(String(r.statement||''))||/رصيد سابق/.test(String((r.invoice&&r.invoice.statement)||'')));};
     const before=full||!start?[]:(acc.rows||[]).filter(r=>r.date&&r.date<start&&!isOpenRowFn(r));
     const inside=(full?(acc.rows||[]):(acc.rows||[]).filter(r=>r.date&&(!start||r.date>=start)&&(!end||r.date<=end))).filter(function(r){return !isOpenRowFn(r);});
     const bd=sum(before.filter(r=>r.type!=='receipt'),'debit'), bc=sum(before,'credit');
