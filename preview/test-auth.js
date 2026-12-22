@@ -58,7 +58,7 @@
     } catch (e) { return { _error: String(e && e.code || e) }; }
   }
   function statusLabel(p) {
-    if (!p) return 'مفيش مستند صلاحيات للحساب ده في مشروع الاختبار';
+    if (!p) return 'بانتظار الموافقة — مفيش مستند صلاحيات للحساب لحد الآن';
     if (p._error) return 'مش قادر يقرأ الصلاحيات: ' + p._error;
     var s = p.status || (p.active === true ? 'approved' : 'pending');
     return ({ approved: 'مفعّل', pending: 'بانتظار الموافقة', rejected: 'مرفوض', disabled: 'موقوف' })[s] || s;
@@ -72,7 +72,7 @@
       '<div class="note note-warn" style="margin-bottom:10px">بيئة اختبار — مشروع <b>' + esc(cfg.projectId) + '</b>. أي حساب أو بيانات هنا مالهاش علاقة بالإنتاج.</div>' +
       '<div class="card"><div class="sec-head"><h2>الحساب</h2></div><div class="ledger-box">' +
       '<div class="ledger-row"><span>البريد</span><b>' + esc(user ? user.email : 'مش داخل') + '</b></div>' +
-      '<div class="ledger-row"><span>حالة الحساب</span><b>' + esc(user ? statusLabel(p) : '—') + '</b></div>' +
+      '<div class="ledger-row"><span>حالة الحساب</span><b>' + esc(user ? statusLabel(p) : 'مش داخل — سجّل الدخول أو اعمل حساب') + '</b></div>' +
       '<div class="ledger-row"><span>UID</span><b>' + esc(user ? user.uid.slice(0, 12) + '…' : '—') + '</b></div>' +
       '</div>' +
       (user
