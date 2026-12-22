@@ -29,6 +29,11 @@
     return v;
   }
   function activate(id) {
+    /* أي انتقال لشاشة جوه المنصة بيرجّع الهيدر والتنقل لو كانوا مخفيين لشاشة الدخول. */
+    Array.prototype.forEach.call(document.querySelectorAll('[data-hsxGateHidden="1"]'), function (el) {
+      el.style.display = '';
+      el.removeAttribute('data-hsxGateHidden');
+    });
     Array.prototype.forEach.call(document.querySelectorAll('.view'), function (v) {
       var on = v.id === id;
       v.classList.toggle('active', on);
@@ -728,6 +733,7 @@
   }
   function navigate(key, isBack) {
     var known = { suppliers: 1, prices: 1, diag: 1, upload: 1, backup: 1, vault: 1, users: 1, messages: 1, login: 1 };
+    if (!known[key]) hideCustom(null);
     saveScroll();
     if (known[key] && root.HSX && root.HSX[key]) { root.HSX[key](); }
     else if (root.HSBI_UI && root.HSBI_UI.go) { root.HSBI_UI.go(key); }
@@ -752,6 +758,16 @@
 
   /* ---------- الربط مع تنقل المنصة ---------- */
   var current = null;
+  var CUSTOM_IDS = ['view-suppliers', 'view-prices-x', 'view-diag-x', 'view-upload-x', 'view-backup-x', 'view-vault-x', 'view-users-x', 'view-messages-x', 'view-login-x', 'view-test-x'];
+  function hideCustom(except) {
+    CUSTOM_IDS.forEach(function (id) {
+      if (id === except) return;
+      var el = $(id);
+      if (!el) return;
+      el.classList.remove('active');
+      el.style.display = '';
+    });
+  }
   function reapply() {
     if (!current) { refreshBack('home'); return; }
     refreshBack(current);
@@ -785,6 +801,7 @@
       if (key === 'messages') { current = 'messages'; showMessages(); reapply(); return; }
       if (key === 'login') { current = 'login'; showLogin(); reapply(); return; }
       current = null;
+      hideCustom(null);
       saveScroll();
       var st = readState(); var hist = st.hist || []; hist.push(key); writeState({ hist: hist.slice(-20), view: key, scroll: 0 });
       refreshBack(key);
@@ -805,7 +822,8 @@
 
   function addMoreEntry() {
     var g = $('moreGrid');
-    if (!g || g.querySelector('[data-hsx-more]')) return;
+    if (!g) return;
+    if (g.querySelector('[data-hsx-more]')) return;
     var b = document.createElement('button');
     b.type = 'button'; b.className = 'more-btn'; b.dataset.hsxMore = '1';
     b.textContent = 'الموردين';
@@ -824,8 +842,32 @@
     });
   }
 
+  function watchMore() {
+    var g = $('moreGrid');
+    if (!g) return;
+    try {
+      var mo = new MutationObserver(function () { addMoreEntry(); });
+      mo.observe(g, { childList: true });
+    } catch (e) {}
+  }
+  function headerUploadButton() {
+    if ($('hsxUpHeader')) return;
+    var print = document.getElementById('btnPrint');
+    var host = (print && print.parentElement) || document.querySelector('.topbar-end') || null;
+    if (!host) return;
+    var b = document.createElement('button');
+    b.type = 'button'; b.id = 'hsxUpHeader'; b.className = 'icon-btn';
+    b.title = 'رفع نسخة (.bak)';
+    b.setAttribute('aria-label', 'رفع نسخة');
+    b.style.cssText = 'width:auto;padding:0 10px;gap:6px;display:inline-flex;align-items:center;font-size:12.5px;font-weight:700';
+    b.innerHTML = '<span aria-hidden="true">⬆</span><span>رفع نسخة</span>';
+    b.onclick = function () { showUpload(); };
+    host.insertBefore(b, host.firstChild || null);
+  }
   function init() {
     ensureBack();
+    watchMore();
+    headerUploadButton();
     window.addEventListener('scroll', function () { if (current) saveScroll(); }, { passive: true });
     window.addEventListener('beforeunload', saveScroll);
     restoreSession();
