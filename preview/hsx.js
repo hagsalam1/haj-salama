@@ -75,9 +75,11 @@
       ((function(){
         var fromCard = rows.filter(function (x) { return x.assumedFromCard; }).length;
         var zero = rows.filter(function (x) { return x.noOpening && !x.assumedFromCard; }).length;
+        var withMoves = rows.filter(function (x) { return x.cardWithMoves; }).length;
         var bits = [];
         if (fromCard) bits.push(fromCard + ' مورد افتتاحيه مفترض من بطاقته');
         if (zero) bits.push(zero + ' مورد افتتاحيه مفترض صفر');
+        if (withMoves) bits.push(withMoves + ' مورد عنده حركة ورصيد بطاقة ≠ 0 (اتحسب بالحركات)');
         if (unknown) bits.push(unknown + ' مورد رصيده غير متاح');
         return bits.length ? '<div class="hero-sub"><span>' + bits.join(' · ') + '</span></div>' : '';
       })()) +
