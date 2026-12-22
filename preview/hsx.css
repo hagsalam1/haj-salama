@@ -1,0 +1,23 @@
+/* إضافات صغيرة فوق تصميم المنصة — بدون أي تعديل في ملفاته.
+   1) تباين عناوين الأقسام على الخلفية الغامقة.
+   2) عرض المحتوى على الديسكتوب (بدون عمود فاضي أو قص من الشمال). */
+/* 3) أي عنصر معلَّم hidden يختفي فعلاً (تصميم المنصة بيحدد display للدراور والشيت) */
+[hidden] { display: none !important; }
+
+.sec-head h2,
+.sec-head .link,
+.sheet-title,
+.ai-panel-head strong,
+.ai-brand {
+  color: var(--text);
+}
+.sec-head h2 { font-weight: 800; letter-spacing: 0; }
+.topbar h1 { color: var(--text); }
+.ai-kpi .kpi-value, .ai-kpi b, .hero-value { font-variant-numeric: tabular-nums; }
+
+@media print {
+  body { background: #fff !important; color: #111 !important; }
+  .sidebar, .bottom-nav, .topbar-end, .backdrop, .sheet { display: none !important; }
+  .card, .ai-panel, .ai-alert-row, .ai-kpi, .hero-stat { background: #fff !important; color: #111 !important; border-color: #d1d5db !important; }
+  .sec-head h2, .ai-kpi b, .item-title, h1, h2, h3 { color: #111 !important; }
+}
