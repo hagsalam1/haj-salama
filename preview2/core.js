@@ -1938,12 +1938,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
 (function (root) {
   'use strict';
   var D = null;
-  var SOURCES = ['firestore', 'encrypted-local', 'local-file', 'working-copy'];
+  /* أي مصدر معروف مسموح؛ أي مصدر جديد بيتقبل مع تحذير بدل ما يرفض النسخة كلها. */
+  var SOURCES = ['firestore', 'encrypted-local', 'local-file', 'working-copy', 'bak-file', 'shared-snapshot', 'demo', 'test'];
 
   root.HSBI_GET_DATA = function () { return D; };
   root.HSBI_USE_DATA = function (next, source) {
-    if (SOURCES.indexOf(source) < 0) {
-      var e1 = Error('مصدر بيانات غير معروف: ' + String(source));
+    var srcKnown = SOURCES.indexOf(source) >= 0;
+    if (!source) {
+      var e1 = Error('مصدر بيانات غير محدد');
       e1.code = 'SOURCE'; e1.arabic = e1.message; throw e1;
     }
     if (!next || !next.meta || next.meta.ok !== true) {
@@ -1964,7 +1966,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       e2.code = 'DATASET'; e2.arabic = e2.message; e2.detail = why; e2.meta = (next && next.meta) || null;
       throw e2;
     }
-    D = next; D._source = source; root.HSBI_HAS_DATA = true;
+    D = next; D._source = source; D._sourceKnown = srcKnown; root.HSBI_HAS_DATA = true;
+    if (!srcKnown) { try { D.meta.warnings = (D.meta.warnings || []).concat(['مصدر بيانات غير معروف: ' + source + ' — اتحمّل مع تحذير.']); } catch (e) {} }
     if (next._raw) root.HSBI_LAST_RAW = next._raw;
     root.dispatchEvent(new Event('hsbi-local-data'));
     if (root.HSBI_APPLY_ROLE_NAV) { try { root.HSBI_APPLY_ROLE_NAV(); } catch (e) {} }
