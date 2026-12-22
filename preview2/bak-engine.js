@@ -207,6 +207,27 @@
     var n = Number(t);
     return Number.isFinite(n) ? n : null;
   }
+  /* ترتيبات محتملة للأعمدة النصية في جدول invoice — الاختيار بالإثبات (تاريخ/نوع/اسم). */
+  var LINE_VAR_ORDERS = [
+    ['invoice_number', 'invoice_date', 'sale_type', 'invoice_type', 'item_name', 'item_unit', 'item_quantity', 'item_price', 'item_total', 'price_buy', 'item_Profit', 'item_in', 'item_oute', 'item_categorey', 'color', 'size', 'username', 'ksm', 'Expiration', 'Extra', 'itemNotes'],
+    ['invoice_date', 'store_cod', 'sale_type', 'invoice_type', 'item_name', 'item_unit', 'item_quantity', 'item_price', 'item_total', 'price_buy', 'item_Profit', 'item_in', 'item_oute', 'item_categorey', 'color', 'size', 'username', 'ksm', 'Expiration', 'Extra', 'itemNotes'],
+    ['invoice_date', 'branch_cod', 'sale_type', 'invoice_type', 'item_name', 'item_unit', 'item_quantity', 'item_price', 'item_total', 'price_buy', 'item_Profit', 'item_in', 'item_oute', 'item_categorey', 'color', 'size', 'username', 'ksm', 'Expiration', 'Extra', 'itemNotes'],
+    ['invoice_date', 'sale_type', 'invoice_type', 'item_name', 'item_unit', 'item_quantity', 'item_price', 'item_total', 'price_buy', 'item_Profit', 'item_in', 'item_oute', 'item_categorey', 'color', 'size', 'username', 'ksm', 'Expiration', 'Extra', 'itemNotes']
+  ];
+  var LINE_ORDER_PICK = null;
+  function scoreLineOrder(names, g, num) {
+    var at = function (nm) { var i = names.indexOf(nm); return i < 0 ? '' : g(i); };
+    var sc = 0;
+    if (/^\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2}$/.test(at('invoice_date'))) sc += 3;
+    if (/sale|buy|back|رصيد|فاتورة/i.test(at('invoice_type') + at('sale_type'))) sc += 2;
+    if (/[\u0600-\u06FF]/.test(at('item_name'))) sc += 2;
+    if (String(at('item_unit')).length > 0) sc += 1;
+    if (num(at('item_quantity')) != null) sc += 1;
+    if (num(at('item_total')) != null) sc += 1;
+    if (/^\d+$/.test(at('invoice_number'))) sc += 1;
+    return sc;
+  }
+
   function decodeLineRow(page, sOff, endOff) {
     var len = endOff - sOff;
     if (len < 44) return null;
@@ -242,15 +263,27 @@
       vi++;
     }
     var get = function (i) { var v = vals[i]; return v == null ? '' : String(v).trim(); };
+    if (LINE_ORDER_PICK == null) {
+      var best = 0, bestScore = -1;
+      for (var vi0 = 0; vi0 < LINE_VAR_ORDERS.length; vi0++) {
+        var sc = scoreLineOrder(LINE_VAR_ORDERS[vi0], get, arabicNum);
+        if (sc > bestScore) { bestScore = sc; best = vi0; }
+      }
+      LINE_ORDER_PICK = best;
+    }
+    var names = LINE_VAR_ORDERS[LINE_ORDER_PICK];
+    var pick = function (nm) { var ix = names.indexOf(nm); return ix < 0 ? '' : get(ix); };
+    var pickNum = function (nm) { var ix = names.indexOf(nm); return ix < 0 ? null : arabicNum(get(ix)); };
     return {
       forwarded: !!(statusA & 0x10),
+      line_order: LINE_ORDER_PICK,
       line_id: intAt(0), store_cod: intAt(4), supplier_cod: intAt(8), customer_cod: intAt(12),
       delegate_cod: intAt(16), item_cod: intAt(20), branch_cod: intAt(24),
-      number: get(0), date: get(1), sale_type: get(2), invoice_type: get(3),
-      item_name: get(4), unit: get(5),
-      qty: arabicNum(get(6)), price: arabicNum(get(7)), total: arabicNum(get(8)), price_buy: arabicNum(get(9)),
-      item_in: arabicNum(get(11)), item_oute: arabicNum(get(12)),
-      notes: get(20)
+      number: pick('invoice_number'), date: pick('invoice_date'), sale_type: pick('sale_type'), invoice_type: pick('invoice_type'),
+      item_name: pick('item_name'), unit: pick('item_unit'),
+      qty: pickNum('item_quantity'), price: pickNum('item_price'), total: pickNum('item_total'), price_buy: pickNum('price_buy'),
+      item_in: pickNum('item_in'), item_oute: pickNum('item_oute'),
+      notes: pick('itemNotes')
     };
   }
 
@@ -690,7 +723,7 @@
               lineDiag.seen++;
               const row = decodeLineRow(page, sl.sOff, sl.endOff);
               if (!row) { lineDiag.short++; if (lineDiag.shortSamples.length < 6) lineDiag.shortSamples.push({ why: 'decode', rLen }); }
-              else if (row.forwarded) { lineDiag.forwarded = (lineDiag.forwarded || 0) + 1; }
+              else if (row.forwarded) { lineDiag.forwarded = (lineDiag.forwarded || 0) + 1; if (row.number) { /* محتوى حقيقي — مش stub */ } }
               else if (!row.number) { lineDiag.noNum++; }
               else {
                 const typeRaw = String(row.invoice_type || row.sale_type || '').trim().toLowerCase();
@@ -1700,6 +1733,27 @@
 
   /* نسخة مستقلة (نفس نطاق decodePages) لقراءة سطر جدول invoice بخريطة الأعمدة الحقيقية.
      لازم تكون مستقلة لأن كل IIFE في الملف نطاق لوحده. */
+  /* ترتيبات محتملة للأعمدة النصية في جدول invoice — بنختار بالإثبات مش بالتخمين. */
+  var LINE_VAR_ORDERS = [
+    ['invoice_number', 'invoice_date', 'sale_type', 'invoice_type', 'item_name', 'item_unit', 'item_quantity', 'item_price', 'item_total', 'price_buy', 'item_Profit', 'item_in', 'item_oute', 'item_categorey', 'color', 'size', 'username', 'ksm', 'Expiration', 'Extra', 'itemNotes'],
+    ['invoice_date', 'store_cod', 'sale_type', 'invoice_type', 'item_name', 'item_unit', 'item_quantity', 'item_price', 'item_total', 'price_buy', 'item_Profit', 'item_in', 'item_oute', 'item_categorey', 'color', 'size', 'username', 'ksm', 'Expiration', 'Extra', 'itemNotes'],
+    ['invoice_date', 'branch_cod', 'sale_type', 'invoice_type', 'item_name', 'item_unit', 'item_quantity', 'item_price', 'item_total', 'price_buy', 'item_Profit', 'item_in', 'item_oute', 'item_categorey', 'color', 'size', 'username', 'ksm', 'Expiration', 'Extra', 'itemNotes'],
+    ['invoice_date', 'sale_type', 'invoice_type', 'item_name', 'item_unit', 'item_quantity', 'item_price', 'item_total', 'price_buy', 'item_Profit', 'item_in', 'item_oute', 'item_categorey', 'color', 'size', 'username', 'ksm', 'Expiration', 'Extra', 'itemNotes']
+  ];
+  var LINE_ORDER_PICK = null, LINE_ORDER_SCORE = -1;
+  function scoreLineOrder(names, g, num) {
+    var at = function (nm) { var i = names.indexOf(nm); return i < 0 ? '' : g(i); };
+    var sc = 0;
+    if (/^\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2}$/.test(at('invoice_date'))) sc += 3;
+    if (/sale|buy|back|رصيد|فاتورة/i.test(at('invoice_type') + at('sale_type'))) sc += 2;
+    if (/[\u0600-\u06FF]/.test(at('item_name'))) sc += 2;
+    if (String(at('item_unit')).length > 0) sc += 1;
+    if (num(at('item_quantity')) != null) sc += 1;
+    if (num(at('item_total')) != null) sc += 1;
+    if (/^\d+$/.test(at('invoice_number'))) sc += 1;
+    return sc;
+  }
+
   function decodeLineRowLocal(pg, start, maxLen) {
     var len = Math.min(maxLen, pg.length - start);
     if (len < 44) return null;
@@ -1740,14 +1794,33 @@
       vi++;
     }
     var g = function (i) { return vals[i] == null ? '' : String(vals[i]).trim(); };
+    /* ترتيب الأعمدة النصية مش مؤكد ١٠٠٪ (الخريطة فيها invoice_number أولًا، والملف
+       بيبان إنه بيبدأ بالتاريخ). بنختار الترتيب بالإثبات: الترتيب اللي تاريخه تاريخ
+       فعلي ونوعه نوع معروف واسمه عربي — والاختيار بيتحفظ ويتعرض في صف التشخيص. */
+    var VARIANTS = LINE_VAR_ORDERS;
+    if (LINE_ORDER_PICK == null) {
+      var best = 0, bestScore = -1;
+      for (var vi0 = 0; vi0 < VARIANTS.length; vi0++) {
+        var sc = scoreLineOrder(VARIANTS[vi0], g, num);
+        if (sc > bestScore) { bestScore = sc; best = vi0; }
+      }
+      LINE_ORDER_PICK = best;
+      LINE_ORDER_SCORE = bestScore;
+    }
+    var names = VARIANTS[LINE_ORDER_PICK];
+    var pick = function (nm) { var ix = names.indexOf(nm); return ix < 0 ? '' : g(ix); };
+    var pickNum = function (nm) { var ix = names.indexOf(nm); return ix < 0 ? null : num(g(ix)); };
     return {
       forwarded: !!(statusA & 0x10),
+      line_order: LINE_ORDER_PICK,
       invoice_id: intAt(0), store_cod: intAt(4), supplier_cod: intAt(8), customer_cod: intAt(12),
       delegate_cod: intAt(16), item_cod: intAt(20), branch_cod: intAt(24),
-      invoice_number: g(0), invoice_date: g(1), sale_type: g(2), invoice_type: g(3),
-      item_name: g(4), item_unit: g(5),
-      item_quantity: num(g(6)), item_price: num(g(7)), item_total: num(g(8)), price_buy: num(g(9)),
-      item_in: num(g(11)), item_oute: num(g(12)), itemNotes: g(20)
+      invoice_number: pick('invoice_number'), invoice_date: pick('invoice_date'),
+      sale_type: pick('sale_type'), invoice_type: pick('invoice_type'),
+      item_name: pick('item_name'), item_unit: pick('item_unit'),
+      item_quantity: pickNum('item_quantity'), item_price: pickNum('item_price'),
+      item_total: pickNum('item_total'), price_buy: pickNum('price_buy'),
+      item_in: pickNum('item_in'), item_oute: pickNum('item_oute'), itemNotes: pick('itemNotes')
     };
   }
 
@@ -1784,8 +1857,8 @@
         if (table.name === 'invoice') {
           var lr = null;
           try { lr = decodeLineRowLocal(pg, st, ml); } catch (eL) { lr = null; }
-          if (lr && !lr.forwarded) row = lr;
-          else if (lr && lr.forwarded) table._forwarded = (table._forwarded || 0) + 1;
+          if (lr) row = lr;
+          if (lr && lr.forwarded) table._forwarded = (table._forwarded || 0) + 1;
         }
         if (!row) { try { row = decodeRow(pg, st, ml, table.columns, table.varColumns, table._cal); } catch (e) { row = null; } }
         if (!row) { try { row = decodeRowBySlots(pg, st, ml, table.columns, 'cp1256'); } catch (e4) { row = null; } }
