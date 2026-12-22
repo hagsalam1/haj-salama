@@ -1538,11 +1538,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     const openCount = D && Array.isArray(D.openings) ? D.openings.length : 0;
     const totalRecords = custCount + itemCount + invCount + payCount + openCount;
 
-    const missingTables = [];
+    /* وضع متسامح: الرفض الكامل بس لو مفيش فواتير أو مفيش جدول عملاء.
+       أي جدول تاني ناقص أو مقتطع بيعلّم البند «غير متاح» وبيتحذّر منه، مش بيرفض النسخة. */
+    const missingTables = [], warnings = [];
     if (custCount < 1) { missingTables.push('customers'); ok = false; }
-    if (itemCount < 1) { missingTables.push('items'); ok = false; }
     if (invCount < 1) { missingTables.push('invoices'); ok = false; }
-    if (openCount < 1) { missingTables.push('openings'); }
+    if (itemCount < 1) { missingTables.push('items'); warnings.push('جدول الأصناف مش موجود — الأسعار والتكلفة «غير متاح».'); }
+    if (openCount < 1) { missingTables.push('openings'); warnings.push('مفيش أرصدة افتتاحية في النسخة — الأرصدة تتحسب من الحركات بس.'); }
 
     checks.push({ label: 'جدول العملاء (customers)', pass: custCount >= 1, detail: custCount.toLocaleString('en-US') + ' سجل' });
     checks.push({ label: 'جدول الأصناف (items)', pass: itemCount >= 1, detail: itemCount.toLocaleString('en-US') + ' سجل' });
@@ -1557,8 +1559,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     const truncatedTables = Array.isArray(m.truncatedTables) ? m.truncatedTables : (Array.isArray(extMeta.truncatedTables) ? extMeta.truncatedTables : []);
     const extractionIncomplete = m.extractionComplete === false || extMeta.extractionComplete === false || m.truncated === true || truncatedTables.length > 0;
     if (extractionIncomplete) {
-      ok = false;
-      checks.push({ label: 'اكتمال استخراج الجداول', pass: false, detail: truncatedTables.length ? truncatedTables.map(t => t.name || String(t)).join('، ') : 'المستخرج أعلن أن الاستخراج غير مكتمل' });
+      /* مقتطع ≠ فاشل: بنقرأ اللي قدرنا عليه ونعلّم الباقي «غير متاح». */
+      const names = truncatedTables.length ? truncatedTables.map(t => t.name || String(t)).join('، ') : 'جداول مقتطعة';
+      warnings.push('الاستخراج مقتطع في: ' + names + ' — الأرقام محسوبة على المقروء بس.');
+      checks.push({ label: 'اكتمال استخراج الجداول', pass: false, detail: names });
     } else {
       checks.push({ label: 'اكتمال استخراج الجداول', pass: true, detail: 'لم يعلن المستخرج عن جداول مقتطعة' });
     }
@@ -1570,8 +1574,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       recordCount: totalRecords,
       counts: { customers: custCount, items: itemCount, invoices: invCount, payments: payCount, openings: openCount },
       missingTables,
+      warnings,
       truncatedTables,
       extractionIncomplete,
+      reason: ok ? '' : ('ناقص: ' + missingTables.join('، ')),
       unmappedTablesCount: unmapped.length,
       checks
     };
@@ -1934,8 +1940,27 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
 
   root.HSBI_GET_DATA = function () { return D; };
   root.HSBI_USE_DATA = function (next, source) {
-    if (SOURCES.indexOf(source) < 0 || !next || !next.meta || next.meta.ok !== true) {
-      throw Error('Invalid analytics dataset');
+    if (SOURCES.indexOf(source) < 0) {
+      var e1 = Error('مصدر بيانات غير معروف: ' + String(source));
+      e1.code = 'SOURCE'; e1.arabic = e1.message; throw e1;
+    }
+    if (!next || !next.meta || next.meta.ok !== true) {
+      var why = [];
+      if (!next) why.push('مفيش بيانات (null)');
+      else {
+        if (!next.meta) why.push('مفيش وصف للنسخة (meta)');
+        else {
+          if (next.meta.ok !== true) why.push('meta.ok = ' + String(next.meta.ok));
+          if (next.meta.reason) why.push(next.meta.reason);
+          if (next.meta.missing_tables && next.meta.missing_tables.length) why.push('جداول ناقصة: ' + next.meta.missing_tables.join(' · '));
+          if (next.meta.counts) why.push('صفوف: ' + JSON.stringify(next.meta.counts));
+        }
+        if (!Array.isArray(next.invoices) && !Array.isArray(next.allInvoices)) why.push('مفيش قايمة فواتير');
+        if (!Array.isArray(next.customers) || !next.customers.length) why.push('مفيش جدول عملاء');
+      }
+      var e2 = Error('النسخة مرفوضة: ' + (why.join(' | ') || 'سبب غير معروف'));
+      e2.code = 'DATASET'; e2.arabic = e2.message; e2.detail = why; e2.meta = (next && next.meta) || null;
+      throw e2;
     }
     D = next; D._source = source; root.HSBI_HAS_DATA = true;
     if (next._raw) root.HSBI_LAST_RAW = next._raw;
