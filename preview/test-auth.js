@@ -135,6 +135,133 @@
     if (b) b.click();
   }
 
+  /* ---------- مشاركة النسخة بين المناديب (Firestore snapshot) ---------- */
+  var SNAP_DB = 'hsx-snapshots', SNAP_STORE = 'snap';
+  function snapOpen() {
+    return new Promise(function (ok, no) {
+      var r = indexedDB.open(SNAP_DB, 1);
+      r.onupgradeneeded = function () { try { r.result.createObjectStore(SNAP_STORE); } catch (e) {} };
+      r.onsuccess = function () { ok(r.result); };
+      r.onerror = function () { no(r.error); };
+    });
+  }
+  function snapCacheGet() {
+    return snapOpen().then(function (db) {
+      return new Promise(function (ok) {
+        try {
+          var q = db.transaction(SNAP_STORE, 'readonly').objectStore(SNAP_STORE).get('latest');
+          q.onsuccess = function () { db.close(); ok(q.result || null); };
+          q.onerror = function () { db.close(); ok(null); };
+        } catch (e) { db.close(); ok(null); }
+      });
+    }).catch(function () { return null; });
+  }
+  function snapCachePut(rec) {
+    return snapOpen().then(function (db) {
+      return new Promise(function (ok) {
+        try {
+          var t = db.transaction(SNAP_STORE, 'readwrite');
+          t.objectStore(SNAP_STORE).put(rec, 'latest');
+          t.oncomplete = function () { db.close(); ok(true); };
+          t.onerror = function () { db.close(); ok(false); };
+        } catch (e) { db.close(); ok(false); }
+      });
+    }).catch(function () { return false; });
+  }
+  function b64FromBytes(bytes) {
+    var bin = '', chunk = 0x8000;
+    for (var i = 0; i < bytes.length; i += chunk) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    return btoa(bin);
+  }
+  function bytesFromB64(b64) {
+    var bin = atob(b64), out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  async function gzip(u8) {
+    if (typeof CompressionStream !== 'function') return { data: u8, gz: false };
+    var cs = new CompressionStream('gzip');
+    var stream = new Blob([u8]).stream().pipeThrough(cs);
+    var buf = await new Response(stream).arrayBuffer();
+    return { data: new Uint8Array(buf), gz: true };
+  }
+  async function gunzip(u8) {
+    if (typeof DecompressionStream !== 'function') return u8;
+    var ds = new DecompressionStream('gzip');
+    var stream = new Blob([u8]).stream().pipeThrough(ds);
+    var buf = await new Response(stream).arrayBuffer();
+    return new Uint8Array(buf);
+  }
+  function checksum(u8) {
+    var h = 0;
+    for (var i = 0; i < u8.length; i += 997) { h = (h * 31 + u8[i]) >>> 0; }
+    return 'c' + h.toString(36) + '_' + u8.length;
+  }
+
+  async function publishSnapshot(raw, report) {
+    var k = await ensureDb();
+    if (!user) throw Error('لازم تكون داخل بحساب عشان ترفع نسخة للمناديب.');
+    var json = JSON.stringify(raw);
+    var u8 = new TextEncoder().encode(json);
+    var g = await gzip(u8);
+    var b64 = b64FromBytes(g.data);
+    var CH = 700 * 1024;
+    var parts = [];
+    for (var i = 0; i < b64.length; i += CH) parts.push(b64.slice(i, i + CH));
+    if (parts.length > 55) throw Error('النسخة كبيرة: ' + parts.length + ' مستند (الحد 55).');
+    var id = 'snap_' + Date.now();
+    var fs = k.fs;
+    var meta = {
+      id: id, createdAt: new Date().toISOString(), by: user.email || user.uid,
+      counts: { customers: (raw.customers || []).length, items: (raw.items || []).length, invoices: (raw.invoices || []).length },
+      report: report || null, gz: g.gz, checksum: checksum(g.data), chunks: parts.length, bytes: g.data.length
+    };
+    await fs.setDoc(fs.doc(db, 'snapshots', id), meta);
+    for (var n = 0; n < parts.length; n++) {
+      await fs.setDoc(fs.doc(db, 'snapshots', id, 'chunks', String(n)), { i: n, data: parts[n] });
+    }
+    await fs.setDoc(fs.doc(db, 'company', 'state'), { latest: id, updatedAt: meta.createdAt, by: meta.by });
+    return { id: id, chunks: parts.length, writes: parts.length + 2, bytes: g.data.length, gz: g.gz };
+  }
+
+  async function pullSnapshot(force) {
+    var k = await ensureDb();
+    var fs = k.fs;
+    var st = await fs.getDoc(fs.doc(db, 'company', 'state'));
+    if (!st.exists()) return { ok: false, reason: 'مفيش نسخة مشتركة على المشروع.' };
+    var latest = st.data().latest;
+    var cached = await snapCacheGet();
+    if (!force && cached && cached.id === latest) return { ok: true, cached: true, id: latest };
+    var m = await fs.getDoc(fs.doc(db, 'snapshots', latest));
+    if (!m.exists()) return { ok: false, reason: 'مستند النسخة مش موجود.' };
+    var meta = m.data();
+    var parts = [];
+    for (var n = 0; n < meta.chunks; n++) {
+      var c = await fs.getDoc(fs.doc(db, 'snapshots', latest, 'chunks', String(n)));
+      if (!c.exists()) return { ok: false, reason: 'جزء ناقص من النسخة: ' + n };
+      parts.push(c.data().data);
+    }
+    var b64 = parts.join('');
+    var u8 = bytesFromB64(b64);
+    if (meta.gz) u8 = await gunzip(u8);
+    if (checksum(u8) !== meta.checksum) return { ok: false, reason: 'بصمة النسخة مش مطابقة (ملف ناقص أو تالف).' };
+    var raw = JSON.parse(new TextDecoder().decode(u8));
+    await snapCachePut({ id: latest, at: new Date().toISOString(), raw: raw });
+    return { ok: true, cached: false, id: latest, meta: meta, raw: raw, reads: meta.chunks + 2 };
+  }
+
+  async function applyCachedSnapshot() {
+    var c = await snapCacheGet();
+    if (!c || !c.raw) return false;
+    try {
+      var nd = root.HSBI_DATASET.shape(c.raw, { filename: (c.raw.meta && c.raw.meta.filename) || 'نسخة مشتركة' });
+      nd._raw = c.raw;
+      root.HSBI_USE_DATA(nd, 'shared-snapshot');
+      var g2 = root.HSBI_GET_DATA(); if (g2) g2.ext = c.raw.ext || g2.ext || {};
+      return true;
+    } catch (e) { return false; }
+  }
+
   /* ---------- تبويب المستخدمين (مشروع الاختبار) ---------- */
   var usersCache = [], usersFilter = { q: '', status: 'all', role: 'all' }, unsub = null;
   function statusOf(u) { return u.status || (u.active === true ? 'approved' : 'pending'); }
@@ -407,7 +534,7 @@
     if (t && v.contains(t)) return;
     if (t && (t.closest('[data-go]') || t.closest('.snav-btn') || t.closest('.bnav-btn'))) stopUsers();
   }, true);
-  root.HSBI_TEST_AUTH = { enabled: true, projectId: cfg.projectId, show: showTest, users: showUsers, stopUsers: stopUsers, signOut: function () { return auth ? sdk.au.signOut(auth) : Promise.resolve(); } };
+  root.HSBI_TEST_AUTH = { enabled: true, projectId: cfg.projectId, show: showTest, users: showUsers, stopUsers: stopUsers, publish: publishSnapshot, pull: pullSnapshot, applyCached: applyCachedSnapshot, get user() { return user; }, signOut: function () { return auth ? sdk.au.signOut(auth) : Promise.resolve(); } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })(window);
