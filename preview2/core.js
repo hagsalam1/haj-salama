@@ -1007,6 +1007,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       v.noOpening = !v.openingKnown;
       out.push(v);
     });
+    /* مورد ظهر في فاتورة شراء ومش في جدول الموردين: بنعلّمه بدل ما يتعدّد كمورد
+       جديد (ده اللي كان بيخلي العدد ٥٨ بدل ٥٧). لو جدول الموردين نفسه مش مقروء،
+       بنسيبه في القايمة عشان ما نضيّعش موردين. */
+    var tableRead = Array.isArray(e.suppliers) && e.suppliers.length > 0;
+    out.forEach(function (v) { v.invoiceOnly = tableRead && !(v.sources && v.sources.table); });
+    var invoiceOnly = out.filter(function (v) { return v.invoiceOnly; });
+    out = out.filter(function (v) { return !v.invoiceOnly; });
+    out.invoiceOnly = invoiceOnly;
     out.sort(function (a, b) { return b.balance - a.balance || String(a.name).localeCompare(String(b.name), 'ar'); });
     return out;
   }
