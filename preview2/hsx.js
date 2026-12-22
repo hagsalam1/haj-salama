@@ -72,7 +72,7 @@
     var v = ensureView('view-suppliers');
     var rows = supplierRows();
     var q = supQ.trim();
-    var shown = rows.filter(function (s) { return !q || normSearch(s.name).indexOf(q) >= 0 || normSearch(s.code).indexOf(q) >= 0; }).slice(0, 60);
+    var shown = rows.filter(function (s) { return !q || matchQ(q, [s.name, s.code]); }).slice(0, 60);
     var due = rows.reduce(function (a, s) { var b = num(s.balance); return a + (b === null ? 0 : b); }, 0);
     var unknown = rows.filter(function (s) { return num(s.balance) === null; }).length;
     var noOpen = rows.filter(function (s) { return s.noOpening; }).length;
@@ -355,7 +355,7 @@
     var v = ensureView('view-prices-x');
     var rows = priceMode === 'sale' ? salePrices() : buyPrices();
     var q = priceQ.trim();
-    var shown = rows.filter(function (r) { return !q || normSearch(r.name).indexOf(q) >= 0 || normSearch(r.code).indexOf(q) >= 0; }).slice(0, 60);
+    var shown = rows.filter(function (r) { return !q || matchQ(q, [r.name, r.code]); }).slice(0, 60);
     v.innerHTML =
       '<div class="segmented">' +
         '<button type="button" class="seg-btn' + (priceMode === 'sale' ? ' active' : '') + '" data-hsx-pm="sale">أسعار البيع (من الفواتير)</button>' +
@@ -619,6 +619,32 @@
     s = s.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, '').replace(/\u0640/g, '');
     s = s.replace(/[\u0623\u0625\u0622]/g, '\u0627').replace(/\u0649/g, '\u064A').replace(/\u0626/g, '\u064A').replace(/\u0624/g, '\u0648').replace(/\u0629/g, '\u0647');
     return s.trim().toLowerCase();
+  }
+
+  /* مطابقة تحمل الأخطاء الإملائية (زي app.js): تطبيع + جزئي + مسافة تعديل واحدة. */
+  function edit1(a, b) {
+    if (a === b) return true;
+    var la = a.length, lb = b.length;
+    if (Math.abs(la - lb) > 1) return false;
+    var i2 = 0, j2 = 0, d = 0;
+    while (i2 < la && j2 < lb) {
+      if (a[i2] === b[j2]) { i2++; j2++; continue; }
+      if (++d > 1) return false;
+      if (la > lb) i2++; else if (la < lb) j2++; else { i2++; j2++; }
+    }
+    return true;
+  }
+  function matchQ(q, values) {
+    var needle = normSearch(q);
+    if (!needle) return true;
+    var vals = (Array.isArray(values) ? values : [values]).map(normSearch).filter(Boolean);
+    for (var a1 = 0; a1 < vals.length; a1++) if (vals[a1].indexOf(needle) >= 0) return true;
+    if (needle.length < 3) return false;
+    for (var b1 = 0; b1 < vals.length; b1++) {
+      var toks = vals[b1].split(/[^\p{L}\p{N}]+/u).filter(function (t) { return t.length >= 2; });
+      for (var t3 = 0; t3 < toks.length; t3++) if (edit1(toks[t3], needle)) return true;
+    }
+    return false;
   }
 
   function signedIn() { try { return !!(root.HSBI_TEST_AUTH && root.HSBI_TEST_AUTH.user); } catch (e) { return false; } }
