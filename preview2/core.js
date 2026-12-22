@@ -456,7 +456,22 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     const days=[...byDay.values()].map(d=>d.missing?Object.assign(d,{total:null}):d);
     for(const v of eligible){const c=String(v.customer_code);if(v.kind==='sale'&&v.date>(lastPurchase.get(c)||''))lastPurchase.set(c,v.date);}
     for(const v of payAll){const c=String(v.customer_code);if(v.date>(lastPayment.get(c)||''))lastPayment.set(c,v.date);}
-    const customers=(raw.customers||[]).map(c=>Object.assign({},c,{last_purchase:lastPurchase.get(String(c.code))||c.last_purchase||null,last_payment:lastPayment.get(String(c.code))||null}));
+    /* رصيد العميل = الافتتاحي + المبيعات − المرتجعات − المدفوع، من نفس الفواتير اللي
+       الشاشات بتعرضها. قبل كده كان الرصيد = الافتتاحي (sabq) بس، فكل شاشات العملاء
+       كانت بتعرض رصيد أول المدة بدل الجاري. */
+    const custAgg=new Map();
+    const aggOf=(code)=>{const k=String(code==null?'':code).trim();let o=custAgg.get(k);if(!o){o={sales:0,returns:0,paid:0,count:0,last:''};custAgg.set(k,o);}return o;};
+    for(const v of eligible){ if(!v||(v.kind!=='sale'&&v.kind!=='saleback'))continue; const t=Number(v.total); if(!Number.isFinite(t))continue; const o=aggOf(v.customer_code); if(v.kind==='sale'){o.sales+=t;o.count++;}else{o.returns+=t;} if(v.date&&v.date>o.last)o.last=v.date; }
+    for(const p2 of payAll){ const c2=Number(p2&&p2.creditor); if(!Number.isFinite(c2))continue; aggOf(p2.customer_code).paid+=c2; }
+    const openingsKnown=(raw.openings_available!==false);
+    const customers=(raw.customers||[]).map(c=>{
+      const o=custAgg.get(String(c.code==null?'':c.code).trim());
+      const sabq=(c.sabq!=null&&Number.isFinite(Number(c.sabq)))?Number(c.sabq):0;
+      const closing=(openingsKnown&&o)?Math.round((sabq+o.sales-o.returns-o.paid)*100)/100:(openingsKnown?Math.round(sabq*100)/100:null);
+      return Object.assign({},c,{last_purchase:lastPurchase.get(String(c.code))||c.last_purchase||null,last_payment:lastPayment.get(String(c.code))||null,
+        sales:o?Math.round(o.sales*100)/100:0,returns:o?Math.round(o.returns*100)/100:0,paid:o?Math.round(o.paid*100)/100:0,
+        invoice_count:o?o.count:0,last:(o&&o.last)||'',balance:closing,balance_known:openingsKnown,opening:sabq});
+    });
     for(const l of raw.ledgers||[])if(l.id!=null)ledger[String(l.id)]=l;
     const inv=Object.assign({},raw.inventory||{});
     if(Array.isArray(inv.balances))inv.balances={available:true,rows:inv.balances,count:inv.balances.length};
@@ -476,18 +491,38 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       const packing=Array.isArray(ext.item_packing)?ext.item_packing:[];
       const hasLines=(lines.sale&&lines.sale.length)||(lines.buy&&lines.buy.length)||(lines.opening&&lines.opening.length)||(lines.returns&&lines.returns.length);
       if(!hasLines)return;
-      const cat=new Map();packing.forEach(p=>{if(p&&p.code!=null)cat.set(String(p.code),String(p.category||''));});
+      const cat=new Map(),packF=new Map(),unit2=new Map();
+      packing.forEach(p=>{if(p&&p.code!=null){const k=String(p.code);cat.set(k,String(p.category||''));const f=Number(p.pack_factor);if(Number.isFinite(f)&&f>0)packF.set(k,f);unit2.set(k,String(p.unit2||'').trim());}});
+      /* قرار الوحدة على مستوى الصنف مش السطر: لو الصنف ظهر بـqty_base في أي سطر،
+         بنستخدم qty_base لكل سطوره، والناقص بنحوّله بمعامل التعبئة (كرتونة × كام قطعة).
+         لو مفيش qty_base خالص للصنف، بنستخدم الكمية الخام لكل سطوره. */
+      const hasBase=new Set();
+      ['opening','buy','sale','returns'].forEach(g=>{(lines[g]||[]).forEach(r=>{if(r&&r.item_code!=null&&Number(r.qty_base)>0)hasBase.add(String(r.item_code));});});
       const acc=new Map();
-      const add=(r,delta)=>{ if(!r||r.item_code==null)return; const k=String(r.item_code);
+      const noBase={opening:0,buy:0,sale:0,returns:0};
+      const add=(r,delta,g)=>{ if(!r||r.item_code==null)return; const k=String(r.item_code);
         const o=acc.get(k)||{code:r.item_code,name:r.item_name||('صنف '+k),unit:r.unit||'',qty:0,in:0,out:0};
-        const q=Number(Number(r.qty_base)>0?r.qty_base:r.qty); if(!Number.isFinite(q))return;
+        let q=Number(r.qty_base);
+        if(!(q>0)){
+          if(noBase[g]!=null)noBase[g]++;
+          const raw=Number(r.qty);
+          if(!Number.isFinite(raw))return;
+          if(hasBase.has(k)){
+            const f=packF.get(k)||0;
+            const u=String(r.unit||'').trim();
+            if(f>0&&u&&unit2.get(k)&&u===unit2.get(k)){ q=raw*f; o.assumed=(o.assumed||0)+1; }
+            else if(f>0&&!u){ q=raw*f; o.assumed=(o.assumed||0)+1; }
+            else { q=raw; o.mixed=(o.mixed||0)+1; }
+          } else q=raw;
+        }
+        if(!Number.isFinite(q))return;
         o.qty+=delta*q; if(delta>0)o.in+=q; else o.out+=q; acc.set(k,o); };
       /* الافتتاحي من سطور «رصيد افتتاحي» نفسها — item_opening مشتق منها، فلو جمعنا
          الاتنين يبقى الافتتاحي مضاعف. */
-      (lines.opening||[]).forEach(r=>add(r,1));
-      (lines.buy||[]).forEach(r=>add(r,1));
-      (lines.sale||[]).forEach(r=>add(r,-1));
-      (lines.returns||[]).forEach(r=>{ const t=String(r.statement||r.type_raw||''); add(r, /buy|شراء/i.test(t)?-1:1); });
+      (lines.opening||[]).forEach(r=>add(r,1,'opening'));
+      (lines.buy||[]).forEach(r=>add(r,1,'buy'));
+      (lines.sale||[]).forEach(r=>add(r,-1,'sale'));
+      (lines.returns||[]).forEach(r=>{ const t=String(r.statement||r.type_raw||''); add(r, /buy|شراء/i.test(t)?-1:1, 'returns'); });
       const rows=[];let services=0;
       acc.forEach(o=>{
         const c=String(o.code);
@@ -495,6 +530,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
         rows.push({code:o.code,name:o.name,unit:o.unit,store:'',qty:Math.round(o.qty*1000)/1000,value:null,moved_in:Math.round(o.in*1000)/1000,moved_out:Math.round(o.out*1000)/1000});
       });
       rows.sort((a,b)=>(b.qty||0)-(a.qty||0));
+      const mixedItems=rows.filter(r=>r.mixed>0).length;
+      inv.unit_diagnostics={opening_no_base:noBase.opening,buy_no_base:noBase.buy,sale_no_base:noBase.sale,returns_no_base:noBase.returns,mixed_items:mixedItems,trusted:mixedItems===0};
       inv.balances={available:true,rows,count:rows.length,source:'movement',services_excluded:services,
         note:'الرصيد = افتتاحي الصنف + Σ(داخل − خارج) من سطور الحركة، مع استثناء الأصناف الخدمية. مجمّع على كل الفروع لأن سطر الحركة في النسخة مفيهوش فرع.'};
     })();
@@ -1514,7 +1551,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       box.innerHTML = '<h3>صافي الربح</h3><p class="hint">محتاج سطور فواتير بتكلفة شراء عشان يتحسب. ارفع نسخة فيها سطور.</p>';
       return;
     }
-    var note = 'صافي المبيعات = إجمالي المبيعات − المرتجعات (على الفترة المختارة). المصروفات بتتخصم في سطر لوحده: «بعد المصروفات».';
+    var note = 'صافي المبيعات = إجمالي المبيعات − المرتجعات − المصروفات (على الفترة المختارة)، نفس تعريف حساباتي. و«قبل المصروفات» تفصيل مساعد.';
     if (r.noCostQty > 0) note += ' أصناف من غير تكلفة شراء: كمية ' + Math.round(r.noCostQty * 100) / 100 + ' (مش داخلة في التكلفة).';
     var warn = '';
     if (r.incomplete) {
@@ -1525,11 +1562,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     }
     box.innerHTML =
       '<h3>صافي الربح</h3>' +
-      '<div class="np-row"><span>صافي المبيعات</span><b>' + money(r.net) + '</b></div>' +
+      '<div class="np-row"><span>صافي المبيعات (قبل المصروفات)</span><b>' + money(r.net) + '</b></div>' +
       '<div class="np-row"><span>تكلفة المبيعات</span><b>' + money(r.cost) + '</b></div>' +
       '<div class="np-row np-total"><span>مجمل الربح = صافي الربح' + (r.incomplete ? ' <span class="np-warn">ناقص</span>' : '') + '</span><b>' + money(r.gross) + '</b></div>' +
       '<div class="np-row"><span>المصروفات (على الفترة)</span><b>' + (r.expensesRows ? money(r.expenses) : 'غير متاح') + '</b></div>' +
-      '<div class="np-row np-total"><span>بعد المصروفات</span><b>' + (r.expensesRows ? money(r.afterExpenses) : 'غير متاح') + '</b></div>' +
+      '<div class="np-row np-total"><span>صافي المبيعات (بعد المصروفات)</span><b>' + (r.expensesRows ? money(r.afterExpenses) : 'غير متاح') + '</b></div>' +
       warn +
       '<p class="hint">' + note + '</p>';
   }
