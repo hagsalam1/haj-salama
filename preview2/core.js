@@ -462,7 +462,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     const custAgg=new Map();
     const aggOf=(code)=>{const k=String(code==null?'':code).trim();let o=custAgg.get(k);if(!o){o={sales:0,returns:0,paid:0,count:0,last:''};custAgg.set(k,o);}return o;};
     for(const v of eligible){ if(!v||(v.kind!=='sale'&&v.kind!=='saleback'))continue; const t=Number(v.total); if(!Number.isFinite(t))continue; const o=aggOf(v.customer_code); if(v.kind==='sale'){o.sales+=t;o.count++;}else{o.returns+=t;} if(v.date&&v.date>o.last)o.last=v.date; }
-    for(const p2 of payAll){ const c2=Number(p2&&p2.creditor); if(!Number.isFinite(c2))continue; aggOf(p2.customer_code).paid+=c2; }
+    /* صفوف الدفعات فيها amount مش creditor — كان بيقرا creditor فكل الدفعات بتتجاهل
+       (NaN) والرصيد كان بيطلع = الافتتاحي + كل المبيعات. */
+    for(const p2 of payAll){ const c2=Number(p2&&(p2.amount!=null?p2.amount:p2.creditor)); if(!Number.isFinite(c2))continue; aggOf(p2.customer_code).paid+=c2; }
+    /* لو النسخة مفيهاش جدول دفعات، المدفوع على الفاتورة (الدائن) هو نفس المصدر —
+       وإلا الرصيد يطلع = الافتتاحي + كل المبيعات. */
+    if(!payAll.length){ for(const v of eligible){ if(!v||v.kind!=='sale')continue; const c3=Number(v.creditor); if(!Number.isFinite(c3))continue; aggOf(v.customer_code).paid+=c3; } }
     const openingsKnown=(raw.openings_available!==false);
     const customers=(raw.customers||[]).map(c=>{
       const o=custAgg.get(String(c.code==null?'':c.code).trim());
@@ -795,9 +800,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     const before=full||!start?[]:acc.rows.filter(r=>r.date&&r.date<start);
     const inside=full?acc.rows:acc.rows.filter(r=>r.date&&(!start||r.date>=start)&&(!end||r.date<=end));
     const bd=sum(before.filter(r=>r.type!=='receipt'),'debit'), bc=sum(before,'credit');
-    const openingBalance=full?acc.opening.amount:(bd.missing||bc.missing?null:round(acc.opening.amount+(bd.total||0)-(bc.total||0)));
+    /* الافتتاحي المجهول = «غير معروف» ومش صفر كاذب، لكن الأرقام بتكمل من صفر
+       عشان الكشف يبان والتحذير يفضل. */
+    const openAmt=openingUnknown?0:(acc.opening.amount==null?0:acc.opening.amount);
+    const openingBalance=full?openAmt:(bd.missing||bc.missing?null:round(openAmt+(bd.total||0)-(bc.total||0)));
     const lines=[];
-    if(full)lines.push({date:'',type:'opening',number:'',debit:null,credit:null,balance:acc.opening.amount,opening:true});
+    if(full)lines.push({date:'',type:'opening',number:'',debit:null,credit:null,balance:openAmt,opening:true,openingUnknown:openingUnknown});
     else lines.push({date:'',type:'derived',number:'',debit:null,credit:null,balance:openingBalance,derived:true});
     let run=openingBalance;
     let runningKnown=openingBalance!=null;
