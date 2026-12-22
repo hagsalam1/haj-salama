@@ -1647,8 +1647,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
        on actual rows still withhold the closing balance. */
     const debitTotal=debit.total==null&&!debit.missing?0:debit.total;
     const creditTotal=credit.total==null&&!credit.missing?0:credit.total;
-    const closing=opening.available&&!unresolved.length&&!debit.missing&&!credit.missing&&debitTotal!=null&&creditTotal!=null?round(opening.amount+debitTotal-creditTotal):null;
-    return {customer,opening,rows,unresolved,debit:debit.total,credit:credit.total,missing:debit.missing+credit.missing+unresolved.length,closing,count:rows.length,complete:!unresolved.length&&!debit.missing&&!credit.missing,
+    /* غياب صف رصيد أول المدة = صفر، مش «غير متاح». الرصيد بيتوقف بس لو فيه
+       حركة ناقصة أو تاريخ غير صالح. */
+    const openingAmount=opening.available?opening.amount:0;
+    const closing=!unresolved.length&&!debit.missing&&!credit.missing&&debitTotal!=null&&creditTotal!=null?round(openingAmount+debitTotal-creditTotal):null;
+    return {customer,opening,openingMissing:!opening.available,rows,unresolved,debit:debit.total,credit:credit.total,missing:debit.missing+credit.missing+unresolved.length,closing,count:rows.length,complete:!unresolved.length&&!debit.missing&&!credit.missing,
       reason:unresolved.length?'توجد حركات بتاريخ غير صالح؛ الرصيد النهائي غير معتمد.':(debit.missing||credit.missing?'توجد مبالغ غير صالحة؛ الرصيد النهائي غير معتمد.':'')};
   }
   /* Rows carry their running balance; the undated opening is always first and has
@@ -1711,10 +1714,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       if(seen.has(code))continue;seen.add(code);
       if(codeCounts.get(code)!==1){unknown++;setBal(null);continue;}
       const acc=account(D,code);
-      if(!acc.opening.available||acc.closing==null){unknown++;setBal(null);continue;}
+      /* الرصيد غير متاح بس لو الحركة نفسها ناقصة (closing == null). */
+      if(acc.closing==null){unknown++;setBal(null);continue;}
       setBal(acc.closing);
       if(isCash(c)){cash+=acc.closing;cashCodes.push(code);continue;}
-      opening+=acc.opening.amount;known++;closing+=acc.closing;if(acc.closing>0)debtors++;
+      opening+=(acc.opening.available?acc.opening.amount:0);known++;closing+=acc.closing;if(acc.closing>0)debtors++;
     }
     return {opening:round(opening),closing:round(closing),known,debtors,unknown,count:customers.length,byCode,cash:round(cash),cashCodes};
   }
