@@ -276,6 +276,17 @@
     $('drawer').hidden = true;
   }
 
+
+  /* توحيد الكتابة العربية قبل أي بحث: ة→ه · أإآ→ا · ى→ي · ئ→ي · ؤ→و ·
+     شيل التشكيل والتطويل · trim · toLowerCase. لازم يتطبق على الطرفين
+     (المستخدم والبيانات) وإلا «علي» مش هيلاقي «على». */
+  function normSearch(v) {
+    var s = String(v == null ? '' : v);
+    s = s.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, '').replace(/\u0640/g, '');
+    s = s.replace(/[\u0623\u0625\u0622]/g, '\u0627').replace(/\u0649/g, '\u064A').replace(/\u0626/g, '\u064A').replace(/\u0624/g, '\u0648').replace(/\u0629/g, '\u0647');
+    return s.trim().toLowerCase();
+  }
+
   function openCustomer(code) {
     var s = snap();
     var c = s.customers.filter(function (x) { return String(x.code) === String(code); })[0] || { code: code, name: 'عميل ' + code };
@@ -446,10 +457,10 @@
   /* 2. المبيعات: فيها أرقام المبيعات + العملاء + بحث منهم + الفواتير */
   function renderSales(s) {
     var el = $('view-sales');
-    var q = state.salesQ.trim();
+    var q = normSearch(state.salesQ);
     var flt = state.salesFilter;
     var custRows = s.customers.filter(function (c) {
-      if (q && String(c.name).indexOf(q) < 0 && String(c.code).indexOf(q) < 0 && String(c.notes || '').indexOf(q) < 0 && String(c.mobile || '').indexOf(q) < 0) return false;
+      if (q && [c.name, c.code, c.notes || '', c.mobile || '', c.phone || ''].every(function (v) { return normSearch(v).indexOf(q) < 0; })) return false;
       if (flt === 'due') return c.balance != null && c.balance > 0.01;
       if (flt === 'paid') return c.balance != null && Math.abs(c.balance) <= 0.01;
       if (flt === 'credit') return c.balance != null && c.balance < -0.01;
@@ -458,7 +469,7 @@
     var saleInv = s.invoices.filter(function (v) { return v && (v.kind === 'sale' || v.kind === 'saleback'); });
     var invRows = saleInv.filter(function (v) {
       if (!v) return false;
-      if (q && String(v.customer_name || '').indexOf(q) < 0 && String(v.customer_code || '').indexOf(q) < 0 && String(v.number || '').indexOf(q) < 0 && String(v.statement || '').indexOf(q) < 0) return false;
+      if (q && [v.customer_name, v.customer_code, v.number, v.statement].every(function (x) { return normSearch(x).indexOf(q) < 0; })) return false;
       if (flt === 'return') return v.kind === 'saleback';
       return true;
     });
@@ -545,7 +556,7 @@
       if (x.balance > 0.01) totDue += x.balance;
     });
     var rows = s.suppliers.filter(function (x) {
-      if (q && String(x.name).indexOf(q) < 0 && String(x.code).indexOf(q) < 0) return false;
+      if (q && [x.name, x.code].every(function (v) { return normSearch(v).indexOf(q) < 0; })) return false;
       if (flt === 'due') return x.balance > 0.01;
       if (flt === 'paid') return Math.abs(x.balance) <= 0.01;
       return true;
@@ -585,7 +596,7 @@
     var mode = state.priceMode;
     var q = state.priceQ.trim();
     var rows = s.prices.filter(function (p) {
-      if (q && String(p.name).indexOf(q) < 0 && String(p.code).indexOf(q) < 0) return false;
+      if (q && [p.name, p.code].every(function (v) { return normSearch(v).indexOf(q) < 0; })) return false;
       return true;
     });
     el.innerHTML =
@@ -615,9 +626,9 @@
     var el = $('view-inventory');
     var wh = s.wh && s.wh.ok ? s.wh : { missing: [], neg: [], stale: [], rest: [] };
     var flt = state.invFilter;
-    var q = state.invQ.trim();
+    var q = normSearch(state.invQ);
     var src = flt === 'missing' ? wh.missing : (flt === 'neg' ? wh.neg : (flt === 'stale' ? wh.stale : [].concat(wh.neg, wh.missing, wh.rest)));
-    var rows = (src || []).filter(function (r) { return !q || String(r.name).indexOf(q) >= 0 || String(r.code).indexOf(q) >= 0; });
+    var rows = (src || []).filter(function (r) { return !q || normSearch(r.name).indexOf(q) >= 0 || normSearch(r.code).indexOf(q) >= 0; });
 
     el.innerHTML =
       '<div class="strip">' +
