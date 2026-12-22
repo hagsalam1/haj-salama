@@ -350,12 +350,52 @@
     notesSlotCache[tname] = idx;
     return idx;
   }
+  /* قراءة عمود نصي بترتيبه (ordinal) مع احترام الـnull bitmap: العمود الفاضي مش
+     بياخد سلوت، فالقراءة بالرقم الثابت بتزحلق — وده اللي كان بيخلي الملاحظات فاضية. */
+  function readVarByOrdinal(page, sOff, endOff, targetOrdinal, tm, tname) {
+    try {
+      const cols = (tm && tm.get(tname) || {}).columns || [];
+      const varOrds = [];
+      for (const c of cols) { if (c && c.fixedOffset < 0 && c.ordinal != null) varOrds.push(c.ordinal); }
+      const len = endOff - sOff;
+      if (len < 8) return '';
+      const dv = new DataView(page.buffer, page.byteOffset + sOff, len);
+      const fl = dv.getUint16(2, true);
+      const nc = dv.getUint16(fl, true);
+      const bmLen = Math.ceil(nc / 8);
+      const bmAt = fl + 2;
+      const nvarAt = bmAt + bmLen;
+      const nvar = dv.getUint16(nvarAt, true);
+      const offsAt = nvarAt + 2;
+      const dataStart = offsAt + 2 * nvar;
+      if (nvarAt + 2 + 2 * nvar > len) return '';
+      let vi = 0, out = '';
+      for (let ord = 0; ord < nc; ord++) {
+        const isVar = varOrds.indexOf(ord) >= 0;
+        const isNull = (page[sOff + bmAt + (ord >> 3)] >> (ord & 7)) & 1;
+        if (!isVar) continue;
+        if (isNull) continue;
+        if (vi >= nvar) break;
+        const vend = dv.getUint16(offsAt + 2 * vi, true) & 0x7FFF;
+        const from = vi ? (dv.getUint16(offsAt + 2 * (vi - 1), true) & 0x7FFF) : dataStart;
+        if (ord === targetOrdinal) {
+          if (vend > from && vend <= len) out = cleanText(decodeBytes(page.subarray(sOff + from, sOff + vend), 'cp1256')).trim();
+          break;
+        }
+        vi++;
+      }
+      return out;
+    } catch (e) { return ''; }
+  }
   function readNotesSlot(page, sl, tname, tm) {
-    const idx = notesSlotOf(tm, tname);
-    if (idx == null) return '';
-    let v = '';
-    try { v = String(readVarSlot(page, sl.sOff, sl.endOff, idx, 'cp1256') || '').trim(); } catch (e) { v = ''; }
-    return v;
+    const cols = (tm && tm.get(tname) || {}).columns || [];
+    let target = null;
+    for (const c of cols) {
+      const nm = String((c && c.name) || '').toLowerCase();
+      if (nm === 'nots' || nm === 'notes' || nm === 'note') { target = c.ordinal; break; }
+    }
+    if (target == null) return '';
+    return readVarByOrdinal(page, sl.sOff, sl.endOff, target, tm, tname);
   }
 
   function safeInt(dv, off, maxLen) {
