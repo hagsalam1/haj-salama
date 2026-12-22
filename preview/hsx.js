@@ -415,61 +415,56 @@
 
     var inp = $('hsxUpInput'), msg = $('hsxUpMsg'), dl = $('hsxDl');
     function readBak(file) {
-      say('بيقرأ ملف النسخة… ده بياخد وقت على الملفات الكبيرة.');
-      var tries = 0;
-      (function load() {
-        if (root.HSBAK && root.HSBAK.open) { run(); return; }
-        if (tries++ === 0) {
-          var sc = document.createElement('script');
-          sc.src = 'hsbak.js';
-          sc.onload = function () { run(); };
-          sc.onerror = function () { say('قارئ النسخ (hsbak.js) مش موجود على السيرفر، فمش قادر يفتح ملف .bak.', 'warn'); };
-          document.head.appendChild(sc);
-          return;
-        }
-        say('قارئ النسخ لسه بيحمّل، حاول تاني بعد لحظة.', 'warn');
-      })();
-      function run() {
-        try {
-          Promise.resolve(root.HSBAK.open(file, { onProgress: function (p) {
-            say('بيقرأ الملف… ' + Math.round((Number(p) || 0) * 100) + '%');
-          } })).then(function (bk) {
-            var names = (bk && bk.tableNames) || [];
-            var pick = names.filter(function (n) { return /custom|item|invoice|payment|supplier|open/i.test(n); });
-            var lines = pick.slice(0, 12).map(function (n) {
-              var cols = [];
-              try { cols = (bk.columns(n) || []).slice(0, 8); } catch (e) {}
-              return '<div class="ledger-row"><span>' + esc(n) + '</span><b>' + esc(cols.join(' · ') || NA) + '</b></div>';
-            }).join('');
-            var card = document.getElementById('hsxBakBox');
-            if (!card) {
-              card = document.createElement('div');
-              card.id = 'hsxBakBox';
-              card.className = 'card';
-              card.style.marginTop = '10px';
-              var host = v.querySelector('.card');
-              if (host && host.parentNode) host.parentNode.insertBefore(card, host.nextSibling);
-            }
-            card.innerHTML = '<div class="sec-head"><h2>اللي في ملف النسخة</h2></div>' +
-              '<div class="ledger-box">' +
-              '<div class="ledger-row"><span>اسم الملف</span><b>' + esc(file.name) + '</b></div>' +
-              '<div class="ledger-row"><span>حجم الملف</span><b>' + esc(kbytes(file.size)) + '</b></div>' +
-              '<div class="ledger-row"><span>عدد الجداول</span><b>' + esc(String(names.length)) + '</b></div>' +
-              lines + '</div>' +
-              '<p class="hint" style="margin-top:8px">القراءة دي بتوريك الجداول والأعمدة اللي في الملف. تحويلها لأرقام المنصة محتاج مطابقة أسماء الجداول والأعمدة اللي كانت في النسخة القديمة، وده ما اتحققش على ملفك الحقيقي — فالأرقام المضمونة بتيجي من نسخة JSON.</p>';
-            say('قرأ الملف: ' + names.length + ' جدول.');
-          }).catch(function (e) {
-            say('مش قادر يقرأ الملف: ' + (e && e.message || e), 'warn');
-          });
-        } catch (e) { say('مش قادر يقرأ الملف: ' + (e && e.message || e), 'warn'); }
+      say('بيقرأ ملف النسخة… ده بياخد وقت على الملفات الكبيرة (ممكن دقايق).');
+      var done = false;
+      function go() {
+        if (done) return; done = true;
+        Promise.resolve(root.HSBI_BAK_INGEST(file)).then(function (out) {
+          var raw = out.raw, rep = out.report;
+          var nd = root.HSBI_DATASET.shape(raw, { filename: file.name });
+          nd._raw = raw;
+          root.HSBI_USE_DATA(nd, 'bak-file');
+          var g = root.HSBI_GET_DATA();
+          if (g) g.ext = raw.ext || g.ext || {};
+          if (root.HSAI_ENGINE && root.HSAI_ENGINE.reset) { try { root.HSAI_ENGINE.reset(); } catch (e) {} }
+          if (root.HSBI_UI && root.HSBI_UI.refresh) { try { root.HSBI_UI.refresh(); } catch (e) {} }
+          var tot = null;
+          try { tot = root.HSBI_ACCOUNTS.totals(root.HSBI_GET_DATA()); } catch (e) {}
+          var sup = 0; try { sup = (root.HSBI_SUPPLIERS.list() || []).reduce(function (a, x) { return a + (Number(x.balance) || 0); }, 0); } catch (e) {}
+          var np = null; try { np = root.HSBI_NET_PROFIT.calc(); } catch (e) {}
+          var card = document.getElementById('hsxBakBox');
+          if (!card) {
+            card = document.createElement('div'); card.id = 'hsxBakBox'; card.className = 'card'; card.style.marginTop = '10px';
+            var host = v.querySelector('.card');
+            if (host && host.parentNode) host.parentNode.insertBefore(card, host.nextSibling);
+          }
+          var rows = [
+            ['المصدر النشط', 'ملف .bak — ' + file.name],
+            ['جداول الملف', rep.tables],
+            ['رؤوس الفواتير', rep.invoices],
+            ['سطور الفواتير', rep.lines],
+            ['العملاء', rep.customers],
+            ['الأصناف', rep.items],
+            ['أرصدة افتتاحية', rep.openings],
+            ['الموردين', rep.suppliers],
+            ['إجمالي المبيعات', np ? money(np.net) : NA],
+            ['مديونيات العملاء', tot ? money(tot.closing) : NA],
+            ['مستحقات الموردين', money(Math.round(sup * 100) / 100)],
+            ['مجمل الربح', np && np.gross != null ? money(Math.round(np.gross)) : NA]
+          ];
+          card.innerHTML = '<div class="sec-head"><h2>نتيجة قراءة الملف</h2></div><div class="ledger-box">' +
+            rows.map(function (r) { return '<div class="ledger-row"><span>' + esc(r[0]) + '</span><b>' + (r[1] === null || r[1] === undefined || r[1] === '' ? NA : esc(r[1])) + '</b></div>'; }).join('') +
+            '</div>' + (rep.missing && rep.missing.length ? '<div class="note note-warn" style="margin-top:8px">' + rep.missing.map(esc).join('<br>') + '</div>' : '') +
+            '<p class="hint" style="margin-top:8px">' + esc((rep.notes || []).join(' ')) + '</p>';
+          say('النسخة اتفتحت من ' + file.name + '. راجع الأرقام فوق وفي شاشة التشخيص.');
+          renderUpload();
+        }).catch(function (e) {
+          say('مش قادر يقرأ الملف: ' + (e && e.message || e), 'warn');
+        });
       }
+      go();
     }
-    function say(text, kind) {
-      if (!msg) return;
-      msg.hidden = false;
-      msg.className = 'note' + (kind === 'warn' ? ' note-warn' : '');
-      msg.textContent = text;
-    }
+
     if (inp) inp.onchange = function () {
       var f = inp.files && inp.files[0];
       if (!f) return;
