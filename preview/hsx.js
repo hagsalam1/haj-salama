@@ -67,15 +67,24 @@
     var q = supQ.trim();
     var shown = rows.filter(function (s) { return !q || String(s.name).indexOf(q) >= 0 || String(s.code).indexOf(q) >= 0; });
     var due = rows.reduce(function (a, s) { var b = num(s.balance); return a + (b === null ? 0 : b); }, 0);
-    var unknown = rows.filter(function (s) { return s.noOpening; }).length;
+    var unknown = rows.filter(function (s) { return num(s.balance) === null; }).length;
+    var noOpen = rows.filter(function (s) { return s.noOpening; }).length;
     v.innerHTML =
       '<div class="hero-stat"><div class="hero-label">إجمالي مستحق للموردين</div>' +
       '<div class="hero-value">' + money(due) + (unknown ? ' · جزئي' : '') + '</div>' +
-      (unknown ? '<div class="hero-sub"><span>' + unknown + ' مورد بدون رصيد أول المدة — الرقم جزئي</span></div>' : '') +
+      ((function(){
+        var fromCard = rows.filter(function (x) { return x.assumedFromCard; }).length;
+        var zero = rows.filter(function (x) { return x.noOpening && !x.assumedFromCard; }).length;
+        var bits = [];
+        if (fromCard) bits.push(fromCard + ' مورد افتتاحيه مفترض من بطاقته');
+        if (zero) bits.push(zero + ' مورد افتتاحيه مفترض صفر');
+        if (unknown) bits.push(unknown + ' مورد رصيده غير متاح');
+        return bits.length ? '<div class="hero-sub"><span>' + bits.join(' · ') + '</span></div>' : '';
+      })()) +
       '<div class="hero-row">' +
         '<div class="hero-sub"><span>موردين</span><b>' + rows.length + '</b></div>' +
         '<div class="hero-sub"><span>عليهم رصيد</span><b>' + rows.filter(function (s) { return num(s.balance) > 0; }).length + '</b></div>' +
-        '<div class="hero-sub"><span>بدون رصيد أول المدة</span><b>' + unknown + '</b></div>' +
+        '<div class="hero-sub"><span>بدون رصيد أول المدة</span><b>' + noOpen + '</b></div>' +
       '</div></div>' +
       '<div class="search"><input type="search" id="hsxSupQ" value="' + esc(supQ) + '" placeholder="ابحث باسم المورد أو الكود..." autocomplete="off"><\/div>' +
       (shown.length ? '<div class="list">' + shown.map(function (s) {
@@ -112,8 +121,9 @@
     /* الرصيد الجاري: من HSBI_ACCOUNTS للعميل، ومن قائمة الموردين للمورد. */
     var closing = null, opening = null;
     if (isSup) {
-      opening = party.openingKnown ? num(party.opening) : null;
-      closing = party.noOpening ? null : num(party.balance);
+      /* غياب رصيد أول المدة = صفر، والرصيد غير متاح بس لو مش مقروء. */
+      opening = party.openingKnown ? num(party.opening) : 0;
+      closing = num(party.balance);
     } else {
       try {
         var acc = root.HSBI_ACCOUNTS && root.HSBI_ACCOUNTS.account && root.HSBI_ACCOUNTS.account(d, normCode(code));
@@ -183,7 +193,7 @@
       'كود ' + code + (last ? ' · آخر فاتورة ' + (last.date || NA) + ' بقيمة ' + money(last.amount) : ' · مفيش فواتير'),
       '<div class="hero-stat" style="margin-bottom:12px"><div class="hero-label">المطلوب سداده دلوقتي</div>' +
         '<div class="hero-value" style="color:' + (closing !== null && closing > 0 ? 'var(--bad)' : 'var(--ok)') + '">' + money(closing) + '</div>' +
-        '<div class="hero-sub"><span>أول المدة: ' + money(opening) + '</span></div></div>' +
+        '<div class="hero-sub"><span>أول المدة: ' + money(opening) + (isSup ? (party.assumedFromCard ? ' (مفترض من بطاقة المورد)' : (party.noOpening ? ' (مفيش سجل — افترضنا صفر)' : '')) : '') + '</span></div></div>' +
       '<div class="chips" style="margin-bottom:10px">' +
         '<button type="button" class="chip active" data-hsx-tab="inv">الفواتير (' + invCount + ')</button>' +
         '<button type="button" class="chip" data-hsx-tab="pay">الدفعات (' + pays + ')</button>' +
