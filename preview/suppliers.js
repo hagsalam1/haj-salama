@@ -85,7 +85,9 @@
       if (code) return String(x.code).trim() === String(code).trim();
       return String(x.name || '').trim() === String(name || '').replace(/\(مورد\)/g, '').trim();
     })[0];
-    var run = sup && sup.openingKnown ? num(sup.opening) : 0;
+    /* لو الافتتاحي مش معروف، الرصيد الجاري مجهول — مش صفر. قبل كده كان بيبدأ من
+       صفر فكل سطر بعد كده بيطلع رصيد ناقص الافتتاحي من غير ما حد يعرف. */
+    var run = sup && sup.openingKnown ? num(sup.opening) : null;
     var outRows = [];
     if (sup && sup.openingKnown) outRows.push({ opening: true, number: '', date: '', credit: null, debit: null, discount: null, balance: run, label: 'رصيد أول المدة' });
     else outRows.push({ missingOpening: true, number: '', date: '', credit: null, debit: null, discount: null, balance: null, label: 'رصيد أول المدة غير موجود في النسخة' });
@@ -93,7 +95,7 @@
       var credit = num(b.creditor != null ? b.creditor : b.total);
       var debit = num(b.debit != null ? b.debit : (b.debtor != null ? b.debtor : b.paid));
       var disc = num(b.discount);
-      run += credit - debit;
+      run = run == null ? null : (run + credit - debit);
       outRows.push({ number: b.number || String(b.id || ''), date: b.date || '', credit: credit, debit: debit, discount: disc, balance: run });
     });
     return outRows;
@@ -136,7 +138,10 @@
     var rows = statement(code, name);
     var purchases = 0, paid = 0;
     rows.forEach(function (r) { purchases += r.credit; paid += r.debit; });
-    var bal = purchases - paid;
+    /* الرصيد الجاري = آخر رصيد في الكشف، وهو اللي فيه رصيد أول المدة.
+       قبل كده كان مشتريات − مدفوع بس، فالافتتاحي كان بيتشال من الكارت. */
+    var openingKnown = !rows.some(function (r) { return r.missingOpening; });
+    var bal = openingKnown && rows.length ? rows[rows.length - 1].balance : null;
     box.hidden = false;
     box.innerHTML = '<div class="sup-st-head"><div><b>' + esc(name) + '</b>' +
       '<span class="sup-st-sub">كود ' + esc(code || '—') + ' · ' + rows.length + ' حركة</span></div>' +
@@ -144,7 +149,7 @@
       '<div class="sup-st-kpis">' +
       '<div><span>إجمالي المشتريات</span><b>' + money(purchases) + '</b></div>' +
       '<div><span>إجمالي المدفوع</span><b>' + money(paid) + '</b></div>' +
-      '<div><span>الرصيد الجاري</span><b>' + money(bal) + (rows.some(function (r) { return r.missingOpening; }) ? ' <small class="sup-noop">بدون رصيد أول المدة</small>' : '') + '</b></div></div>' +
+      '<div><span>الرصيد الجاري</span><b>' + (bal == null ? 'غير متاح' : money(bal)) + (openingKnown ? '' : ' <small class="sup-noop">بدون رصيد أول المدة</small>') + '</b></div></div>' +
       '<p class="hint sup-sign">الرصيد = رصيد أول المدة + مشتريات − مدفوع، زي استعلام برنامج حساباتي. الخصم معروض تحت الفاتورة ومش بينزل من الرصيد. رصيد أول المدة بإشارته زي ما هي في الملف.</p>' +
       (rows.length ? '<div class="sup-st-rows">' + rows.map(function (r) {
         var nm = r.opening ? 'رصيد أول المدة' : (r.missingOpening ? 'رصيد أول المدة غير موجود في النسخة' : ('فاتورة ' + esc(r.number)));
