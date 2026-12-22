@@ -1571,15 +1571,27 @@
 
     /* 3) أرصدة أول المدة: من سطور الافتتاحي في جدول الحركة */
     var openings = [];
+    var opAgg = new Map();
+    var noPartyLines = 0, noPartySum = 0;
     (L.opening || []).forEach(function (r) {
       if (!r) return;
       var c = code(r.customer_code != null ? r.customer_code : r.party_code);
-      var amt = n(r.total != null ? r.total : (n(r.qty) != null && n(r.price) != null ? n(r.qty) * n(r.price) : null));
-      if (!c || amt == null) return;
-      openings.push({ customer_code: c, amount: amt });
+      if (!c || c === '0') { noPartyLines++; noPartySum += (n(r.total) || 0); return; }
+      var qty = n(r.qty), price = n(r.price);
+      var amt = n(r.total);
+      if (amt == null && qty != null && price != null) amt = qty * price;
+      if (amt == null) return;
+      opAgg.set(c, (opAgg.get(c) || 0) + amt);
     });
+    /* صف افتتاحي واحد لكل عميل: الملف بيكتب الافتتاحي على سطور أصناف متعددة،
+       والقاعدة بترفض أكتر من صف لنفس العميل، فبنجمعهم هنا. */
+    opAgg.forEach(function (amt, c) { openings.push({ customer_code: c, amount: Math.round(amt * 100) / 100 }); });
     raw.openings = openings;
     report.openings = openings.length;
+    report.opening_lines = (L.opening || []).length;
+    report.opening_excluded_lines = noPartyLines;
+    report.opening_excluded_total = Math.round(noPartySum * 100) / 100;
+    if (noPartyLines) report.notes.push('اتستبعد ' + noPartyLines + ' سطر افتتاحي بكود عميل "0" أو فاضي بإجمالي ' + report.opening_excluded_total + ' — ده مش عميل ومش داخل في أرصدة العملاء.');
 
     /* 4) العملاء: كل الأطراف اللي ظهرت في فواتير البيع والافتتاحي */
     var cust = new Map();
