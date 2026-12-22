@@ -600,9 +600,27 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
         negatives:neg.slice(0,40),negatives_count:neg.length,
         source:'movement+item_prices',
         note:'الرصيد بالوحدة الأساسية × سعر القطعة. التحويل بالوحدة المكتوبة في كل سطر (مقارنة نص حرفي). الأصناف السالبة تحذير بيانات.'};
-      inv.estimated_value=inv.valuation.cost;
-      inv.value_source='movement';
-      inv.value_reason=null;
+      /* جدول inventory هو رقم البرنامج نفسه (الرصيد × التكلفة) — بياخد الأولوية في
+         العرض. الحساب من الحركة بيفضل موجود في valuation.computed_* للمقارنة. */
+      const tbl=(raw.inventory_table&&raw.inventory_table.rows>0)?raw.inventory_table:null;
+      if(tbl){
+        inv.valuation.computed_cost=inv.valuation.cost;
+        inv.valuation.computed_sale=inv.valuation.sale;
+        inv.valuation.cost=tbl.value;
+        inv.valuation.sale=null;
+        inv.valuation.value_source='inventory_table';
+        inv.valuation.table_rows=tbl.rows;
+        inv.valuation.table_rows_expected=tbl.rows_expected||null;
+        inv.valuation.table_complete=tbl.complete!==false;
+        inv.valuation.table_negatives=tbl.negatives;
+        inv.estimated_value=tbl.value;
+        inv.value_source='inventory_table';
+        inv.value_reason=null;
+      } else {
+        inv.estimated_value=inv.valuation.cost;
+        inv.value_source='movement';
+        inv.value_reason='جدول المخزون مش مقروء من البرنامج — الرقم محسوب من الحركة ومعلَّم كده.';
+      }
     })();
 
     /* ---------- النواقص من نفس مصدر الأرصدة ----------
