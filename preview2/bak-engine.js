@@ -773,6 +773,8 @@
                     for (const sv2 of saleSlots) {
                       const t2 = String(sv2 || '').trim();
                       if (!t2) continue;
+                      /* ليبل «الرصيد بعد X» مش ملاحظة — مرفوض. */
+                      if (/^(ال)?رصيد\s*بعد/.test(t2) || /^بعد\s*[\d.,]+$/.test(t2)) continue;
                       if (known.indexOf(t2) >= 0) continue;
                       if (/^(sale|buy|saleback|buyback|رصيد سابق|True|False)$/i.test(t2)) continue;
                       if (/^\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2}$/.test(t2)) continue;
@@ -2417,25 +2419,58 @@
       });
     });
 
-    /* 2) سطور الفواتير — بتتعلق بالرأس بنفس النوع والرقم */
-    var byKey = new Map();
-    invs.forEach(function (v) { byKey.set(v.kind + '|' + v.number, v); });
+    /* 2) سطور الفواتير — بتتعلق بالرأس بنفس النوع والرقم **والتاريخ**.
+       المفتاح القديم (kind|number) كان بيبلع الرؤوس المكررة: فيه 9 مفاتيح حقيقية
+       مكررة (purchase 2 · 31 · 38 · 40 · 43 · 44 · 46 · 49 و sale 9420896) —
+       الرأس التاني كان بيطغى على الأول وكل السطور تروح له.
+       وكمان مرتجعات البيع والشراء كانوا في نفس القائمة وبيتربطوا كلهم بـsaleback. */
+    var byKey = new Map();      // kind|number|date  (المفتاح الدقيق)
+    var byNum = new Map();      // kind|number       (احتياطي لو التاريخ مختلف)
+    invs.forEach(function (v) {
+      byKey.set(v.kind + '|' + v.number + '|' + String(v.date || ''), v);
+      var bk = v.kind + '|' + v.number;
+      if (!byNum.has(bk)) byNum.set(bk, []);
+      byNum.get(bk).push(v);
+    });
     var L = ex.invoice_lines || {};
-    function attach(list, kind) {
+    report.lines_unmatched = 0;
+    report.lines_unmatched_value = 0;
+    function attach(list, kind, kindAlt) {
       (list || []).forEach(function (r) {
         if (!r) return;
         var num = code(r.num != null ? r.num : r.number);
-        var k = kind + '|' + num;
-        var head = byKey.get(k);
+        var dt = String(r.date || '');
+        var head = byKey.get(kind + '|' + num + '|' + dt) || (kindAlt ? byKey.get(kindAlt + '|' + num + '|' + dt) : null);
+        if (!head) {
+          /* احتياطي: نفس النوع والرقم — لو رأس واحد بس يبقى هو، لو أكتر من رأس
+             بنختار اللي تاريخه أقرب ومش بنخمّن لو مفيش تطابق. */
+          var cands = (byNum.get(kind + '|' + num) || []).concat(kindAlt ? (byNum.get(kindAlt + '|' + num) || []) : []);
+          if (cands.length === 1) head = cands[0];
+          else if (cands.length > 1 && dt) {
+            var same = cands.filter(function (c) { return String(c.date || '') === dt; });
+            if (same.length === 1) head = same[0];
+          }
+        }
         var line = {
           item_code: code(r.item_code), item_name: r.item_name || '', unit: r.unit || '',
           qty: n(r.qty), price: n(r.price), total: n(r.total)
         };
         if (head) { head.lines.push(line); report.lines++; }
+        else {
+          report.lines_unmatched++;
+          report.lines_unmatched_value = Math.round((report.lines_unmatched_value + (n(r.total) || (n(r.qty) || 0) * (n(r.price) || 0))) * 100) / 100;
+        }
       });
     }
     attach(L.sale, 'sale');
-    attach(L.returns, 'saleback');
+    /* مرتجعات البيع ومرتجعات الشراء منفصلين: مرتجع البيع بيربط بـsaleback،
+       ومرتجع الشراء بـpurchaseback (كانوا بيتربطوا كلهم saleback). */
+    attach((L.returns || []).filter(function (r) {
+      return !/buy|شراء/i.test(String((r && (r.type_raw || r.statement || r.type)) || ''));
+    }), 'saleback');
+    attach((L.returns || []).filter(function (r) {
+      return /buy|شراء/i.test(String((r && (r.type_raw || r.statement || r.type)) || ''));
+    }), 'purchaseback');
     attach(L.buy, 'purchase');
     raw.invoices = invs;
     report.invoices = invs.length;
