@@ -602,7 +602,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
         note:'الرصيد بالوحدة الأساسية × سعر القطعة. التحويل بالوحدة المكتوبة في كل سطر (مقارنة نص حرفي). الأصناف السالبة تحذير بيانات.'};
       /* جدول inventory هو رقم البرنامج نفسه (الرصيد × التكلفة) — بياخد الأولوية في
          العرض. الحساب من الحركة بيفضل موجود في valuation.computed_* للمقارنة. */
-      const tbl=(raw.inventory_table&&raw.inventory_table.rows>0)?raw.inventory_table:null;
+      const tblRaw=raw.inventory_table||null;
+      const tbl=(tblRaw&&tblRaw.rows>0&&tblRaw.complete!==false)?tblRaw:null;
+      if(tblRaw&&!tbl){
+        /* الجدول مقروء جزئيًا: ممنوع نعرض رقم ناقص كأنه رقم البرنامج. */
+        inv.valuation={available:false,reason:'قيمة المخزون غير مقروءة من البرنامج ('+(tblRaw.rows||0)+' من '+(tblRaw.rows_expected||'?')+' صف)',rows:tblRaw.rows,rows_expected:tblRaw.rows_expected,partial_value:tblRaw.value,value_source:'inventory_table_partial'};
+        inv.estimated_value=null;
+        inv.value_source='unavailable';
+        inv.value_reason=inv.valuation.reason;
+        return;
+      }
       if(tbl){
         inv.valuation.computed_cost=inv.valuation.cost;
         inv.valuation.computed_sale=inv.valuation.sale;
@@ -898,14 +907,20 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     const openingUnknown=!acc.opening.available;
     const start=iso(from), end=iso(to), full=!start&&!end;
     if((from&&!start)||(to&&!end)||(start&&end&&start>end))return {valid:false,reason:'اختار تاريخًا صحيحًا، وخلي تاريخ البداية قبل النهاية.'};
-    const before=full||!start?[]:acc.rows.filter(r=>r.date&&r.date<start);
-    const inside=full?acc.rows:acc.rows.filter(r=>r.date&&(!start||r.date>=start)&&(!end||r.date<=end));
+    const before=full||!start?[]:(acc.rows||[]).filter(r=>r.date&&r.date<start&&!isOpenRowFn(r));
+    const inside=(full?(acc.rows||[]):(acc.rows||[]).filter(r=>r.date&&(!start||r.date>=start)&&(!end||r.date<=end))).filter(function(r){return !isOpenRowFn(r);});
     const bd=sum(before.filter(r=>r.type!=='receipt'),'debit'), bc=sum(before,'credit');
     /* الافتتاحي المجهول = «غير معروف» ومش صفر كاذب، لكن الأرقام بتكمل من صفر
        عشان الكشف يبان والتحذير يفضل. */
     /* صفوف «رصيد سابق» جوه الحركة نفسها، فإضافة جدول openings تاني = افتتاحي مضاعف. */
     const hasOpenRow=((D&&D.invoices)||[]).some(function(v){return v&&normCode(v.customer_code)===normCode(code)&&(!!v.is_opening_row||String(v.statement||'').trim()==='رصيد سابق');});
-    const openAmt=(openingUnknown||hasOpenRow)?0:(acc.opening.amount==null?0:acc.opening.amount);
+    /* صفوف «رصيد سابق» بتتحسب مرة واحدة كسطر افتتاحي أول الكشف، ومش بتتكرر
+       كحركة ولا كسطر «تاريخ غير صالح» في الآخر. */
+    const isOpenRowFn=function(r){return r&&(r.openingRow||/رصيد سابق/.test(String(r.statement||'')));};
+    const openRowsList=(acc.rows||[]).filter(isOpenRowFn);
+    const openDebit=openRowsList.reduce(function(t,r){return t+(Number(r.debit)||0);},0);
+    const openCredit=openRowsList.reduce(function(t,r){return t+(Number(r.credit)||0);},0);
+    const openAmt=(openingUnknown?0:(acc.opening.amount==null?0:acc.opening.amount))+openDebit-openCredit;
     const openingBalance=full?openAmt:(bd.missing||bc.missing?null:round(openAmt+(bd.total||0)-(bc.total||0)));
     const lines=[];
     if(full)lines.push({date:'',type:'opening',number:'',debit:null,credit:null,balance:openAmt,opening:true,openingUnknown:openingUnknown});
@@ -919,8 +934,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       lines.push(Object.assign({},r,{balance:runningKnown?run:null}));
     }
     if(acc.unresolved.length){
-      runningKnown=false;
-      for(const r of acc.unresolved)lines.push(Object.assign({},r,{date:'تاريخ غير صالح',balance:null}));
+      /* الحركات اللي تاريخها ناقص بتفضل في الرصيد (الكارت بيحسبها) — بتتعلّم كتحذير
+         بدل ما توقف الرصيد وتخلي الكشف يخالف الكارت. */
+      for(const r of acc.unresolved){
+        if(isOpenRowFn(r))continue;
+        if(runningKnown&&r.credit!=null&&(r.type==='receipt'||r.debit!=null))run=round(run+(r.debit||0)-r.credit);
+        lines.push(Object.assign({},r,{date:'تاريخ غير صالح',balance:runningKnown?run:null}));
+      }
     }
     const creditWithInvoice=round(inside.filter(r=>r.type==='sale').reduce((t,r)=>t+(r.credit||0),0));
     const returns=round(inside.filter(r=>r.type==='saleback').reduce((t,r)=>t+(r.credit||0),0));
