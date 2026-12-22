@@ -229,7 +229,14 @@
 
   /* ---------- 4) فتح فاتورة (عرض فقط) ---------- */
   function openInvoice(number, kind) {
-    var list = invoices().filter(function (v) { return String(v.number) === String(number); });
+    var wantKind = String(kind || '');
+    var list = invoices().filter(function (v) {
+      if (String(v.number) !== String(number)) return false;
+      if (!wantKind) return true;
+      if (wantKind === 'sale') return v.kind === 'sale' || v.kind === 'saleback';
+      return v.kind === wantKind;
+    });
+    if (!list.length) list = invoices().filter(function (v) { return String(v.number) === String(number); });
     if (!list.length) {
       var bh = buyHeaders().filter(function (b) { return String(b.number) === String(number); })[0];
       if (!bh) { openDrawer('فاتورة ' + number, '', '<div class="empty">الفاتورة غير موجودة في النسخة النشطة.</div>'); return; }

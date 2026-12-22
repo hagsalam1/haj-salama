@@ -301,13 +301,21 @@
       '</div>' +
       (rows.length ? '<div class="list">' + rows.map(function (r) {
         var lbl = r.opening ? 'رصيد أول المدة' : (r.missingOpening ? 'بدون رصيد أول المدة' : ('فاتورة ' + esc(r.number)));
-        return '<div class="item-row">' +
+        var clickable = !r.opening && !r.missingOpening && r.number != null;
+        return '<' + (clickable ? 'button type="button" class="item-row" data-inv="' + esc(r.number) + '" data-inv-kind="purchase"' : 'div class="item-row"') + '>' +
           '<div class="item-main"><div class="item-title">' + esc(lbl) + '</div>' +
           '<div class="item-sub">' + esc(r.date || '—') + ' · مشتريات ' + money(r.credit) + ' · مدفوع ' + money(r.debit) + '</div></div>' +
           '<div class="item-val">' + num(miss ? null : r.balance) + '<small>رصيد</small></div>' +
-        '</div>';
+        '</' + (clickable ? 'button' : 'div') + '>';
       }).join('') + '</div>' : '<div class="empty">لا توجد حركات مسجّلة لهذا المورد.</div>');
     openDrawer(name || ('مورد ' + code), 'كود المورد: ' + (code || '—'), html);
+    /* فتح فاتورة الشراء من كشف المورد */
+    var dr = document.getElementById('drawerBody') || document.querySelector('.drawer-body');
+    if (dr) Array.prototype.forEach.call(dr.querySelectorAll('[data-inv]'), function (b) {
+      b.onclick = function () {
+        try { if (window.HSX && typeof window.HSX.openInvoice === 'function') { window.HSX.openInvoice(b.dataset.inv, 'purchase'); return; } } catch (e) {}
+      };
+    });
   }
 
   /* ---------- رسم الشاشات ---------- */
@@ -466,11 +474,11 @@
           }).join('') + '</div>' : '<div class="empty">' + (s.has ? 'لا يوجد عملاء مطابقون.' : 'لا توجد بيانات عملاء محمّلة بعد.') + '</div>')
         : (invRows.length ? '<div class="list">' + invRows.slice(0, 150).map(function (v) {
             var isRet = v.kind === 'saleback';
-            return '<div class="item-row">' +
+            return '<button type="button" class="item-row" data-inv="' + esc(v.number || '') + '" data-inv-kind="' + esc(v.kind || 'sale') + '">' +
               '<div class="item-main"><div class="item-title">فاتورة ' + esc(v.number || '') + ' ' + (isRet ? '<span class="tag tag-ret">مرتجع</span>' : '<span class="tag tag-info">بيع</span>') + '</div>' +
               '<div class="item-sub">' + esc(v.customer_name || v.customer_code || '') + ' · ' + esc(v.date || '—') + '</div></div>' +
               '<div class="item-val">' + num(v.debtor != null ? v.debtor : v.total) + '<small>مدفوع ' + money(v.creditor) + '</small></div>' +
-            '</div>';
+            '</button>';
           }).join('') + '</div>' : '<div class="empty">' + (s.has ? 'لا توجد فواتير مطابقة.' : 'لا توجد فواتير محمّلة بعد.') + '</div>'));
 
     var qEl = $('salesQ');
@@ -478,6 +486,15 @@
     Array.prototype.forEach.call(el.querySelectorAll('[data-sm]'), function (b) { b.onclick = function () { state.salesMode = b.dataset.sm; state.salesFilter = 'all'; renderSales(snap()); }; });
     Array.prototype.forEach.call(el.querySelectorAll('[data-sf]'), function (b) { b.onclick = function () { state.salesFilter = b.dataset.sf; renderSales(snap()); }; });
     Array.prototype.forEach.call(el.querySelectorAll('[data-cust]'), function (b) { b.onclick = function () { openCustomer(b.dataset.cust); }; });
+    /* فتح الفاتورة نفسها: hsx بيعرض الرأس والسطور في درج، ولو مش متاح نرجع لكشف العميل. */
+    Array.prototype.forEach.call(el.querySelectorAll('[data-inv]'), function (b) {
+      b.onclick = function () {
+        try {
+          if (window.HSX && typeof window.HSX.openInvoice === 'function') { window.HSX.openInvoice(b.dataset.inv, b.dataset.invKind); return; }
+        } catch (e) {}
+        openCustomer(String(b.dataset.inv || ''));
+      };
+    });
   }
 
   /* 3. المشتريات: فيها أرقام المشتريات + الموردون + البحث + كشف المورد */
