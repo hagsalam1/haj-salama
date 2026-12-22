@@ -287,6 +287,41 @@
     return s.trim().toLowerCase();
   }
 
+  /* مطابقة تحمل الأخطاء الإملائية: تطبيع كامل (شكل/همزات/تاء مربوطة/ى) + مطابقة
+     جزئية، ولو مفيش: أقرب كلمة بمسافة تعديل واحدة (حرف زيادة/ناقص/متبدل) للكلمات
+     اللي طولها ٣ حروف أو أكتر. العربي بيتكتب بأشكال مختلفة فالاعتماد على الحرف
+     الواحد كان بيرفض نتائج صحيحة. */
+  function editDistance1(a, b) {
+    if (a === b) return true;
+    var la = a.length, lb = b.length;
+    if (Math.abs(la - lb) > 1) return false;
+    var i = 0, j = 0, diff = 0;
+    while (i < la && j < lb) {
+      if (a[i] === b[j]) { i++; j++; continue; }
+      if (++diff > 1) return false;
+      if (la > lb) i++;
+      else if (la < lb) j++;
+      else { i++; j++; }
+    }
+    return true;
+  }
+  function matchQ(q, values) {
+    var needle = normSearch(q);
+    if (!needle) return true;
+    var vals = (Array.isArray(values) ? values : [values]).map(normSearch).filter(Boolean);
+    for (var i = 0; i < vals.length; i++) {
+      if (vals[i].indexOf(needle) >= 0) return true;
+    }
+    if (needle.length < 3) return false;
+    for (var k = 0; k < vals.length; k++) {
+      var tokens = vals[k].split(/[^\p{L}\p{N}]+/u).filter(function (t) { return t.length >= 2; });
+      for (var t2 = 0; t2 < tokens.length; t2++) {
+        if (editDistance1(tokens[t2], needle)) return true;
+      }
+    }
+    return false;
+  }
+
   function openCustomer(code) {
     var s = snap();
     var c = s.customers.filter(function (x) { return String(x.code) === String(code); })[0] || { code: code, name: 'عميل ' + code };
@@ -490,7 +525,7 @@
     var q = normSearch(state.salesQ);
     var flt = state.salesFilter;
     var custRows = s.customers.filter(function (c) {
-      if (q && [c.name, c.code, c.notes || '', c.mobile || '', c.phone || ''].every(function (v) { return normSearch(v).indexOf(q) < 0; })) return false;
+      if (q && !matchQ(q, [c.name, c.code, c.notes || '', c.mobile || '', c.phone || ''])) return false;
       if (flt === 'due') return c.balance != null && c.balance > 0.01;
       if (flt === 'paid') return c.balance != null && Math.abs(c.balance) <= 0.01;
       if (flt === 'credit') return c.balance != null && c.balance < -0.01;
@@ -499,7 +534,7 @@
     var saleInv = s.invoices.filter(function (v) { return v && (v.kind === 'sale' || v.kind === 'saleback'); });
     var invRows = saleInv.filter(function (v) {
       if (!v) return false;
-      if (q && [v.customer_name, v.customer_code, v.number, v.statement].every(function (x) { return normSearch(x).indexOf(q) < 0; })) return false;
+      if (q && !matchQ(q, [v.customer_name, v.customer_code, v.number, v.statement])) return false;
       if (flt === 'return') return v.kind === 'saleback';
       return true;
     });
@@ -586,7 +621,7 @@
       if (x.balance > 0.01) totDue += x.balance;
     });
     var rows = s.suppliers.filter(function (x) {
-      if (q && [x.name, x.code].every(function (v) { return normSearch(v).indexOf(q) < 0; })) return false;
+      if (q && !matchQ(q, [x.name, x.code])) return false;
       if (flt === 'due') return x.balance > 0.01;
       if (flt === 'paid') return Math.abs(x.balance) <= 0.01;
       return true;
@@ -626,7 +661,7 @@
     var mode = state.priceMode;
     var q = state.priceQ.trim();
     var rows = s.prices.filter(function (p) {
-      if (q && [p.name, p.code].every(function (v) { return normSearch(v).indexOf(q) < 0; })) return false;
+      if (q && !matchQ(q, [p.name, p.code])) return false;
       return true;
     });
     el.innerHTML =
@@ -658,7 +693,7 @@
     var flt = state.invFilter;
     var q = normSearch(state.invQ);
     var src = flt === 'missing' ? wh.missing : (flt === 'neg' ? wh.neg : (flt === 'stale' ? wh.stale : [].concat(wh.neg, wh.missing, wh.rest)));
-    var rows = (src || []).filter(function (r) { return !q || normSearch(r.name).indexOf(q) >= 0 || normSearch(r.code).indexOf(q) >= 0; });
+    var rows = (src || []).filter(function (r) { return !q || matchQ(q, [r.name, r.code]); });
 
     el.innerHTML =
       (function () {
@@ -669,15 +704,27 @@
         '</div>' +
         (v ? '<div class="item-sub" style="white-space:normal;margin:0 0 8px">' + (v.reason ? esc(v.reason) : (v.value_source === 'inventory_table' ? ('من جدول المخزون في البرنامج' + (v.table_rows_expected ? (' (' + v.table_rows + ' من ' + v.table_rows_expected + ' صف)') : '')) : 'محسوبة من الحركة (جدول المخزون مش مقروء)')) + ' · ' + (v.items || 0) + ' صنف · ' + (v.converted_lines || 0) + ' سطر محوّل · ' + (v.negatives_count || 0) + ' صنف برصيد سالب (بيانات ناقصة في حساباتي)' + (v.unit_unknown_lines ? (' · ' + v.unit_unknown_lines + ' سطر وحدة غير معروفة') : '') + '</div>' : '');
       })() +
-      '<div class="strip">' +
-        '<div class="strip-item"><span>الناقص</span><b class="c-warn">' + num(s.wh && s.wh.ok ? wh.missing.length : null, 'count') + '</b></div>' +
-        '<div class="strip-item"><span>سالب</span><b class="c-bad">' + (function () {
-          var v = (s.D && s.D.inventory && s.D.inventory.valuation) || null;
-          if (v && v.negatives_count != null) return num(v.negatives_count, 'count');
-          return num(s.wh && s.wh.ok ? wh.neg.length : null, 'count');
-        })() + '</b></div>' +
-        '<div class="strip-item"><span>الراكد</span><b class="c-ret">' + num(s.wh && s.wh.ok ? wh.stale.length : null, 'count') + '</b></div>' +
-      '</div>' +
+      (function () {
+        /* الجرد نفسه «غير مقروء»؟ مفيش أرقام ناقص/سالب/راكد — النص بس. رقم مبني على
+           جرد ناقص شكله كامل وبيضلّل. */
+        var v0 = (s.D && s.D.inventory && s.D.inventory.valuation) || null;
+        var unread = !!(v0 && v0.available === false);
+        if (unread) {
+          return '<div class="strip">' +
+            '<div class="strip-item"><span>الناقص</span><b>غير متاح</b></div>' +
+            '<div class="strip-item"><span>سالب</span><b>غير متاح</b></div>' +
+            '<div class="strip-item"><span>الراكد</span><b>غير متاح</b></div>' +
+            '</div>';
+        }
+        return '<div class="strip">' +
+          '<div class="strip-item"><span>الناقص</span><b class="c-warn">' + num(s.wh && s.wh.ok ? wh.missing.length : null, 'count') + '</b></div>' +
+          '<div class="strip-item"><span>سالب</span><b class="c-bad">' + (function () {
+            if (v0 && v0.negatives_count != null) return num(v0.negatives_count, 'count');
+            return num(s.wh && s.wh.ok ? wh.neg.length : null, 'count');
+          })() + '</b></div>' +
+          '<div class="strip-item"><span>الراكد</span><b class="c-ret">' + num(s.wh && s.wh.ok ? wh.stale.length : null, 'count') + '</b></div>' +
+        '</div>';
+      })() +
       (function () {
         /* تغطية السطور: أي رقم مبني على سطور الأصناف لازم يبان معاه إن التغطية جزئية. */
         var cv = s.D && s.D.meta && s.D.meta.line_coverage;
