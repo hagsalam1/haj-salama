@@ -1612,10 +1612,18 @@
     });
     report.items = raw.items.length;
 
-    /* 7) المدفوعات: مش موجودة كجدول في المستخرج الحالي */
-    raw.payments = [];
-    report.payments = 0;
-    report.missing.push('المدفوعات المستقلة (سداد نقدي) — المستخرج الحالي مش بيطلعها كجدول، فالسداد بيتحسب من عمود الدائن في الفاتورة.');
+    /* 7) التحصيل: مجموع الدائن (المدفوع على الفاتورة) + أي سندات مستقلة لو موجودة.
+       بنبني منه صفوف مدفوعات عشان شاشات المنصة تحسب التحصيل صح. */
+    var pays = [];
+    invs.forEach(function (v) {
+      if (v.kind === 'sale' && v.creditor != null && v.creditor > 0) {
+        pays.push({ date: v.date || '', customer_code: v.customer_code, customer_name: v.customer_name || '', amount: v.creditor, invoice_number: v.number, source: 'invoice_creditor' });
+      }
+    });
+    raw.payments = pays;
+    report.payments = pays.length;
+    report.payments_total = pays.reduce(function (a, x) { return a + (Number(x.amount) || 0); }, 0);
+    report.notes.push('التحصيل محسوب من عمود «الدائن» في فواتير البيع (المدفوع على الفاتورة) — المصدر: sale_invoices.creditor.');
     if (!raw.openings.length) report.missing.push('أرصدة أول المدة للعملاء — مفيش سطور افتتاحي في الملف، فالقاعدة: الافتتاحي = 0 والرصيد = الحركات.');
     if (!raw.items.length) report.missing.push('الأصناف — المستخرج مرجّعش جدول أصناف.');
     if (!raw.suppliers.length) report.missing.push('الموردين — المستخرج مرجّعش جدول موردين.');
