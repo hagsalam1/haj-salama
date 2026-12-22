@@ -34,8 +34,11 @@
     var a = app.initializeApp(cfg.config);
     sdk = { app: app, au: au, fs: fs, instance: a };
     auth = au.getAuth(a);
-    db = fs.getFirestore(a);
-    try { if (fs.enableIndexedDbPersistence) fs.enableIndexedDbPersistence(db).catch(function () {}); } catch (e) {}
+    try {
+      db = (fs.initializeFirestore && fs.persistentLocalCache)
+        ? fs.initializeFirestore(a, { localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }) })
+        : fs.getFirestore(a);
+    } catch (e) { db = fs.getFirestore(a); }
     au.onAuthStateChanged(auth, function (u) {
       user = u; render();
       /* الجلسة المحفوظة ما تتخطاش شاشة الدخول: بنروح الرئيسية بس بعد دخول في نفس الفتحة. */
@@ -87,7 +90,7 @@
       '<p class="hint" id="hsxTestMsg" style="margin-top:8px"></p></div>';
 
     var out = $('hsxTestOut');
-    if (out) out.onclick = async function () { try { await sdk.au.signOut(auth); say('خرجت.'); } catch (e) { say('الخروج ما تمش: ' + (e && e.message || e)); } };
+    if (out) out.onclick = async function () { try { await sdk.au.signOut(auth); try { localStorage.removeItem('hsx-had-session'); } catch (e) {} say('خرجت.'); } catch (e) { say('الخروج ما تمش: ' + (e && e.message || e)); } };
     var inBtn = $('hsxTestIn'), upBtn = $('hsxTestUp');
     function creds() { return { email: ($('hsxTestEmail').value || '').trim(), pass: $('hsxTestPass').value || '' }; }
     async function run(kind) {
@@ -125,6 +128,7 @@
   }
 
   function goHome() {
+    restoreChrome();
     var ui = root.HSBI_UI;
     if (ui && typeof ui.go === 'function') { try { ui.go('home'); return; } catch (e) {} }
     var b = document.querySelector('[data-go="home"]');
@@ -269,16 +273,97 @@
       x.classList.toggle('active', on);
       x.style.display = on ? 'block' : '';
     });
-    var t = document.getElementById('pageTitle'), s = document.getElementById('pageSub');
-    if (t) t.textContent = 'دخول الاختبار';
-    if (s) s.textContent = 'بيئة اختبار منفصلة — ' + cfg.projectId;
-    v.innerHTML = '<div id="hsxTestBox"><div class="card"><div class="sec-head"><h2>الحساب</h2></div><p class="hint">بيحمّل…</p></div></div>';
-    load().then(render).catch(function (e) {
-      var box = document.getElementById('hsxTestBox');
-      if (box) box.innerHTML = '<div class="note note-warn">مش قادر يحمّل Firebase: ' + esc(e && e.message || e) + '</div>';
+    /* الشاشة بتبان لوحدها: بنخفي الشريط الجانبي وشريط التنقل وقت الدخول. */
+    var chrome = [];
+    ['.topbar', '#sideNav', '#bottomNav', '.bottom-nav'].forEach(function (sel) {
+      Array.prototype.forEach.call(document.querySelectorAll(sel), function (el) {
+        if (el.getAttribute('data-hsxGateHidden') === '1') return;
+        el.setAttribute('data-hsxGateHidden', '1');
+        el.style.display = 'none';
+        chrome.push(el);
+      });
     });
+    var t = document.getElementById('pageTitle'), sub = document.getElementById('pageSub');
+    if (t) t.textContent = 'دخول';
+    if (sub) sub.textContent = 'الحاج سلامة للمجمدات';
+
+    v.innerHTML =
+      '<div style="min-height:calc(100vh - 24px);display:flex;align-items:center;justify-content:center;padding:16px 4px;box-sizing:border-box">' +
+        '<div style="width:100%;max-width:360px;background:linear-gradient(180deg,rgba(30,41,59,.92),rgba(15,23,42,.96));border:1px solid rgba(148,163,184,.18);border-radius:20px;padding:26px 22px 20px;box-shadow:0 18px 50px rgba(0,0,0,.45)">' +
+          '<div style="text-align:center;margin-bottom:18px">' +
+            '<img src="logo.jpg" alt="" style="display:block;margin:0 auto 12px;max-width:150px;width:60%;height:auto;border-radius:14px">' +
+            '<div style="font-size:19px;font-weight:700;letter-spacing:.2px">الحاج سلامة للمجمدات</div>' +
+            '<div style="font-size:12.5px;opacity:.65;margin-top:4px">سجّل دخولك للمتابعة</div>' +
+          '</div>' +
+          '<label style="display:block;font-size:12.5px;opacity:.75;margin-bottom:6px">البريد الإلكتروني</label>' +
+          '<input id="hsxTestEmail" type="email" inputmode="email" autocomplete="username" dir="ltr" placeholder="name@example.com" style="width:100%;padding:12px 14px;border-radius:12px;border:1px solid rgba(148,163,184,.28);background:rgba(15,23,42,.85);color:inherit;font-size:15px;margin-bottom:14px;box-sizing:border-box">' +
+          '<label style="display:block;font-size:12.5px;opacity:.75;margin-bottom:6px">كلمة السر</label>' +
+          '<input id="hsxTestPass" type="password" autocomplete="current-password" dir="ltr" placeholder="••••••••" style="width:100%;padding:12px 14px;border-radius:12px;border:1px solid rgba(148,163,184,.28);background:rgba(15,23,42,.85);color:inherit;font-size:15px;margin-bottom:16px;box-sizing:border-box">' +
+          '<button type="button" id="hsxTestIn" style="width:100%;padding:14px;border-radius:12px;border:none;background:linear-gradient(180deg,#22c55e,#16a34a);color:#052e16;font-size:16px;font-weight:800;cursor:pointer;box-shadow:0 8px 22px rgba(34,197,94,.28)">دخول</button>' +
+          '<div style="text-align:center;margin-top:14px"><button type="button" id="hsxTestUp" style="background:none;border:none;color:#93c5fd;font-size:13.5px;cursor:pointer;padding:6px">حساب جديد</button></div>' +
+          '<div id="hsxTestMsg" style="min-height:18px;margin-top:10px;font-size:12.5px;line-height:1.6;text-align:center;color:#fca5a5"></div>' +
+          '<div style="margin-top:14px;text-align:center;font-size:10.5px;opacity:.38">بيئة اختبار · ' + esc(cfg.projectId) + '</div>' +
+        '</div>' +
+      '</div>';
+
+    function msg(text, ok) {
+      var m = document.getElementById('hsxTestMsg');
+      if (!m) return;
+      m.textContent = text || '';
+      m.style.color = ok ? '#86efac' : '#fca5a5';
+    }
+    var inBtn = document.getElementById('hsxTestIn'), upBtn = document.getElementById('hsxTestUp');
+    function creds() {
+      var e = document.getElementById('hsxTestEmail'), p = document.getElementById('hsxTestPass');
+      return { email: (e && e.value || '').trim(), pass: (p && p.value || '') };
+    }
+    async function run(kind) {
+      if (busy) return;
+      var c = creds();
+      if (!c.email || !c.pass) { msg('اكتب البريد وكلمة السر.'); return; }
+      busy = true;
+      if (inBtn) inBtn.disabled = true;
+      msg(kind === 'up' ? 'بنعمل حساب…' : 'بندخل…', true);
+      try {
+        await load();
+        if (kind === 'up') {
+          var r = await sdk.au.createUserWithEmailAndPassword(auth, c.email, c.pass);
+          msg('الحساب اتعمل: ' + r.user.email + ' — بانتظار موافقة المالك.', true);
+        } else {
+          var s2 = await sdk.au.signInWithEmailAndPassword(auth, c.email, c.pass);
+          var pr = await profile();
+          var st = pr && !pr._error ? (pr.status || (pr.active === true ? 'approved' : 'pending')) : 'pending';
+          if (st === 'approved') { root.__hsxJustSignedIn = true; try { localStorage.setItem('hsx-had-session', '1'); } catch (e) {} msg('أهلًا ' + (pr.name || s2.user.email), true); goHome(); return; }
+          if (pr && pr._error) { msg('مش قادر أقرأ الصلاحيات: ' + pr._error); return; }
+          msg('حسابك لسه بانتظار موافقة المالك.');
+        }
+      } catch (e) {
+        var m = e && e.code || '';
+        msg(({
+          'auth/invalid-api-key': 'إعدادات المشروع غير صحيحة.',
+          'auth/email-already-in-use': 'البريد ده معمول حساب بالفعل — جرّب الدخول.',
+          'auth/weak-password': 'كلمة السر ضعيفة (٦ حروف على الأقل).',
+          'auth/invalid-credential': 'البريد أو كلمة السر غير صحيحين.',
+          'auth/network-request-failed': 'مفيش اتصال بالإنترنت.',
+          'auth/unauthorized-domain': 'الدومين غير مصرح به.'
+        })[m] || ('مشكلة: ' + m));
+      } finally {
+        busy = false;
+        if (inBtn) inBtn.disabled = false;
+      }
+    }
+    if (inBtn) inBtn.onclick = function () { run('in'); };
+    if (upBtn) upBtn.onclick = function () { run('up'); };
+    var pass = document.getElementById('hsxTestPass');
+    if (pass) pass.onkeydown = function (e) { if (e.key === 'Enter') run('in'); };
   }
 
+  function restoreChrome() {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-hsxGateHidden="1"]'), function (el) {
+      el.style.display = '';
+      el.removeAttribute('data-hsxGateHidden');
+    });
+  }
   function addEntry() {
     var g = document.getElementById('moreGrid');
     if (!g || g.querySelector('[data-hsx-test]')) return;
@@ -293,17 +378,21 @@
     g.appendChild(b);
   }
   function init() {
-    badge('نسخة اختبار · ' + cfg.projectId);
     addEntry();
     /* المنصة تفتح على شاشة الدخول، وبعد الدخول على الرئيسية. */
-    /* جلسة محفوظة ومفعّلة → الرئيسية على طول. شاشة الدخول بس لو مفيش جلسة أو بعد خروج. */
+    /* الشاشة بتظهر فورًا من غير ما نحمّل SDK. لو فيه جلسة محفوظة عندنا علم عليها،
+       بنحمّل SDK ونتأكد؛ غير كده بنستنى المستخدم يدوس دخول. */
+    var had = null;
+    try { had = localStorage.getItem('hsx-had-session'); } catch (e) {}
+    if (!had) { showTest(); return; }
+    showTest();
     load().then(function () {
-      if (!user) { showTest(); return; }
+      if (!user) { try { localStorage.removeItem('hsx-had-session'); } catch (e) {} return; }
       profile().then(function (p) {
         var st = p && !p._error ? (p.status || (p.active === true ? 'approved' : 'pending')) : 'pending';
-        if (st === 'approved') { goHome(); } else { showTest(); }
-      }).catch(function () { showTest(); });
-    }).catch(function () { showTest(); });
+        if (st === 'approved') { goHome(); }
+      }).catch(function () {});
+    }).catch(function () {});
     var n = 0;
     (function loop() { addEntry(); if (n++ < 20) setTimeout(loop, 300); })();
     load().then(function () {
