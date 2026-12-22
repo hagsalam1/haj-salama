@@ -87,9 +87,17 @@
     if (!P || P.can('profits', role)) {
       kpis.push({
         label: 'مجمل الربح',
-        display: m(a.profit && a.profit.allowed ? a.profit.grossProfit : null),
+        /* نفس نداء الشاشة بالحرف (HSBI_NET_PROFIT.calc) — مش من كاش المحرك،
+           عشان الرقمين ما يختلفوش لو الكاش اتحسب على داتا لسه بتتحمّل. */
+        display: (function () {
+          try { var r = root.HSBI_NET_PROFIT && root.HSBI_NET_PROFIT.calc ? root.HSBI_NET_PROFIT.calc() : null; if (r) return m(r.gross); } catch (e) {}
+          return m(a.profit && a.profit.allowed ? a.profit.grossProfit : null);
+        })(),
         tone: a.profit && a.profit.incompleteCost ? 'amber' : 'green',
-        foot: (a.profit && a.profit.costTier === 'low') ? 'غير مكتمل' : ((a.profit && a.profit.costTier === 'est') ? 'تقديري — كتالوج الأصناف' : 'بتكلفة كتالوج الأصناف'),
+        foot: (function () {
+          try { var r = root.HSBI_NET_PROFIT && root.HSBI_NET_PROFIT.calc ? root.HSBI_NET_PROFIT.calc() : null; if (r) return r.tier === 'low' ? 'غير مكتمل' : (r.tier === 'est' ? 'تقديري — كتالوج الأصناف' : 'بتكلفة كتالوج الأصناف'); } catch (e) {}
+          return (a.profit && a.profit.costTier === 'low') ? 'غير مكتمل' : ((a.profit && a.profit.costTier === 'est') ? 'تقديري — كتالوج الأصناف' : 'بتكلفة كتالوج الأصناف');
+        })(),
         source: 'سطور الفواتير والتكلفة (HSBI_NET_PROFIT)',
         period: periodLabel,
         formula: 'صافي المبيعات − تكلفة البضاعة المباعة المسجلة',
@@ -97,8 +105,12 @@
         note: (function () {
           /* تغطية التكلفة — مش تغطية سطور المخزون. رقمين مختلفين تمامًا. */
           var bits = [];
-          if (a.profit && a.profit.costCoverage != null) bits.push('تغطية التكلفة ' + a.profit.costCoverage + '% · ' + (a.profit.costUnavailable || 0) + ' سطر غير متاح');
-          if (a.profit && a.profit.costTier === 'low') bits.push('الربح مبالغ فيه لأن تكلفة سطور مش محسوبة');
+          var r = null;
+          try { r = root.HSBI_NET_PROFIT && root.HSBI_NET_PROFIT.calc ? root.HSBI_NET_PROFIT.calc() : null; } catch (e) {}
+          var pct = r && r.cov ? r.cov.pct : (a.profit ? a.profit.costCoverage : null);
+          var un = r && r.cov ? r.cov.unavailable : (a.profit ? a.profit.costUnavailable : null);
+          if (pct != null) bits.push('تغطية التكلفة ' + pct + '% · ' + (un || 0) + ' سطر غير متاح');
+          if ((r && r.tier === 'low') || (a.profit && a.profit.costTier === 'low')) bits.push('الربح مبالغ فيه لأن تكلفة سطور مش محسوبة');
           return bits.join(' · ');
         })()
       });
