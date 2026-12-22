@@ -504,7 +504,7 @@
   function capsLine() {
     try {
       var c = root.HSBI_MDF_EXT && root.HSBI_MDF_EXT._rowCaps;
-      if (!c) return 'غير متاح';
+      if (!c) return 'بتتحمّل مع أول قراءة للملف';
       return 'فواتير ' + c.invoice.toLocaleString('en-US') + ' · سطور ' + c.lines.toLocaleString('en-US');
     } catch (e) { return 'غير متاح'; }
   }
