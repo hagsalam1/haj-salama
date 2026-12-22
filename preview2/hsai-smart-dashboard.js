@@ -89,7 +89,7 @@
         label: 'مجمل الربح',
         display: m(a.profit && a.profit.allowed ? a.profit.grossProfit : null),
         tone: a.profit && a.profit.incompleteCost ? 'amber' : 'green',
-        foot: a.profit && a.profit.incompleteCost ? 'غير مكتمل' : 'من التكلفة المسجلة',
+        foot: (a.profit && a.profit.costTier === 'low') ? 'غير مكتمل' : ((a.profit && a.profit.costTier === 'est') ? 'تقديري — كتالوج الأصناف' : 'بتكلفة كتالوج الأصناف'),
         source: 'سطور الفواتير والتكلفة (HSBI_NET_PROFIT)',
         period: periodLabel,
         formula: 'صافي المبيعات − تكلفة البضاعة المباعة المسجلة',
