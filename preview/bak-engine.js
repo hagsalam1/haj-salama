@@ -11,7 +11,22 @@
 
   const PAGE_SIZE = 8192;
   const CHUNK_SIZE = 4 * 1024 * 1024;
-  const DEFAULT_MAX_ROWS_PER_TABLE = 250000;
+  /* سقف الصفوف بيتحدد بقدرة الجهاز: موبايل متوسط مش هيمسك مليون صف.
+     لو السقف اتخطى، بنقرأ اللي نقدر ونعلّم الجدول «مقروء جزئيًا» بدل ما نفشل. */
+  const DEVICE_INFO = (function () {
+    try {
+      var nav = (typeof navigator !== 'undefined') ? navigator : {};
+      var dm = Number(nav.deviceMemory) || 0;
+      var mobile = /Mobi|Android|iPhone|iPad|iPod/i.test(String(nav.userAgent || ''));
+      var small = mobile || (dm && dm <= 4);
+      return { mobile: mobile, deviceMemory: dm || null, tier: small ? 'small' : 'large' };
+    } catch (e) { return { mobile: false, deviceMemory: null, tier: 'large' }; }
+  })();
+  const ROW_CAPS = DEVICE_INFO.tier === 'small'
+    ? { invoice: 60000, lines: 150000, other: 40000 }
+    : { invoice: 250000, lines: 600000, other: 250000 };
+  const MAX_INVOICE_LINES = ROW_CAPS.lines;
+  const DEFAULT_MAX_ROWS_PER_TABLE = ROW_CAPS.other;
   /* الجداول اللي بنقرا محتواها فعلًا. أي جدول تاني بنعدّ صفوفه في الفهرس بس
      من غير ما نفك سجلاته — program_actions لوحده 1.3 مليون صف مش محتاجينه. */
   const NEEDED_TABLES = {
@@ -21,14 +36,14 @@
     company: 1, mycompany: 1, revenue: 1
   };
   const HIGH_VOLUME_TABLES = {
-    program_actions: 250000,
-    invoice: 1000000,
-    kazna_move: 250000,
-    invoice_sale: 1000000,
-    invoice_buy: 1000000,
-    item: 250000,
-    halek: 250000,
-    supplier: 250000,
+    program_actions: ROW_CAPS.other,
+    invoice: ROW_CAPS.invoice,
+    kazna_move: ROW_CAPS.other,
+    invoice_sale: ROW_CAPS.invoice,
+    invoice_buy: ROW_CAPS.invoice,
+    item: ROW_CAPS.other,
+    halek: ROW_CAPS.other,
+    supplier: ROW_CAPS.other,
   };
 
   const cp1256Decoder = (typeof TextDecoder !== 'undefined') ? (function () {
@@ -371,6 +386,7 @@
          والأرقام (كمية/سعر) في الجزء الثابت من السجل. بنجمع كل القيم الرقمية المرشّحة
          وبعدين نختار الزوج (كمية، سعر) اللي مجموعه يطابق إجمالي الفواتير — مفيش تخمين. */
       const invoiceLines = [];
+      let linesOverCap = false;
       const lineDiag = { seen: 0, short: 0, noNum: 0, sample: [], sampleOk: [], fixture: null, fixtureLines: [], shortSamples: [] };
       const itemDiag = [];
       const fixtureHits = [];
@@ -610,7 +626,8 @@
                       : (/buy|شراء/i.test(typeRaw) ? 'buy'
                         : (/sale|بيع/i.test(typeRaw) ? 'sale' : '')));
                   if (invNum > 0) {
-                    invoiceLines.push({ line_id: lineId, num: String(invNum), date, type_raw: typeRaw, kind, supplier_code: supCode, customer_code: custCode, party_code: partyCode, item_code: itemCode, item_name: itemName, unit: unitName, unit_code: unitCode, qty, price, total: lineTotal, qty_base: qtyBase, cand: { d136: cand136, d144: cand144, d160: cand160 } });
+                    if (invoiceLines.length < MAX_INVOICE_LINES) invoiceLines.push({ line_id: lineId, num: String(invNum), date, type_raw: typeRaw, kind, supplier_code: supCode, customer_code: custCode, party_code: partyCode, item_code: itemCode, item_name: itemName, unit: unitName, unit_code: unitCode, qty, price, total: lineTotal, qty_base: qtyBase, cand: { d136: cand136, d144: cand144, d160: cand160 } });
+                    else linesOverCap = true;
                     if (String(invNum) === '19134' && lineDiag.fixtureLines.length < 12) {
                       lineDiag.fixtureLines.push({ number: String(invNum), item_code: itemCode, item_name: itemName, unit: unitName, qty, price, total: lineTotal, qty_base: qtyBase, type: typeRaw });
                     }
@@ -944,6 +961,10 @@
         counts,
         catalog,
         tables,
+        row_caps: ROW_CAPS,
+        device: DEVICE_INFO,
+        lines_over_cap: linesOverCap,
+        lines_read: invoiceLines.length,
         suppliers: suppliersList,
         customers: customersList,
         customers_count: customersList.length,
@@ -995,6 +1016,8 @@
   }
 
   root.HSBI_MDF_EXT = {
+    _device: DEVICE_INFO,
+    _rowCaps: ROW_CAPS,
     extractFromFile,
     extractFromUint8,
     version: '3.6.0-real-columns',
@@ -1723,7 +1746,24 @@
   root.HSBI_BAK_TO_RAW = toRaw;
   root.HSBI_BAK_INGEST = async function (file, onProgress) {
     if (!root.HSBI_MDF_EXT || !root.HSBI_MDF_EXT.extractFromFile) throw Error('مستخرج MDF مش محمّل.');
-    var ex = await root.HSBI_MDF_EXT.extractFromFile(file, { onProgress: onProgress });
+    function memNow() {
+      try { return (performance && performance.memory) ? { used: performance.memory.usedJSHeapSize, limit: performance.memory.jsHeapSizeLimit } : null; } catch (e) { return null; }
+    }
+    function enrich(err, stage) {
+      var e = (err instanceof Error) ? err : Error(String(err && err.message || err));
+      e.stage = stage;
+      e.device = (root.HSBI_MDF_EXT && root.HSBI_MDF_EXT._device) || null;
+      e.mem = memNow();
+      e.fileSize = (file && file.size) || 0;
+      e.arabic = 'فشل في مرحلة «' + stage + '»: ' + (e.name || 'Error') + ' — ' + (e.message || '') +
+        (e.mem ? ' · ذاكرة مستخدمة ' + Math.round(e.mem.used / 1048576) + ' ميجا من ' + Math.round(e.mem.limit / 1048576) : '') +
+        (e.fileSize ? ' · حجم الملف ' + Math.round(e.fileSize / 1048576) + ' ميجا' : '');
+      return e;
+    }
+    var ex;
+    try {
+      ex = await root.HSBI_MDF_EXT.extractFromFile(file, { onProgress: onProgress });
+    } catch (e0) { throw enrich(e0, 'الاستخراج'); }
     /* pass تاني: جدول العملاء من بايتات الملف نفسه (المستخرج مش بيطلّعه). */
     if (ex && ex.ok !== false && (!ex.customers || !ex.customers.length)) {
       try {
