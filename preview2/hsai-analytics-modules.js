@@ -27,7 +27,10 @@
       if (v.kind === 'sale') {
         /* نفس تعريف الشاشة (signedSale): مبيعات = total. */
         var amt = num(v.total);
-        var paid = num(v.creditor);
+        /* تعريف واحد للتحصيل زي شاشة المبيعات: الدائن بدون صفوف «سداد نقدي»
+           (دي بتتحسب في رصيد العميل بس، مش في التحصيل). */
+        var isCashSettle = String(v.statement || '').trim() === 'سداد نقدي';
+        var paid = isCashSettle ? 0 : num(v.creditor);
         salesTotal += amt;
         invoicePaid += paid;
         saleCount++;
