@@ -37,7 +37,6 @@
     Array.prototype.forEach.call(document.querySelectorAll('.view'), function (v) {
       var on = v.id === id;
       v.classList.toggle('active', on);
-      /* بعض مسارات المنصة بتشيل active بعد الرسم؛ بنثبّت العرض inline كمان. */
       v.style.display = on ? 'block' : '';
     });
     var t = $('pageTitle') || document.querySelector('.topbar h1');
@@ -415,7 +414,7 @@
       box('النسخة النشطة', active) +
       '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>افتح نسخة من الجهاز</h2></div>' +
       '<div class="upload-box"><strong>ملف النسخة (JSON)</strong>الملف اللي بيطلع من زر «نزّل نسخة» تحت، أو أي نسخة اتحفظت من نفس المنصة.' +
-      '<label class="chip" style="display:inline-block;margin-top:10px;cursor:pointer">اختار ملف النسخة<input type="file" id="hsxUpInput" accept=".bak,.json,application/octet-stream" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden"></label>' +
+      '<label class="chip" style="display:inline-block;margin-top:10px;cursor:pointer">اختار ملف النسخة<input type="file" id="hsxUpInput" accept="*/*" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden"></label>' +
       '<div id="hsxUpName" class="hint" style="margin-top:6px">مفيش ملف مختار</div>' +
       '<div id="hsxUpBarWrap" hidden style="margin-top:10px">' +
       '<div style="height:8px;background:#334155;border-radius:4px;overflow:hidden"><div id="hsxUpFill" style="height:100%;width:0;background:#10b981;transition:width .2s"></div></div>' +
@@ -426,6 +425,24 @@
       '<button type="button" class="chip" id="hsxDl">نزّل نسخة (JSON)</button></div>';
 
     var inp = $('hsxUpInput'), msg = $('hsxUpMsg'), dl = $('hsxDl');
+    /* say كانت مستخدمة قبل تعريفها → ReferenceError. دلوقتي معرّفة قبل أي استخدام. */
+    function say(text, kind) {
+      var m = $('hsxUpMsg');
+      if (!m) return;
+      m.hidden = false;
+      m.className = 'note' + (kind === 'warn' ? ' note-warn' : '');
+      m.textContent = text;
+    }
+    function retryButton(file) {
+      var m = $('hsxUpMsg');
+      if (!m) return;
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'chip'; b.textContent = 'إعادة المحاولة';
+      b.style.marginTop = '8px';
+      b.onclick = function () { m.textContent = ''; readBak(file); };
+      m.appendChild(document.createElement('br'));
+      m.appendChild(b);
+    }
     function readBak(file) {
       say('بيقرأ ملف النسخة… ده بياخد وقت على الملفات الكبيرة (ممكن دقايق).');
       var barWrap = $('hsxUpBarWrap'), fill = $('hsxUpFill'), pct = $('hsxUpPct');
@@ -529,11 +546,11 @@
             '<p class="hint" style="margin-top:8px">' + esc((rep.notes || []).join(' ')) + '</p>';
           writeState({ lastLoad: { at: new Date().toISOString(), file: file.name, from: (nd.meta && nd.meta.period_from) || '', to: (nd.meta && nd.meta.period_to) || '', day: (nd.meta && nd.meta.day) || '' } });
           progress(1, 'خلص');
-          say('النسخة اتفتحت من ' + file.name + '. راجع الأرقام فوق وفي شاشة التشخيص.');
-          renderUpload();
+          say('النسخة اتفتحت من ' + file.name + ' واتحفظت على الجهاز. راجع الأرقام فوق وفي شاشة التشخيص.');
         }).catch(function (e) {
           if (barWrap) barWrap.hidden = true;
           say('مش قادر يقرأ الملف: ' + (e && e.message || e), 'warn');
+          retryButton(file);
         });
       }
       go();
