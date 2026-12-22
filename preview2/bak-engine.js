@@ -1997,8 +1997,11 @@
     });
     (ex.buy_invoices || []).forEach(function (h) {
       if (!h || h.number == null) return;
+      /* «فاتورة مرتجع شراء» مش مشتريات: نوعها purchaseback وبتتستبعد من مجموع
+         المشتريات وبتتعرض في سطر مرتجعات لوحده (زي saleback في البيع). */
+      var buyBack = /back|return|مرتجع/i.test(String(h.type_label || h.type || ''));
       invs.push({
-        number: code(h.number), date: h.date || '', kind: 'purchase',
+        number: code(h.number), date: h.date || '', kind: buyBack ? 'purchaseback' : 'purchase',
         supplier_code: code(h.supplier_code || h.customer_code), supplier_name: h.supplier_name || h.customer_name || '',
         total: n(h.total), discount: n(h.discount), debtor: n(h.debtor), creditor: n(h.creditor),
         statement: String(h.statement || h.type_label || '').trim(),
