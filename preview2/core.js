@@ -750,7 +750,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
   function statement(D,code,from,to){
     const acc=account(D,code);
     if(!acc.customer)return {valid:false,reason:'العميل غير موجود في النسخة.'};
-    if(!acc.opening.available)return {valid:false,reason:'لا يوجد سجل رصيد أول المدة لهذا العميل في هذه النسخة.'};
+    /* الافتتاحي مش مسجّل؟ منرفضش الكشف — بنحسب من الحركة (0 + مبيعات − مدفوع)
+       ونقول إن الافتتاحي غير معروف، بدل ما نعرض صفر كأنه رصيد مؤكد. */
+    const openingUnknown=!acc.opening.available;
     const start=iso(from), end=iso(to), full=!start&&!end;
     if((from&&!start)||(to&&!end)||(start&&end&&start>end))return {valid:false,reason:'اختار تاريخًا صحيحًا، وخلي تاريخ البداية قبل النهاية.'};
     const before=full||!start?[]:acc.rows.filter(r=>r.date&&r.date<start);
@@ -775,7 +777,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     const creditWithInvoice=round(inside.filter(r=>r.type==='sale').reduce((t,r)=>t+(r.credit||0),0));
     const returns=round(inside.filter(r=>r.type==='saleback').reduce((t,r)=>t+(r.credit||0),0));
     const receipts=round(inside.filter(r=>r.type==='receipt').reduce((t,r)=>t+(r.credit||0),0));
-    return {valid:true,customer:acc.customer,opening:acc.opening.amount,openingRecord:acc.opening.record,openingBalance,missing,
+    return {valid:true,customer:acc.customer,opening:acc.opening.amount,openingUnknown,openingRecord:acc.opening.record,openingBalance,missing,
       lines,closing:missing||!runningKnown?null:run,complete:missing===0&&runningKnown,full,from:start,to:end,debit:sum(inside.filter(r=>r.type!=='receipt'),'debit').total,credit:sum(inside,'credit').total,
       creditWithInvoice,returns,receipts,count:inside.length};
   }
@@ -865,6 +867,22 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     return {available:true,paid:round(credit),remaining:round(debit-credit),over:credit>debit?round(credit-debit):0};
   }
   root.HSBI_ACCOUNTS={normCode,account,statement,closing,totals,settlement,profile,openingOf,isCash,isOpeningRow,openingRowsStats,NA};
+  /* جسر كارت العميل: app.js بينادي HSBI_CUSTOMERS.list/statement، والوحدة دي ما كانتش
+     موجودة أصلًا — فكل كارت عميل كان بيقول «لا توجد حركات» مهما كان عنده. */
+  root.HSBI_CUSTOMERS = {
+    list: function () { var d = (root.HSBI_GET_DATA && root.HSBI_GET_DATA()) || {}; return d.customers || []; },
+    statement: function (code) {
+      var d = (root.HSBI_GET_DATA && root.HSBI_GET_DATA()) || {};
+      var r = null;
+      try { r = statement(d, code); } catch (e) { return []; }
+      if (!r || !r.valid) return [];
+      return (r.lines || []).map(function (x) {
+        var label = x.opening ? (r.openingUnknown ? 'رصيد أول المدة غير معروف' : 'رصيد أول المدة')
+          : (x.derived ? 'رصيد قبل الفترة' : (x.number ? 'فاتورة ' + x.number : (x.type === 'receipt' ? 'تحصيل' : 'حركة')));
+        return { label: label, opening: !!x.opening, derived: !!x.derived, type: x.type, date: x.date, number: x.number, debit: x.debit, credit: x.credit, balance: x.balance };
+      });
+    }
+  };
 })(typeof window==='undefined'?module.exports:window);
 
 /* ===== suppliers.js ===== */
