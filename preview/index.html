@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b1120">
   <title>الحاج سلامة للمجمدات — HAJ SALAMA AI</title>
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="hsx.css">
 </head>
@@ -48,6 +49,10 @@
       </header>
 
       <div class="offline-bar" id="offlineBar" hidden>لا يوجد اتصال بالإنترنت — العرض من الجهاز</div>
+      <div class="update-bar" id="updateBar" hidden role="status" aria-live="polite" style="display:none;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;background:#0f172a;color:#f8fafc;border-bottom:1px solid #334155;">
+        <span>يتوفر تحديث جديد للمنصة — أعد التحميل بأمان بعد حفظ عملك.</span>
+        <button type="button" id="btnApplyUpdate" style="padding:6px 14px;border-radius:8px;border:none;background:#10b981;color:#052e16;font-weight:700;cursor:pointer;">تحديث الآن</button>
+      </div>
 
       <main class="container">
         <section class="view active" id="view-home" data-view="home"></section>
@@ -88,7 +93,7 @@
   </aside>
 
   <script src="core.js" defer></script>
-<script src="hsai-permissions-guard.js" defer></script>
+  <script src="hsai-permissions-guard.js" defer></script>
   <script src="hsai-data-adapter.js" defer></script>
   <script src="hsai-accounting-engine.js" defer></script>
   <script src="hsai-analytics-modules.js" defer></script>
@@ -96,15 +101,43 @@
   <script src="hsai-decision-engine.js" defer></script>
   <script src="hsai-report-engine.js" defer></script>
   <script src="hsai-ai-provider.js" defer></script>
+  <script src="hsai-reconciliation.js" defer></script>
   <script src="hsai-smart-chat.js" defer></script>
   <script src="hsai-smart-engine.js" defer></script>
   <script src="hsai-smart-dashboard.js" defer></script>
   <script src="app.js" defer></script>
-<script src="hsx.js" defer></script>
-<script>
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
-}
-</script>
+  <script src="hsx.js" defer></script>
+  <script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      var bar = document.getElementById('updateBar');
+      var btn = document.getElementById('btnApplyUpdate');
+      var refreshing = false;
+      function showUpdate(worker) {
+        if (!bar || !btn || !worker) return;
+        bar.hidden = false;
+        bar.style.display = 'flex';
+        btn.onclick = function () {
+          worker.postMessage({ type: 'SKIP_WAITING' });
+        };
+      }
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        if (refreshing) return;
+        refreshing = true;
+        window.location.reload();
+      });
+      navigator.serviceWorker.register('sw.js').then(function (reg) {
+        if (reg.waiting) showUpdate(reg.waiting);
+        reg.addEventListener('updatefound', function () {
+          var nw = reg.installing;
+          if (!nw) return;
+          nw.addEventListener('statechange', function () {
+            if (nw.state === 'installed' && navigator.serviceWorker.controller) showUpdate(nw);
+          });
+        });
+      }).catch(function () {});
+    });
+  }
+  </script>
 </body>
 </html>
