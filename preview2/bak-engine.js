@@ -1432,6 +1432,59 @@
     return tables;
   }
 
+
+  /* ===== قراءة متسامحة للصفوف =====
+     بعض الجداول (inventory · halek · solf) ليها أعمدة نصية متغيرة كتير وpickLayout
+     بيرفض الصف كله فبيضيع. هنا بنقرا الأعمدة الثابتة بموضعها المسجّل، والأعمدة النصية
+     بنجيبها من منطقة المتغيّرات: بنجرّب خريطة الإزاحات، ولو مش منطقية بنقسّم النص
+     على فواصل NUL ونوزّعه بالترتيب. أي صف اتقرأ كده بيتعلّم _lenient. */
+  function decodeRowLenient(pg, start, maxLen, cols, varCols) {
+    if (start < 0 || start + 6 > pg.length) return null;
+    var row = {}, fixedBytes = 0, varList = [];
+    for (var c = 0; c < cols.length; c++) {
+      var col = cols[c];
+      if (col.fixedOffset >= 0) { if (col.fixedOffset + 1 > fixedBytes) fixedBytes = col.fixedOffset + (needBytes(col.type) || 1); }
+      else varList.push(col);
+    }
+    if (start + 4 + fixedBytes > pg.length) return null;
+    var dv = new DataView(pg.buffer, pg.byteOffset, pg.byteLength);
+    for (var c2 = 0; c2 < cols.length; c2++) {
+      var cl = cols[c2];
+      if (cl.fixedOffset < 0) continue;
+      var at = start + 4 + cl.fixedOffset;
+      if (at + (needBytes(cl.type) || 1) > pg.length) { row[cl.name] = null; continue; }
+      try { row[cl.name] = readValue(pg.subarray(at, pg.length), 0, cl); } catch (e) { row[cl.name] = null; }
+    }
+    if (!varList.length) { row._lenient = true; return row; }
+    var nvarAt = start + 4 + fixedBytes;
+    var nvar = nvarAt + 2 <= pg.length ? dv.getUint16(nvarAt, true) : 0;
+    var varStart = nvarAt + 2 + 2 * nvar;
+    var end = start + Math.min(maxLen, pg.length - start);
+    if (nvar > 0 && nvar < 400 && varStart <= end) {
+      for (var vi = 0; vi < varList.length; vi++) {
+        if (vi >= nvar) { row[varList[vi].name] = null; continue; }
+        var o0 = vi ? dv.getUint16(nvarAt + 2 + 2 * (vi - 1), true) : 0;
+        var o1 = dv.getUint16(nvarAt + 2 + 2 * vi, true);
+        if (!(o1 > o0) || start + varStart + o1 > pg.length) { row[varList[vi].name] = null; continue; }
+        var bytes = pg.subarray(start + varStart + o0, start + varStart + o1);
+        try { row[varList[vi].name] = readVarValue(bytes, varList[vi]); } catch (e2) { row[varList[vi].name] = null; }
+      }
+      row._lenient = true;
+      return row;
+    }
+    /* آخر حل: قسّم منطقة المتغيّرات على NUL ونوزّعها بالترتيب. */
+    var texts = [], cur = '';
+    for (var b = start + 4 + fixedBytes; b + 1 < end; b += 2) {
+      var ch = pg[b] | (pg[b + 1] << 8);
+      if (ch === 0) { if (cur) { texts.push(cur); cur = ''; } continue; }
+      if (ch >= 0x20 && ch !== 0xffff) cur += String.fromCharCode(ch);
+    }
+    if (cur) texts.push(cur);
+    for (var vi2 = 0; vi2 < varList.length; vi2++) row[varList[vi2].name] = texts[vi2] != null ? texts[vi2] : null;
+    row._lenient = true;
+    return row;
+  }
+
   function decodePages(u8, table, rows, limit) {
     var nPages = Math.floor(u8.length / PAGE);
     var pages = 0, truncated = false;
@@ -1457,6 +1510,7 @@
         if (ml < 8) continue;
         var row = null;
         try { row = decodeRow(pg, st, ml, table.columns, table.varColumns, table._cal); } catch (e) { row = null; }
+        if (!row) { try { row = decodeRowLenient(pg, st, ml, table.columns, table.varColumns); } catch (e3) { row = null; } if (row) table._lenient = (table._lenient || 0) + 1; }
         if (row) rows.push(row); else table._bad = (table._bad || 0) + 1;
       }
     }
@@ -1848,6 +1902,37 @@
     report.expenses_total = Math.round(expRows.reduce(function (a, x) { return a + x.amount; }, 0) * 100) / 100;
 
     /* حركة الخزنة: المبالغ لو الكشف نجح، وإلا بنقول إنها غير مقروءة (من غير أي اختراع). */
+    /* جدول inventory = قيمة المخزون الجاهزة من البرنامج نفسه (الرصيد × التكلفة).
+       لو الجدول مقروء بنعرض رقمه، وبنحتفظ بالرقم المحسوب من الحركة للمقارنة في التشخيص. */
+    (function inventoryTable() {
+      var t = (ex.tables && ex.tables.inventory) || null;
+      var rowsT = Array.isArray(t) ? t : [];
+      var picked = 0, value = 0, qty = 0, negs = 0;
+      rowsT.forEach(function (r) {
+        if (!r) return;
+        var tot, q;
+        if (Array.isArray(r)) {
+          /* ترتيب أعمدة inventory: item_cod · item_name · item_categorey · item_in ·
+             item_oute · item_inventory · item_price · item_totalprice · branch_cod */
+          q = n(r[5]); tot = n(r[7]);
+          if (tot == null && r.length >= 7) { var qq = n(r[5]), pp = n(r[6]); if (qq != null && pp != null) tot = qq * pp; }
+        } else {
+          tot = n(r.item_totalprice); q = n(r.item_inventory);
+          if (q == null && r.item_qty != null) q = n(r.item_qty);
+        }
+        if (tot == null && q == null) return;
+        picked++;
+        if (tot != null) value += tot;
+        if (q != null) { qty += q; if (q < 0) negs++; }
+      });
+      var expected = 0;
+      (Array.isArray(ex.catalog) ? ex.catalog : []).forEach(function (c) { if (c && c.name === 'inventory' && c.rows) expected = c.rows; });
+      raw.inventory_table = { rows: picked, rows_in_file: rowsT.length, rows_expected: expected, value: Math.round(value * 100) / 100, qty: Math.round(qty * 1000) / 1000, negatives: negs,
+        complete: !expected || picked >= expected * 0.95, source: 'inventory table (item_totalprice)' };
+      report.inventory_table = raw.inventory_table;
+      if (!picked) report.notes.push('جدول المخزون (inventory) مش مقروء من الملف — قيمة المخزون هتتعرض «غير مقروءة من البرنامج».');
+    })();
+
     /* حركة الخزنة: معلومة صادقة عن اللي اتقرأ واللي لأ. مش مربوطة بحسابات
        المبيعات/التحصيل — الأرقام دي بتفضل من الفواتير. */
     (function kaznaReport() {
