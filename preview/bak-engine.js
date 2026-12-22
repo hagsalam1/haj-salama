@@ -1604,6 +1604,9 @@
     raw.customers = custRows.map(function (c) { return { code: c.code, name: c.name, balance: c.sabq == null ? null : c.sabq }; });
     raw.openings = custOpenings;
     raw.customers_source = custRows.length ? 'customers' : 'derived';
+    /* مفيش جدول عملاء = الأرصدة الافتتاحية «مش مقروءة»، مش صفر. */
+    raw.openings_available = custRows.length > 0;
+    report.customers_status = custRows.length ? 'read' : 'unreadable';
     report.customers = raw.customers.length;
     report.openings = custOpenings.length;
     report.openings_total = Math.round(custOpenings.reduce(function (a, x) { return a + x.amount; }, 0) * 100) / 100;
@@ -1721,6 +1724,20 @@
   root.HSBI_BAK_INGEST = async function (file, onProgress) {
     if (!root.HSBI_MDF_EXT || !root.HSBI_MDF_EXT.extractFromFile) throw Error('مستخرج MDF مش محمّل.');
     var ex = await root.HSBI_MDF_EXT.extractFromFile(file, { onProgress: onProgress });
+    /* pass تاني: جدول العملاء من بايتات الملف نفسه (المستخرج مش بيطلّعه). */
+    if (ex && ex.ok !== false && (!ex.customers || !ex.customers.length)) {
+      try {
+        if (root.HSBAK && root.HSBAK.openBytes && typeof file.slice === 'function') {
+          if (onProgress) onProgress(0.97, 'بيقرأ جدول العملاء');
+          var ab = await file.arrayBuffer();
+          var hb = root.HSBAK.openBytes(new Uint8Array(ab));
+          var res = hb.readRows('customers', { limit: 5000 });
+          var rows = (res && res.rows) || [];
+          if (rows.length) ex.customers = rows;
+          ex.customers_read_pass2 = rows.length;
+        }
+      } catch (e) { ex.customers_pass2_error = String(e && e.message || e); }
+    }
     if (!ex || ex.ok === false) throw Error((ex && ex.error) || 'الملف مش مقروء');
     var out = toRaw(ex, file && file.name);
     out.extraction = ex;
