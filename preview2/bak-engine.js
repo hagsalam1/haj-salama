@@ -1470,6 +1470,58 @@
      وكمان money (int64/10000)، وترشّح الإزاحة اللي مجموعها على صفوف «فاتورة بيع»
      ومجموعها على صفوف «سداد نقدي» يقربوا من الرقمين المعروفين من حساباتي.
      البصمة دي ما بتتغلطش: الإزاحة الصح هي الوحيدة اللي تطلع الرقمين. */
+
+  /* ===== صيد النص في صف (للأعمدة النصية اللي مش متعرّف عليها) =====
+     بعض جداول الحركة بيطلع البيان فيها فاضي لأن العمود نص متغير الطول ومسجّلش.
+     الدالة دي بتقرا بايتات الصف وبتجمع أطول سلسلة نص UTF-16LE فيها حروف عربية/لاتينية،
+     وبترجعها كمرشح. ده استنتاج مكتوب في التشخيص على إنه استنتاج، مش قراءة مؤكدة. */
+  function huntRowText(pg, st, len) {
+    var best = '', bestLen = 0;
+    var i = 0, max = Math.min(len, pg.byteLength - st);
+    while (i + 4 <= max) {
+      var a = pg[st + i] | (pg[st + i + 1] << 8);
+      var okChar = function (c) {
+        return (c >= 0x0621 && c <= 0x064A) || (c >= 0x0660 && c <= 0x0669) || (c >= 0x0020 && c <= 0x007E) || c === 0x060C || c === 0x061F;
+      };
+      if (okChar(a)) {
+        var j = i, str = '';
+        while (j + 4 <= max) {
+          var c2 = pg[st + j] | (pg[st + j + 1] << 8);
+          if (!okChar(c2)) break;
+          str += String.fromCharCode(c2); j += 2;
+        }
+        var hasArabic = /[\u0621-\u064A]/.test(str);
+        if (hasArabic && str.trim().length > bestLen) { best = str.trim(); bestLen = best.length; }
+        i = j > i ? j : i + 2;
+      } else i += 2;
+    }
+    return best;
+  }
+
+
+  /* بياخد نصوص مرشحة من أول N صف في الجدول (للبيان اللي مش مقروء). */
+  function huntTableTexts(u8, table, limit) {
+    limit = limit || 300;
+    var nPages = Math.floor(u8.length / PAGE), wanted = (table && table.mObjs) || [];
+    var out = [];
+    for (var p = 0; p < nPages && out.length < limit; p++) {
+      var off = p * PAGE;
+      if (u8[off] !== 1 || u8[off + 1] !== 1) continue;
+      var hdr = new DataView(u8.buffer, u8.byteOffset + off, PAGE);
+      if (wanted.indexOf(hdr.getUint32(24, true)) < 0) continue;
+      var pg = u8.subarray(off, off + PAGE);
+      var slots = slotList(pg);
+      if (!table._cal && slots.length) { try { table._cal = calibrate(pg, slots, table) || { delta: 0 }; } catch (e) { table._cal = { delta: 0 }; } }
+      var delta = (table._cal && table._cal.delta) || 0;
+      for (var i = 0; i < slots.length && out.length < limit; i++) {
+        var sl = slots[i], st = sl.off + delta, ml = sl.end - st;
+        if (ml < 8) continue;
+        out.push(huntRowText(pg, st, Math.min(ml, 512)));
+      }
+    }
+    return out;
+  }
+
   function probeAmounts(u8, table, targets) {
     targets = targets || {};
     var wantSale = targets.sales != null ? targets.sales : 35164160;
@@ -1479,6 +1531,37 @@
     var wanted = (table && table.mObjs) || [];
     var stats = new Map();
     var rowsSeen = 0;
+    /* لو الجدول جاي بأعمدة مسجّلة فيها مبالغ (kz_wared / kz_sader)، مفيش داعي للتخمين:
+       بنجمع الأعمدة ونقول للمستخدم إن القراءة مؤكدة، والفرز محتاج البيان. */
+    var colNames = (table && table.columns || []).map(function (c) { return String(c.name || '').toLowerCase(); });
+    if (colNames.indexOf('kz_wared') >= 0 || colNames.indexOf('kz_sader') >= 0) {
+      var w = 0, d0 = 0, n0 = 0, noPyan = 0;
+      var u8t = u8;
+      var nPagesC = Math.floor(u8t.length / PAGE), wantedC = (table && table.mObjs) || [];
+      for (var pc = 0; pc < nPagesC; pc++) {
+        var ofc = pc * PAGE;
+        if (u8t[ofc] !== 1 || u8t[ofc + 1] !== 1) continue;
+        var hc = new DataView(u8t.buffer, u8t.byteOffset + ofc, PAGE);
+        if (wantedC.indexOf(hc.getUint32(24, true)) < 0) continue;
+        var pgc = u8t.subarray(ofc, ofc + PAGE);
+        var slc = slotList(pgc);
+        if (!table._cal && slc.length) { try { table._cal = calibrate(pgc, slc, table) || { delta: 0 }; } catch (ec) { table._cal = { delta: 0 }; } }
+        var dc = (table._cal && table._cal.delta) || 0;
+        for (var ic = 0; ic < slc.length; ic++) {
+          var sc = slc[ic], stc = sc.off + dc, mlc = sc.end - stc;
+          if (mlc < 8) continue;
+          var rc = null;
+          try { rc = decodeRow(pgc, stc, mlc, table.columns, table.varColumns, table._cal); } catch (e2) { rc = null; }
+          if (!rc) continue;
+          n0++;
+          w += Number(rc.kz_wared) || 0; d0 += Number(rc.kz_sader) || 0;
+          var py = rc.kz_pyan != null ? String(rc.kz_pyan) : '';
+          if (!py.trim()) noPyan++;
+        }
+      }
+      return { columns: true, rows: n0, wared: Math.round(w), sader: Math.round(d0), pyan_missing: noPyan,
+        message: 'المبالغ مقروءة من الأعمدة (kz_wared / kz_sader) — مفيش تخمين إزاحة. الفرز (بيع/سداد) محتاج عمود البيان.' };
+    }
     var bump = function (o, kind, v) {
       var e = stats.get(o);
       if (!e) { e = { sale: 0, cash: 0, n: 0, money: { sale: 0, cash: 0 } }; stats.set(o, e); }
@@ -1622,7 +1705,8 @@
       table: function (n) { return tables.get(n) || null; },
       columns: function (n) { var t = tables.get(n); return t ? t.columns.map(function (c) { return c.name; }) : null; },
       readRows: function (name, ropts) { return readTable(data, tables.get(name), ropts); },
-      probeAmounts: function (name, targets) { var t = tables.get(name); if (!t) return { error: 'الجدول مش موجود: ' + name }; return probeAmounts(data, t, targets); }
+      probeAmounts: function (name, targets) { var t = tables.get(name); if (!t) return { error: 'الجدول مش موجود: ' + name }; return probeAmounts(data, t, targets); },
+      huntText: function (name, limit) { var t = tables.get(name); if (!t) return { error: 'الجدول مش موجود: ' + name }; return huntTableTexts(data, t, limit); }
     };
   }
 
@@ -1764,9 +1848,23 @@
     report.expenses_total = Math.round(expRows.reduce(function (a, x) { return a + x.amount; }, 0) * 100) / 100;
 
     /* حركة الخزنة: المبالغ لو الكشف نجح، وإلا بنقول إنها غير مقروءة (من غير أي اختراع). */
-    report.kazna = (ex.kazna_amounts ? { ok: true, offset: ex.kazna_amounts.offset, kind: ex.kazna_amounts.kind, sales_sum: ex.kazna_amounts.sales_sum, cash_sum: ex.kazna_amounts.cash_sum, rows: ex.kazna_amounts.rows } : { ok: false, reason: 'حركة الخزنة غير مقروءة — عمود المبلغ مش متعرف عليه في الملف ده.', probe: ex.kazna_probe ? (ex.kazna_probe.candidates || []).length : 0 });
-    raw.kazna = report.kazna;
-    if (!report.kazna.ok) report.notes.push('حركة الخزنة: عمود المبلغ مش مقروء، فإجمالي المبيعات والتحصيل محسوبين من الفواتير زي الأول.');
+    /* حركة الخزنة: معلومة صادقة عن اللي اتقرأ واللي لأ. مش مربوطة بحسابات
+       المبيعات/التحصيل — الأرقام دي بتفضل من الفواتير. */
+    (function kaznaReport() {
+      var pr = ex.kazna_probe || null;
+      var k = { ok: false, reason: 'حركة الخزنة مش مقروءة في النسخة دي.', rows: null, wared: null, sader: null, pyan: 'unknown' };
+      if (pr && pr.columns) {
+        k = { ok: true, rows: pr.rows, wared: pr.wared, sader: pr.sader, pyan: pr.pyan_missing > 0 ? 'unreadable' : 'read', pyan_missing: pr.pyan_missing, source: 'columns:kz_wared/kz_sader' };
+      } else if (ex.kazna_amounts) {
+        k = { ok: true, rows: ex.kazna_amounts.rows, wared: ex.kazna_amounts.sales_sum, sader: ex.kazna_amounts.cash_sum, pyan: 'unknown', source: 'probe:offset ' + ex.kazna_amounts.offset };
+      } else if (pr && pr.candidates && pr.candidates.length) {
+        k = { ok: false, reason: 'فيه مرشح إزاحة لكن مش متأكد: ' + pr.candidates[0].offset, rows: pr.rows, wared: pr.candidates[0].sale, sader: pr.candidates[0].cash, pyan: 'unknown', source: 'probe-candidate' };
+      }
+      if (ex.kazna_pyan_hunt) k.pyan_hunt = { tried: ex.kazna_pyan_hunt.tried, with_text: ex.kazna_pyan_hunt.with_text, sample: ex.kazna_pyan_hunt.sample };
+      report.kazna = k;
+      raw.kazna = k;
+      report.notes.push('حركة الخزنة: ' + (k.ok ? (k.rows + ' حركة · وارد ' + k.wared + ' · صادر ' + k.sader + ' · البيان ' + (k.pyan === 'read' ? 'مقروء' : 'غير مقروء')) : k.reason) + ' — مش داخلة في حسابات المبيعات والتحصيل (الحسابات من الفواتير).');
+    })();
 
     raw.inventory_opening = invOpenRows;
     report.inventory_opening_rows = invOpenRows.length;
@@ -1934,6 +2032,14 @@
               if (pr && pr.candidates && pr.candidates.length) {
                 var best = pr.candidates[0];
                 ex.kazna_amounts = { offset: best.offset, kind: best.kind, sales_sum: best.sale, cash_sum: best.cash, rows: best.rows, source: 'kazna_move' };
+              }
+              /* البيان مش مقروء؟ بنجرّب نص الصف (استنتاج، مش قراءة مؤكدة) ونحط عيّنة للتشخيص. */
+              if (pr && pr.columns && pr.pyan_missing > 0) {
+                try {
+                  var hunted = hb.huntText('kazna_move', 200) || [];
+                  var withText = hunted.filter(function (x) { return x && x.length > 3; });
+                  ex.kazna_pyan_hunt = { tried: hunted.length, with_text: withText.length, sample: withText.slice(0, 5) };
+                } catch (eH) { ex.kazna_pyan_hunt = { error: String(eH && eH.message || eH) }; }
               }
             }
           } catch (eP) { ex.kazna_probe_error = String(eP && eP.message || eP); }
