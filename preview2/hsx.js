@@ -416,7 +416,12 @@
       ['الموردين', sups.length],
       ['أول المدة', meta.filename || NA],
       ['تاريخ النسخة', meta.day || meta.period_to || NA],
-      ['آخر فتح على الجهاز', (function () { var l = readState().lastLoad; return l && l.at ? String(l.at).slice(0, 16).replace('T', ' ') + ' — ' + (l.file || '') : NA; })()]
+      ['آخر فتح على الجهاز', (function () { var l = readState().lastLoad; return l && l.at ? String(l.at).slice(0, 16).replace('T', ' ') + ' — ' + (l.file || '') : NA; })()],
+      ['إصدار الكود', verLine()],
+      ['المرحلة', (root.HSX && root.HSX._stage) || 'مفيش قراءة حصلت'],
+      ['الذاكرة المستخدمة', memLine()],
+      ['ذاكرة الجهاز', devLine()],
+      ['سقوف القراءة', capsLine()]
     ];
     var cust = [
       ['عملاء رصيدهم معروف', tot ? tot.known : NA],
