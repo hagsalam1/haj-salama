@@ -586,7 +586,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     for(const o of _opRows){const k=String(o.customer_code).trim().replace(/^0+(?=\d)/,"");const cur=_opMap.get(k);if(cur){cur.amount=Math.round(((cur.amount||0)+o.amount)*100)/100;cur.merged=(cur.merged||1)+1;}else _opMap.set(k,Object.assign({},o));}
     const openings=Array.from(_opMap.values());
     return {meta,days,invoices:rows,allInvoices:eligible,sourceInvoices:invoices,futureInvoices,invalidDateInvoices,
-      allPayments:payAll,sourcePayments,invalidDatePayments,futurePayments,customers,items:raw.items||[],movements,inventory:inv,payments,openings,ledgers:ledger,rawInvoices:(raw.invoices||[]),openingsAvailable:raw.openings_available!==false,unknownCodes:raw.unknown_codes||[],inventoryOpening:raw.inventory_opening||[],inventory_opening:raw.inventory_opening||[],
+      allPayments:payAll,sourcePayments,invalidDatePayments,futurePayments,customers,items:raw.items||[],movements,inventory:inv,payments,openings,ledgers:ledger,rawInvoices:(raw.invoices||[]),openingsAvailable:raw.openings_available!==false,unknownCodes:raw.unknown_codes||[],expenses:(raw.expenses||[]),expensesTotal:(raw.expenses||[]).reduce(function(a,x){return a+(Number(x.amount)||0);},0),inventoryOpening:raw.inventory_opening||[],inventory_opening:raw.inventory_opening||[],
       profitSource:{invoices,cutoff},activity:{movements:raw.movements||[],payments:payAll}};
   }
   async function fromSnapshot(fb,slot){

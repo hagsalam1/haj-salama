@@ -464,11 +464,20 @@
     });
 
     el.innerHTML =
-      '<div class="strip">' +
-        '<div class="strip-item"><span>المبيعات</span><b class="c-info">' + num(s.salesTotal) + '</b></div>' +
-        '<div class="strip-item"><span>التحصيل</span><b class="c-ok">' + num(s.receiptsTotal) + '</b></div>' +
-        '<div class="strip-item"><span>المرتجعات</span><b class="c-ret">' + num(s.returnsTotal) + '</b></div>' +
-      '</div>' +
+      (function () {
+        var exp = (s.D && s.D.expensesTotal) || 0;
+        var net = (s.salesTotal != null ? s.salesTotal : 0) - (s.returnsTotal || 0) - exp;
+        return '<div class="strip">' +
+          '<div class="strip-item"><span>إجمالي المبيعات</span><b class="c-info">' + num(s.salesTotal) + '</b></div>' +
+          '<div class="strip-item"><span>المرتجعات</span><b class="c-ret">' + num(s.returnsTotal) + '</b></div>' +
+          '<div class="strip-item"><span>المصروفات</span><b>' + num((s.D && s.D.expenses && s.D.expenses.length) ? exp : null) + '</b></div>' +
+          '<div class="strip-item"><span>التحصيل</span><b class="c-ok">' + num(s.receiptsTotal) + '</b></div>' +
+          '</div>' +
+          '<div class="card" style="margin-bottom:10px"><div class="item-title" style="justify-content:space-between">' +
+            '<span>صافي المبيعات</span><b>' + num(net) + '</b></div>' +
+            '<div class="item-sub" style="white-space:normal">المعادلة: إجمالي المبيعات − المرتجعات − المصروفات = ' + money(s.salesTotal) + ' − ' + money(s.returnsTotal) + ' − ' + money(exp) + '</div>' +
+          '</div>';
+      })() +
       '<div class="segmented">' +
         '<button type="button" class="seg-btn' + (state.salesMode === 'customers' ? ' active' : '') + '" data-sm="customers">العملاء (' + s.customers.length + ')</button>' +
         '<button type="button" class="seg-btn' + (state.salesMode === 'invoices' ? ' active' : '') + '" data-sm="invoices">الفواتير (' + saleInv.length + ')</button>' +

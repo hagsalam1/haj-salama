@@ -1642,6 +1642,21 @@
       var amt = n(r.total); if (amt == null) { var q = n(r.qty), p = n(r.price); if (q != null && p != null) amt = q * p; }
       return { item_code: code(r.item_code), item_name: r.item_name || '', qty: n(r.qty), price: n(r.price), amount: amt == null ? null : Math.round(amt * 100) / 100 };
     }).filter(Boolean);
+    /* المصروفات: من جدول expenses2 (كل صف: [الرقم، المبلغ، التاريخ، الفرع]) */
+    var expRows = (function () {
+      var t = (ex.tables && ex.tables.expenses2) || ex.expenses || [];
+      return (Array.isArray(t) ? t : []).map(function (r) {
+        if (!r) return null;
+        var arr = Array.isArray(r) ? r : [r.id, r.amount != null ? r.amount : r.value, r.date, r.branch];
+        var amt = n(arr[1]);
+        if (amt == null) return null;
+        return { id: code(arr[0]), amount: Math.round(amt * 100) / 100, date: String(arr[2] || '').trim(), branch: code(arr[3]) };
+      }).filter(Boolean);
+    })();
+    raw.expenses = expRows;
+    report.expenses_rows = expRows.length;
+    report.expenses_total = Math.round(expRows.reduce(function (a, x) { return a + x.amount; }, 0) * 100) / 100;
+
     raw.inventory_opening = invOpenRows;
     report.inventory_opening_rows = invOpenRows.length;
     report.inventory_opening_total = Math.round(invOpenRows.reduce(function (a, x) { return a + (x.amount || 0); }, 0) * 100) / 100;
@@ -1669,7 +1684,8 @@
         ['invoice_sale', (ex.counts && ex.counts.invoice_sale), (ex.sale_invoices || []).length],
         ['invoice_buy', (ex.counts && ex.counts.invoice_buy), (ex.buy_invoices || []).length],
         ['customerPayment', (ex.counts && ex.counts.customerPayment), (ex.customerPayment || []).length],
-        ['employee', (ex.counts && ex.counts.employee), (ex.employees || []).length]
+        ['employee', (ex.counts && ex.counts.employee), (ex.employees || []).length],
+        ['expenses2', (ex.counts && ex.counts.expenses2), expRows.length]
       ];
       var trunc = {};
       (ex.truncatedTables || []).forEach(function (t) { trunc[t && t.name || String(t)] = 1; });
@@ -1688,7 +1704,8 @@
       { table: 'invoice_sale', file: (ex.counts && ex.counts.invoice_sale) || null, read: (ex.sale_invoices || []).length },
       { table: 'invoice_buy', file: (ex.counts && ex.counts.invoice_buy) || null, read: (ex.buy_invoices || []).length },
       { table: 'customerPayment', file: (ex.counts && ex.counts.customerPayment) || null, read: (ex.customerPayment || []).length },
-      { table: 'employee', file: (ex.counts && ex.counts.employee) || null, read: (ex.employees || []).length }
+      { table: 'employee', file: (ex.counts && ex.counts.employee) || null, read: (ex.employees || []).length },
+      { table: 'expenses2', file: (ex.counts && ex.counts.expenses2) || null, read: expRows.length }
     ];
 
     /* 3هـ) سطور الافتتاحي القديمة (مخزون) — بنحتفظ بقراءتها للتقارير فقط */
