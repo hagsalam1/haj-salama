@@ -563,7 +563,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       payments_count:payments.length,payments_total:payQualified?payments.reduce((n,p)=>n+Number(p.amount),0):null,
       future_invoice_count:futureInvoices.length,invalid_invoice_date_count:invalidDateInvoices.length,date_normalized:dateStats.converted,date_ambiguous_dmy:dateStats.ambiguous,date_excel_serial:dateStats.serial,date_unparsed:dateStats.unparsed,invoices_recovered_from_ext:recoveredStats.recovered,invoices_recovered_from_lines:recoveredStats.fromLines,invoices_merged_duplicate:recoveredStats.present,invoices_headers_in_ext:recoveredStats.headers,invoices_headers_already_present:recoveredStats.present,invoices_final:rows.length,invoices_recovered_in_final:recInRows,invoices_recovered_dropped_no_date:recNoDate,invoices_recovered_dropped_future:recFuture,invoices_source_count:baseInvoices.length,ext_recovery_recon:recon,invalid_payment_date_count:invalidDatePayments.length,future_payment_count:futurePayments.length});
     /* صف افتتاحي واحد لكل عميل: الملف بيكتب الافتتاحي على أكتر من سطر، ومينفعش نرفضه أو نعدّه مرتين. */
-    const _opRows=(raw.openings||[]).map(o=>Object.assign({},o,{customer_code:String(o.customer_code),amount:finite(o.amount)?Number(o.amount):null})).filter(o=>o.customer_code&&o.amount!==null);
+    const _opRows=(raw.openings||[]).map(o=>Object.assign({},o,{customer_code:String(o.customer_code),amount:finite(o.amount)?Number(o.amount):null})).filter(o=>o.customer_code&&String(o.customer_code).trim()!==''&&String(o.customer_code).trim()!=='0'&&o.amount!==null);
     const _opMap=new Map();
     for(const o of _opRows){const k=String(o.customer_code).trim().replace(/^0+(?=\d)/,"");const cur=_opMap.get(k);if(cur){cur.amount=Math.round(((cur.amount||0)+o.amount)*100)/100;cur.merged=(cur.merged||1)+1;}else _opMap.set(k,Object.assign({},o));}
     const openings=Array.from(_opMap.values());
@@ -1358,8 +1358,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       if (!v) return;
       /* صافي الربح على الفترة المختارة، زي باقي الشاشات. */
       if (window.HSBI_PERIOD && !window.HSBI_PERIOD.includes(v.date)) return;
-      if (v.kind === 'sale') { net += num(v.debtor != null ? v.debtor : v.total); seen++; }
-      else if (v.kind === 'saleback') { net -= num(v.debtor != null ? v.debtor : v.total); seen++; }
+      /* تعريف واحد للمبيعات: إجمالي الفاتورة (total)، والصافي = إجمالي − مرتجعات. */
+      if (v.kind === 'sale') { net += num(v.total != null ? v.total : v.debtor); seen++; }
+      else if (v.kind === 'saleback') { net -= num(v.total != null ? v.total : v.debtor); seen++; }
     });
     var e = ext();
     var allSale = (e.invoice_lines && e.invoice_lines.sale) || [];
