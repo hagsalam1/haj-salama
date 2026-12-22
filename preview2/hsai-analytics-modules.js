@@ -125,6 +125,10 @@
       total: nonCash.length,
       totalOpening: ledgers.totalOpening,
       totalClosing: ledgers.totalClosing,
+      /* صافي بعد الدائنين = Σ كل الأرصدة (الموجب + السالب). لازم يتبعت للواجهة
+         وإلا الكارت بيقول «غير متاح» رغم إن الرقم موجود. */
+      totalNet: ledgers.totalNet,
+      totalPositive: ledgers.totalPositive,
       partial: !!ledgers.partial,
       completeCount: ledgers.completeCount,
       debtorsCount: ledgers.debtorsCount,
