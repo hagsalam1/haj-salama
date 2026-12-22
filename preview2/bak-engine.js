@@ -299,6 +299,9 @@
     return {
       forwarded: !!(statusA & 0x10),
       line_order: -1,
+      /* كل الـints المرشّحة من أول ٣٢ بايت — بنحدد إزاحة رقم الفاتورة بمطابقة
+         مجموعة أرقام الرؤوس الحقيقية (إثبات، مش تخمين). */
+      ints: [intAt(0), intAt(4), intAt(8), intAt(12), intAt(16), intAt(20), intAt(24), intAt(28)],
       line_id: intAt(0), number_int: intAt(4), store_cod: intAt(8), supplier_cod: intAt(12),
       customer_cod: intAt(16), delegate_cod: intAt(20), item_cod: intAt(24), branch_cod: intAt(28),
       number: intAt(4) != null ? String(intAt(4)) : '',
@@ -540,7 +543,7 @@
       /* سطور الفواتير: جدول invoice هو سطور الأصناف (تاريخ + رقم فاتورة + صنف + وحدة)،
          والأرقام (كمية/سعر) في الجزء الثابت من السجل. بنجمع كل القيم الرقمية المرشّحة
          وبعدين نختار الزوج (كمية، سعر) اللي مجموعه يطابق إجمالي الفواتير — مفيش تخمين. */
-      const invoiceLines = [];
+      let invoiceLines = [];
       let linesOverCap = false;
       const lineDiag = { seen: 0, short: 0, noNum: 0, sample: [], sampleOk: [], fixture: null, fixtureLines: [], shortSamples: [] };
       const itemDiag = [];
@@ -758,6 +761,7 @@
                         : (/رصيد افتتاحي|opening/.test(typeRaw) ? 'opening' : typeRaw))));
                 if (invoiceLines.length < MAX_INVOICE_LINES) {
                   invoiceLines.push({
+                    ints: row.ints, num_pending: true,
                     line_id: row.line_id, num: String(row.number), date: row.date, type_raw: row.invoice_type || row.sale_type, kind,
                     supplier_code: row.supplier_cod, customer_code: row.customer_cod,
                     party_code: (kind === 'buy' || kind === 'buyback') ? row.supplier_cod : row.customer_cod,
@@ -833,6 +837,42 @@
       };
       structuredSaleInvoices.forEach(addHeader);
       structuredBuyInvoices.forEach(addHeader);
+      /* ===== إزاحة رقم الفاتورة بالإثبات =====
+         بعض صفوف invoice الجزء الثابت فيها متزحلق عمود واحد. مجموعة أرقام الفواتير
+         الحقيقية من الرؤوس (invoice_sale + invoice_buy) بتحسم الإزاحة: أي مرشّح من
+         أول ٣٢ بايت قيمته في المجموعة هو إزاحة الصف، وباقي الأكواد بنفس الإزاحة.
+         الصفوف اللي مفيش فيها مرشّح مطابق بتتشال (مش بنخترع رقم). */
+      const knownNumbers = new Set();
+      structuredSaleInvoices.forEach(function (h) { if (h && h.number != null) knownNumbers.add(String(h.number).trim()); });
+      structuredBuyInvoices.forEach(function (h) { if (h && h.number != null) knownNumbers.add(String(h.number).trim()); });
+      const numResolve = { known: knownNumbers.size, matched_at8: 0, matched_shifted: 0, unmatched: 0 };
+      if (knownNumbers.size) {
+        const INT_OFFSETS = [4, 8, 12, 16];
+        for (const l of invoiceLines) {
+          const ints = l.ints || [];
+          let off = -1, val = null;
+          for (const o of [8, 4, 12, 16]) {
+            const v = ints[INT_OFFSETS.indexOf(o)];
+            if (v == null) continue;
+            if (knownNumbers.has(String(v).trim())) { off = o; val = v; break; }
+          }
+          if (off < 0) { numResolve.unmatched++; l.num_valid = false; continue; }
+          l.num_valid = true;
+          l.num = String(val);
+          l.num_offset = off;
+          if (off === 8) numResolve.matched_at8++; else numResolve.matched_shifted++;
+          const pickInt = function (rel) { const o = off + rel; const ix = INT_OFFSETS.indexOf(o); return ix >= 0 ? ints[ix] : null; };
+          if (pickInt(4) != null) l.store_cod = pickInt(4);
+          if (pickInt(8) != null) l.supplier_code = pickInt(8);
+          if (pickInt(12) != null) l.customer_code = pickInt(12);
+          if (pickInt(16) != null) l.delegate_code = pickInt(16);
+          if (pickInt(20) != null) l.item_code = pickInt(20);
+          if (pickInt(24) != null) l.branch_cod = pickInt(24);
+          l.party_code = (l.kind === 'buy' || l.kind === 'buyback') ? l.supplier_code : l.customer_code;
+        }
+        invoiceLines = invoiceLines.filter(function (l) { return l.num_valid; });
+      }
+
       /* بنتحقق من التخطيط بجمع سطور كل فاتورة ومقارنته بإجماليها في رأس الفاتورة.
          ده فحص قبول، مش اختيار أعمدة — الأعمدة ثابتة ومتأكدة. */
       const perInv = new Map();
@@ -1101,6 +1141,8 @@
         item_opening: Object.keys(itemOpening).map(function (k) { return itemOpening[k]; }),
         price_buy_calibration: pbCal,
         invoice_lines_stats: lineStats,
+        invoice_number_resolve: numResolve,
+        invoice_lines_diag: { seen: lineDiag.seen, noNum: lineDiag.noNum, badNum: lineDiag.badNum || 0, forwarded: lineDiag.forwarded || 0, short: lineDiag.short },
         invoice_line_fixture: lineDiag.fixture,
         fixture_records: fixtureHits,
         item_slot_sample: itemSlotSample,
