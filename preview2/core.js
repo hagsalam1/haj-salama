@@ -1261,11 +1261,36 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
 (function () {
   'use strict';
   function D() { try { return (window.HSBI_GET_DATA && window.HSBI_GET_DATA()) || {}; } catch (e) { return {}; } }
+  /* سطور الفواتير: من جداول النسخة (ext) لو موجودة، وإلا من السطور اللي على
+     الفواتير نفسها. النسخة الخفيفة (JSON) مش فيها ext، فبدون كده شاشة الربح
+     تفضل «—» على ملف سليم. */
   function ext() {
     var d = D();
-    if (d && d.ext) return d.ext;
-    if (window.HSBI_LAST_RAW && window.HSBI_LAST_RAW.ext) return window.HSBI_LAST_RAW.ext;
-    return {};
+    var e = (d && d.ext) || (window.HSBI_LAST_RAW && window.HSBI_LAST_RAW.ext) || {};
+    var il = e.invoice_lines;
+    if (!il || !((il.sale || []).length || (il.buy || []).length)) {
+      if (!window.__hsLinesFromInv) {
+        var cache = new WeakMap();
+        window.__hsLinesFromInv = function (dd) {
+          if (!dd) return null;
+          if (cache.has(dd)) return cache.get(dd);
+          var out = { sale: [], buy: [], returns: [] };
+          (dd.invoices || []).forEach(function (v) {
+            if (!v || !Array.isArray(v.lines) || !v.lines.length) return;
+            var g = v.kind === 'sale' ? 'sale' : (v.kind === 'purchase' ? 'buy' : 'returns');
+            v.lines.forEach(function (r) {
+              if (!r) return;
+              out[g].push({ number: String(v.number), date: v.date, item_code: r.item_code, item_name: r.item_name, unit: r.unit, qty: r.qty, price: r.price, total: r.total, qty_base: r.qty_base != null ? r.qty_base : null, supplier_code: v.supplier_code, customer_code: v.customer_code, statement: v.statement || '' });
+            });
+          });
+          cache.set(dd, out);
+          return out;
+        };
+      }
+      var built = window.__hsLinesFromInv(d);
+      if (built && (built.sale.length || built.buy.length)) e = Object.assign({}, e, { invoice_lines: built });
+    }
+    return e;
   }
   function num(v) { var n = Number(v); return isFinite(n) ? n : 0; }
   function money(n) {
@@ -1371,6 +1396,21 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     out.forEach(function (v) { v.invoiceOnly = tableRead && !(v.sources && v.sources.table); });
     var invoiceOnly = out.filter(function (v) { return v.invoiceOnly; });
     out = out.filter(function (v) { return !v.invoiceOnly; });
+    /* مورد بيتعرض لو: في جدول الموردين، أو عليه مشتريات، أو رصيده ≠ 0.
+       صف جاي من جدول العملاء لأن اسمه فيه «(مورد)» ومالوش أي أثر — ميتعرضش
+       (ده اللي كان بيخلي العدد 58 بدل 57). لو رجع عليه شراء هيظهر تلقائيًا. */
+    {
+      var zeroRows = [];
+      out = out.filter(function (v) {
+        var inTable = !!(v.sources && (v.sources.table || v.sources.dataset));
+        var hasBuys = (Number(v.rows) || 0) > 0;
+        var bal = Number(v.balance) || 0;
+        if (inTable || hasBuys || Math.abs(bal) > 0.005) return true;
+        zeroRows.push({ code: v.code, name: v.name });
+        return false;
+      });
+      out.zeroRows = zeroRows;
+    }
     out.invoiceOnly = invoiceOnly;
     out.sort(function (a, b) { return b.balance - a.balance || String(a.name).localeCompare(String(b.name), 'ar'); });
     return out;
@@ -1825,13 +1865,94 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     if (window.HSBI_FMT_MONEY) { try { return window.HSBI_FMT_MONEY(n); } catch (e) {} }
     return num(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
+  /* سطور الفواتير: من جداول النسخة (ext) لو موجودة، وإلا من السطور اللي على
+     الفواتير نفسها. النسخة الخفيفة (JSON) مش فيها ext، فبدون كده شاشة الربح
+     تفضل «—» على ملف سليم. */
   function ext() {
     var d = D();
-    if (d && d.ext) return d.ext;
-    if (window.HSBI_LAST_RAW && window.HSBI_LAST_RAW.ext) return window.HSBI_LAST_RAW.ext;
-    return {};
+    var e = (d && d.ext) || (window.HSBI_LAST_RAW && window.HSBI_LAST_RAW.ext) || {};
+    var il = e.invoice_lines;
+    if (!il || !((il.sale || []).length || (il.buy || []).length)) {
+      if (!window.__hsLinesFromInv) {
+        var cache = new WeakMap();
+        window.__hsLinesFromInv = function (dd) {
+          if (!dd) return null;
+          if (cache.has(dd)) return cache.get(dd);
+          var out = { sale: [], buy: [], returns: [] };
+          (dd.invoices || []).forEach(function (v) {
+            if (!v || !Array.isArray(v.lines) || !v.lines.length) return;
+            var g = v.kind === 'sale' ? 'sale' : (v.kind === 'purchase' ? 'buy' : 'returns');
+            v.lines.forEach(function (r) {
+              if (!r) return;
+              out[g].push({ number: String(v.number), date: v.date, item_code: r.item_code, item_name: r.item_name, unit: r.unit, qty: r.qty, price: r.price, total: r.total, qty_base: r.qty_base != null ? r.qty_base : null, supplier_code: v.supplier_code, customer_code: v.customer_code, statement: v.statement || '' });
+            });
+          });
+          cache.set(dd, out);
+          return out;
+        };
+      }
+      var built = window.__hsLinesFromInv(d);
+      if (built && (built.sale.length || built.buy.length)) e = Object.assign({}, e, { invoice_lines: built });
+    }
+    return e;
   }
   /* تكلفة الوحدة الأساسية لكل صنف = مجموع قيمة الشراء ÷ مجموع الكمية بالوحدة الأساسية. */
+  /* تاريخ أسعار الشراء لكل صنف، مرتب بالتاريخ — أساس التكلفة.
+     التكلفة = آخر سعر شراء **قبل** تاريخ الفاتورة، مش متوسط ولا كتالوج. */
+  var __histByExt = new WeakMap();
+  function padDate(t) {
+    var m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(String(t || ''));
+    if (!m) return '';
+    return m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2);
+  }
+  function purchaseHistory() {
+    var e = ext();
+    try { if (__histByExt.has(e)) return __histByExt.get(e); } catch (err) {}
+    var m = Object.create(null);
+    ((e.invoice_lines && e.invoice_lines.buy) || []).forEach(function (r) {
+      if (!r) return;
+      var k = String(r.item_code == null ? '' : r.item_code).trim();
+      if (!k) return;
+      var dd = padDate(lineDate(r));
+      if (!dd) return;
+      var q = num(r.qty);
+      var p = num(r.price);
+      if (!(p > 0) && q > 0 && r.total != null) p = num(r.total) / q;
+      if (!(p > 0)) return;
+      /* سعر الوحدة الأساسية (qty_base) — بيخلّي مقارنة «كيلو مقابل كرتونة» ممكنة
+         من غير أي تحويل من عندنا: البرنامج نفسه هو اللي حسب qty_base. */
+      var qb = num(r.qty_base);
+      var pb = null;
+      if (qb > 0) pb = (r.total != null && isFinite(Number(r.total)) && num(r.total) > 0) ? num(r.total) / qb : (q * p) / qb;
+      (m[k] || (m[k] = [])).push({ d: dd, p: p, u: String(r.unit || '').trim(), pb: (pb > 0 ? pb : null), qb: qb });
+    });
+    Object.keys(m).forEach(function (k) {
+      m[k].sort(function (a, b) { return a.d < b.d ? -1 : (a.d > b.d ? 1 : 0); });
+    });
+    try { __histByExt.set(e, m); } catch (err) {}
+    return m;
+  }
+  /* آخر سعر ≤ تاريخ السطر بنفس وحدة السطر. لو مفيش شراء بنفس الوحدة، بنرجع
+     لأحدث شراء بأي وحدة (وممكن نطابق بالوحدة الأساسية أو نعلّمه غير متاح). */
+  function pickPrice(hist, code, dateStr, unit) {
+    var arr = hist[String(code == null ? '' : code).trim()];
+    if (!arr || !arr.length) return null;
+    var dd = padDate(dateStr);
+    var u = String(unit || '').trim();
+    if (!dd) dd = '9999-12-31';
+    var lo = 0, hi = arr.length - 1, best = -1;
+    while (lo <= hi) { var mid = (lo + hi) >> 1; if (arr[mid].d <= dd) { best = mid; lo = mid + 1; } else hi = mid - 1; }
+    var est = best < 0;
+    if (est) {
+      /* مفيش شراء سابق: أقرب شراء بعده — بنبحث قدام عن نفس الوحدة. */
+      if (u) { for (var i = 0; i < arr.length; i++) { if (arr[i].u === u) return { p: arr[i].p, u: arr[i].u, pb: arr[i].pb, est: true, unitOk: true, d: arr[i].d }; } }
+      var f = arr[0];
+      return { p: f.p, u: f.u, pb: f.pb, est: true, unitOk: !(u && f.u && u !== f.u), d: f.d };
+    }
+    if (u) { for (var j = best; j >= 0; j--) { if (arr[j].u === u) return { p: arr[j].p, u: arr[j].u, pb: arr[j].pb, est: false, unitOk: true, d: arr[j].d }; } }
+    var b = arr[best];
+    return { p: b.p, u: b.u, pb: b.pb, est: false, unitOk: !(u && b.u && u !== b.u), d: b.d };
+  }
   function costMap() {
     var e = ext(), m = {};
     var lines = (e.invoice_lines && e.invoice_lines.buy) || [];
@@ -1892,22 +2013,53 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       retLines.forEach(function (r) { net -= num(r.total) || (num(r.qty) * num(r.price)); });
     }
     var cm = costMap();
+    var hist = purchaseHistory();
     var cost = 0, noCost = 0, covered = 0;
+    var cov = { lines: 0, purchase: 0, estimated: 0, catalog: 0, noCost: 0, unitMismatch: 0, baseUnit: 0 };
+    /* سطر بيع: آخر سعر شراء قبله · مش سابق = تقديري · مش موجود = كتالوج ·
+       وحدة مختلفة = «غير متاح» ومش بيتحسب صفر. */
     saleLines.forEach(function (r) {
+      cov.lines++;
       var q = num(r.qty_base != null ? r.qty_base : r.qty);
+      var rawQ = num(r.qty);
+      var unit = String(r.unit || '').trim();
+      var hit = pickPrice(hist, r.item_code, lineDate(r), unit);
+      if (hit) {
+        var sameUnit = hit.unitOk !== false;
+        if (sameUnit) {
+          cost += rawQ * hit.p;
+          if (hit.est) cov.estimated++; else cov.purchase++;
+          covered += q; return;
+        }
+        /* وحدتين مختلفتين: بنقارن بالوحدة الأساسية لو الاتنين عندهم qty_base. */
+        var sqb = num(r.qty_base);
+        if (hit.pb != null && sqb > 0) {
+          cost += sqb * hit.pb; cov.baseUnit++;
+          if (hit.est) cov.estimated++; else cov.purchase++;
+          covered += sqb; return;
+        }
+        cov.unitMismatch++; noCost += q; return;
+      }
       var c = cm[String(r.item_code)];
-      if (c == null) { noCost += q; return; }
-      cost += q * c; covered += q;
+      if (c == null) { cov.noCost++; noCost += q; return; }
+      cost += q * c; cov.catalog++; covered += q;
     });
     retLines.forEach(function (r) {
       var q = num(r.qty_base != null ? r.qty_base : r.qty);
+      var unit = String(r.unit || '').trim();
+      var hit = pickPrice(hist, r.item_code, lineDate(r), unit);
+      if (hit && hit.unitOk !== false) { cost -= num(r.qty) * hit.p; return; }
       var c = cm[String(r.item_code)];
       if (c != null) cost -= q * c;
     });
+    cost = Math.round(cost * 100) / 100;
     var gross = (saleLines.length ? net - cost : null);
+    var coveredLines = cov.purchase + cov.estimated + cov.catalog + cov.baseUnit;
+    cov.pct = cov.lines ? Math.round(coveredLines / cov.lines * 1000) / 10 : null;
+    cov.unavailable = cov.noCost + cov.unitMismatch;
     /* الربح ناقص لو فيه كمية اتكالها مش مسجّلة أو سطور من غير تاريخ — بنقولها
        بدل ما نعرض رقم كأنه نهائي. */
-    var incomplete = noCost > 0 || undatedQty > 0;
+    var incomplete = noCost > 0 || undatedQty > 0 || (cov.pct != null && cov.pct < 80);
     /* المصروفات على نفس الفترة المفلترة — مش إجمالي الملف كله. */
     var exp = 0, expRows = 0, expUndated = 0;
     ((d.expenses) || []).forEach(function (x) {
@@ -1920,7 +2072,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       exp += a; expRows++;
     });
     var afterExp = net - exp;
-    return { net: net, cost: saleLines.length ? cost : null, gross: gross, noCostQty: noCost, coveredQty: covered, undatedQty: undatedQty, outPeriodLines: outPeriodLines, incomplete: incomplete, lines: saleLines.length, expenses: exp, expensesRows: expRows, expensesUndated: expUndated, afterExpenses: afterExp, expensesRecorded: expRows > 0 };
+    return { net: net, cost: saleLines.length ? cost : null, gross: gross, noCostQty: noCost, coveredQty: covered, undatedQty: undatedQty, outPeriodLines: outPeriodLines, incomplete: incomplete, lines: saleLines.length, cov: cov, expenses: exp, expensesRows: expRows, expensesUndated: expUndated, afterExpenses: afterExp, expensesRecorded: expRows > 0 };
   }
   function render() {
     var host = document.getElementById('t-profit');
@@ -1937,20 +2089,28 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       box.innerHTML = '<h3>صافي الربح</h3><p class="hint">محتاج سطور فواتير بتكلفة شراء عشان يتحسب. ارفع نسخة فيها سطور.</p>';
       return;
     }
-    var note = 'صافي المبيعات = إجمالي المبيعات − المرتجعات − المصروفات (على الفترة المختارة)، نفس تعريف حساباتي. و«قبل المصروفات» تفصيل مساعد.';
-    if (r.noCostQty > 0) note += ' أصناف من غير تكلفة شراء: كمية ' + Math.round(r.noCostQty * 100) / 100 + ' (مش داخلة في التكلفة).';
+    var cv = r.cov || {};
+    var note = 'التكلفة محسوبة بآخر سعر شراء قبل الفاتورة' +
+      (cv.pct != null ? (' · ' + cv.pct + '% من السطور مغطاة') : '') +
+      (cv.unavailable ? (' · ' + cv.unavailable + ' سطر غير متاح') : '') +
+      ' (تقديري: ' + (cv.estimated || 0) + ' · من الكتالوج: ' + (cv.catalog || 0) + ').';
     var warn = '';
     if (r.incomplete) {
       var parts = [];
-      if (r.noCostQty > 0) parts.push('كمية ' + Math.round(r.noCostQty * 100) / 100 + ' من أصناف من غير تكلفة شراء مسجّلة');
+      if (cv.unitMismatch) parts.push(cv.unitMismatch + ' سطر وحدته مختلفة عن الشراء (مش بيتحسب)');
+      if (cv.noCost) parts.push(cv.noCost + ' سطر من غير أي سعر شراء أو كتالوج');
       if (r.undatedQty > 0) parts.push('كمية ' + Math.round(r.undatedQty * 100) / 100 + ' في سطور من غير تاريخ صالح');
-      warn = '<div class="note warn">الربح ده ناقص: ' + parts.join(' و') + '. الرقم الحقيقي أعلى من اللي فوق.</div>';
+      if (cv.pct != null && cv.pct < 80) parts.push('التغطية ' + cv.pct + '% أقل من 80%');
+      /* تكلفة ناقصة = ربح مبالغ فيه. التحذير لازم يقول كده، مش «الرقم أعلى». */
+      warn = '<div class="note warn">الربح غير مكتمل: ' + parts.join(' · ') + '. الرقم ده <b>مبالغ فيه</b>: السطور اللي من غير تكلفة بتقلل التكلفة فبتزوّد الربح.</div>';
     }
     box.innerHTML =
       '<h3>صافي الربح</h3>' +
       '<div class="np-row"><span>صافي المبيعات (قبل المصروفات)</span><b>' + money(r.net) + '</b></div>' +
       '<div class="np-row"><span>تكلفة المبيعات</span><b>' + money(r.cost) + '</b></div>' +
-      '<div class="np-row np-total"><span>مجمل الربح = صافي الربح' + (r.incomplete ? ' <span class="np-warn">ناقص</span>' : '') + '</span><b>' + money(r.gross) + '</b></div>' +
+      '<div class="item-sub" style="white-space:normal">' + money(r.net) + ' − ' + money(r.cost) + ' = ' + money(r.gross) + '</div>' +
+      '<div class="np-row np-total"><span>مجمل الربح = صافي الربح' + (r.incomplete ? ' <span class="np-warn">(غير مكتمل)</span>' : '') + '</span><b>' + money(r.gross) + '</b></div>' +
+      (cv.pct != null ? '<div class="item-sub" style="white-space:normal;color:#b45309;font-weight:600">التغطية ' + cv.pct + '% · ' + (cv.unavailable || 0) + ' سطر غير متاح (تقديري: ' + (cv.estimated || 0) + ' · من الكتالوج: ' + (cv.catalog || 0) + ')</div>' : '') +
       '<div class="np-row"><span>المصروفات (على الفترة)</span><b>' + (r.expensesRows ? money(r.expenses) : 'غير متاح') + '</b></div>' +
       '<div class="np-row np-total"><span>صافي المبيعات (بعد المصروفات)</span><b>' + (r.expensesRows ? money(r.afterExpenses) : 'غير متاح') + '</b></div>' +
       warn +
