@@ -879,6 +879,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     const openings=Array.from(_opMap.values());
     const DS = {meta,days,invoices:rows,allInvoices:eligible,sourceInvoices:invoices,futureInvoices,invalidDateInvoices,
       allPayments:payAll,sourcePayments,invalidDatePayments,futurePayments,customers,items:raw.items||[],movements,inventory:inv,payments,openings,ledgers:ledger,rawInvoices:(raw.invoices||[]),openingsAvailable:raw.openings_available!==false,unknownCodes:raw.unknown_codes||[],expenses:(raw.expenses||[]),expensesTotal:(raw.expenses||[]).reduce(function(a,x){return a+(Number(x.amount)||0);},0),inventoryOpening:raw.inventory_opening||[],inventory_opening:raw.inventory_opening||[],
+      suppliers:raw.suppliers||[],
       profitSource:{invoices,cutoff},activity:{movements:raw.movements||[],payments:payAll}};
     return DS;
   }
@@ -1323,6 +1324,23 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     (D().customers || []).forEach(function (c) {
       if (c && String(c.name || '').indexOf('(مورد)') >= 0) add(c.code, c.name, 'customer');
     });
+    /* لو جداول الموردين مش موجودة في النسخة، بناخد قايمة الموردين اللي في الداتا
+       نفسها (code/name/balance). قبل كده الكارت كان بيطلع «0.00 · 1 مورد» —
+       صفر كاذب. الرصيد هنا من الملف مباشرة وبيتعرض زي ما هو. */
+    var extHasSuppliers = Array.isArray(e.suppliers) && e.suppliers.length > 0;
+    if (!extHasSuppliers && !buyRows().length) {
+      (D().suppliers || []).forEach(function (s0) {
+        if (!s0 || s0.code == null) return;
+        var it = add(s0.code, s0.name, 'dataset');
+        var bal = Number(s0.balance);
+        it.balanceFromFile = true;
+        it.purchases = null;
+        it.paid = null;
+        it.balance = Number.isFinite(bal) ? Math.round(bal * 100) / 100 : null;
+        it.openingKnown = true;
+        it.opening = 0;
+      });
+    }
     var out = [];
     map.forEach(function (v) {
       /* رصيد المورد = افتتاحي + مشتريات − مدفوع − خصم. */
@@ -1334,7 +1352,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       v.openingUsed = openingUsed;
       v.assumedFromCard = !v.openingKnown && noMoves && v.cardBalance != null && v.cardBalance !== 0;
       v.cardWithMoves = !v.openingKnown && !noMoves && v.cardBalance != null && v.cardBalance !== 0;
-      v.balance = openingUsed + v.purchases - (v.returns || 0) - v.paid;
+      if (v.balanceFromFile) { /* الرصيد من الملف مباشرة — مفيش إعادة حساب */ }
+      else v.balance = openingUsed + v.purchases - (v.returns || 0) - v.paid;
       v.noOpening = !v.openingKnown;
       out.push(v);
     });
