@@ -198,6 +198,23 @@
     return 'c' + h.toString(36) + '_' + u8.length;
   }
 
+
+  /* Firestore بيرفض أي حقل قيمته undefined — بنظّف الكائن بالكامل قبل الكتابة. */
+  function clean(v, depth) {
+    if (depth === undefined) depth = 0;
+    if (v === undefined) return null;
+    if (v === null || typeof v !== 'object') return v;
+    if (depth > 6) return null;
+    if (Array.isArray(v)) return v.map(function (x) { var c = clean(x, depth + 1); return c === undefined ? null : c; });
+    var out = {};
+    for (var k in v) {
+      if (!Object.prototype.hasOwnProperty.call(v, k)) continue;
+      var c = clean(v[k], depth + 1);
+      if (c === undefined) continue;
+      out[k] = c;
+    }
+    return out;
+  }
   async function publishSnapshot(raw, report) {
     var k = await ensureDb();
     if (!user) throw Error('لازم تكون داخل بحساب عشان ترفع نسخة للمناديب.');
@@ -216,11 +233,11 @@
       counts: { customers: (raw.customers || []).length, items: (raw.items || []).length, invoices: (raw.invoices || []).length },
       report: report || null, gz: g.gz, checksum: checksum(g.data), chunks: parts.length, bytes: g.data.length
     };
-    await fs.setDoc(fs.doc(db, 'snapshots', id), meta);
+    await fs.setDoc(fs.doc(db, 'snapshots', id), clean(meta));
     for (var n = 0; n < parts.length; n++) {
-      await fs.setDoc(fs.doc(db, 'snapshots', id, 'chunks', String(n)), { i: n, data: parts[n] });
+      await fs.setDoc(fs.doc(db, 'snapshots', id, 'chunks', String(n)), clean({ i: n, data: parts[n] }));
     }
-    await fs.setDoc(fs.doc(db, 'company', 'state'), { latest: id, updatedAt: meta.createdAt, by: meta.by });
+    await fs.setDoc(fs.doc(db, 'company', 'state'), clean({ latest: id, updatedAt: meta.createdAt, by: meta.by }));
     return { id: id, chunks: parts.length, writes: parts.length + 2, bytes: g.data.length, gz: g.gz };
   }
 
