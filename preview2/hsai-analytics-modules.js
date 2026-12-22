@@ -31,6 +31,9 @@
            (دي بتتحسب في رصيد العميل بس، مش في التحصيل). */
         var isCashSettle = String(v.statement || '').trim() === 'سداد نقدي';
         var paid = isCashSettle ? 0 : num(v.creditor);
+        /* صفوف «سداد نقدي» دفعات مش فواتير: بتتحسب في رصيد العميل بس، ومش بتزوّد
+           عدّاد الفواتير (كانت بتضخّمه 1,566 فاتورة وهمية). */
+        if (isCashSettle) { invoicePaid += 0; return; }
         salesTotal += amt;
         invoicePaid += paid;
         saleCount++;
