@@ -1754,7 +1754,7 @@
   function dumpTableRows(u8, table, n) {
     var opts = (n && typeof n === 'object') ? n : { n: n };
     n = opts.n || 3;
-    var wantPages = !!opts.pageHexes;
+    var wantPages = !!opts.pageHexes || !!opts.perPage;
     var maxPages = opts.maxPages || 20;
     var out = { table: table && table.name, pages: 0, slots: 0, rows: [], bad: (table && table._bad) || 0, lenient: (table && table._lenient) || 0 };
     if (wantPages) { out.pageHexes = []; out.perPage = []; }
@@ -1807,6 +1807,10 @@
           slot: i, pageOffset: off, inPage: sl.off, delta: delta, start: st, len: len, hex: hex,
           guess: {
             statusA: pg[st], statusB: pg[st + 1], byte2: pg[st + 2], byte3: pg[st + 3],
+            /* طول الجزء الثابت من ترويسة السجل نفسه (uint16@2) — لو مش = fixedBytes
+               بتاع الجدول يبقى الميتاداتا مش مطابقة والقراءة لازم تتاخد من هنا. */
+            fixedLenAt2: pg[st + 2] | (pg[st + 3] << 8),
+            tableFixedBytes: table.fixedBytes || null,
             colsInTable: cols, bmLen: bmLen,
             bitmapAt2: (function () { var a = []; for (var k = 0; k < bmLen; k++) a.push(pg[st + 2 + k]); return a; })(),
             bitmapAt3: (function () { var a = []; for (var k = 0; k < bmLen; k++) a.push(pg[st + 3 + k]); return a; })(),
