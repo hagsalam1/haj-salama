@@ -354,7 +354,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
           paid:null,discount:h.discount==null?null:Number(h.discount),kind:kind,
           customer_code:h.customer_code==null?'':h.customer_code,customer_name:h.customer_name||h.customer||'',
           type_label:h.type_label||h.type||'',statement:h.statement||'',debtor:h.debtor==null?null:Number(h.debtor),creditor:h.creditor==null?null:Number(h.creditor),
-          is_opening_row:!!h.is_opening_row,
+          is_opening_row:!!h.is_opening_row,notes:h.notes||'',
           flow:'',lines:[],recovered:true});
         seen.set(key,1);recoveredStats.recovered++;
       };
@@ -400,6 +400,35 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       return finalRows;
     })(baseInvoices);
     meta.ext_recovery=recoveredStats;
+    /* ملاحظات الفواتير: عمود nots في invoice_sale/invoice_buy. المستندات نفسها
+       (raw.invoices) مابتوصلهاش، فبنربطها بالرقم + النوع + التاريخ. */
+    const notesStats={from_ext:0,matched:0,unmatched:0};
+    (function(){
+      const e0=raw.ext||{};
+      const pick=(arr)=>(Array.isArray(arr)?arr:[]);
+      const key=(kind,num,date)=>kind+'|'+String(num)+'|'+String(iso(date)||'');
+      const map=new Map(), loose=new Map();
+      const put=(h,kind)=>{
+        if(!h||h.number==null)return;
+        const nt=String(h.notes||'').trim();
+        if(!nt)return;
+        map.set(key(kind,h.number,h.date),nt);
+        const lk=kind+'|'+String(h.number);
+        loose.set(lk,(loose.get(lk)&&loose.get(lk)!==nt)?'':nt);
+      };
+      pick(e0.sale_invoices).forEach(h=>put(h,(h&&h.kind==='saleback')?'saleback':'sale'));
+      pick(e0.buy_invoices).forEach(h=>put(h,'purchase'));
+      if(!map.size&&!loose.size)return;
+      notesStats.available=map.size||loose.size;
+      for(const v of invoices){
+        if(!v||v.number==null)continue;
+        const kk=String(v.kind||'');
+        const kind=(kk==='purchase'||kk==='buy')?'purchase':(kk==='saleback'?'saleback':'sale');
+        const nt=map.get(key(kind,v.number,v.date))||loose.get(kind+'|'+String(v.number))||'';
+        if(nt){ v.notes=nt; notesStats.matched++; }
+      }
+    })();
+    meta.invoice_notes=notesStats;
     /* توحيد شكل التاريخ قبل أي مقارنة: السطور بتيجي "2026/12/07" والمقارنة النصية مع
        cutoff بصيغة ISO كانت بتعتبر كل تاريخ بالسلاش أكبر من الحد فترميه. بنحوّل مرة واحدة
        هنا، وكل المقارنات بعد كده على ISO. */
@@ -577,11 +606,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       const acc=new Map();
       const get=(c)=>{ let o=acc.get(c); if(!o){o={open:0,buy:0,sale:0};acc.set(c,o);} return o; };
       openingRows.forEach(r=>{ if(!r)return; const k=key(r.code!=null?r.code:r.item_code); const q=Number(r.qty); if(Number.isFinite(q))get(k).open+=q; });
-      let converted=0, unitUnknown=0;
+      let converted=0, unitMismatch=0, noPack=0;
       const conv=(r)=>{ const q=Number(r&&r.qty); if(!Number.isFinite(q))return 0; const k=key(r.item_code); const info=packBy.get(k); const u=key(r.unit);
         if(info&&u&&u===info.big){ converted++; return q*info.pack; }
         if(info&&u&&u===info.base)return q;
-        if(u)unitUnknown++;
+        /* «وحدة غير معروفة» = وحدة السطر مش مطابقة لأي وحدة للصنف، أو الصنف مالوش
+           معامل تعبئة مسجّل. الحالتين بيتعدّوا منفصلين عشان الأرقام تبقى مفهومة. */
+        if(u){ if(info)unitMismatch++; else noPack++; }
         return q; };
       (lines.buy||[]).forEach(r=>{ get(key(r.item_code)).buy+=conv(r); });
       (lines.sale||[]).forEach(r=>{ get(key(r.item_code)).sale+=conv(r); });
@@ -596,7 +627,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       });
       neg.sort((a,b)=>a.qty-b.qty);
       inv.valuation={available:true,cost:Math.round(cost*100)/100,sale:Math.round(sale*100)/100,items:valued,items_total:acc.size,
-        converted_lines:converted,unit_unknown_lines:unitUnknown,
+        converted_lines:converted,unit_unknown_lines:unitMismatch+noPack,unit_mismatch_lines:unitMismatch,no_pack_lines:noPack,
         negatives:neg.slice(0,40),negatives_count:neg.length,
         source:'movement+item_prices',
         note:'الرصيد بالوحدة الأساسية × سعر القطعة. التحويل بالوحدة المكتوبة في كل سطر (مقارنة نص حرفي). الأصناف السالبة تحذير بيانات.'};
@@ -604,12 +635,24 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
          العرض. الحساب من الحركة بيفضل موجود في valuation.computed_* للمقارنة. */
       const tblRaw=raw.inventory_table||null;
       const tbl=(tblRaw&&tblRaw.rows>0&&tblRaw.complete!==false)?tblRaw:null;
-      if(tblRaw&&!tbl){
+      /* الرقم المحسوب من الحركة بيتحفظ للتشخيص بس — مش بيتعرض على الشاشة أبدًا. */
+      inv.valuation.computed_cost=inv.valuation.cost;
+      inv.valuation.computed_sale=inv.valuation.sale;
+      if(!tbl){
         /* الجدول مقروء جزئيًا: ممنوع نعرض رقم ناقص كأنه رقم البرنامج. */
-        inv.valuation={available:false,reason:'قيمة المخزون غير مقروءة من البرنامج ('+(tblRaw.rows||0)+' من '+(tblRaw.rows_expected||'?')+' صف)',rows:tblRaw.rows,rows_expected:tblRaw.rows_expected,partial_value:tblRaw.value,value_source:'inventory_table_partial'};
+        var why = tblRaw
+          ? ('قيمة المخزون غير مقروءة من البرنامج (' + (tblRaw.rows || 0) + ' من ' + (tblRaw.rows_expected || '?') + ' صف)')
+          : 'قيمة المخزون غير مقروءة من البرنامج (جدول المخزون مش مقروء من الملف)';
+        inv.valuation.available=false;
+        inv.valuation.reason=why;
+        inv.valuation.rows=tblRaw?tblRaw.rows:0;
+        inv.valuation.rows_expected=tblRaw?tblRaw.rows_expected:null;
+        /* الرقم المحسوب من الحركة ميتعرضش خالص (اتحفظ في computed_cost للتشخيص). */
+        inv.valuation.cost=null;
+        inv.valuation.sale=null;
         inv.estimated_value=null;
         inv.value_source='unavailable';
-        inv.value_reason=inv.valuation.reason;
+        inv.value_reason=why;
         return;
       }
       if(tbl){
@@ -819,7 +862,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       const isRet=v.kind==='saleback';
       const debit=isRet?0:num(v.total!=null?v.total:v.debtor);
       const credit=isRet?num(v.total!=null?v.total:v.debtor):(num(v.creditor)==null?0:num(v.creditor));
-      out.push({date:iso(v.date)||'',type:v.kind,number:String(v.number),debit:debit==null?null:round(debit),credit:credit==null?null:round(credit),invoice:v});
+      out.push({date:iso(v.date)||'',type:v.kind,number:String(v.number),debit:debit==null?null:round(debit),credit:credit==null?null:round(credit),note:String(v.notes||'').trim(),invoice:v});
     }
     for(const p of (ix.paysByCust.get(key)||[])){
       if(p.source==='invoice_creditor'&&p.invoice_number!=null&&ix.covered.has(String(p.invoice_number).trim()+'|'+key))continue;
@@ -907,6 +950,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     const openingUnknown=!acc.opening.available;
     const start=iso(from), end=iso(to), full=!start&&!end;
     if((from&&!start)||(to&&!end)||(start&&end&&start>end))return {valid:false,reason:'اختار تاريخًا صحيحًا، وخلي تاريخ البداية قبل النهاية.'};
+    /* تعريف الدالة قبل أي استخدام (كان بيقع في TDZ فيرجّع الكشف فاضي). */
+    const isOpenRowFn=function(r){return r&&(r.openingRow||/رصيد سابق/.test(String(r.statement||'')));};
     const before=full||!start?[]:(acc.rows||[]).filter(r=>r.date&&r.date<start&&!isOpenRowFn(r));
     const inside=(full?(acc.rows||[]):(acc.rows||[]).filter(r=>r.date&&(!start||r.date>=start)&&(!end||r.date<=end))).filter(function(r){return !isOpenRowFn(r);});
     const bd=sum(before.filter(r=>r.type!=='receipt'),'debit'), bc=sum(before,'credit');
@@ -916,7 +961,6 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     const hasOpenRow=((D&&D.invoices)||[]).some(function(v){return v&&normCode(v.customer_code)===normCode(code)&&(!!v.is_opening_row||String(v.statement||'').trim()==='رصيد سابق');});
     /* صفوف «رصيد سابق» بتتحسب مرة واحدة كسطر افتتاحي أول الكشف، ومش بتتكرر
        كحركة ولا كسطر «تاريخ غير صالح» في الآخر. */
-    const isOpenRowFn=function(r){return r&&(r.openingRow||/رصيد سابق/.test(String(r.statement||'')));};
     const openRowsList=(acc.rows||[]).filter(isOpenRowFn);
     const openDebit=openRowsList.reduce(function(t,r){return t+(Number(r.debit)||0);},0);
     const openCredit=openRowsList.reduce(function(t,r){return t+(Number(r.credit)||0);},0);
@@ -1053,7 +1097,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       return (r.lines || []).map(function (x) {
         var label = x.opening ? (r.openingUnknown ? 'رصيد أول المدة غير معروف' : 'رصيد أول المدة')
           : (x.derived ? 'رصيد قبل الفترة' : (x.number ? 'فاتورة ' + x.number : (x.type === 'receipt' ? 'تحصيل' : 'حركة')));
-        return { label: label, opening: !!x.opening, derived: !!x.derived, type: x.type, date: x.date, number: x.number, debit: x.debit, credit: x.credit, balance: x.balance };
+        return { label: label, opening: !!x.opening, derived: !!x.derived, type: x.type, date: x.date, number: x.number, debit: x.debit, credit: x.credit, balance: x.balance, note: String(x.note || (x.invoice && x.invoice.notes) || '').trim() };
       });
     }
   };
@@ -1121,7 +1165,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     buyRows().forEach(function (b) {
       if (isSabq(b)) { add(b.supplier_code, b.supplier_name, 'buy'); return; }
       var it = add(b.supplier_code, b.supplier_name, 'buy');
-      it.purchases += num(b.creditor != null ? b.creditor : b.total);
+      /* «فاتورة مرتجع شراء» مش مشتريات: بتتجمّع في بند مرتجعات لوحدها وبتقلل اللي علينا. */
+      var isRet = /مرتجع|back|return/i.test(String(b.type_label || b.type || b.statement || ''));
+      if (isRet) {
+        it.returns = (it.returns || 0) + num(b.creditor != null ? b.creditor : b.total);
+        it.returnRows = (it.returnRows || 0) + 1;
+      } else {
+        it.purchases += num(b.creditor != null ? b.creditor : b.total);
+      }
       it.paid += num(b.debtor != null ? b.debtor : b.paid);
       it.discount += num(b.discount);
       it.rows += 1;
@@ -1140,7 +1191,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       v.openingUsed = openingUsed;
       v.assumedFromCard = !v.openingKnown && noMoves && v.cardBalance != null && v.cardBalance !== 0;
       v.cardWithMoves = !v.openingKnown && !noMoves && v.cardBalance != null && v.cardBalance !== 0;
-      v.balance = openingUsed + v.purchases - v.paid;
+      v.balance = openingUsed + v.purchases - (v.returns || 0) - v.paid;
       v.noOpening = !v.openingKnown;
       out.push(v);
     });
@@ -1185,8 +1236,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     if (sup && sup.openingKnown) outRows.push({ opening: true, number: '', date: '', credit: null, debit: null, discount: null, balance: run, label: 'رصيد أول المدة' });
     else outRows.push({ missingOpening: true, number: '', date: '', credit: null, debit: null, discount: null, balance: null, label: 'رصيد أول المدة غير موجود في النسخة' });
     rows.forEach(function (b) {
+      /* مرتجع الشراء بيقلل اللي علينا: بيتعرض مدين بدل دائن. */
+      var isRet = /مرتجع|back|return/i.test(String(b.type_label || b.type || b.statement || ''));
       var credit = num(b.creditor != null ? b.creditor : b.total);
       var debit = num(b.debit != null ? b.debit : (b.debtor != null ? b.debtor : b.paid));
+      if (isRet) { var tmp = credit; credit = debit; debit = tmp; }
       var disc = num(b.discount);
       run = run == null ? null : (run + credit - debit);
       outRows.push({ number: b.number || String(b.id || ''), date: b.date || '', credit: credit, debit: debit, discount: disc, balance: run });
