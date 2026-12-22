@@ -1297,6 +1297,11 @@
 
   function decodeRow(pg, start, maxLen, cols, varCols, cal) {
     if (start < 0 || start + 6 > pg.length) return null;
+    /* جدول كل أعمدته متغيرة (زي inventory): التخطيط المعتاد مبني على جزء ثابت،
+       فبنستخدم تخطيط «كل الأعمدة متغيرة» الأول. */
+    var anyFixed = false;
+    for (var cf = 0; cf < cols.length; cf++) { if (cols[cf].fixedOffset >= 0) { anyFixed = true; break; } }
+    if (!anyFixed) { var allVar = decodeAllVarRow(pg, start, maxLen, cols); if (allVar) return allVar; }
     var shift = (cal && cal.shift) || 0;
     var lay = pickLayout(pg, start, Math.min(maxLen, pg.length - start), cols, varCols);
     if (!lay) return null;
@@ -1438,6 +1443,58 @@
      بيرفض الصف كله فبيضيع. هنا بنقرا الأعمدة الثابتة بموضعها المسجّل، والأعمدة النصية
      بنجيبها من منطقة المتغيّرات: بنجرّب خريطة الإزاحات، ولو مش منطقية بنقسّم النص
      على فواصل NUL ونوزّعه بالترتيب. أي صف اتقرأ كده بيتعلّم _lenient. */
+
+  /* ===== صف كل أعمدته نص متغير الطول (زي جدول inventory) =====
+     تخطيط SQL Server لما مفيش أي عمود ثابت:
+       [0]=statusA [1]=statusB [2]=عدد الأعمدة (بايت)
+       ثم null bitmap بطول ⌈n/8⌉ بايت
+       ثم (n+1) إزاحة uint16 little-endian نسبة لبداية منطقة البيانات
+       ثم البيانات (كل عمود UTF-16LE بطول الإزاحة التالية − الحالية)
+     بنجرّب أكتر من طول ترويسة (3/4/2) وبنقبل التخطيط اللي إزاحاته متزايدة وآخرها
+     جوّه الصف — من غير ما نخترع قيم. */
+  function decodeAllVarRow(pg, start, maxLen, cols) {
+    var n = cols.length;
+    if (!n || start < 0 || start + 8 > pg.length) return null;
+    var rowEnd = start + Math.min(maxLen, pg.length - start);
+    var bitmapLen = Math.ceil(n / 8);
+    var headers = [3, 4, 2];
+    for (var h = 0; h < headers.length; h++) {
+      var hdr = headers[h];
+      var bmAt = start + hdr;
+      var offAt = bmAt + bitmapLen;
+      var dataAt = offAt + 2 * (n + 1);
+      if (dataAt > rowEnd) continue;
+      var dv = new DataView(pg.buffer, pg.byteOffset, pg.byteLength);
+      var offs = [], okOffsets = true, prev = 0;
+      for (var i = 0; i <= n; i++) {
+        if (offAt + 2 * i + 2 > pg.length) { okOffsets = false; break; }
+        var v = dv.getUint16(offAt + 2 * i, true);
+        if (v < prev) { okOffsets = false; break; }
+        prev = v; offs.push(v);
+      }
+      if (!okOffsets) continue;
+      if (dataAt + offs[n] > rowEnd) continue;
+      var row = {}, good = 0;
+      for (var c = 0; c < n; c++) {
+        var isNull = (pg[bmAt + (c >> 3)] >> (c & 7)) & 1;
+        if (isNull) { row[cols[c].name] = null; good++; continue; }
+        var from = dataAt + offs[c], to = dataAt + offs[c + 1];
+        if (to <= from) { row[cols[c].name] = ''; good++; continue; }
+        var bytes = pg.subarray(from, Math.min(to, pg.length));
+        var str = '';
+        for (var b = 0; b + 1 < bytes.length; b += 2) {
+          var ch = bytes[b] | (bytes[b + 1] << 8);
+          if (ch === 0) break;
+          str += String.fromCharCode(ch);
+        }
+        row[cols[c].name] = str.replace(/\u0000+$/, '');
+        good++;
+      }
+      if (good === n) { row._lenient = true; row._allvar = hdr; return row; }
+    }
+    return null;
+  }
+
   function decodeRowLenient(pg, start, maxLen, cols, varCols) {
     if (start < 0 || start + 6 > pg.length) return null;
     var row = {}, fixedBytes = 0, varList = [];
