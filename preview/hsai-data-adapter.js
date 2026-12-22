@@ -1,11 +1,20 @@
 /* HAJ SALAMA AI — Unified Read-Only Data Adapter
    Connects strictly to real platform hooks (HSBI_GET_DATA, HSBI_ACCOUNTS,
    HSBI_CUSTOMERS, HSBI_SUPPLIERS, HSBI_WAREHOUSE, HSBI_NET_PROFIT, HSBI_POLICY, etc.).
-   Never fabricates missing records; explicitly reports unavailable sources. */
+   Never fabricates missing records; explicitly reports unavailable sources.
+   Security: strictly scopes rep-role views so owner financials never leak. */
 (function (root) {
   'use strict';
 
   function safeArr(v) { return Array.isArray(v) ? v : []; }
+
+  function normCode(v) {
+    var s = String(v == null ? '' : v).trim();
+    s = s.replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); });
+    s = s.replace(/[\u06F0-\u06F9]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); });
+    if (/^-?\d+\.0+$/.test(s)) s = s.replace(/\.0+$/, '');
+    return s;
+  }
 
   function rawData() {
     try {
@@ -55,42 +64,96 @@
     var expenses = safeArr(D && (D.expenses_list || ext.expenses));
     var treasury = (D && D.treasury) || (root.HSBI_TREASURY && root.HSBI_TREASURY.last) || null;
 
+    var scopedCustomers = customers;
+    var scopedInvoices = invoices;
+    var scopedPayments = payments;
+    var scopedOpenings = openings;
+    var scopedSuppliers = suppliersTable;
+    var scopedBuyInvoices = buyInvoices;
+    var scopedEmployees = employees;
+    var scopedExpenses = expenses;
+    var scopedTreasury = treasury;
+    var scopedExt = ext;
+
+    /* Strict RBAC isolation for rep role: never leak other reps' or owner-only financials */
+    if (role === 'rep') {
+      var repId = (P && typeof P.currentRepId === 'function') ? String(P.currentRepId() || '').trim() : '';
+      var allowedCustomerCodes = new Set();
+
+      if (repId) {
+        scopedInvoices = invoices.filter(function (v) {
+          var vRep = String((v && (v.rep || v.rep_id || v.rep_name || v.employee || v.salesman)) || '').trim();
+          return vRep === repId;
+        });
+        scopedInvoices.forEach(function (v) {
+          var kc = normCode(v && v.customer_code);
+          if (kc) allowedCustomerCodes.add(kc);
+        });
+        scopedCustomers = customers.filter(function (c) {
+          var kc = normCode(c && c.code);
+          var cRep = String((c && (c.rep || c.rep_id || c.rep_name || c.salesman)) || '').trim();
+          return (cRep && cRep === repId) || (kc && allowedCustomerCodes.has(kc));
+        });
+        scopedCustomers.forEach(function (c) {
+          var kc = normCode(c && c.code);
+          if (kc) allowedCustomerCodes.add(kc);
+        });
+        scopedPayments = payments.filter(function (p) {
+          var kp = normCode(p && p.customer_code);
+          var pRep = String((p && (p.rep || p.rep_id || p.rep_name || p.salesman)) || '').trim();
+          return (pRep && pRep === repId) || (kp && allowedCustomerCodes.has(kp));
+        });
+        scopedOpenings = openings.filter(function (o) {
+          var ko = normCode(o && (o.customer_code != null ? o.customer_code : o.code));
+          return ko && allowedCustomerCodes.has(ko);
+        });
+        scopedEmployees = employees.filter(function (e) {
+          return e && (String(e.id || '') === repId || String(e.name || '').trim() === repId);
+        });
+      } else {
+        scopedInvoices = [];
+        scopedCustomers = [];
+        scopedPayments = [];
+        scopedOpenings = [];
+        scopedEmployees = [];
+      }
+
+      /* Strip owner-sensitive financial datasets from rep context */
+      scopedSuppliers = [];
+      scopedBuyInvoices = [];
+      scopedExpenses = [];
+      scopedTreasury = null;
+      scopedExt = {
+        item_prices: itemPrices,
+        stores: stores,
+        employees: scopedEmployees
+      };
+    }
+
     var sources = {
-      customers: { available: customers.length > 0, count: customers.length, label: 'العملاء' },
-      invoices:  { available: invoices.length > 0,  count: invoices.length,  label: 'الفواتير' },
-      payments:  { available: payments.length > 0,  count: payments.length,  label: 'التحصيلات المستقلة' },
-      openings:  { available: openings.length > 0,  count: openings.length,  label: 'أرصدة أول المدة' },
+      customers: { available: scopedCustomers.length > 0, count: scopedCustomers.length, label: 'العملاء' },
+      invoices:  { available: scopedInvoices.length > 0,  count: scopedInvoices.length,  label: 'الفواتير' },
+      payments:  { available: scopedPayments.length > 0,  count: scopedPayments.length,  label: 'التحصيلات المستقلة' },
+      openings:  { available: scopedOpenings.length > 0,  count: scopedOpenings.length,  label: 'أرصدة أول المدة' },
       items:     { available: items.length > 0 || itemPrices.length > 0, count: Math.max(items.length, itemPrices.length), label: 'الأصناف' },
       movements: { available: movements.length > 0, count: movements.length, label: 'حركة المخزون' },
-      suppliers: { available: suppliersTable.length > 0 || buyInvoices.length > 0, count: Math.max(suppliersTable.length, buyInvoices.length), label: 'الموردون والمشتريات' },
+      suppliers: { available: scopedSuppliers.length > 0 || scopedBuyInvoices.length > 0, count: Math.max(scopedSuppliers.length, scopedBuyInvoices.length), label: 'الموردون والمشتريات' },
       prices:    { available: itemPrices.length > 0 || items.length > 0, count: Math.max(itemPrices.length, items.length), label: 'قوائم الأسعار' },
-      expenses:  { available: expenses.length > 0,  count: expenses.length,  label: 'المصروفات' },
-      treasury:  { available: !!treasury,           count: treasury ? 1 : 0, label: 'الخزينة والبنوك' },
-      employees: { available: employees.length > 0, count: employees.length, label: 'الموظفون والمناديب' },
-      stores:    { available: stores.length > 0,    count: stores.length,    label: 'المخازن' }
+      expenses:  { available: scopedExpenses.length > 0,  count: scopedExpenses.length,  label: 'المصروفات' },
+      treasury:  { available: !!scopedTreasury,           count: scopedTreasury ? 1 : 0, label: 'الخزينة والبنوك' },
+      employees: { available: scopedEmployees.length > 0, count: scopedEmployees.length, label: 'الموظفون والمناديب' },
+      stores:    { available: stores.length > 0,          count: stores.length,          label: 'المخازن' }
     };
 
     var missingSources = Object.keys(sources)
       .filter(function (k) { return !sources[k].available; })
       .map(function (k) { return sources[k].label; });
 
-    /* Scope invoices for rep role if restricted */
-    var scopedInvoices = invoices;
-    if (role === 'rep' && P && typeof P.currentRepId === 'function') {
-      var repId = P.currentRepId();
-      if (repId) {
-        scopedInvoices = invoices.filter(function (v) {
-          var vRep = String((v && (v.rep || v.rep_id || v.rep_name || v.employee || v.salesman)) || '');
-          return !vRep || vRep === repId;
-        });
-      }
-    }
-
     var out = {
       hasData: hasData,
       role: role,
-      raw: D,
-      ext: ext,
+      raw: role === 'rep' ? null : D,
+      ext: scopedExt,
       meta: {
         source: meta.source || (policy && policy.daily && policy.daily.fileName) || 'غير محمّل',
         periodFrom: meta.period_from || meta.first_invoice_date || '',
@@ -99,22 +162,22 @@
         fingerprint: fingerprintOf(meta, D),
         updatedAt: new Date().toISOString()
       },
-      policy: policy,
+      policy: role === 'rep' ? null : policy,
       sources: sources,
       missingSources: missingSources,
-      customers: customers,
+      customers: scopedCustomers,
       invoices: scopedInvoices,
-      payments: payments,
-      openings: openings,
+      payments: scopedPayments,
+      openings: scopedOpenings,
       items: items,
       movements: movements,
-      suppliersTable: suppliersTable,
-      buyInvoices: buyInvoices,
+      suppliersTable: scopedSuppliers,
+      buyInvoices: scopedBuyInvoices,
       itemPrices: itemPrices,
-      employees: employees,
+      employees: scopedEmployees,
       stores: stores,
-      expenses: expenses,
-      treasury: treasury
+      expenses: scopedExpenses,
+      treasury: scopedTreasury
     };
 
     return P ? P.readOnlyView(out) : out;
