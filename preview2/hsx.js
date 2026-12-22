@@ -12,6 +12,9 @@
   function num(v) { if (v === null || v === undefined || v === '') return null; var n = Number(v); return isFinite(n) ? n : null; }
   function money(v) { var n = num(v); if (n === null) return NA; return n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 }); }
   function normCode(v) { return String(v == null ? '' : v).trim(); }
+
+  var __hsxTimers = {};
+  function deb(fn, ms) { return function () { var k = 'q'; clearTimeout(__hsxTimers[k]); __hsxTimers[k] = setTimeout(fn, ms || 250); }; }
   function normDate(d) { return String(d || '').replace(/\//g, '-').slice(0, 10); }
   function invoices() { var d = D(); return (d && (d.allInvoices || d.invoices)) || []; }
   function buyHeaders() { return Array.isArray(ext().buy_invoices) ? ext().buy_invoices : []; }
@@ -69,7 +72,7 @@
     var v = ensureView('view-suppliers');
     var rows = supplierRows();
     var q = supQ.trim();
-    var shown = rows.filter(function (s) { return !q || String(s.name).indexOf(q) >= 0 || String(s.code).indexOf(q) >= 0; });
+    var shown = rows.filter(function (s) { return !q || String(s.name).indexOf(q) >= 0 || String(s.code).indexOf(q) >= 0; }).slice(0, 60);
     var due = rows.reduce(function (a, s) { var b = num(s.balance); return a + (b === null ? 0 : b); }, 0);
     var unknown = rows.filter(function (s) { return num(s.balance) === null; }).length;
     var noOpen = rows.filter(function (s) { return s.noOpening; }).length;
@@ -104,7 +107,7 @@
       }).join('') + '</div>' : '<div class="empty">' + (rows.length ? 'لا يوجد مورد مطابق للبحث.' : 'لا توجد بيانات موردين في النسخة النشطة.') + '</div>');
 
     var qi = $('hsxSupQ');
-    if (qi) qi.oninput = function () { supQ = qi.value; writeState({ supQ: supQ }); renderSuppliers(); var n = $('hsxSupQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } };
+    if (qi) qi.oninput = deb(function () { supQ = qi.value; writeState({ supQ: supQ }); renderSuppliers(); var n = $('hsxSupQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250);
     Array.prototype.forEach.call(v.querySelectorAll('[data-hsx-sup]'), function (b) {
       b.onclick = function () { openParty('supplier', b.dataset.hsxSup); };
     });
@@ -320,7 +323,7 @@
     var v = ensureView('view-prices-x');
     var rows = priceMode === 'sale' ? salePrices() : buyPrices();
     var q = priceQ.trim();
-    var shown = rows.filter(function (r) { return !q || String(r.name).indexOf(q) >= 0 || String(r.code).indexOf(q) >= 0; });
+    var shown = rows.filter(function (r) { return !q || String(r.name).indexOf(q) >= 0 || String(r.code).indexOf(q) >= 0; }).slice(0, 60);
     v.innerHTML =
       '<div class="segmented">' +
         '<button type="button" class="seg-btn' + (priceMode === 'sale' ? ' active' : '') + '" data-hsx-pm="sale">أسعار البيع (من الفواتير)</button>' +
@@ -338,7 +341,7 @@
       }).join('') + '</div>' : '<div class="empty">' + (rows.length ? 'لا يوجد صنف مطابق للبحث.' : (priceMode === 'sale' ? 'لا توجد بنود فواتير بيع في النسخة النشطة.' : 'سطور فواتير الشراء غير متاحة في هذه النسخة.')) + '</div>');
 
     var qi = $('hsxPriceQ');
-    if (qi) qi.oninput = function () { priceQ = qi.value; renderPrices(); var n = $('hsxPriceQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } };
+    if (qi) qi.oninput = deb(function () { priceQ = qi.value; renderPrices(); var n = $('hsxPriceQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250);
     Array.prototype.forEach.call(v.querySelectorAll('[data-hsx-pm]'), function (b) { b.onclick = function () { priceMode = b.dataset.hsxPm; renderPrices(); }; });
     Array.prototype.forEach.call(v.querySelectorAll('[data-hsx-price]'), function (b) {
       b.onclick = function () { if (b.dataset.hsxPrice) openInvoice(b.dataset.hsxPrice); };

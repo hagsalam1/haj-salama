@@ -872,26 +872,9 @@
         }
       }
 
-      /* جدول العملاء: بنقراه من الجدول نفسه (readRows) مش من أكواد الفواتير. */
-      const customersList = (function () {
-        try {
-          const t = tables.get('customers');
-          if (!t) return [];
-          const rows = readTable(data, t, { maxRows: 5000 }) || [];
-          return rows.map(function (r) {
-            const g = function () { for (let i = 0; i < arguments.length; i++) { const k = arguments[i]; if (r[k] !== undefined && r[k] !== null) return r[k]; } return null; };
-            return {
-              code: g('customers_cod', 'customers_code', 'code', 'id'),
-              name: String(g('customers_name', 'name') || '').trim(),
-              mobile: String(g('customers_mobile', 'mobile') || '').trim(),
-              phone: String(g('customers_phone', 'phone') || '').trim(),
-              address: String(g('customers_address', 'address') || '').trim(),
-              delegate: g('customers_delegate', 'delegate'),
-              sabq: g('customers_sabq', 'sabq', 'opening')
-            };
-          }).filter(function (c) { return c.code != null; });
-        } catch (e) { return []; }
-      })();
+      /* جدول العملاء بيتقرأ في pass تاني من بايتات الملف (HSBAK.open → readRows('customers'))
+         لأن المستخرج هنا بيشتغل على صفحات مش على وصف جدول. */
+      const customersList = [];
       const suppliersList = Array.from(structuredSuppliers.values()).map(s => ({
         code: s.code,
         name: s.name,
@@ -1668,7 +1651,8 @@
         ['item', (ex.counts && ex.counts.item), (ex.item_prices || []).length],
         ['invoice_sale', (ex.counts && ex.counts.invoice_sale), (ex.sale_invoices || []).length],
         ['invoice_buy', (ex.counts && ex.counts.invoice_buy), (ex.buy_invoices || []).length],
-        ['customerPayment', (ex.counts && ex.counts.customerPayment), (ex.customerPayment || []).length]
+        ['customerPayment', (ex.counts && ex.counts.customerPayment), (ex.customerPayment || []).length],
+        ['employee', (ex.counts && ex.counts.employee), (ex.employees || []).length]
       ];
       var trunc = {};
       (ex.truncatedTables || []).forEach(function (t) { trunc[t && t.name || String(t)] = 1; });
@@ -1686,7 +1670,8 @@
       { table: 'item', file: (ex.counts && ex.counts.item) || null, read: (ex.item_prices || []).length },
       { table: 'invoice_sale', file: (ex.counts && ex.counts.invoice_sale) || null, read: (ex.sale_invoices || []).length },
       { table: 'invoice_buy', file: (ex.counts && ex.counts.invoice_buy) || null, read: (ex.buy_invoices || []).length },
-      { table: 'customerPayment', file: (ex.counts && ex.counts.customerPayment) || null, read: (ex.customerPayment || []).length }
+      { table: 'customerPayment', file: (ex.counts && ex.counts.customerPayment) || null, read: (ex.customerPayment || []).length },
+      { table: 'employee', file: (ex.counts && ex.counts.employee) || null, read: (ex.employees || []).length }
     ];
 
     /* 3هـ) سطور الافتتاحي القديمة (مخزون) — بنحتفظ بقراءتها للتقارير فقط */

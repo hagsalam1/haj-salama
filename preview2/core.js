@@ -46,10 +46,18 @@
     return { from: '', to: '', days: null, source: 'none' };
   }
 
+  /* كاش النافذة: fullRange() بيفرز أيام الحركة، وكان بيتنادى مع كل فاتورة → O(n²). */
+  var __winCache = { key: '', val: null };
   function window_() {
-    if (state.from && state.to) return { from: state.from, to: state.to, days: null, source: state.source };
-    var w = fullRange();
-    return { from: w.from, to: w.to, days: w.days, source: 'auto' };
+    var D = data();
+    var dk = D ? ((D.days || []).length + ':' + ((D.meta && (D.meta.period_from || '') + (D.meta && D.meta.period_to || '')) || '')) : 'none';
+    var key = (state.from || '') + '|' + (state.to || '') + '|' + (state.source || '') + '|' + dk;
+    if (__winCache.key === key) return __winCache.val;
+    var w;
+    if (state.from && state.to) w = { from: state.from, to: state.to, days: null, source: state.source };
+    else { var f = fullRange(); w = { from: f.from, to: f.to, days: f.days, source: 'auto' }; }
+    __winCache = { key: key, val: w };
+    return w;
   }
 
   function includes(date) {
@@ -641,43 +649,47 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     out.value=Math.round(out.value*100)/100;
     return out;
   }
-  function mirrorCovered(p,D){
-    try{
-      const num_=String(p.invoice_number==null?'':p.invoice_number).trim();
-      if(!num_)return false;
-      const list=(D.allInvoices||D.invoices||[]).concat(D.invalidDateInvoices||[]);
-      for(const v of list){
-        if(!v)continue;
-        if(String(v.number==null?'':v.number).trim()!==num_)continue;
-        if(normCode(v.customer_code)!==normCode(p.customer_code))continue;
-        const c=num(v.creditor);
-        if(c!=null&&c!==0)return true;
-      }
-    }catch(e){}
-    return false;
+  /* فهرس لكل نسخة: تجميع الفواتير والمدفوعات بكود العميل مرة واحدة،
+     بدل ما كل استعلام يلف على 11 ألف فاتورة × 540 عميل. */
+  const __DATA_IX = new WeakMap();
+  function dataIndex(D){
+    let ix=__DATA_IX.get(D);
+    if(ix)return ix;
+    const byCust=new Map(), paysByCust=new Map(), invalidByCust=new Map(), covered=new Set();
+    const list=(D.rawInvoices||D.sourceInvoices||D.allInvoices||D.invoices||[]);
+    for(const v of list){
+      if(!v)continue;
+      const k=normCode(v.customer_code);
+      if(k&&(v.kind==='sale'||v.kind==='saleback')){ const a=byCust.get(k)||[]; a.push(v); byCust.set(k,a); }
+      if(v.number!=null){ const c=num(v.creditor); if(c!=null&&c!==0) covered.add(String(v.number).trim()+'|'+k); }
+    }
+    for(const v of (D.invalidDateInvoices||[])){
+      if(!v)continue;
+      const k=normCode(v.customer_code);
+      if(k&&(v.kind==='sale'||v.kind==='saleback')){ const a=invalidByCust.get(k)||[]; a.push(v); invalidByCust.set(k,a); }
+    }
+    for(const p of (D.allPayments||D.payments||[])){
+      if(!p)continue;
+      const k=normCode(p.customer_code);
+      const a=paysByCust.get(k)||[]; a.push(p); paysByCust.set(k,a);
+    }
+    ix={byCust,paysByCust,invalidByCust,covered};
+    __DATA_IX.set(D,ix);
+    return ix;
   }
   function movements(D,code){
+    const ix=dataIndex(D);
+    const key=normCode(code);
     const out=[];
-    /* بنلف على رؤوس المصدر مرة واحدة، من غير أي دمج: صفوف زي «سداد نقدي» بتتكرر
-       بنفس الرقم/التاريخ وبمبالغ مختلفة، والدمج كان بيضيّع مدفوعات.
-       فواتير بدون تاريخ صالح داخلة كمان — التاريخ مش شرط لصحة المبلغ. */
-    for(const v of (D.rawInvoices||D.sourceInvoices||D.allInvoices||D.invoices||[])){
-      if(normCode(v.customer_code)!==normCode(code)||(v.kind!=='sale'&&v.kind!=='saleback'))continue;
+    for(const v of (ix.byCust.get(key)||[])){
       if(isOpeningRow(v))continue;
-      /* مدين الفاتورة = إجمالي الفاتورة، ودائنها = المدفوع جواها؛ المرتجع بالعكس.
-         التعريف واحد مع رقم «المبيعات» و«المرتجعات» في الشاشات. */
       const isRet=v.kind==='saleback';
       const debit=isRet?0:num(v.total!=null?v.total:v.debtor);
-      /* مفيش مدفوع مسجّل على الفاتورة = صفر مدفوع، مش مبلغ مجهول. */
       const credit=isRet?num(v.total!=null?v.total:v.debtor):(num(v.creditor)==null?0:num(v.creditor));
       out.push({date:iso(v.date)||'',type:v.kind,number:String(v.number),debit:debit==null?null:round(debit),credit:credit==null?null:round(credit),invoice:v});
     }
-    for(const p of (D.allPayments||D.payments||[])){
-      if(normCode(p.customer_code)!==normCode(code))continue;
-      /* صف الدفعة المرآة بيتشال بس لو الفاتورة نفسها شايلة المبلغ في عمود الدائن،
-         وإلا يبقى هو المصدر الوحيد للمبلغ ومش بنشيله. */
-      /* المرآة بتتشال بس لو الفاتورة شايلة المبلغ في عمود الدائن؛ غير كده هي المصدر الوحيد */
-      if(p.source==='invoice_creditor'&&mirrorCovered(p,D))continue;
+    for(const p of (ix.paysByCust.get(key)||[])){
+      if(p.source==='invoice_creditor'&&p.invoice_number!=null&&ix.covered.has(String(p.invoice_number).trim()+'|'+key))continue;
       const amount=num(p.amount);
       out.push({date:iso(p.date)||'',type:'receipt',number:'',debit:null,credit:amount==null?null:round(amount),payment:p});
     }
@@ -686,8 +698,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
   }
   function unresolvedDateRows(D,code){
     const out=[];
-    for(const v of (D.invalidDateInvoices||[])){
-      if(normCode(v.customer_code)!==normCode(code)||(v.kind!=='sale'&&v.kind!=='saleback'))continue;
+    for(const v of (dataIndex(D).invalidByCust.get(normCode(code))||[])){
       const debit=num(v.debtor),credit=num(v.creditor);
       out.push({date:'',type:'unresolved',number:String(v.number||''),debit:debit==null?null:round(debit),credit:credit==null?null:round(credit),invoice:v,reason:'تاريخ الفاتورة غير صالح'});
     }
@@ -781,7 +792,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     return s;
   }
   function isCash(c){const name=String(c&&c.name||'').trim().replace(/[\u064B-\u065F\u0670]/g,'').replace(/ى/g,'ي').replace(/\s+/g,' ');return name==='عميل نقدي';}
+  const __TOTALS = new WeakMap();
   function totals(D){
+    if (D && __TOTALS.has(D)) return __TOTALS.get(D);
     const customers=D.customers||[], byCode=new Map(), codeCounts=new Map();
     /* الكود بيتوحّد قبل العدّ والمقارنة: 444 و'444' و'444.0' و'٤٤٤' عميل واحد،
        وإلا رصيده بيتجمع أكتر من مرة في الإجمالي. */
@@ -804,7 +817,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       if(acc.openingAssumed){ if(acc.openingFromCard)assumedCard++; else assumedZero++; }
       opening+=(acc.opening.available?acc.opening.amount:(acc.openingAssumed?(acc.openingFromCard?acc.opening.amount:0):0));known++;closing+=acc.closing;if(acc.closing>0)debtors++;
     }
-    return {opening:round(opening),closing:round(closing),known,debtors,unknown,count:customers.length,byCode,cash:round(cash),cashCodes,assumedZero,assumedCard,cardWithMoves};
+    const out={opening:round(opening),closing:round(closing),known,debtors,unknown,count:customers.length,byCode,cash:round(cash),cashCodes,assumedZero,assumedCard,cardWithMoves};
+    try { if (D) __TOTALS.set(D, out); } catch (e) {}
+    return out;
   }
   /* Account depth for the customer page: how often he buys, how much each time,
      when he started and when he last moved, and which invoices still carry a

@@ -70,8 +70,15 @@
     try { return window.HSBI_GET_DATA ? window.HSBI_GET_DATA() : (window.HSBI_LAST_RAW || null); } catch (e) { return null; }
   }
 
+
+  /* بحث مؤجّل: مفيش إعادة رسم مع كل حرف */
+  var __qTimers = {};
+  function debounced(key, fn, ms) {
+    return function () { clearTimeout(__qTimers[key]); __qTimers[key] = setTimeout(fn, ms || 250); };
+  }
   /* كاش لقطة واحدة لكل نسخة بيانات: البحث كان بيعيد حساب كل الشاشات مع كل حرف. */
   var __snapCache = { key: null, val: null };
+  var __profitCache = null;
   function snapKey(D) {
     if (!D) return 'none';
     if (D.__snapKey) return D.__snapKey;
@@ -90,7 +97,7 @@
     __snapCache.key = key; __snapCache.val = out;
     return out;
   }
-  function invalidateSnap() { __snapCache.key = null; __snapCache.val = null; }
+  function invalidateSnap() { __snapCache.key = null; __snapCache.val = null; __profitCache = null; }
   try { window.addEventListener('hsbi-refresh', invalidateSnap); window.addEventListener('hsbi-local-data', invalidateSnap); } catch (e) {}
   /* قراءة نفس الأرقام المحسوبة من المنصة كما هي — صفر تغيير في الحسابات */
   function snapBuild() {
@@ -119,10 +126,8 @@
       try { wh = window.HSBI_WAREHOUSE.buckets(); } catch (e) {}
     }
 
+    /* الربح بيتحسب بس لما تفتح شاشته — مش مع كل رسم. */
     var profit = null;
-    if (has && window.HSBI_NET_PROFIT && typeof window.HSBI_NET_PROFIT.calc === 'function') {
-      try { profit = window.HSBI_NET_PROFIT.calc(); } catch (e) {}
-    }
 
     var smart = null;
     if (has && window.HSBI_SMART_HUB && typeof window.HSBI_SMART_HUB.analyze === 'function') {
@@ -182,7 +187,17 @@
       }
     }
 
-    return { has: has, D: D, meta: (D && D.meta) || {}, custTotals: custTotals, customers: customers, suppliers: suppliers, invoices: invoices, salesTotal: salesTotal, returnsTotal: returnsTotal, receiptsTotal: receiptsTotal, wh: wh, profit: profit, smart: smart, policy: policy, prices: prices };
+    var __out = { has: has, D: D, meta: (D && D.meta) || {}, custTotals: custTotals, customers: customers, suppliers: suppliers, invoices: invoices, salesTotal: salesTotal, returnsTotal: returnsTotal, receiptsTotal: receiptsTotal, wh: wh, profit: profit, smart: smart, policy: policy, prices: prices };
+    Object.defineProperty(__out, 'profit', {
+      configurable: true,
+      get: function () {
+        if (__profitCache === null) {
+          try { __profitCache = (window.HSBI_NET_PROFIT && HSBI_NET_PROFIT.calc) ? HSBI_NET_PROFIT.calc() : null; } catch (e) { __profitCache = null; }
+        }
+        return __profitCache;
+      }
+    });
+    return __out;
   }
 
   /* ---------- التنقل ---------- */
@@ -462,7 +477,7 @@
             '<button type="button" class="chip' + (flt === 'return' ? ' active' : '') + '" data-sf="return">مرتجعات فقط</button>') +
       '</div>' +
       (state.salesMode === 'customers'
-        ? (custRows.length ? '<div class="list">' + custRows.slice(0, 150).map(function (c) {
+        ? (custRows.length ? '<div class="list">' + custRows.slice(0, 50).map(function (c) {
             var tag = c.balance == null ? '<span class="tag tag-mute">غير مكتمل</span>'
               : (c.balance > 0.01 ? '<span class="tag tag-warn">متأخر</span>'
               : (c.balance < -0.01 ? '<span class="tag tag-info">دائن</span>' : '<span class="tag tag-ok">مدفوع</span>'));
@@ -472,7 +487,7 @@
               '<div class="item-val ' + (c.balance > 0.01 ? 'c-bad' : (c.balance < -0.01 ? 'c-info' : 'c-ok')) + '">' + num(c.balance) + '<small>الرصيد</small></div>' +
             '</button>';
           }).join('') + '</div>' : '<div class="empty">' + (s.has ? 'لا يوجد عملاء مطابقون.' : 'لا توجد بيانات عملاء محمّلة بعد.') + '</div>')
-        : (invRows.length ? '<div class="list">' + invRows.slice(0, 150).map(function (v) {
+        : (invRows.length ? '<div class="list">' + invRows.slice(0, 50).map(function (v) {
             var isRet = v.kind === 'saleback';
             return '<button type="button" class="item-row" data-inv="' + esc(v.number || '') + '" data-inv-kind="' + esc(v.kind || 'sale') + '">' +
               '<div class="item-main"><div class="item-title">فاتورة ' + esc(v.number || '') + ' ' + (isRet ? '<span class="tag tag-ret">مرتجع</span>' : '<span class="tag tag-info">بيع</span>') + '</div>' +
@@ -482,7 +497,7 @@
           }).join('') + '</div>' : '<div class="empty">' + (s.has ? 'لا توجد فواتير مطابقة.' : 'لا توجد فواتير محمّلة بعد.') + '</div>'));
 
     var qEl = $('salesQ');
-    if (qEl) qEl.oninput = function () { state.salesQ = qEl.value; renderSales(snap()); var n = $('salesQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } };
+    if (qEl) qEl.oninput = debounced('sales', function () { state.salesQ = qEl.value; renderSales(snap()); var n = $('salesQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250);
     Array.prototype.forEach.call(el.querySelectorAll('[data-sm]'), function (b) { b.onclick = function () { state.salesMode = b.dataset.sm; state.salesFilter = 'all'; renderSales(snap()); }; });
     Array.prototype.forEach.call(el.querySelectorAll('[data-sf]'), function (b) { b.onclick = function () { state.salesFilter = b.dataset.sf; renderSales(snap()); }; });
     Array.prototype.forEach.call(el.querySelectorAll('[data-cust]'), function (b) { b.onclick = function () { openCustomer(b.dataset.cust); }; });
@@ -526,7 +541,7 @@
         '<button type="button" class="chip' + (flt === 'due' ? ' active' : '') + '" data-pf="due">علينا</button>' +
         '<button type="button" class="chip' + (flt === 'paid' ? ' active' : '') + '" data-pf="paid">مدفوع</button>' +
       '</div>' +
-      (rows.length ? '<div class="list">' + rows.slice(0, 150).map(function (x) {
+      (rows.length ? '<div class="list">' + rows.slice(0, 50).map(function (x) {
         var tag = x.noOpening ? '<span class="tag tag-mute">بدون أول المدة</span>'
           : (x.balance > 0.01 ? '<span class="tag tag-bad">علينا</span>'
           : (x.balance < -0.01 ? '<span class="tag tag-info">دفعة مقدمة</span>' : '<span class="tag tag-ok">مدفوع</span>'));
@@ -538,7 +553,7 @@
       }).join('') + '</div>' : '<div class="empty">' + (s.has ? 'لا يوجد موردون مطابقون.' : 'لا توجد بيانات موردين محمّلة بعد.') + '</div>');
 
     var qEl = $('supQ');
-    if (qEl) qEl.oninput = function () { state.supQ = qEl.value; renderPurchases(snap()); var n = $('supQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } };
+    if (qEl) qEl.oninput = debounced('sup', function () { state.supQ = qEl.value; renderPurchases(snap()); var n = $('supQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250);
     Array.prototype.forEach.call(el.querySelectorAll('[data-pf]'), function (b) { b.onclick = function () { state.supFilter = b.dataset.pf; renderPurchases(snap()); }; });
     Array.prototype.forEach.call(el.querySelectorAll('[data-sup-code]'), function (b) { b.onclick = function () { openSupplier(b.dataset.supCode, b.dataset.supName); }; });
   }
@@ -570,7 +585,7 @@
       }).join('') + '</div>' : '<div class="empty">' + (s.has ? 'لا توجد أصناف مطابقة للبحث.' : 'بانتظار تحميل النسخة النشطة لعرض أسعار الشراء والبيع.') + '</div>');
 
     var qEl = $('priceQ');
-    if (qEl) qEl.oninput = function () { state.priceQ = qEl.value; renderPrices(snap()); var n = $('priceQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } };
+    if (qEl) qEl.oninput = debounced('price', function () { state.priceQ = qEl.value; renderPrices(snap()); var n = $('priceQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250);
     Array.prototype.forEach.call(el.querySelectorAll('[data-pm]'), function (b) { b.onclick = function () { state.priceMode = b.dataset.pm; renderPrices(snap()); }; });
   }
 
@@ -596,7 +611,7 @@
         '<button type="button" class="chip' + (flt === 'neg' ? ' active' : '') + '" data-if="neg">سالب</button>' +
         '<button type="button" class="chip' + (flt === 'stale' ? ' active' : '') + '" data-if="stale">الراكد</button>' +
       '</div>' +
-      (rows.length ? '<div class="list">' + rows.slice(0, 150).map(function (r) {
+      (rows.length ? '<div class="list">' + rows.slice(0, 50).map(function (r) {
         var tag = r.qty < 0 ? '<span class="tag tag-bad">سالب</span>' : ((r.qty === 0 || (r.limit != null && r.qty < r.limit)) ? '<span class="tag tag-warn">ناقص</span>' : '<span class="tag tag-ok">متاح</span>');
         return '<div class="item-row">' +
           '<div class="item-main"><div class="item-title">' + esc(r.name) + ' ' + tag + '</div>' +
@@ -606,7 +621,7 @@
       }).join('') + '</div>' : '<div class="empty">' + (s.has ? 'لا توجد أصناف مطابقة.' : 'بانتظار تحميل النسخة النشطة لعرض المخازن.') + '</div>');
 
     var qEl = $('invQ');
-    if (qEl) qEl.oninput = function () { state.invQ = qEl.value; renderInventory(snap()); var n = $('invQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } };
+    if (qEl) qEl.oninput = debounced('inv', function () { state.invQ = qEl.value; renderInventory(snap()); var n = $('invQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250);
     Array.prototype.forEach.call(el.querySelectorAll('[data-if]'), function (b) { b.onclick = function () { state.invFilter = b.dataset.if; renderInventory(snap()); }; });
   }
 
