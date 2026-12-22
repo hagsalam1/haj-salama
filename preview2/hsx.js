@@ -72,7 +72,7 @@
     var v = ensureView('view-suppliers');
     var rows = supplierRows();
     var q = supQ.trim();
-    var shown = rows.filter(function (s) { return !q || String(s.name).indexOf(q) >= 0 || String(s.code).indexOf(q) >= 0; }).slice(0, 60);
+    var shown = rows.filter(function (s) { return !q || normSearch(s.name).indexOf(q) >= 0 || normSearch(s.code).indexOf(q) >= 0; }).slice(0, 60);
     var due = rows.reduce(function (a, s) { var b = num(s.balance); return a + (b === null ? 0 : b); }, 0);
     var unknown = rows.filter(function (s) { return num(s.balance) === null; }).length;
     var noOpen = rows.filter(function (s) { return s.noOpening; }).length;
@@ -339,7 +339,7 @@
     var v = ensureView('view-prices-x');
     var rows = priceMode === 'sale' ? salePrices() : buyPrices();
     var q = priceQ.trim();
-    var shown = rows.filter(function (r) { return !q || String(r.name).indexOf(q) >= 0 || String(r.code).indexOf(q) >= 0; }).slice(0, 60);
+    var shown = rows.filter(function (r) { return !q || normSearch(r.name).indexOf(q) >= 0 || normSearch(r.code).indexOf(q) >= 0; }).slice(0, 60);
     v.innerHTML =
       '<div class="segmented">' +
         '<button type="button" class="seg-btn' + (priceMode === 'sale' ? ' active' : '') + '" data-hsx-pm="sale">أسعار البيع (من الفواتير)</button>' +
@@ -568,6 +568,17 @@
     } catch (e) {}
     logStep(text, kind !== 'warn');
   }
+
+  /* توحيد الكتابة العربية قبل أي بحث: ة→ه · أإآ→ا · ى→ي · ئ→ي · ؤ→و ·
+     شيل التشكيل والتطويل · trim · toLowerCase. لازم يتطبق على الطرفين
+     (المستخدم والبيانات) وإلا «علي» مش هيلاقي «على». */
+  function normSearch(v) {
+    var s = String(v == null ? '' : v);
+    s = s.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, '').replace(/\u0640/g, '');
+    s = s.replace(/[\u0623\u0625\u0622]/g, '\u0627').replace(/\u0649/g, '\u064A').replace(/\u0626/g, '\u064A').replace(/\u0624/g, '\u0648').replace(/\u0629/g, '\u0647');
+    return s.trim().toLowerCase();
+  }
+
   function signedIn() { try { return !!(root.HSBI_TEST_AUTH && root.HSBI_TEST_AUTH.user); } catch (e) { return false; } }
   function publishStatus(v) {
     try {
@@ -986,12 +997,51 @@
        'الأرقام والبيانات كلها محسوبة على الجهاز من النسخة النشطة، ومفيش أي صلاحيات أو أدوار بتتطبق هنا.',
        'لو المنصة رجعت للسحابة، شاشة الحسابات هتظهر فيها تاني زي الأول.']);
   }
+
+  /* ===== ملاحظات العملاء: تُكتب من كارت العميل، تتحفظ على الجهاز بالاسم والوقت،
+     وتظهر في «الرسائل» للمالك/المدير بعدّاد غير مقروء. ===== */
+  var NOTES_KEY = 'hsx-notes-v1';
+  function notesRead() {
+    try { var a = JSON.parse(root.localStorage.getItem(NOTES_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+  }
+  function notesWrite(a) { try { root.localStorage.setItem(NOTES_KEY, JSON.stringify(a.slice(-500))); } catch (e) {} }
+  function whoAmI() {
+    try { var u = root.HSBI_TEST_AUTH && root.HSBI_TEST_AUTH.user; return (u && (u.email || u.uid)) || 'مستخدم محلي'; } catch (e) { return 'مستخدم محلي'; }
+  }
+  root.HSX_NOTES = {
+    add: function (code, name, text) {
+      var a = notesRead();
+      a.push({ id: 'n' + Date.now(), code: String(code == null ? '' : code), name: String(name || ''), text: String(text || ''), by: whoAmI(), at: new Date().toISOString(), read: false });
+      notesWrite(a);
+      return a[a.length - 1];
+    },
+    forCustomer: function (code) {
+      return notesRead().filter(function (n) { return String(n.code) === String(code == null ? '' : code); });
+    },
+    list: function () { return notesRead().slice().reverse(); },
+    unread: function () { return notesRead().filter(function (n) { return !n.read; }).length; },
+    markAllRead: function () { var a = notesRead(); a.forEach(function (n) { n.read = true; }); notesWrite(a); }
+  };
+
   function showMessages() {
-    emptyScreen('messages', 'view-messages-x', 'الرسائل', 'رسائل المستخدمين والملاحظات',
-      'الرسائل كانت بتتبعت بين الحسابات على النسخة السحابية. النسخة المحلية مفيش فيها رسائل.',
-      ['مفيش أي رسالة محفوظة على الجهاز.',
-       'الملاحظات اللي بتتكتب على حساب العميل بتتحفظ على الجهاز بس ومش بتظهر هنا.',
-       'مفيش أي حاجة بتتبعت لأي مكان من النسخة دي.']);
+    var rows = (root.HSX_NOTES ? root.HSX_NOTES.list() : []);
+    var unread = (root.HSX_NOTES ? root.HSX_NOTES.unread() : 0);
+    var el = document.getElementById('view-messages-x');
+    if (!el) {
+      el = document.createElement('section');
+      el.id = 'view-messages-x'; el.className = 'view';
+      (document.querySelector('main') || document.body).appendChild(el);
+    }
+    hideCustom('view-messages-x');
+    el.innerHTML = '<div class="sec-head"><h2>الرسائل والملاحظات (' + rows.length + (unread ? ' · غير مقروء ' + unread : '') + ')</h2></div>' +
+      (rows.length ? '<div class="list">' + rows.map(function (n) {
+        var t = (function (v) { try { var d = new Date(v); return isFinite(d.getTime()) ? d.toLocaleString('ar-EG') : ''; } catch (e) { return ''; } })(n.at);
+        return '<div class="item-row"><div class="item-main"><div class="item-title">' + esc(n.name || ('كود ' + n.code)) + ' <span class="tag tag-info">ملاحظة</span></div>' +
+          '<div class="item-sub" style="white-space:normal">' + esc(n.text) + '</div>' +
+          '<div class="item-sub">' + esc(n.by || '') + ' · ' + esc(t) + ' · كود ' + esc(n.code) + '</div></div></div>';
+      }).join('') + '</div>' : '<div class="empty">مفيش ملاحظات لسه. اكتب ملاحظة من كارت العميل.</div>');
+    try { if (root.HSX_NOTES) root.HSX_NOTES.markAllRead(); } catch (e) {}
+    current = 'messages'; reapply();
   }
   function showLogin() {
     emptyScreen('login', 'view-login-x', 'سجل الدخول', 'عمليات الدخول على المنصة',
