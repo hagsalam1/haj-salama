@@ -440,6 +440,11 @@
       ['الفواتير', invoices().length],
       ['أصناف', (d.items || []).length],
       ['الموردين', sups.length],
+      ['قيمة المخزون', (function () {
+        var v = (d.inventory && d.inventory.valuation) || null;
+        if (!v) return 'غير محتسبة';
+        return 'تكلفة ' + money(v.cost) + ' · بيع ' + money(v.sale) + ' · ' + (v.items || 0) + ' صنف · سالب ' + (v.negatives_count || 0);
+      })()],
       ['حركة الخزنة', (function () {
         var k = d.kazna || (ext && ext.kazna_amounts) || null;
         if (k && k.ok) {
