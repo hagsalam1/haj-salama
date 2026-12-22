@@ -70,8 +70,30 @@
     try { return window.HSBI_GET_DATA ? window.HSBI_GET_DATA() : (window.HSBI_LAST_RAW || null); } catch (e) { return null; }
   }
 
-  /* قراءة نفس الأرقام المحسوبة من المنصة كما هي — صفر تغيير في الحسابات */
+  /* كاش لقطة واحدة لكل نسخة بيانات: البحث كان بيعيد حساب كل الشاشات مع كل حرف. */
+  var __snapCache = { key: null, val: null };
+  function snapKey(D) {
+    if (!D) return 'none';
+    if (D.__snapKey) return D.__snapKey;
+    try {
+      var n = (D.allInvoices || D.invoices || []).length, c = (D.customers || []).length,
+          p = (D.allPayments || D.payments || []).length, it = (D.items || []).length;
+      D.__snapKey = [n, c, p, it, (D.meta && (D.meta.period_to || '')), (D.meta && (D.meta.day || ''))].join('|');
+    } catch (e) { D.__snapKey = 'x'; }
+    return D.__snapKey;
+  }
   function snap() {
+    var D0 = getData();
+    var key = snapKey(D0);
+    if (__snapCache.key === key && __snapCache.val) return __snapCache.val;
+    var out = snapBuild();
+    __snapCache.key = key; __snapCache.val = out;
+    return out;
+  }
+  function invalidateSnap() { __snapCache.key = null; __snapCache.val = null; }
+  try { window.addEventListener('hsbi-refresh', invalidateSnap); window.addEventListener('hsbi-local-data', invalidateSnap); } catch (e) {}
+  /* قراءة نفس الأرقام المحسوبة من المنصة كما هي — صفر تغيير في الحسابات */
+  function snapBuild() {
     var D = getData();
     var has = !!(D && D.meta);
     var A = window.HSBI_ACCOUNTS || null;
