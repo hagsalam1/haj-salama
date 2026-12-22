@@ -2,7 +2,7 @@
    Uses safe update lifecycle (SKIP_WAITING message) so old and new assets are never mixed. */
 const BASE = new URL(self.registration.scope);
 const PREFIX = 'hsbi-shell:' + BASE.pathname + ':';
-const CACHE = PREFIX + 'haj-salama-his-v8-20261222-1149';
+const CACHE = PREFIX + 'haj-salama-his-v9-20261222-1200';
 const INDEX = new URL('index.html', BASE).href;
 const SHELL_FILES = [
   'index.html', 'styles.css', 'hsx.css', 'app.js', 'core.js', 'hsx.js', 'firebase-config.test.js', 'test-auth.js',
@@ -14,10 +14,22 @@ const SHELL_FILES = [
 ];
 const SHELL_PATHS = new Set(SHELL_FILES.map(p => new URL(p, BASE).pathname));
 
+/* الملفات اللي الصفحة محتاجاها عشان تفتح: بتتكاش قبل التفعيل.
+   الباقي (موديولات الذكاء والمطابقة) بيتكاش في الخلفية بعد التفعيل،
+   عشان أول تحميل ما يستناش 15 ملف إضافي. */
+const CORE_FILES = ['index.html', 'styles.css', 'hsx.css', 'app.js', 'core.js', 'hsx.js', 'firebase-config.test.js', 'test-auth.js', 'logo.jpg', 'icon-192.png', 'manifest.webmanifest'];
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const c = await caches.open(CACHE);
-    await c.addAll(SHELL_FILES.map(p => new Request(new URL(p, BASE).href, { cache: 'reload', credentials: 'omit' })));
+    await c.addAll(CORE_FILES.map(p => new Request(new URL(p, BASE).href, { cache: 'reload', credentials: 'omit' })));
+  })());
+  /* الباقي في الخلفية: مش بيعطّل التفعيل، ولو فشل مش بيكسر حاجة. */
+  event.waitUntil((async () => {
+    const c = await caches.open(CACHE);
+    const rest = SHELL_FILES.filter(p => CORE_FILES.indexOf(p) < 0);
+    for (const p of rest) {
+      try { await c.add(new Request(new URL(p, BASE).href, { cache: 'reload', credentials: 'omit' })); } catch (e) {}
+    }
   })());
 });
 
