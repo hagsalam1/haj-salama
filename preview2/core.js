@@ -400,6 +400,21 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       return finalRows;
     })(baseInvoices);
     meta.ext_recovery=recoveredStats;
+    /* ===== تغطية سطور الأصناف =====
+       مش كل الفواتير ليها سطور مقروءة من النسخة. بنحسب النسبة وبنعرضها للمستخدم،
+       وبنعلّم أي رقم مبني على سطور إنه على تغطية جزئية — بدل رقم ناقص شكله كامل. */
+    meta.line_coverage=(function(){
+      const e0=raw.ext||{};
+      const L=e0.invoice_lines||{};
+      const withLines=new Set();
+      ['sale','buy','returns','opening'].forEach(function(g){
+        (Array.isArray(L[g])?L[g]:[]).forEach(function(r){ if(r&&r.num!=null)withLines.add(String(r.num).trim()); });
+      });
+      const total=(invoices||[]).length;
+      const covered=(invoices||[]).filter(function(v){ return v&&v.number!=null&&withLines.has(String(v.number).trim()); }).length;
+      const pct=total?Math.round(covered*1000/total)/10:null;
+      return {invoices:total,with_lines:covered,missing:Math.max(0,total-covered),pct:pct,partial:total>0&&covered<total};
+    })();
     /* ملاحظات الفواتير: عمود nots في invoice_sale/invoice_buy. المستندات نفسها
        (raw.invoices) مابتوصلهاش، فبنربطها بالرقم + النوع + التاريخ. */
     const notesStats={from_ext:0,matched:0,unmatched:0};
