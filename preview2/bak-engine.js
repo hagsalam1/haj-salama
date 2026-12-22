@@ -309,6 +309,8 @@
       date: pv(dateIx), invoice_type: pv(typeIx), sale_type: '',
       item_name: pv(nameIx), unit: pv(unitIx),
       qty: d(112), price: d(120), total: d(128), wazn: d(52), item_oute: d(152), price_buy: d(52),
+      /* مرشّحات الـdouble على إزاحات +0/+4 — بعد تحديد إزاحة الصف بنختار منها. */
+      dbls: [d(52), d(56), d(112), d(116), d(120), d(124), d(128), d(132), d(152), d(156)],
       item_in: null,
       notes: ''
     };
@@ -768,7 +770,7 @@
                         : (/رصيد افتتاحي|opening/.test(typeRaw) ? 'opening' : typeRaw))));
                 if (invoiceLines.length < MAX_INVOICE_LINES) {
                   invoiceLines.push({
-                    ints: row.ints, num_pending: true,
+                    ints: row.ints, dbls: row.dbls, num_pending: true,
                     line_id: row.line_id, num: String(row.number), date: row.date, type_raw: row.invoice_type || row.sale_type, kind,
                     supplier_code: row.supplier_cod, customer_code: row.customer_cod,
                     party_code: (kind === 'buy' || kind === 'buyback') ? row.supplier_cod : row.customer_cod,
@@ -877,6 +879,24 @@
           if (pickInt(20) != null) l.item_code = pickInt(20);
           if (pickInt(24) != null) l.branch_cod = pickInt(24);
           l.party_code = (l.kind === 'buy' || l.kind === 'buyback') ? l.supplier_code : l.customer_code;
+          /* نفس الإزاحة على الـdoubles: qty@112 · price@120 · total@128 · wazn@52 · oute@152 (+delta) */
+          const delta = off - 8;
+          const db = l.dbls || [];
+          const pickD = function (base) {
+            const idx = (base === 52) ? 0 : (base === 112) ? 2 : (base === 120) ? 4 : (base === 128) ? 6 : (base === 152) ? 8 : -1;
+            if (idx < 0) return null;
+            const j = idx + delta / 4;
+            return (j >= 0 && j < db.length) ? db[j] : null;
+          };
+          if (delta !== 0) {
+            l.qty = pickD(112);
+            l.price = pickD(120);
+            l.total = pickD(128);
+            l.price_buy = pickD(52);
+            l.out_qty = pickD(152);
+            if (l.qty != null && l.price != null && l.total == null) l.total = Math.round(l.qty * l.price * 10000) / 10000;
+            l.qty_base = (l.out_qty != null && l.out_qty !== 0) ? l.out_qty : l.qty;
+          }
         }
         /* مفيش فلترة: السطور اللي رقمها مش متحقق بتفضل بالرقم اللي في الملف. */
       }
