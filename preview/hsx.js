@@ -588,6 +588,7 @@
           if (g) g.ext = raw.ext || g.ext || {};
           if (root.HSAI_ENGINE && root.HSAI_ENGINE.reset) { try { root.HSAI_ENGINE.reset(); } catch (e) {} }
           if (root.HSBI_UI && root.HSBI_UI.refresh) { try { root.HSBI_UI.refresh(); } catch (e) {} }
+          shareSnapshot(raw, rep);
           var tot = null;
           try { tot = root.HSBI_ACCOUNTS.totals(root.HSBI_GET_DATA()); } catch (e) {}
           var sup = 0; try { sup = (root.HSBI_SUPPLIERS.list() || []).reduce(function (a, x) { return a + (Number(x.balance) || 0); }, 0); } catch (e) {}
@@ -990,7 +991,42 @@
     b.onclick = function () { showUpload(); };
     host.insertBefore(b, host.firstChild || null);
   }
+
+  /* مشاركة النسخة مع باقي المناديب: كتابة مستند meta + أجزاء ≤700KB (≈ كتابات أقل من 60) */
+  function shareSnapshot(raw, rep, _x) {
+    try {
+      var TA = root.HSBI_TEST_AUTH;
+      if (!TA || !TA.enabled || !TA.publish) return;
+      if (!TA.user) return; /* لازم حساب داخل */
+      var d = root.HSBI_GET_DATA();
+      var rep2 = rep ? { invoices: rep.invoices, items: rep.items, customers: rep.customers, fileName: rep.fileName } : null;
+      TA.publish(raw, rep2).then(function (r) {
+        logStep('اتعملت نسخة مشتركة للمناديب (' + r.chunks + ' مستند · ' + Math.round(r.bytes / 1024) + 'KB)', true);
+      }).catch(function (e) {
+        logStep('المشاركة مع المناديب فشلت: ' + (e && e.message || e), false);
+      });
+    } catch (e) {}
+  }
+  function pullShared() {
+    try {
+      var TA = root.HSBI_TEST_AUTH;
+      if (!TA || !TA.enabled || !TA.pull) return;
+      TA.pull().then(function (r) {
+        if (r && r.ok && !r.cached) {
+          var nd = root.HSBI_DATASET.shape(r.raw, { filename: 'نسخة مشتركة' });
+          nd._raw = r.raw;
+          root.HSBI_USE_DATA(nd, 'shared-snapshot');
+          var g = root.HSBI_GET_DATA(); if (g) g.ext = r.raw.ext || g.ext || {};
+          if (root.HSBI_UI && root.HSBI_UI.refresh) { try { root.HSBI_UI.refresh(); } catch (e) {} }
+          logStep('اتحمّلت نسخة جديدة من المناديب (' + (r.meta && r.meta.by || '') + ')', true);
+        } else if (r && r.ok && r.cached && TA.applyCached) {
+          TA.applyCached().then(function (done) { if (done) logStep('اتحمّلت النسخة المشتركة من الكاش', true); }).catch(function(){});
+        }
+      }).catch(function (e) {});
+    } catch (e) {}
+  }
   function init() {
+    pullShared();
     installErrorLog();
     ensureBack();
     watchMore();
