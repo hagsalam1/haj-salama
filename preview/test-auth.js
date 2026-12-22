@@ -35,10 +35,11 @@
     sdk = { app: app, au: au, fs: fs, instance: a };
     auth = au.getAuth(a);
     db = fs.getFirestore(a);
+    try { if (fs.enableIndexedDbPersistence) fs.enableIndexedDbPersistence(db).catch(function () {}); } catch (e) {}
     au.onAuthStateChanged(auth, function (u) {
       user = u; render();
       /* الجلسة المحفوظة ما تتخطاش شاشة الدخول: بنروح الرئيسية بس بعد دخول في نفس الفتحة. */
-      if (u && root.__hsxJustSignedIn) {
+      if (u) {
         profile().then(function (p) {
           var st = p && !p._error ? (p.status || (p.active === true ? 'approved' : 'pending')) : 'pending';
           if (st === 'approved') goHome();
@@ -155,7 +156,7 @@
     var k = await ensureDb();
     if (unsub) { try { unsub(); } catch (e) {} unsub = null; }
     var fs = k.fs;
-    var q = fs.collection(db, 'users');
+    var q = fs.query(fs.collection(db, 'users'), fs.limit(50));
     unsub = fs.onSnapshot(q, function (snap) {
       usersCache = snap.docs.map(function (d) { var o = d.data() || {}; o.uid = d.id; return o; });
       cb(null, usersCache);
@@ -230,6 +231,7 @@
     });
   }
 
+  function stopUsers() { if (unsub) { try { unsub(); } catch (e) {} unsub = null; } }
   function showUsers() {
     var v = document.getElementById('view-users-x');
     if (!v) {
@@ -294,7 +296,14 @@
     badge('نسخة اختبار · ' + cfg.projectId);
     addEntry();
     /* المنصة تفتح على شاشة الدخول، وبعد الدخول على الرئيسية. */
-    load().then(function () { showTest(); }).catch(function () { showTest(); });
+    /* جلسة محفوظة ومفعّلة → الرئيسية على طول. شاشة الدخول بس لو مفيش جلسة أو بعد خروج. */
+    load().then(function () {
+      if (!user) { showTest(); return; }
+      profile().then(function (p) {
+        var st = p && !p._error ? (p.status || (p.active === true ? 'approved' : 'pending')) : 'pending';
+        if (st === 'approved') { goHome(); } else { showTest(); }
+      }).catch(function () { showTest(); });
+    }).catch(function () { showTest(); });
     var n = 0;
     (function loop() { addEntry(); if (n++ < 20) setTimeout(loop, 300); })();
     load().then(function () {
@@ -302,7 +311,14 @@
       if (bar) bar.style.borderBottomColor = '#f59e0b';
     }).catch(function () {});
   }
-  root.HSBI_TEST_AUTH = { enabled: true, projectId: cfg.projectId, show: showTest, users: showUsers, signOut: function () { return auth ? sdk.au.signOut(auth) : Promise.resolve(); } };
+  document.addEventListener('click', function (e) {
+    var v = document.getElementById('view-users-x');
+    if (!v || !v.classList.contains('active')) return;
+    var t = e.target;
+    if (t && v.contains(t)) return;
+    if (t && (t.closest('[data-go]') || t.closest('.snav-btn') || t.closest('.bnav-btn'))) stopUsers();
+  }, true);
+  root.HSBI_TEST_AUTH = { enabled: true, projectId: cfg.projectId, show: showTest, users: showUsers, stopUsers: stopUsers, signOut: function () { return auth ? sdk.au.signOut(auth) : Promise.resolve(); } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })(window);
