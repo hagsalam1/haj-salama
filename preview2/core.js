@@ -875,8 +875,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       if(acc.openingAssumed){ if(acc.openingFromCard)assumedCard++; else assumedZero++; }
       opening+=(acc.opening.available?acc.opening.amount:(acc.openingAssumed?(acc.openingFromCard?acc.opening.amount:0):0));known++;closing+=acc.closing;if(acc.closing>0){positive+=acc.closing;debtors++;}
     }
+    /* مصدر واحد للأرقام: بنجمع نفس أرصدة العملاء اللي الكروت بتعرضها (customers[].balance)،
+       وإلا الرئيسية والكروت يطلعوا رقمين مختلفين لنفس الحاجة. */
+    let listPos=0, listNet=0, listDebtors=0, listKnown=0;
+    (customers||[]).forEach(function(c){ const b=Number(c&&c.balance); if(!Number.isFinite(b))return; listKnown++; listNet+=b; if(b>0){listPos+=b;listDebtors++;} });
+    const useList=listKnown>0;
     /* «مديونية العملاء» = مجموع الأرصدة الموجبة، و«صافي» = بعد خصم الدائنين. */
-    const out={opening:round(opening),closing:round(positive),net:round(closing),positive:round(positive),known,debtors,unknown,count:customers.length,byCode,cash:round(cash),cashCodes,assumedZero,assumedCard,cardWithMoves};
+    const out={opening:round(opening),closing:round(useList?listPos:positive),net:round(useList?listNet:closing),positive:round(useList?listPos:positive),debtors:useList?listDebtors:debtors,known,unknown,count:customers.length,byCode,cash:round(cash),cashCodes,assumedZero,assumedCard,cardWithMoves};
     try { if (D) __TOTALS.set(D, out); } catch (e) {}
     return out;
   }
