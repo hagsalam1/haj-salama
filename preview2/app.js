@@ -112,7 +112,7 @@
       try { customers = window.HSBI_CUSTOMERS.list() || []; } catch (e) {}
     } else if (has && Array.isArray(D.customers)) {
       customers = D.customers.map(function (c) {
-        return { code: String(c.code || ''), name: c.name || '', balance: c.balance != null ? Number(c.balance) : null, sales: null, count: null, last: '' };
+        return { code: String(c.code || ''), name: c.name || '', balance: (c.balance_current != null ? Number(c.balance_current) : (c.balance != null ? Number(c.balance) : null)), balance_opening: c.balance_opening != null ? Number(c.balance_opening) : null, sales: null, count: null, last: '' };
       });
     }
 
@@ -325,6 +325,8 @@
   function openCustomer(code) {
     var s = snap();
     var c = s.customers.filter(function (x) { return String(x.code) === String(code); })[0] || { code: code, name: 'عميل ' + code };
+    /* الرصيد المعروض = الرصيد الجاري المحسوب، مش حقل أول المدة الخام. */
+    if (c && c.balance_current != null) c.balance = Number(c.balance_current);
     var rows = [];
     if (window.HSBI_CUSTOMERS && typeof window.HSBI_CUSTOMERS.statement === 'function') {
       try { rows = window.HSBI_CUSTOMERS.statement(code) || []; } catch (e) {}
