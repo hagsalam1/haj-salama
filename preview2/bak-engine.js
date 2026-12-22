@@ -1813,6 +1813,8 @@
     return {
       forwarded: !!(statusA & 0x10),
       line_order: LINE_ORDER_PICK,
+      var_values: vals.map(function (v) { return v == null ? '' : String(v); }),
+      fixed_hex: (function () { var o = ''; for (var q = 0; q < Math.min(fl + 2, len); q++) o += ('0' + pg[start + q].toString(16)).slice(-2); return o; })(),
       invoice_id: intAt(0), store_cod: intAt(4), supplier_cod: intAt(8), customer_cod: intAt(12),
       delegate_cod: intAt(16), item_cod: intAt(20), branch_cod: intAt(24),
       invoice_number: pick('invoice_number'), invoice_date: pick('invoice_date'),
@@ -1979,7 +1981,8 @@
       for (var i = 0; i < slots.length && out.rows.length < n; i++) {
         var sl = slots[i], st = sl.off + delta, len = sl.end - st;
         if (len <= 0) continue;
-        var take = Math.min(96, len), hex = '';
+        /* hex كامل للصف (حتى hexLen) — التشخيص محتاج البايتات كلها مش أول 96. */
+        var take = Math.min(opts.hexLen || 600, len), hex = '';
         for (var b = 0; b < take; b++) hex += ('0' + pg[st + b].toString(16)).slice(-2);
         var offsFrom = function (base) {
           var a = [];
