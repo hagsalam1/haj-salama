@@ -1,26 +1,33 @@
 /* Only deploy-manifest shell files are cached. Not accounts, data, uploads or reports. */
 const BASE=new URL(self.registration.scope);
 const PREFIX='hsbi-shell:'+BASE.pathname+':';
-const CACHE=PREFIX+'haj-salama-fullbak-v201-20261222-0858';
+const CACHE=PREFIX+'haj-salama-fullbak-v202-20261222-0931';
 const INDEX=new URL('index.html',BASE).href;
 /* الملفات دي بتتخزن بنسخها اللي index.html بيطلبها بالظبط. النسخ مش مكتوبة هنا:
    قبل كده كانت ثابتة (css v=12 / js v=23) والصفحة بتطلب حاجة تانية، فالنسخة
    المحلية كانت بتفشل تحمّل الـCSS والـJS وقت ما النت يقطع. */
-const SHELL_FILES=['index.html','app.min.css','app.min.js','logo.jpg','icon-192.png','manifest.webmanifest'];
+const SHELL_FILES=['index.html','styles-v3.css','app.min.js','ui-v3.js','bridge.js','hs-ai.js','logo.jpg','icon-192.png','manifest.webmanifest'];
 const SHELL_PATHS=new Set(SHELL_FILES.map(p=>new URL(p,BASE).pathname));
 async function shellUrls(){
-  let css='',js='';
+  let css='',js='',ui='',br='',ai='';
   try{
     const res=await fetch(INDEX,{cache:'reload',credentials:'omit'});
     const html=await res.text();
-    const a=html.match(/app\.min\.css\?v=(\d+)/), b=html.match(/app\.min\.js\?v=(\d+)/);
-    if(a)css='app.min.css?v='+a[1];
+    const a=html.match(/styles-v3\.css\?v=(\d+)/), b=html.match(/app\.min\.js\?v=(\d+)/);
+    const c2=html.match(/ui-v3\.js\?v=(\d+)/), d2=html.match(/bridge\.js\?v=(\d+)/), e2=html.match(/hs-ai\.js\?v=(\d+)/);
+    if(a)css='styles-v3.css?v='+a[1];
     if(b)js='app.min.js?v='+b[1];
+    if(c2)ui='ui-v3.js?v='+c2[1];
+    if(d2)br='bridge.js?v='+d2[1];
+    if(e2)ai='hs-ai.js?v='+e2[1];
   }catch(e){}
   return [
     'index.html',
-    css||'app.min.css',
+    css||'styles-v3.css',
     js||'app.min.js',
+    ui||'ui-v3.js',
+    br||'bridge.js',
+    ai||'hs-ai.js',
     'logo.jpg','icon-192.png','manifest.webmanifest'
   ].map(p=>new URL(p,BASE).href);
 }
