@@ -74,8 +74,10 @@
       if (!k) return;
       var m = moveByCode.get(k);
       if (!m) { m = { sales: 0, returns: 0, invPaid: 0, receipts: 0, count: 0, lastDate: '', firstDate: '', debit: 0, credit: 0 }; moveByCode.set(k, m); }
-      var d = num(v.debtor != null ? v.debtor : (v.kind === 'sale' ? v.total : 0));
-      var cr = num(v.creditor != null ? v.creditor : (v.kind === 'saleback' ? v.total : 0));
+      /* مصدر واحد للحساب: ممنوع استبدال debtor/creditor بـ total. لو مش مسجّل → الحركة غير مكتملة. */
+      var d = v.debtor != null ? num(v.debtor) : null;
+      var cr = v.creditor != null ? num(v.creditor) : null;
+      if (d == null || cr == null) { m.incomplete = true; return; }
       m.debit += d;
       m.credit += cr;
       if (v.kind === 'sale') { m.sales += d; m.invPaid += cr; m.count++; }
@@ -100,7 +102,7 @@
 
     var rows = [];
     var seen = new Set();
-    var totalClosing = 0, totalOpening = 0, debtorsCount = 0, creditCount = 0, unknownCount = 0;
+    var totalClosing = 0, totalOpening = 0, debtorsCount = 0, creditCount = 0, unknownCount = 0, completeCount = 0;
 
     (ctx.customers || []).forEach(function (c) {
       var code = normCode(c && c.code);
@@ -117,14 +119,15 @@
           if (acc && acc.closing != null) { closing = round2(acc.closing); complete = true; }
         } catch (e) {}
       }
+      /* الرصيد الجاري بييجي من HSBI_ACCOUNTS.account بس — مفيش حساب محلي بديل. */
       if (!complete && codeCounts.get(code) === 1 && openByCode.has(code) && !dupOpen.has(code) && openByCode.get(code) != null) {
         opening = round2(openByCode.get(code));
-        closing = round2(opening + m.debit - m.credit);
-        complete = true;
       }
 
       if (!isCash) {
+        if (m.incomplete) complete = false;
         if (complete && closing != null) {
+          completeCount++;
           totalOpening += opening || 0;
           totalClosing += closing;
           if (closing > 0.01) debtorsCount++;
@@ -157,7 +160,10 @@
     return {
       rows: rows,
       totalOpening: round2(totalOpening),
-      totalClosing: round2(totalClosing),
+      /* الإجمالي «غير متاح» لو مفيش ولا عميل رصيده معروف، و«جزئي» لو فيه مجهولين. */
+      totalClosing: completeCount ? round2(totalClosing) : null,
+      completeCount: completeCount,
+      partial: unknownCount > 0,
       debtorsCount: debtorsCount,
       creditCount: creditCount,
       unknownCount: unknownCount
