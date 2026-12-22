@@ -423,6 +423,12 @@
       ['ذاكرة الجهاز', devLine()],
       ['سقوف القراءة', capsLine()]
     ];
+    try {
+      var ts2 = (meta && meta.tables_status) || null;
+      if (ts2 && ts2.length) ts2.forEach(function (t) {
+        rows.push(['جدول ' + t.table, (t.read || 0) + ' / ' + (t.file == null ? '؟' : t.file) + ' · ' + (t.status === 'read' ? 'مقروء' : t.status === 'partial' ? 'مقتطع' : t.status === 'unreadable' ? 'مش مقروء' : 'فاضي')]);
+      });
+    } catch (e) {}
     var cust = [
       ['عملاء رصيدهم معروف', tot ? tot.known : NA],
       ['عملاء رصيدهم غير متاح (حركة ناقصة)', tot ? tot.unknown : NA],
@@ -534,7 +540,15 @@
       ['تاريخ النسخة', m.day || m.period_to || NA],
       ['آخر فتح على الجهاز', (function () { var l = readState().lastLoad; return l && l.at ? String(l.at).slice(0, 16).replace('T', ' ') + ' — ' + (l.file || '') : NA; })()]
     ];
+    var banner = '';
+    try {
+      var ts = (m && m.tables_status) || null;
+      var bad = ts ? ts.filter(function (t) { return t.status === 'unreadable' || t.status === 'partial'; }) : [];
+      if (m && m.customers_status === 'unreadable') banner = 'جدول العملاء مش مقروء من الملف — قايمة العملاء مشتقة من الفواتير، والأرصدة «غير متاح».';
+      else if (bad.length) banner = 'جداول مقتطعة أو مش مقروءة: ' + bad.map(function (t) { return t.table + ' (' + (t.read || 0) + '/' + (t.file == null ? '؟' : t.file) + ')'; }).join(' · ');
+    } catch (e) {}
     v.innerHTML =
+      (banner ? '<div class="card" style="margin-bottom:10px;border-color:#f59e0b"><div class="note note-warn">⚠ ' + esc(banner) + '</div></div>' : '') +
       box('النسخة النشطة', active) +
       '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>افتح نسخة من الجهاز</h2></div>' +
       '<div class="upload-box"><strong>ملف النسخة (JSON)</strong>الملف اللي بيطلع من زر «نزّل نسخة» تحت، أو أي نسخة اتحفظت من نفس المنصة.' +
@@ -684,7 +698,10 @@
         }).catch(function (e) {
           if (root.HSX) root.HSX._reading = false;
           if (barWrap) barWrap.hidden = true;
-          logStep('قراءة الملف فشلت: ' + file.name, false, (e && e.message || e));
+          logStep('فشل في مرحلة «' + ((root.HSX && root.HSX._stage) || 'القراءة') + '»: ' + file.name, false,
+            (e && (e.name || 'Error')) + ' — ' + (e && e.message || e) +
+            (e && e.mem ? ' · ذاكرة ' + Math.round(e.mem.used / 1048576) + '/' + Math.round(e.mem.limit / 1048576) + ' ميجا' : '') +
+            (e && e.fileSize ? ' · ملف ' + Math.round(e.fileSize / 1048576) + ' ميجا' : ''));
           say('فشل في مرحلة «' + ((root.HSX && root.HSX._stage) || 'القراءة') + '»: ' + (e && (e.arabic || ((e.name || 'Error') + ' — ' + (e.message || ''))) || e) +
             (e && e.mem ? ' · ذاكرة مستخدمة ' + Math.round(e.mem.used / 1048576) + ' ميجا' : '') +
             (e && e.fileSize ? ' · الملف ' + Math.round(e.fileSize / 1048576) + ' ميجا' : ''), 'warn');

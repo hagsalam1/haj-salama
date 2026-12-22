@@ -570,6 +570,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     const _isoFrom=iso(periodFrom)||periodFrom||'', _isoTo=iso(periodEnd)||periodEnd||'';
     Object.assign(meta,{ok:true,source:source||'ملف على الجهاز',slot:opts.slot||'',period_from:_isoFrom,period_to:_isoTo,backup_cutoff:cutoff||null,warnings,dropped_future_dates:dropped,payments_available:payQualified,
       payments_count:payments.length,payments_total:payQualified?payments.reduce((n,p)=>n+Number(p.amount),0):null,
+      tables_status:(raw.tables_status||(raw.ext&&raw.ext.tables_status)||null),customers_status:raw.customers_status||((raw.openings_available===false)?'unreadable':'read'),
       future_invoice_count:futureInvoices.length,invalid_invoice_date_count:invalidDateInvoices.length,date_normalized:dateStats.converted,date_ambiguous_dmy:dateStats.ambiguous,date_excel_serial:dateStats.serial,date_unparsed:dateStats.unparsed,invoices_recovered_from_ext:recoveredStats.recovered,invoices_recovered_from_lines:recoveredStats.fromLines,invoices_merged_duplicate:recoveredStats.present,invoices_headers_in_ext:recoveredStats.headers,invoices_headers_already_present:recoveredStats.present,invoices_final:rows.length,invoices_recovered_in_final:recInRows,invoices_recovered_dropped_no_date:recNoDate,invoices_recovered_dropped_future:recFuture,invoices_source_count:baseInvoices.length,ext_recovery_recon:recon,invalid_payment_date_count:invalidDatePayments.length,future_payment_count:futurePayments.length});
     /* صف افتتاحي واحد لكل عميل: الملف بيكتب الافتتاحي على أكتر من سطر، ومينفعش نرفضه أو نعدّه مرتين. */
     const _opRows=(raw.openings||[]).map(o=>Object.assign({},o,{customer_code:String(o.customer_code),amount:finite(o.amount)?Number(o.amount):null})).filter(o=>o.customer_code&&String(o.customer_code).trim()!==''&&String(o.customer_code).trim()!=='0'&&o.amount!==null);
@@ -1541,7 +1542,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     /* وضع متسامح: الرفض الكامل بس لو مفيش فواتير أو مفيش جدول عملاء.
        أي جدول تاني ناقص أو مقتطع بيعلّم البند «غير متاح» وبيتحذّر منه، مش بيرفض النسخة. */
     const missingTables = [], warnings = [];
-    if (custCount < 1) { missingTables.push('customers'); ok = false; }
+    /* الرفض الكامل بس لو مفيش فواتير. أي جدول تاني ناقص = بند «غير متاح» والمنصة تكمل. */
+    if (custCount < 1) { missingTables.push('customers'); warnings.push('جدول العملاء مش مقروء من الملف — الأرصدة غير متاحة، والقايمة مشتقة من أكواد الفواتير.'); }
     if (invCount < 1) { missingTables.push('invoices'); ok = false; }
     if (itemCount < 1) { missingTables.push('items'); warnings.push('جدول الأصناف مش موجود — الأسعار والتكلفة «غير متاح».'); }
     if (openCount < 1) { missingTables.push('openings'); warnings.push('مفيش أرصدة افتتاحية في النسخة — الأرصدة تتحسب من الحركات بس.'); }

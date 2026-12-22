@@ -1661,6 +1661,24 @@
     if (raw.unknown_codes.length) report.notes.push(raw.unknown_codes.length + ' كود في الفواتير مش موجود في جدول العملاء — متسجلين في «أكواد غير معروفة» ومش محسوبين عملاء.');
 
     /* 3د) جدول مطابقة التشخيص */
+    report.tables_status = (function () {
+      var defs = [
+        ['customers', (ex.counts && ex.counts.customers), custRows.length],
+        ['supplier', (ex.counts && ex.counts.supplier), (ex.suppliers || []).length],
+        ['item', (ex.counts && ex.counts.item), (ex.item_prices || []).length],
+        ['invoice_sale', (ex.counts && ex.counts.invoice_sale), (ex.sale_invoices || []).length],
+        ['invoice_buy', (ex.counts && ex.counts.invoice_buy), (ex.buy_invoices || []).length],
+        ['customerPayment', (ex.counts && ex.counts.customerPayment), (ex.customerPayment || []).length]
+      ];
+      var trunc = {};
+      (ex.truncatedTables || []).forEach(function (t) { trunc[t && t.name || String(t)] = 1; });
+      return defs.map(function (d) {
+        var file = d[1] == null ? null : Number(d[1]), read = d[2] || 0;
+        var status = read > 0 ? 'read' : (file ? 'unreadable' : 'empty');
+        if (trunc[d[0]]) status = read > 0 ? 'partial' : 'unreadable';
+        return { table: d[0], file: file, read: read, status: status, truncated: !!trunc[d[0]] };
+      });
+    })();
     report.table_match = [
       { table: 'customers', file: (ex.counts && ex.counts.customers) || null, read: custRows.length },
       { table: 'supplier', file: (ex.counts && ex.counts.supplier) || null, read: (ex.suppliers || []).length },
