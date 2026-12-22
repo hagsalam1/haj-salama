@@ -845,7 +845,26 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
        تاريخها ناقص بتتعدّ في الرصيد وبتتعلّم كتحذير، مش بتوقف الرصيد. الرصيد بيتوقف
        بس لو فيه مبلغ نفسه غير صالح. */
     /* مفيش جدول عملاء = مفيش أرصدة افتتاحية: «غير متاح»، ممنوع صفر مخترع. */
-    const closing=openingsMissing?null:(!debit.missing&&!credit.missing&&debitTotal!=null&&creditTotal!=null?round(openingAmount+debitTotal-creditTotal):null);
+    /* نفس قاعدة كارت العميل بالحرف: Σ(مدين) − Σ(دائن) على صفوف البيع والمرتجعات
+       بما فيها صفوف «رصيد سابق» و«سداد نقدي»، وجدول openings بيتضاف بس لو العميل
+       مالوش صف افتتاحي. كده الكارت والكشف والتقارير والمساعد كلهم رقم واحد. */
+    const cardClosing=(function(){
+      let deb=0,cred=0,openRows=0,bad=0;
+      (D.invoices||[]).forEach(function(v){
+        if(!v)return;
+        if(normCode(v.customer_code)!==normCode(code))return;
+        const isOpen=!!v.is_opening_row||String(v.statement||'').trim()==='رصيد سابق';
+        const dr=v.debtor==null?0:Number(v.debtor), cr=v.creditor==null?0:Number(v.creditor);
+        if(!Number.isFinite(dr)||!Number.isFinite(cr)){bad++;return;}
+        if(v.kind==='saleback')deb-=dr; else deb+=dr;
+        cred+=cr;
+        if(isOpen)openRows++;
+      });
+      if(!openRows)deb+=(openingAmount||0);
+      if(bad)return null;
+      return round(deb-cred);
+    })();
+    const closing=cardClosing;
     return {customer,opening,openingMissing:!opening.available,openingAssumed:assumed,openingFromCard:cardAsOpening,cardWithMoves:(assumed&&hasMoves&&cardBal!=null&&cardBal!==0),rows,unresolved,debit:debit.total,credit:credit.total,missing:debit.missing+credit.missing+unresolved.length,closing,count:rows.length,complete:!unresolved.length&&!debit.missing&&!credit.missing,
       undatedCount:unresolved.length,
       reason:openingsMissing?'الأرصدة الافتتاحية غير متاحة — جدول العملاء مش مقروء من الملف.':(debit.missing||credit.missing)?'توجد مبالغ غير صالحة؛ الرصيد النهائي غير معتمد.':(unresolved.length?'فيه '+unresolved.length+' حركة بدون تاريخ صالح — داخلة في الرصيد ومعلّمة للتنبيه.':'')};
@@ -865,7 +884,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     const bd=sum(before.filter(r=>r.type!=='receipt'),'debit'), bc=sum(before,'credit');
     /* الافتتاحي المجهول = «غير معروف» ومش صفر كاذب، لكن الأرقام بتكمل من صفر
        عشان الكشف يبان والتحذير يفضل. */
-    const openAmt=openingUnknown?0:(acc.opening.amount==null?0:acc.opening.amount);
+    /* صفوف «رصيد سابق» جوه الحركة نفسها، فإضافة جدول openings تاني = افتتاحي مضاعف. */
+    const hasOpenRow=(D().invoices||[]).some(function(v){return v&&normCode(v.customer_code)===normCode(code)&&(!!v.is_opening_row||String(v.statement||'').trim()==='رصيد سابق');});
+    const openAmt=(openingUnknown||hasOpenRow)?0:(acc.opening.amount==null?0:acc.opening.amount);
     const openingBalance=full?openAmt:(bd.missing||bc.missing?null:round(openAmt+(bd.total||0)-(bc.total||0)));
     const lines=[];
     if(full)lines.push({date:'',type:'opening',number:'',debit:null,credit:null,balance:openAmt,opening:true,openingUnknown:openingUnknown});
