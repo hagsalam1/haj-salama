@@ -186,7 +186,7 @@
         '<span class="item-sub">' + esc(m.who || '') + '</span></div>' +
         '<div class="hero-row" style="margin-top:10px;padding-top:0;border-top:0">' +
           '<div class="hero-sub"><span>' + (isSup ? 'أخذ بـ' : 'قيمة الفاتورة') + '</span><b>' + money(m.amount) + '</b></div>' +
-          '<div class="hero-sub"><span>' + (isSup ? 'دفع منها' : 'دفع منها') + '</span><b class="c-ok">' + money(m.paid) + '</b></div>' +
+          '<div class="hero-sub"><span>' + (isSup ? 'مدفوع للمورد' : 'دفع منها') + '</span><b class="c-ok">' + money(m.paid) + '</b></div>' +
           '<div class="hero-sub"><span>باقي منها</span><b class="c-bad">' + money(m.remaining) + '</b></div>' +
         '</div>' +
         '<div class="item-sub" style="margin-top:10px;white-space:normal">' +
@@ -1355,6 +1355,7 @@
     var body = currentViewText();
     var w = window.open('', '_blank');
     if (!w) { alert('المتصفح منع فتح نافذة الطباعة. اسمح بالنوافذ المنبثقة وجرب تاني.'); return; }
+    w.document.open();
     w.document.write('<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>' + esc(title) + '</title>' +
       '<style>' +
       'body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;padding:18mm 14mm;color:#111}' +
@@ -1378,6 +1379,21 @@
     var url = 'https://wa.me/?text=' + encodeURIComponent(text);
     window.open(url, '_blank');
   }
+  /* بيئة اختبار: علامة ثابتة فوق كل شاشة — أي حساب أو ملاحظة هنا بتتكتب في مشروع
+     الاختبار مش الإنتاج، ولازم المستخدم يبان له ده قبل ما يكتب حاجة. */
+  function installEnvBadge() {
+    try {
+      var cfg = root.HSBI_TEST_AUTH;
+      if (!cfg || cfg.enabled === false) return;
+      if (document.getElementById('hsxEnvBadge')) return;
+      var b = document.createElement('div');
+      b.id = 'hsxEnvBadge';
+      b.setAttribute('style', 'position:fixed;top:6px;right:6px;z-index:60;background:#b45309;color:#fff;font-size:10.5px;padding:3px 8px;border-radius:999px;opacity:.92');
+      b.textContent = 'بيئة اختبار · ' + (cfg.projectId || 'test');
+      document.body.appendChild(b);
+    } catch (e) {}
+  }
+
   function installActions() {
     if (document.getElementById('hsxActions')) return;
     var bar = document.createElement('div');
@@ -1394,6 +1410,7 @@
 
   function init() {
     installActions();
+    installEnvBadge();
     pullShared();
     installErrorLog();
     ensureBack();
