@@ -55,7 +55,7 @@
   }
 
   /* ---------- 1) شاشة الموردين (نسخة شاشة العملاء) ---------- */
-  var supQ = '';
+  var supQ = (function(){ try { return (JSON.parse(localStorage.getItem('hsx-ui-state-v1')||'{}').supQ)||''; } catch(e){ return ''; } })();
   function supplierRows() {
     var list = [];
     try { list = (root.HSBI_SUPPLIERS && root.HSBI_SUPPLIERS.list && root.HSBI_SUPPLIERS.list()) || []; } catch (e) { list = []; }
@@ -100,7 +100,7 @@
       }).join('') + '</div>' : '<div class="empty">' + (rows.length ? 'لا يوجد مورد مطابق للبحث.' : 'لا توجد بيانات موردين في النسخة النشطة.') + '</div>');
 
     var qi = $('hsxSupQ');
-    if (qi) qi.oninput = function () { supQ = qi.value; renderSuppliers(); var n = $('hsxSupQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } };
+    if (qi) qi.oninput = function () { supQ = qi.value; writeState({ supQ: supQ }); renderSuppliers(); var n = $('hsxSupQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } };
     Array.prototype.forEach.call(v.querySelectorAll('[data-hsx-sup]'), function (b) {
       b.onclick = function () { openParty('supplier', b.dataset.hsxSup); };
     });
@@ -353,7 +353,9 @@
       ['الفواتير', invoices().length],
       ['أصناف', (d.items || []).length],
       ['الموردين', sups.length],
-      ['أول المدة', meta.filename || NA]
+      ['أول المدة', meta.filename || NA],
+      ['تاريخ النسخة', meta.day || meta.period_to || NA],
+      ['آخر فتح على الجهاز', (function () { var l = readState().lastLoad; return l && l.at ? String(l.at).slice(0, 16).replace('T', ' ') + ' — ' + (l.file || '') : NA; })()]
     ];
     var cust = [
       ['عملاء رصيدهم معروف', tot ? tot.known : NA],
@@ -400,7 +402,9 @@
       ['الفترة', (m.period_from && m.period_to) ? (m.period_from + ' ← ' + m.period_to) : (m.period_to || NA)],
       ['العملاء', (d && d.customers || []).length],
       ['الفواتير', invoices().length],
-      ['الأصناف', (d && d.items || []).length]
+      ['الأصناف', (d && d.items || []).length],
+      ['تاريخ النسخة', m.day || m.period_to || NA],
+      ['آخر فتح على الجهاز', (function () { var l = readState().lastLoad; return l && l.at ? String(l.at).slice(0, 16).replace('T', ' ') + ' — ' + (l.file || '') : NA; })()]
     ];
     v.innerHTML =
       box('النسخة النشطة', active) +
@@ -480,6 +484,7 @@
             rows.map(function (r) { return '<div class="ledger-row"><span>' + esc(r[0]) + '</span><b>' + (r[1] === null || r[1] === undefined || r[1] === '' ? NA : esc(r[1])) + '</b></div>'; }).join('') +
             '</div>' + (rep.missing && rep.missing.length ? '<div class="note note-warn" style="margin-top:8px">' + rep.missing.map(esc).join('<br>') + '</div>' : '') +
             '<p class="hint" style="margin-top:8px">' + esc((rep.notes || []).join(' ')) + '</p>';
+          writeState({ lastLoad: { at: new Date().toISOString(), file: file.name, from: (nd.meta && nd.meta.period_from) || '', to: (nd.meta && nd.meta.period_to) || '', day: (nd.meta && nd.meta.day) || '' } });
           progress(1, 'خلص');
           say('النسخة اتفتحت من ' + file.name + '. راجع الأرقام فوق وفي شاشة التشخيص.');
           renderUpload();
@@ -516,6 +521,7 @@
           if (g) g.ext = raw.ext || g.ext || {};
           if (root.HSAI_ENGINE && root.HSAI_ENGINE.reset) { try { root.HSAI_ENGINE.reset(); } catch (e) {} }
           if (root.HSBI_UI && root.HSBI_UI.refresh) { try { root.HSBI_UI.refresh(); } catch (e) {} }
+          writeState({ lastLoad: { at: new Date().toISOString(), file: nd.meta.filename || name, from: nd.meta.period_from || '', to: nd.meta.period_to || '', day: nd.meta.day || '' } });
           say('النسخة اتفتحت: ' + (nd.meta.filename || name) + ' · ' + (nd.allInvoices || nd.invoices || []).length + ' فاتورة · ' + (nd.customers || []).length + ' عميل.');
           renderUpload();
         } catch (e) {
@@ -652,10 +658,71 @@
        'لو المنصة رجعت للسحابة، السجل هيرجع زي الأول.']);
   }
 
+  /* ---------- رجوع + حفظ مكان الشاشة ---------- */
+  var STORE = 'hsx-ui-state-v1';
+  function readState() { try { return JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch (e) { return {}; } }
+  function writeState(patch) {
+    try { var st = readState(); Object.keys(patch).forEach(function (k) { st[k] = patch[k]; }); localStorage.setItem(STORE, JSON.stringify(st)); } catch (e) {}
+  }
+  function saveScroll() { writeState({ scroll: Math.round(window.scrollY || 0) }); }
+  function restoreScroll() {
+    var st = readState();
+    if (st.scroll == null) return;
+    setTimeout(function () { window.scrollTo(0, Number(st.scroll) || 0); }, 30);
+  }
+  function ensureBack() {
+    if ($('hsxBack')) return;
+    var bar = document.createElement('div');
+    bar.id = 'hsxBackBar';
+    bar.style.cssText = 'display:none;margin:0 0 10px 0';
+    var b = document.createElement('button');
+    b.type = 'button'; b.id = 'hsxBack';
+    b.setAttribute('aria-label', 'رجوع');
+    b.style.cssText = 'display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:10px;border:1px solid rgba(148,163,184,.35);background:rgba(148,163,184,.08);color:inherit;font:inherit;font-size:13px;cursor:pointer';
+    b.innerHTML = '<span aria-hidden="true">→</span><span>رجوع</span>';
+    b.onclick = function () {
+      var hist = readState().hist || [];
+      hist.pop();
+      var prev = hist.pop();
+      navigate(prev && prev !== 'back' ? prev : 'home', true);
+    };
+    bar.appendChild(b);
+    var c = document.querySelector('.container');
+    if (c) c.insertBefore(bar, c.firstChild); else document.body.appendChild(bar);
+  }
+  function refreshBack(view) {
+    var bar = $('hsxBackBar');
+    if (bar) bar.style.display = (view && view !== 'home') ? 'block' : 'none';
+  }
+  function navigate(key, isBack) {
+    var known = { suppliers: 1, prices: 1, diag: 1, upload: 1, backup: 1, vault: 1, users: 1, messages: 1, login: 1 };
+    saveScroll();
+    if (known[key] && root.HSX && root.HSX[key]) { root.HSX[key](); }
+    else if (root.HSBI_UI && root.HSBI_UI.go) { root.HSBI_UI.go(key); }
+    if (!isBack) { var st = readState(); var hist = st.hist || []; hist.push(key); writeState({ hist: hist.slice(-20), view: key, scroll: 0 }); }
+    else { writeState({ view: key, scroll: 0 }); }
+    refreshBack(key);
+  }
+  function restoreSession() {
+    var st = readState();
+    var key = st.view;
+    if (!key || key === 'home') { refreshBack('home'); return; }
+    setTimeout(function () {
+      var known = { suppliers: 1, prices: 1, diag: 1, upload: 1, backup: 1, vault: 1, users: 1, messages: 1, login: 1 };
+      try {
+        if (known[key] && root.HSX && root.HSX[key]) root.HSX[key]();
+        else if (root.HSBI_UI && root.HSBI_UI.go) root.HSBI_UI.go(key);
+      } catch (e) {}
+      refreshBack(key);
+      restoreScroll();
+    }, 400);
+  }
+
   /* ---------- الربط مع تنقل المنصة ---------- */
   var current = null;
   function reapply() {
-    if (!current) return;
+    if (!current) { refreshBack('home'); return; }
+    refreshBack(current);
     var map = { suppliers: 'view-suppliers', prices: 'view-prices-x', diag: 'view-diag-x', upload: 'view-upload-x', backup: 'view-backup-x', vault: 'view-vault-x', users: 'view-users-x', messages: 'view-messages-x', login: 'view-login-x' };
     var id = map[current] || 'view-diag-x';
     Array.prototype.forEach.call(document.querySelectorAll('.view'), function (v) {
@@ -686,6 +753,9 @@
       if (key === 'messages') { current = 'messages'; showMessages(); reapply(); return; }
       if (key === 'login') { current = 'login'; showLogin(); reapply(); return; }
       current = null;
+      saveScroll();
+      var st = readState(); var hist = st.hist || []; hist.push(key); writeState({ hist: hist.slice(-20), view: key, scroll: 0 });
+      refreshBack(key);
       return go.apply(this, arguments);
     };
     var refresh = ui.refresh;
@@ -722,6 +792,10 @@
   }
 
   function init() {
+    ensureBack();
+    window.addEventListener('scroll', function () { if (current) saveScroll(); }, { passive: true });
+    window.addEventListener('beforeunload', saveScroll);
+    restoreSession();
     var tries = 0;
     (function loop() {
       var ok = hook();
