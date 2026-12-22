@@ -1722,11 +1722,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       if(codeCounts.get(code)!==1){unknown++;setBal(null);continue;}
       const acc=account(D,code);
       /* الرصيد غير متاح بس لو الحركة نفسها ناقصة (closing == null). */
+      /* عدّاد المراقبة: عميل مالوش صف افتتاحي وعنده حركة ورصيد بطاقة ≠ 0.
+         لازم يتعدّى قبل التخطي، وإلا الفئة اللي بنراقبها بالظبط هي اللي متحصّاش. */
+      if(acc.cardWithMoves)cardWithMoves++;
       if(acc.closing==null){unknown++;setBal(null);continue;}
       setBal(acc.closing);
       if(isCash(c)){cash+=acc.closing;cashCodes.push(code);continue;}
       if(acc.openingAssumed){ if(acc.openingFromCard)assumedCard++; else assumedZero++; }
-      if(acc.cardWithMoves)cardWithMoves++;
       opening+=(acc.opening.available?acc.opening.amount:(acc.openingAssumed?(acc.openingFromCard?acc.opening.amount:0):0));known++;closing+=acc.closing;if(acc.closing>0)debtors++;
     }
     return {opening:round(opening),closing:round(closing),known,debtors,unknown,count:customers.length,byCode,cash:round(cash),cashCodes,assumedZero,assumedCard,cardWithMoves};
