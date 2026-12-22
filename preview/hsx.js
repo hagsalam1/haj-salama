@@ -414,6 +414,56 @@
       '<button type="button" class="chip" id="hsxDl">نزّل نسخة (JSON)</button></div>';
 
     var inp = $('hsxUpInput'), msg = $('hsxUpMsg'), dl = $('hsxDl');
+    function readBak(file) {
+      say('بيقرأ ملف النسخة… ده بياخد وقت على الملفات الكبيرة.');
+      var tries = 0;
+      (function load() {
+        if (root.HSBAK && root.HSBAK.open) { run(); return; }
+        if (tries++ === 0) {
+          var sc = document.createElement('script');
+          sc.src = 'hsbak.js';
+          sc.onload = function () { run(); };
+          sc.onerror = function () { say('قارئ النسخ (hsbak.js) مش موجود على السيرفر، فمش قادر يفتح ملف .bak.', 'warn'); };
+          document.head.appendChild(sc);
+          return;
+        }
+        say('قارئ النسخ لسه بيحمّل، حاول تاني بعد لحظة.', 'warn');
+      })();
+      function run() {
+        try {
+          Promise.resolve(root.HSBAK.open(file, { onProgress: function (p) {
+            say('بيقرأ الملف… ' + Math.round((Number(p) || 0) * 100) + '%');
+          } })).then(function (bk) {
+            var names = (bk && bk.tableNames) || [];
+            var pick = names.filter(function (n) { return /custom|item|invoice|payment|supplier|open/i.test(n); });
+            var lines = pick.slice(0, 12).map(function (n) {
+              var cols = [];
+              try { cols = (bk.columns(n) || []).slice(0, 8); } catch (e) {}
+              return '<div class="ledger-row"><span>' + esc(n) + '</span><b>' + esc(cols.join(' · ') || NA) + '</b></div>';
+            }).join('');
+            var card = document.getElementById('hsxBakBox');
+            if (!card) {
+              card = document.createElement('div');
+              card.id = 'hsxBakBox';
+              card.className = 'card';
+              card.style.marginTop = '10px';
+              var host = v.querySelector('.card');
+              if (host && host.parentNode) host.parentNode.insertBefore(card, host.nextSibling);
+            }
+            card.innerHTML = '<div class="sec-head"><h2>اللي في ملف النسخة</h2></div>' +
+              '<div class="ledger-box">' +
+              '<div class="ledger-row"><span>اسم الملف</span><b>' + esc(file.name) + '</b></div>' +
+              '<div class="ledger-row"><span>حجم الملف</span><b>' + esc(kbytes(file.size)) + '</b></div>' +
+              '<div class="ledger-row"><span>عدد الجداول</span><b>' + esc(String(names.length)) + '</b></div>' +
+              lines + '</div>' +
+              '<p class="hint" style="margin-top:8px">القراءة دي بتوريك الجداول والأعمدة اللي في الملف. تحويلها لأرقام المنصة محتاج مطابقة أسماء الجداول والأعمدة اللي كانت في النسخة القديمة، وده ما اتحققش على ملفك الحقيقي — فالأرقام المضمونة بتيجي من نسخة JSON.</p>';
+            say('قرأ الملف: ' + names.length + ' جدول.');
+          }).catch(function (e) {
+            say('مش قادر يقرأ الملف: ' + (e && e.message || e), 'warn');
+          });
+        } catch (e) { say('مش قادر يقرأ الملف: ' + (e && e.message || e), 'warn'); }
+      }
+    }
     function say(text, kind) {
       if (!msg) return;
       msg.hidden = false;
@@ -425,8 +475,9 @@
       if (!f) return;
       var name = String(f.name || '');
       var nm = $('hsxUpName'); if (nm) nm.textContent = 'الملف المختار: ' + name;
+      if (/\.bak$/i.test(name)) { readBak(f); return; }
       if (!/\.json$/i.test(name)) {
-        say('الملف «' + name + '» مش نسخة JSON. النسخة المحلية دي بتفتح ملفات النسخ اللي بتطلع من زر «نزّل نسخة»؛ ملفات .bak القديمة محتاجة قارئ النسخ الاحتياطية القديم اللي مش جزء من النسخة دي.', 'warn');
+        say('الملف «' + name + '» مش نسخة. الملفات المقبولة: نسخة JSON من زر «نزّل نسخة» تحت، أو نسخة قاعدة البيانات .bak.', 'warn');
         return;
       }
       say('بيقرأ الملف…');
@@ -550,11 +601,41 @@
     setTimeout(function () { finish(null); }, 1500);
   }
 
+  /* ---------- المستخدمين / الرسائل / سجل الدخول (حالة محلية فاضية) ---------- */
+  function emptyScreen(key, id, title, sub, head, lines) {
+    var v = ensureView(id);
+    v.innerHTML = '<div class="note note-warn" style="margin-bottom:10px">' + esc(head) + '</div>' +
+      '<div class="card"><div class="sec-head"><h2>' + esc(title) + '</h2></div>' +
+      '<p class="hint">' + lines.map(esc).join('<br>') + '</p></div>';
+    activate(id, title, sub);
+  }
+  function showUsers() {
+    emptyScreen('users', 'view-users-x', 'المستخدمين', 'حسابات المستخدمين والصلاحيات',
+      'الحسابات كانت على النسخة السحابية. النسخة المحلية دي مفيش فيها حسابات.',
+      ['مفيش أي حساب مستخدم محفوظ على الجهاز.',
+       'الأرقام والبيانات كلها محسوبة على الجهاز من النسخة النشطة، ومفيش أي صلاحيات أو أدوار بتتطبق هنا.',
+       'لو المنصة رجعت للسحابة، شاشة الحسابات هتظهر فيها تاني زي الأول.']);
+  }
+  function showMessages() {
+    emptyScreen('messages', 'view-messages-x', 'الرسائل', 'رسائل المستخدمين والملاحظات',
+      'الرسائل كانت بتتبعت بين الحسابات على النسخة السحابية. النسخة المحلية مفيش فيها رسائل.',
+      ['مفيش أي رسالة محفوظة على الجهاز.',
+       'الملاحظات اللي بتتكتب على حساب العميل بتتحفظ على الجهاز بس ومش بتظهر هنا.',
+       'مفيش أي حاجة بتتبعت لأي مكان من النسخة دي.']);
+  }
+  function showLogin() {
+    emptyScreen('login', 'view-login-x', 'سجل الدخول', 'عمليات الدخول على المنصة',
+      'سجل الدخول كان بيتسجل على النسخة السحابية. النسخة المحلية مفيش فيها تسجيل دخول.',
+      ['مفيش أي عملية دخول مسجّلة على الجهاز.',
+       'النسخة دي بتفتح من غير حساب، ومفيش كلمة سر ولا بريد إلكتروني.',
+       'لو المنصة رجعت للسحابة، السجل هيرجع زي الأول.']);
+  }
+
   /* ---------- الربط مع تنقل المنصة ---------- */
   var current = null;
   function reapply() {
     if (!current) return;
-    var map = { suppliers: 'view-suppliers', prices: 'view-prices-x', diag: 'view-diag-x', upload: 'view-upload-x', backup: 'view-backup-x', vault: 'view-vault-x' };
+    var map = { suppliers: 'view-suppliers', prices: 'view-prices-x', diag: 'view-diag-x', upload: 'view-upload-x', backup: 'view-backup-x', vault: 'view-vault-x', users: 'view-users-x', messages: 'view-messages-x', login: 'view-login-x' };
     var id = map[current] || 'view-diag-x';
     Array.prototype.forEach.call(document.querySelectorAll('.view'), function (v) {
       var on = v.id === id;
@@ -580,6 +661,9 @@
       if (key === 'upload') { showUpload(); return; }
       if (key === 'backup') { showBackup(); return; }
       if (key === 'vault') { showVault(); return; }
+      if (key === 'users') { current = 'users'; showUsers(); reapply(); return; }
+      if (key === 'messages') { current = 'messages'; showMessages(); reapply(); return; }
+      if (key === 'login') { current = 'login'; showLogin(); reapply(); return; }
       current = null;
       return go.apply(this, arguments);
     };
@@ -608,7 +692,7 @@
     b2.type = 'button'; b2.className = 'more-btn'; b2.textContent = 'التشخيص';
     b2.onclick = function () { var sh = $('moreSheet'), bd = $('moreBackdrop'); if (sh) sh.hidden = true; if (bd) bd.hidden = true; showDiag(); };
     g.appendChild(b2);
-    [['رفع النسخة', showUpload], ['النسخ الاحتياطي', showBackup], ['الخزنة', showVault]].forEach(function (pair) {
+    [['رفع النسخة', showUpload], ['النسخ الاحتياطي', showBackup], ['الخزنة', showVault], ['المستخدمين', showUsers], ['الرسائل', showMessages], ['سجل الدخول', showLogin]].forEach(function (pair) {
       var b3 = document.createElement('button');
       b3.type = 'button'; b3.className = 'more-btn'; b3.textContent = pair[0];
       b3.onclick = function () { var sh = $('moreSheet'), bd = $('moreBackdrop'); if (sh) sh.hidden = true; if (bd) bd.hidden = true; pair[1](); };
@@ -630,5 +714,5 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 
-  root.HSX = { suppliers: showSuppliers, prices: showPrices, diag: showDiag, upload: showUpload, backup: showBackup, vault: showVault, openParty: openParty, openInvoice: openInvoice };
+  root.HSX = { suppliers: showSuppliers, prices: showPrices, diag: showDiag, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice };
 })(window);
