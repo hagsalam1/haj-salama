@@ -42,7 +42,7 @@
       ["قيمة الفواتير حسب الملف",f(s.sales_total),"ملخص القراءة قبل الحفظ، مش صافي البيع"],
       ["إجمالي السداد المستخرج",f(s.payments_total),"صفوف سداد نقدي فقط؛ ليست بالضرورة كل التحصيلات"],
       ["قيمة حسابية غير معتمدة للمخزون",f(s.inventory_value),"الرصيد × التكلفة؛ لا تعتمد للجرد أو قرار الشراء"],
-      ["المخزن",esc(s.store||"—"),""],
+      ["المخزن",(s.store||"—"),""],
       ["من تاريخ",(s.first_invoice_date||"—"),"أول فاتورة"],
       ["إلى تاريخ",(s.last_invoice_date||"—"),"آخر فاتورة"]
     ];
@@ -225,6 +225,17 @@
       try{await window.HSBI_HOSTED_LOAD_SAVED(slot);}catch{
         err(new Error('النسخة اتحفظت، لكن ماقدرناش نفتحها في الصفحة دي. اختار خانتها بعد ما الاتصال يرجع. ما تعيدش الرفع على أساس إنها ما اتحفظتش.'));return;
       }
+      /* تسجيل النسخة في سياسة النسخ بعد ما الحفظ ينجح فعلاً — الأساسية والدورية.
+         قبل كده كانت registerMain/registerDaily متعرّفة ومش متنادية من مسار الحفظ. */
+      try{
+        const savedD=window.HSBI_GET_DATA?window.HSBI_GET_DATA():null;
+        const pol=window.HSBI_POLICY;
+        const reg=pol&&(slot==='main'?pol.registerMain:pol.registerDaily);
+        if(savedD&&typeof reg==='function'){
+          const r=reg(savedD,{fileName:fileInfo?fileInfo.name:'',meta:savedD.meta||{}});
+          if(r&&r.ok===false&&el('copyStatus'))el('copyStatus').textContent+=' تنبيه سياسة النسخ: '+(r.reason||'لم تُسجّل النسخة.');
+        }
+      }catch(pErr){if(el('copyStatus'))el('copyStatus').textContent+=' تعذر تسجيل سياسة النسخ: '+((pErr&&pErr.message)||'سبب غير معروف');}
       // Visible after the dashboard opens; the upload panel is no longer in view.
       const cleanup=saved.cleanupFailed?' تنظيف اليومية القديمة لم يكتمل.':' ';
       el('copyStatus').textContent='اتحفظت واتفتحت '+name+' ('+saved.verified.toLocaleString('en-US')+' سجل).'+cleanup.trimEnd();
