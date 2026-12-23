@@ -2323,7 +2323,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     saleLines.forEach(function (r) {
       cov.lines++;
       var q = num(r.qty);
-      var c = cc[String(r.item_code == null ? '' : r.item_code).trim()];
+      var c = cc[String((r.cost_code != null && r.cost_code !== '') ? r.cost_code : (r.item_code == null ? '' : r.item_code)).trim()];
       if (c == null) { cov.noCost++; noCost += q; return; }
       var lineCost = q * c;
       var revenue = num(r.total) || (num(r.qty) * num(r.price));
