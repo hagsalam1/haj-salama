@@ -415,7 +415,7 @@
     else {
       try {
         var acc = root.HSBI_ACCOUNTS && root.HSBI_ACCOUNTS.account && root.HSBI_ACCOUNTS.account(d, normCode(code));
-        if (acc) closing = num(acc.closing);
+        if (acc) closing = withFuture(code, num(acc.closing));
       } catch (e) { closing = null; }
     }
     if (closing === null) closing = mv.closing;
@@ -493,8 +493,8 @@
     var tabs = '<div class="chips pc-tabs">' +
       '<button type="button" class="chip active" data-pc-tab="all">الكل (' + rows.length + ')</button>' +
       '<button type="button" class="chip" data-pc-tab="inv">الفواتير (' + invRows.length + ')</button>' +
-      '<button type="button" class="chip" data-pc-tab="pay">الدفعات (' + payRows.length + ')</button>' +
-      '<button type="button" class="chip" data-pc-tab="ret">المرتجعات (' + retRows.length + ')</button>' +
+      '<button type="button" class="chip" data-pc-tab="pay">الدفعات (' + payRows.length + ' · ' + money(Math.round(payRows.reduce(function (a, r) { return a + (num(r.paid) || 0); }, 0) * 100) / 100) + ')</button>' +
+      '<button type="button" class="chip" data-pc-tab="ret">المرتجعات (' + retRows.length + ' · ' + money(partyRetSum(party.code)) + ')</button>' +
       '</div>';
 
     var extra = '';
@@ -3114,6 +3114,18 @@
         { label: 'الصافي', value: money(tot), cls: 'kpi-v-big', sub: 'المجموع الجبري (مدين + دائن)' },
         { label: 'عملاء', value: String(rows.length), sub: owing + ' عليهم رصيد' }
       ]) +
+      (function () {
+        var ps = paySplit();
+        return '<div class="hsx-card" style="padding:10px;margin:6px 0">' +
+          '<div style="font-weight:800;margin-bottom:6px">الدفعات والمرتجعات — كل واحدة لوحدها</div>' +
+          '<div style="display:flex;flex-wrap:wrap;gap:8px">' +
+            '<span class="tag tag-info">دفعات (سداد): ' + money(ps.paid) + ' · ' + ps.paidCount.toLocaleString('en-US') + ' سند</span>' +
+            '<span class="tag tag-mute">مرتجعات: ' + money(ps.rets) + ' · ' + ps.retsCount + ' مستند</span>' +
+            '<span class="tag tag-ok">المجموع (دفعات + مرتجعات): ' + money(ps.total) + ' — زي تقرير حساباتي</span>' +
+          '</div>' +
+          '<div class="hint" style="white-space:normal;margin-top:6px">تقرير الدفعات في حساباتي بيجمع الاتنين في رقم واحد. أي رقم مدفوعات هنا لازم يتكتب جنبه هو أنهي واحد: الدفعات لوحدها، المرتجعات لوحدها، ولا المجموع.</div>' +
+        '</div>';
+      })() +
       '<div class="hint" style="white-space:normal;margin:6px 0">الرصيد = رصيد أول المدة + المبيعات − المدفوعات − المرتجعات. اضغط أي عميل يفتح كشف الحساب كامل.</div>' +
       '<div class="search"><input type="search" id="hsxCustQ" value="' + esc(custQ) + '" placeholder="ابحث بالاسم أو الكود أو الموبايل..." autocomplete="off"><\/div>' +
       (shown.length ? '<div class="list">' + shown.map(function (r) {
@@ -3352,7 +3364,7 @@
       })() +
       kpiRow([
         { label: 'إجمالي المبيعات', value: money(kpiSales), cls: 'kpi-v-big', sub: 'إجمالي الفاتورة − الخصم · قبل المرتجعات · كل الفواتير' },
-        { label: 'محصّل', value: money(kpiPaid), cls: 'c-ok', sub: kpiSales ? (Math.round((kpiPaid / kpiSales) * 1000) / 10 + '% نسبة التحصيل') : 'مفيش مبيعات' },
+        { label: 'محصّل', value: money(kpiPaid), cls: 'c-ok', sub: (kpiSales ? (Math.round((kpiPaid / kpiSales) * 1000) / 10 + '% نسبة التحصيل') : 'مفيش مبيعات') + ' · سداد على فواتير البيع (مش المرتجعات)' },
         { label: 'متبقي', value: money(kpiRem), cls: 'c-bad' },
         { label: 'مندوبين', value: String(named.length), sub: withInv + ' لهم فواتير · ' + zero + ' من غير فواتير' },
         { label: 'حسب الملاحظة', value: String((REP_NOTES ? REP_NOTES.matched : 0)), sub: 'فاتورة اتطابقت باسم مندوب · ' + (REP_NOTES ? REP_NOTES.unmatched : 0) + ' غير محدد' }
@@ -3614,6 +3626,43 @@
       return a + (String(v.kind) === 'saleback' ? -(num(v.total) || 0) : dr) - cr;
     }, 0);
     return Math.round((Number(base) + delta) * 100) / 100;
+  }
+  /* الدفعات والمرتجعات: حساباتي بيجمعهم في تقرير واحد — إحنا بنفصلهم ونعرض المجموع جنبهم. */
+  function paySplit() {
+    var d = D() || {};
+    var paid = 0, paidCount = 0;
+    var paySrc = (d.sourcePayments && d.sourcePayments.length) ? d.sourcePayments
+      : ((d.allPayments && d.allPayments.length) ? d.allPayments : (d.payments || []).concat(d.futurePayments || []));
+    paySrc.forEach(function (p) {
+      var a = num(p && p.amount);
+      if (a !== null && a > 0) { paid += a; paidCount++; }
+    });
+    var rets = 0, retsCount = 0;
+    var src = (d.sourceInvoices && d.sourceInvoices.length) ? d.sourceInvoices : invoices();
+    (src || []).forEach(function (v) {
+      if (String(v && v.kind) !== 'saleback') return;
+      rets += Math.abs(num(v.total) || 0); retsCount++;
+    });
+    paid = Math.round(paid * 100) / 100; rets = Math.round(rets * 100) / 100;
+    return { paid: paid, rets: rets, total: Math.round((paid + rets) * 100) / 100, paidCount: paidCount, retsCount: retsCount };
+  }
+  function custNameOf(code) {
+    var d = D() || {}, k = normCode(code), nm = '';
+    (d.customers || []).forEach(function (c) { if (!nm && normCode(c.code) === k) nm = String(c.name || ''); });
+    (d.suppliers || []).forEach(function (c) { if (!nm && normCode(c.code) === k) nm = String(c.name || ''); });
+    return nm;
+  }
+  /* مجموع المرتجعات لطرف واحد — من إجمالي المستند (المرتجع مالهوش مدين، قيمته في الدائن/الإجمالي). */
+  function partyRetSum(code) {
+    var k = normCode(code), d = D() || {}, sum = 0;
+    var src = (d.sourceInvoices && d.sourceInvoices.length) ? d.sourceInvoices : invoices();
+    (src || []).forEach(function (v) {
+      var kd = String((v && v.kind) || '');
+      if (kd !== 'saleback' && kd !== 'purchaseback') return;
+      if (normCode(v.customer_code) !== k && normCode(v.supplier_code) !== k) return;
+      sum += Math.abs(num(v.total) || 0);
+    });
+    return Math.round(sum * 100) / 100;
   }
   function custMoves(code) {
     var k = normCode(code);
@@ -4205,7 +4254,7 @@
       { key: 'buy', name: 'فواتير الشراء', rows: buy, zeroOk: false },
       { key: 'returns', name: 'فواتير المرتجعات', rows: rets, zeroOk: true },
       { key: 'lines', name: 'سطور الفواتير', rows: lines, zeroOk: false },
-      { key: 'payments', name: 'الدفعات', rows: (d.allPayments || d.payments || []).length, zeroOk: false },
+      { key: 'payments', name: 'الدفعات', rows: (d.sourcePayments && d.sourcePayments.length) ? d.sourcePayments.length : ((d.allPayments || d.payments || []).length + (d.futurePayments || []).length), zeroOk: false },
       /* جدول المناديب بييجي من .bak بس — على مسار JSON غيابه طبيعي، مش تحذير */
       { key: 'employees', name: 'المناديب', rows: (d.employees || []).length, zeroOk: !(d.ext && (d.ext.totalTables || d.ext.employees)) },
       { key: 'expenses', name: 'المصروفات', rows: (d.expenses || []).length, zeroOk: true },
@@ -4270,6 +4319,26 @@
           '<span class="tag ' + (path.isBak ? 'tag-ok' : 'tag-mute') + '">المسار: ' + esc(path.kind) + '</span>' +
           '<span class="tag tag-mute">آخر يوم: ' + esc(String((d.meta && (d.meta.day || d.meta.period_to)) || '—').slice(0, 10)) + '</span>' +
         '</div>' + verdict +
+        (function () {
+          var fut = (d.futureInvoices || []);
+          if (!fut.length) return '<div class="hint" style="margin-top:6px">مستندات بتاريخ بعد آخر يوم في النسخة: 0</div>';
+          var by = {}, ord = [];
+          fut.forEach(function (v) {
+            var c = normCode(v.customer_code);
+            if (!by[c]) { by[c] = { n: [], t: 0 }; ord.push(c); }
+            by[c].n.push(String(v.number || ''));
+            by[c].t += Math.abs(num(v.total) || 0);
+          });
+          var parts = ord.map(function (c) {
+            var nm = custNameOf(c) || String((fut.filter(function (v) { return normCode(v.customer_code) === c; })[0] || {}).customer_name || '');
+            return nm + ' ' + c;
+          });
+          var tot = Math.round(ord.reduce(function (a, c) { return a + by[c].t; }, 0) * 100) / 100;
+          var nums = ord.map(function (c) { return by[c].n.join(' · '); }).join(' · ');
+          return '<div class="hint" style="white-space:normal;margin-top:6px;font-weight:700">مستندات بتاريخ بعد آخر يوم في النسخة: ' + fut.length +
+            ' (' + esc(nums) + ' — ' + esc(parts.join(' · ')) + ' — ' + money(tot) + ')</div>' +
+            '<div class="hint" style="white-space:normal">المستندات دي داخلة في الأرصدة والحركة (مفيش cutoff خفي) — بتظهر هنا بس للعلم.</div>';
+        })() +
       '</div>' +
       '<table class="hsx-tbl"><thead><tr><th>الجدول</th><th>عدد الصفوف</th><th>الحالة</th></tr></thead><tbody>' + body + '</tbody></table>' +
       (warn.length ? '<div class="hint">' + warn.map(function (r) { return r.name; }).join(' · ') + ' فاضية — طبيعي لو مش مستخدمة في حساباتي.</div>' : '') +
