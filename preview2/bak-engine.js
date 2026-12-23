@@ -303,7 +303,10 @@
          مجموعة أرقام الرؤوس الحقيقية (إثبات، مش تخمين). */
       ints: [intAt(0), intAt(4), intAt(8), intAt(12), intAt(16), intAt(20), intAt(24), intAt(28)],
       line_id: intAt(0), number_int: intAt(4), store_cod: intAt(8), supplier_cod: intAt(12),
-      customer_cod: intAt(16), delegate_cod: intAt(20), item_cod: intAt(24), branch_cod: intAt(28),
+      /* كود الصنف عند 20 (مثبت على سطر 18565: ints[5] = 230 واسمه «فراخ 1500/1600»
+         في الكتالوج) — و24 بيطلع 1 ثابت في الملف ده. لو نسخة تانية إزاحتها غير
+         كده، مُختار الإزاحة بالداتا (bestIx) بيصحّحها بعدين. */
+      customer_cod: intAt(16), delegate_cod: intAt(24), item_cod: intAt(20), branch_cod: intAt(28),
       number: intAt(4) != null ? String(intAt(4)) : '',
       number_valid: (function () { var n0 = intAt(4); return n0 != null && n0 > 0 && n0 < 10000000; })(),
       date: pv(dateIx), invoice_type: pv(typeIx), sale_type: '',
@@ -2417,9 +2420,14 @@
       if (!it || it.code == null) return;
       var c = String(it.code).trim(); if (!c) return;
       __catCodes.add(c);
-      /* الكود «0» مش كود صنف — ده سلوت مقروء غلط في جدول الأصناف. مبنطابقش عليه
-         بالاسم، وإلا سطور الصنف تتحوّل لكود 0 وتاخد تكلفة مش بتاعتها. */
-      var nm = __normName(it.name); if (nm && c !== '0' && !__catByName.has(nm)) __catByName.set(nm, c);
+      /* مطابقة الاسم بتتحسب للكتالوج كله بما فيه الصنف اللي كوده مقروء «0»
+         (زي «فراخ 1500/1600»). لو الاسم اتكرر أكتر من مرة بنعلّمه مش مؤكد
+         ومش بنستخدمه — الإثبات لازم يكون واحد لواحد. */
+      var nm = __normName(it.name);
+      if (nm) {
+        if (!__catByName.has(nm)) __catByName.set(nm, c);
+        else if (__catByName.get(nm) !== c) __catByName.set(nm, '');
+      }
     });
     report.lines_code_by_name = 0;
     /* نفس التصحيح على سطور الفواتير اللي محرك التكلفة بيقراها (ex.invoice_lines):
@@ -2477,12 +2485,14 @@
           var c = code(r.item_code);
           if (__catCodes.has(String(c))) return;
           var bn = __catByName.get(__normName(r.item_name));
-          if (bn) { r.item_code = bn; byName++; } else { missed++; }
+          /* كود السطر بيفضل زي ما هو (الهوية ما تتغيّرش)، والتكلفة بتتطابق بالاسم
+             لما الاسم يطابق صنف واحد بس — عشان الرقم يتحسب والإثبات يتسجل. */
+          if (bn) { r.cost_code = bn; byName++; } else { missed++; }
         });
       });
       report.lines_rotation_fixed = (report.lines_rotation_fixed || 0) + rotated;
       report.lines_code_by_offset = byOffset;
-      report.lines_code_fixed_by_name = byName;
+      report.lines_cost_by_name = byName;
       report.lines_code_unresolved = missed;
       report.lines_code_seen = seen;
     })();
