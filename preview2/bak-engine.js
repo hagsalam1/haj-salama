@@ -1022,7 +1022,7 @@
         const saleSeen = new Set(), buySeen = new Set();
         for (const r of invoiceLines) {
           if (!(Number.isFinite(r.qty) && Number.isFinite(r.price))) continue;
-          const row = { number: r.num, date: r.date, item_code: r.item_code, item_name: r.item_name, unit: r.unit, party_code: r.party_code, qty: Math.round(r.qty * 1000) / 1000, price: Math.round(r.price * 100) / 100, total: Number.isFinite(r.total) ? Math.round(r.total * 100) / 100 : null, qty_base: Number.isFinite(r.qty_base) ? Math.round(r.qty_base * 1000) / 1000 : null, supplier_code: r.supplier_code, customer_code: r.customer_code, statement: r.type_raw || '' };
+          const row = { ints: r.ints, number: r.num, date: r.date, item_code: r.item_code, item_name: r.item_name, unit: r.unit, party_code: r.party_code, qty: Math.round(r.qty * 1000) / 1000, price: Math.round(r.price * 100) / 100, total: Number.isFinite(r.total) ? Math.round(r.total * 100) / 100 : null, qty_base: Number.isFinite(r.qty_base) ? Math.round(r.qty_base * 1000) / 1000 : null, supplier_code: r.supplier_code, customer_code: r.customer_code, statement: r.type_raw || '' };
           if (r.kind === 'opening') { lineOut.opening.push(row); continue; }
           if (r.kind === 'buy') { lineOut.buy.push(row); buySeen.add(String(r.num)); continue; }
           if (r.kind === 'sale') { lineOut.sale.push(row); saleSeen.add(String(r.num)); continue; }
@@ -2386,18 +2386,50 @@
        لو كود الصنف مش في الكتالوج بنستبدله بكود الصنف اللي اسمه مطابق بالحرف. */
     (function fixLineCodes() {
       if (!__catCodes.size) return;
-      var fixed = 0, missed = 0, seen = 0;
+      /* إزاحة كود الصنف في السطر مش ثابتة بين النسخ: في نسخة 21-12 الكود عند
+         int#6، وفي 09-12 عند int#5. بنختار الإزاحة بالأرقام مش بالتخمين:
+         بنعدّ في كل إزاحة كام سطر قيمته موجودة في الكتالوج وكام واحد اسمه
+         مطابق لاسم الصنف في الكتالوج، وناخد الأعلى — والنتيجة بتتسجل في التشخيص. */
+      var cands = [5, 6, 3, 4];
+      var score = {};
+      var sample = (L.sale || []).slice(0, 4000);
+      cands.forEach(function (ix) {
+        var t = { seen: 0, inCat: 0, nameHit: 0 };
+        sample.forEach(function (r) {
+          if (!r || !r.ints) return;
+          var v = r.ints[ix]; if (v == null) return;
+          t.seen++;
+          var k = String(v).trim();
+          if (!__catCodes.has(k)) return;
+          t.inCat++;
+          if (__catByName.get(__normName(r.item_name)) === k) t.nameHit++;
+        });
+        score[ix] = t;
+      });
+      var bestIx = null, bestHit = 0;
+      Object.keys(score).forEach(function (ix) {
+        var t = score[ix];
+        if (t.inCat > bestHit) { bestHit = t.inCat; bestIx = Number(ix); }
+      });
+      report.line_code_offset = bestIx;
+      report.line_code_scores = score;
+      var byOffset = 0, byName = 0, missed = 0, seen = 0;
       ['sale', 'buy', 'returns'].forEach(function (k) {
         (L[k] || []).forEach(function (r) {
           if (!r) return;
           seen++;
+          if (bestIx != null && r.ints) {
+            var v = r.ints[bestIx];
+            if (v != null && __catCodes.has(String(v).trim())) { r.item_code = String(v).trim(); byOffset++; return; }
+          }
           var c = code(r.item_code);
           if (__catCodes.has(String(c))) return;
-          var byName = __catByName.get(__normName(r.item_name));
-          if (byName) { r.item_code = byName; fixed++; } else { missed++; }
+          var bn = __catByName.get(__normName(r.item_name));
+          if (bn) { r.item_code = bn; byName++; } else { missed++; }
         });
       });
-      report.lines_code_fixed_by_name = fixed;
+      report.lines_code_by_offset = byOffset;
+      report.lines_code_fixed_by_name = byName;
       report.lines_code_unresolved = missed;
       report.lines_code_seen = seen;
     })();
@@ -2407,11 +2439,20 @@
         if (!r) return;
         var num = code(r.num != null ? r.num : r.number);
         var dt = String(r.date || '');
-        var head = byKey.get(kind + '|' + num + '|' + dt) || (kindAlt ? byKey.get(kindAlt + '|' + num + '|' + dt) : null);
+        /* نوع السطر من عموده هو (statement)، مش من اسم القائمة اللي جاي فيها:
+           سطور مرتجع الشراء بتوصل في قائمة المشتريات وعمودها «buyback»، فرأسها
+           اسمه purchaseback — من غير كده كلها بتتحسب «غير مطابق». */
+        var ownKind = null;
+        if (r.statement === 'buyback') ownKind = 'purchaseback';
+        else if (r.statement === 'saleback') ownKind = 'saleback';
+        var k = ownKind || kind;
+        var kAlt = ownKind ? (ownKind === 'purchaseback' ? 'purchase' : null) : kindAlt;
+        var bk2 = report.lines_by_kind[k] || (report.lines_by_kind[k] = { ok: 0, unmatched: 0, value: 0 });
+        var head = byKey.get(k + '|' + num + '|' + dt) || (kAlt ? byKey.get(kAlt + '|' + num + '|' + dt) : null);
         if (!head) {
           /* احتياطي: نفس النوع والرقم — لو رأس واحد بس يبقى هو، لو أكتر من رأس
              بنختار اللي تاريخه أقرب ومش بنخمّن لو مفيش تطابق. */
-          var cands = (byNum.get(kind + '|' + num) || []).concat(kindAlt ? (byNum.get(kindAlt + '|' + num) || []) : []);
+          var cands = (byNum.get(k + '|' + num) || []).concat(kAlt ? (byNum.get(kAlt + '|' + num) || []) : []);
           if (cands.length === 1) head = cands[0];
           else if (cands.length > 1 && dt) {
             var same = cands.filter(function (c) { return String(c.date || '') === dt; });
@@ -2428,7 +2469,7 @@
           qty: n(r.qty), price: n(r.price), total: n(r.total)
         };
         if (head) {
-          head.lines.push(line); report.lines++; bk.ok++;
+          head.lines.push(line); report.lines++; bk2.ok++;
           /* toRaw بينادي attach(L.buy, 'purchase') — لازم نقبل النوعين. */
           if ((kind === 'buy' || kind === 'purchase') && !report.lines_buy_sample) {
             report.lines_buy_sample = { number: num, date: dt, total: n(r.total) || 0, item: String(r.item_code || '') };
@@ -2438,7 +2479,7 @@
           report.lines_unmatched++;
           var __v = (n(r.total) || (n(r.qty) || 0) * (n(r.price) || 0));
           report.lines_unmatched_value = Math.round((report.lines_unmatched_value + __v) * 100) / 100;
-          bk.unmatched++; bk.value = Math.round((bk.value + __v) * 100) / 100;
+          bk2.unmatched++; bk2.value = Math.round((bk2.value + __v) * 100) / 100;
           if (report.lines_examples.length < 10) report.lines_examples.push({ number: num, kind: kind, date: dt, total: __v, reason: 'مفيش رأس للفاتورة (غالبًا محذوفة)' });
         }
       });
