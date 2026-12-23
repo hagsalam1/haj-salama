@@ -3322,6 +3322,21 @@
         b.onclick = function () { focusGo(v.key); };
         side.appendChild(b);
       });
+      /* على الشاشات الكبيرة الشريط الجانبي هو المدخل — لازم «المزيد» يبقى فيه كمان. */
+      var smore = document.createElement('button');
+      smore.type = 'button';
+      smore.className = 'snav-btn';
+      smore.id = 'hsxSideMore';
+      smore.textContent = 'المزيد من الشاشات';
+      smore.onclick = function () {
+        try {
+          var sh = document.getElementById('moreSheet'), bd = document.getElementById('moreBackdrop');
+          if (sh) sh.hidden = false;
+          if (bd) bd.hidden = false;
+          watchMoreGrid();
+        } catch (e) {}
+      };
+      side.appendChild(smore);
     }
     /* شريط الموبايل السفلي: التلاتة بس */
     var bot = $('bottomNav');
