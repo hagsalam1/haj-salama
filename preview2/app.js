@@ -805,6 +805,54 @@
   }
 
   /* 5. المخازن */
+  /* ===== تحليل الأصناف: أكثر مبيعًا/ربحًا · الخاسر · الراكد · الناقص ===== */
+  function renderItemsAnalytics(s) {
+    var mode = state.itemsMode || 'qty';
+    var days = Number(state.staleDays) || 180;
+    var a = null;
+    try { a = window.HSBI_ITEMS.analyze({ staleDays: days }); } catch (e) { a = null; }
+    if (!a) return '<div class="note note-warn">تحليل الأصناف محتاج سطور فواتير في النسخة.</div>';
+    var prof = null;
+    try { prof = window.HSBI_NET_PROFIT.calc(); } catch (e) { prof = null; }
+    var tabs = [
+      ['qty', 'أكثر مبيعًا (كمية)'], ['value', 'أكثر مبيعًا (قيمة)'], ['profit', 'أكثر ربحًا'],
+      ['loss', 'خاسر'], ['stale', 'الراكد'], ['zero', 'الناقص/المنتهي']
+    ];
+    function row(o, val, sub) {
+      return '<div class="item-row"><div class="item-main"><div class="item-title">' + esc(o.code) + ' ' + esc(o.name) + '</div>' +
+        '<div class="item-sub">' + sub + '</div></div>' +
+        '<div class="item-val">' + val + '</div></div>';
+    }
+    var list = '';
+    if (mode === 'qty') list = a.topQty.map(function (o) { return row(o, num(o.qty) + ' <small>' + esc(o.unit) + '</small>', 'قيمة ' + money(o.value)); }).join('');
+    else if (mode === 'value') list = a.topValue.map(function (o) { return row(o, money(o.value), num(o.qty) + ' ' + esc(o.unit) + ' · ربح ' + money(o.profit)); }).join('');
+    else if (mode === 'profit') list = a.topProfit.map(function (o) { return row(o, money(o.profit), 'قيمة ' + money(o.value) + ' · تكلفة ' + money(o.cost)); }).join('');
+    else if (mode === 'loss') list = a.losers.map(function (o) { return row(o, '<span class="c-bad">' + money(o.profit) + '</span>', 'قيمة ' + money(o.value) + ' · تكلفة ' + money(o.cost)); }).join('');
+    else if (mode === 'stale') list = a.stagnant.slice(0, 60).map(function (o) { return row(o, num(o.qty) + ' <small>' + esc(o.unit) + '</small>', (o.lastSale ? ('آخر بيع ' + esc(o.lastSale) + (o.days != null ? (' · ' + o.days + ' يوم') : '')) : 'مفيش بيع مسجّل')); }).join('');
+    else if (mode === 'zero') list = a.zeroStock.slice(0, 60).map(function (o) { return row(o, '0 <small>' + esc(o.unit) + '</small>', o.soldQty > 0 ? ('كان بيتباع — إجمالي مبيعات ' + num(o.soldQty)) : 'مبيعش قبل كده'); }).join('');
+
+    /* مطابقة مفسّرة: فرق المبيعات (فواتير − سطور) + فرق التكلفة. ممنوع رقمين
+       متعارضين على نفس الشاشة من غير سبب مكتوب. */
+    var dS = (prof && prof.net != null) ? Math.round((prof.net - a.salesValue) * 100) / 100 : null;
+    var dC = (prof && prof.cost != null) ? Math.round((prof.cost - a.cost) * 100) / 100 : null;
+    var diff = (prof && prof.gross != null) ? Math.round((a.profit - prof.gross) * 100) / 100 : null;
+    return '<div class="strip">' +
+        '<div class="strip-item"><span>مبيعات السطور</span><b>' + money(a.salesValue) + '</b></div>' +
+        '<div class="strip-item"><span>التكلفة</span><b>' + money(a.cost) + '</b></div>' +
+        '<div class="strip-item"><span>الربح</span><b class="' + (a.profit >= 0 ? 'c-ok' : 'c-bad') + '">' + money(a.profit) + '</b></div>' +
+        '<div class="strip-item"><span>الهامش</span><b>' + (a.margin == null ? 'غير متاح' : a.margin + '%') + '</b></div>' +
+      '</div>' +
+      '<div class="item-sub" style="white-space:normal">' + num(a.soldCount, 'count') + ' صنف اتباع من ' + num(a.items, 'count') + ' · ' + num(a.neverSold, 'count') + ' مبيعش خالص · ' + num(a.notInCatalog, 'count') + ' كود مش في الكتالوج · ' + num(a.lines, 'count') + ' سطر</div>' +
+      '<div class="item-sub" style="white-space:normal;color:' + (diff && Math.abs(diff) > 0.5 ? '#b45309' : '#475569') + '">' +
+        'مطابقة مع كارت الربح: ربح الأصناف ' + money(a.profit) + ' · ربح الكارت ' + money(prof ? prof.gross : null) +
+        (diff == null ? ' · غير متاح' : (Math.abs(diff) <= 0.5 ? ' · مطابق' :
+          ' · الفرق ' + money(diff) + ' = فرق مبيعات (فواتير − سطور) ' + money(dS) + ' − فرق تكلفة ' + money(dC) + ' · سطور من غير تكلفة كتالوج: ' + num(a.noCostLines, 'count'))) +
+      '</div>' +
+      '<div class="chips">' + tabs.map(function (t) { return '<button type="button" class="chip' + (mode === t[0] ? ' active' : '') + '" data-ia="' + t[0] + '">' + t[1] + (t[0] === 'loss' ? ' (' + a.losers.length + ')' : (t[0] === 'stale' ? ' (' + a.stagnantCount + ')' : (t[0] === 'zero' ? ' (' + a.zeroStock.length + ')' : ''))) + '</button>'; }).join('') + '</div>' +
+      (mode === 'stale' ? '<div class="search" style="display:flex;gap:8px;align-items:center"><label for="itemsStaleDays" style="font-size:12px">مدة الركود (يوم)</label><input type="number" id="itemsStaleDays" value="' + days + '" min="30" step="30" style="max-width:110px"></div>' : '') +
+      (list ? '<div class="list">' + list + '</div>' : '<div class="empty">مفيش صفوف في القسم ده على النسخة الحالية.</div>');
+  }
+
   function renderInventory(s) {
     var el = $('view-inventory');
     var wh = s.wh && s.wh.ok ? s.wh : { missing: [], neg: [], stale: [], rest: [] };
@@ -813,6 +861,14 @@
     var src = flt === 'missing' ? wh.missing : (flt === 'neg' ? wh.neg : (flt === 'stale' ? wh.stale : [].concat(wh.neg, wh.missing, wh.rest)));
     var rows = (src || []).filter(function (r) { return !q || matchQ(q, [r.name, r.code]); });
 
+    if (flt === 'ana') {
+      el.innerHTML = renderItemsAnalytics(s);
+      Array.prototype.forEach.call(el.querySelectorAll('[data-if]'), function (b) { b.onclick = function () { state.invFilter = b.dataset.if; renderInventory(snap()); }; });
+      Array.prototype.forEach.call(el.querySelectorAll('[data-ia]'), function (b) { b.onclick = function () { state.itemsMode = b.dataset.ia; renderInventory(snap()); }; });
+      var sd0 = $('itemsStaleDays');
+      if (sd0) sd0.onchange = function () { state.staleDays = Number(sd0.value) || 180; renderInventory(snap()); };
+      return;
+    }
     el.innerHTML =
       (function () {
         var v = (s.D && s.D.inventory && s.D.inventory.valuation) || null;
@@ -861,6 +917,7 @@
         '<button type="button" class="chip' + (flt === 'missing' ? ' active' : '') + '" data-if="missing">الناقص</button>' +
         '<button type="button" class="chip' + (flt === 'neg' ? ' active' : '') + '" data-if="neg">سالب</button>' +
         '<button type="button" class="chip' + (flt === 'stale' ? ' active' : '') + '" data-if="stale">الراكد</button>' +
+        '<button type="button" class="chip' + (flt === 'ana' ? ' active' : '') + '" data-if="ana">تحليل الأصناف</button>' +
       '</div>' +
       (rows.length ? '<div class="list">' + rows.slice(0, 50).map(function (r) {
         var tag = r.qty < 0 ? '<span class="tag tag-bad">سالب</span>' : ((r.qty === 0 || (r.limit != null && r.qty < r.limit)) ? '<span class="tag tag-warn">ناقص</span>' : '<span class="tag tag-ok">متاح</span>');
@@ -874,6 +931,9 @@
     var qEl = $('invQ');
     if (qEl) qEl.oninput = debounced('inv', function () { state.invQ = qEl.value; renderInventory(snap()); var n = $('invQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250);
     Array.prototype.forEach.call(el.querySelectorAll('[data-if]'), function (b) { b.onclick = function () { state.invFilter = b.dataset.if; renderInventory(snap()); }; });
+    Array.prototype.forEach.call(el.querySelectorAll('[data-ia]'), function (b) { b.onclick = function () { state.itemsMode = b.dataset.ia; renderInventory(snap()); }; });
+    var sd = $('itemsStaleDays');
+    if (sd) sd.onchange = function () { state.staleDays = Number(sd.value) || 180; renderInventory(snap()); };
     var mlBtn = $('hsxMissingLines');
     if (mlBtn) mlBtn.onclick = function () {
       var cv2 = s.D && s.D.meta && s.D.meta.line_coverage;
@@ -945,6 +1005,14 @@
           if (un != null) {
             out += '<div class="ledger-row"><span>سطور مش لاقية رأسها</span><b class="' + (Number(un) > 0 ? 'c-warn' : 'c-ok') + '">' + num(un, 'count') + '</b></div>' +
               '<div class="ledger-row"><span>قيمة السطور غير المطابقة</span><b>' + money(unv) + '</b></div>';
+            if (audit && audit.byKind && Number(un) > 0) {
+              var lbl0 = { sale: 'بيع', buy: 'شراء', saleback: 'مرتجع بيع', purchaseback: 'مرتجع شراء' };
+              var parts0 = Object.keys(audit.byKind).map(function (k) {
+                var o = audit.byKind[k] || {};
+                return (o.unmatched ? (esc(lbl0[k] || k) + ': ' + num(o.unmatched, 'count') + ' سطر · ' + money(o.value || 0)) : '');
+              }).filter(Boolean);
+              if (parts0.length) out += '<div class="item-sub" style="white-space:normal;color:#b45309">التفصيل — ' + parts0.join(' · ') + ' · السبب: مفيش رأس للفاتورة (غالبًا فاتورة محذوفة من البرنامج).</div>';
+            }
           } else {
             /* شبكة أمان: رقم بدل رسالة — المربوط − المعروف من التقرير مش متاح،
                فبنقول صريح إنه محسوب من عدد سطور الملف المقروءة. */
@@ -971,6 +1039,7 @@
           } else if (s.meta.tables_found) { tf = s.meta.tables_found; }
           var fp = s.meta.schema_fingerprint || (function () {
             var str = Object.keys(tf).sort().map(function (k) { return k + ':' + tf[k]; }).join('|');
+            /* نفس قاعدة السيرفر: أسماء الجداول وأعداد صفوفها مرتبة. */
             var h = 0x811c9dc5;
             for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = (h * 0x01000193) >>> 0; }
             return ('00000000' + h.toString(16)).slice(-8);
