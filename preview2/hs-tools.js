@@ -156,8 +156,14 @@
       part = list.filter(function (c) { return normAr(c.name).indexOf(qNoLam) !== -1; });
     }
     if (part.length === 1) return part[0];
-    if (!part.length) return null;
-    return { ambiguous: part.slice(0, 10).map(function (c) { return { code: code(c.code), name: String(c.name || ''), balance: customerCurrentBalance(c) }; }) };
+    if (part.length > 1) return { ambiguous: part.slice(0, 10).map(function (c) { return { code: code(c.code), name: String(c.name || ''), balance: customerCurrentBalance(c) }; }) };
+    /* مفيش مطابقة نصية: مطابقة ضبابية عربية (fuzzball). أي شك = سؤال، مش اختيار. */
+    var fz = root.HSXNAME && root.HSXNAME.resolve ? root.HSXNAME.resolve(raw, list) : null;
+    if (fz && fz.status === 'ok') return fz.row;
+    if (fz && fz.status === 'ask' && fz.candidates && fz.candidates.length) {
+      return { ambiguous: fz.candidates.slice(0, 10).map(function (c) { return { code: code(c.row.code), name: String(c.row.name || ''), balance: customerCurrentBalance(c.row) }; }) };
+    }
+    return null;
   }
   function findSupplier(q) {
     var raw = String(q == null ? '' : q).trim();
@@ -176,7 +182,13 @@
       part = list.filter(function (x) { return normAr(x.name).indexOf(qNoLamS) !== -1; });
     }
     if (part.length === 1) return part[0];
-    return part.length ? { ambiguous: part.slice(0, 10).map(function (x) { return { code: code(x.code), name: String(x.name || ''), balance: num(x.balance) }; }) } : null;
+    if (part.length > 1) return { ambiguous: part.slice(0, 10).map(function (x) { return { code: code(x.code), name: String(x.name || ''), balance: num(x.balance) }; }) };
+    var fzs = root.HSXNAME && root.HSXNAME.resolve ? root.HSXNAME.resolve(raw, list) : null;
+    if (fzs && fzs.status === 'ok') return fzs.row;
+    if (fzs && fzs.status === 'ask' && fzs.candidates && fzs.candidates.length) {
+      return { ambiguous: fzs.candidates.slice(0, 10).map(function (c) { return { code: code(c.row.code), name: String(c.row.name || ''), balance: num(c.row.balance) }; }) };
+    }
+    return null;
   }
 
   /* ---------- جميع العملاء مع التصنيف المحاسبي الكامل ---------- */
