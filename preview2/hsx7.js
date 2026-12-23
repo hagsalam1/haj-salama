@@ -2142,13 +2142,83 @@
     if (mk) mk.onclick = function () { try { root.HSX_NOTES.markAllRead(); } catch (e) {} showMessages(); };
     current = 'messages'; reapply();
   }
-  function showLogin() {
-    emptyScreen('login', 'view-login-x', 'سجل الدخول', 'عمليات الدخول على المنصة',
-      'سجل الدخول كان بيتسجل على النسخة السحابية. النسخة المحلية مفيش فيها تسجيل دخول.',
-      ['مفيش أي عملية دخول مسجّلة على الجهاز.',
-       'النسخة دي بتفتح من غير حساب، ومفيش كلمة سر ولا بريد إلكتروني.',
-       'لو المنصة رجعت للسحابة، السجل هيرجع زي الأول.']);
+  /* ===== سجل الدخول (محلي — منفصل تمامًا عن بيانات العملاء والفواتير) =====
+     بيتحفظ في localStorage تحت مفتاح خاص، فرفع نسخة .bak جديدة مش بيمسحه. */
+  var LOGIN_KEY = 'hsx-login-log-v1';
+  var LOGIN_MAX = 800;
+  function loginLogRead() {
+    try { var a = JSON.parse(localStorage.getItem(LOGIN_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
   }
+  function loginLogWrite(arr) {
+    try { localStorage.setItem(LOGIN_KEY, JSON.stringify(arr.slice(0, LOGIN_MAX))); return true; } catch (e) { return false; }
+  }
+  function deviceLabel() {
+    var ua = String((root.navigator && root.navigator.userAgent) || '');
+    var os = /Android/i.test(ua) ? 'أندرويد' : (/iPhone|iPad|iPod/i.test(ua) ? 'آيفون/آيباد' : (/Windows/i.test(ua) ? 'ويندوز' : (/Mac OS X/i.test(ua) ? 'ماك' : (/Linux/i.test(ua) ? 'لينكس' : 'جهاز تاني'))));
+    var br = /Edg\//i.test(ua) ? 'Edge' : (/OPR\/|Opera/i.test(ua) ? 'Opera' : (/Chrome\//i.test(ua) ? 'كروم' : (/Firefox\//i.test(ua) ? 'فايرفوكس' : (/Safari\//i.test(ua) ? 'سفاري' : 'متصفح'))));
+    return os + ' · ' + br;
+  }
+  function loginRecord(email, action, note) {
+    var a = loginLogRead();
+    a.unshift({ email: String(email || '—'), action: String(action || 'دخول'), at: new Date().toISOString(), device: deviceLabel(), note: String(note || '') });
+    loginLogWrite(a);
+    try { renderLoginLogIfOpen(); } catch (e) { }
+    return true;
+  }
+  function loginSummary() {
+    var a = loginLogRead(), by = {};
+    a.forEach(function (r) {
+      if (r.action !== 'دخول') return;
+      var o = by[r.email] || (by[r.email] = { email: r.email, count: 0, last: '', device: '' });
+      o.count++;
+      if (!o.last || r.at > o.last) { o.last = r.at; o.device = r.device; }
+    });
+    return Object.keys(by).map(function (k) { return by[k]; }).sort(function (x, y) { return String(y.last).localeCompare(String(x.last)); });
+  }
+  function fmtStamp(iso) {
+    if (!iso) return '—';
+    try {
+      var d = new Date(iso);
+      var p = function (n) { return (n < 10 ? '0' : '') + n; };
+      return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear() + ' · ' + p(d.getHours()) + ':' + p(d.getMinutes());
+    } catch (e) { return String(iso); }
+  }
+  function loginLogHtml() {
+    var a = loginLogRead().slice(0, 60), sum = loginSummary();
+    var sumBody = sum.length ? sum.map(function (o) {
+      return '<div class="ledger-row"><span>' + esc(o.email) + '<br><small style="opacity:.7">' + esc(o.device || '') + '</small></span>' +
+        '<b>' + o.count + ' دخول · آخر ' + esc(fmtStamp(o.last)) + '</b></div>';
+    }).join('') : '<div class="empty">مفيش دخول مسجّل لحد الآن.</div>';
+    var rows = a.length ? a.map(function (r) {
+      var cls = r.action === 'دخول' ? 'c-ok' : (r.action === 'خروج' ? 'c-mute' : 'c-bad');
+      return '<div class="ledger-row"><span>' + esc(r.email) + '<br><small style="opacity:.7">' + esc(r.device) + (r.note ? ' · ' + esc(r.note) : '') + '</small></span>' +
+        '<b class="' + cls + '">' + esc(r.action) + ' · ' + esc(fmtStamp(r.at)) + '</b></div>';
+    }).join('') : '<div class="empty">مفيش أي عملية دخول مسجّلة على الجهاز.</div>';
+    return '<div class="card"><div class="sec-head"><h2>ملخص الحسابات</h2></div>' + sumBody + '</div>' +
+      '<div class="card"><div class="sec-head"><h2>آخر العمليات</h2></div>' + rows +
+      '<div class="hint" style="margin-top:8px">السجل على الجهاز ده بس، ومنفصل عن بيانات العملاء والفواتير — رفع نسخة جديدة مش بيمسحه.</div></div>';
+  }
+  function renderLoginLogIfOpen() {
+    var v = $('view-login-x');
+    if (!v || !v.classList || !v.classList.contains('active')) return;
+    var body = v.querySelector('.hsx-login-body');
+    if (body) body.innerHTML = loginLogHtml();
+  }
+  function showLogin() {
+    var v = ensureView('view-login-x');
+    v.innerHTML = toolbar('سجل الدخول', 'مين دخل · امتى · من أنهي جهاز — للمالك والمدير') +
+      '<div class="chips" style="margin-bottom:10px">' +
+      '<button type="button" class="chip" id="hsxLogRefresh">تحديث</button>' +
+      '<button type="button" class="chip chip-quiet" id="hsxLogClear">مسح السجل</button></div>' +
+      '<div class="hsx-login-body">' + loginLogHtml() + '</div>';
+    var rf = $('hsxLogRefresh'); if (rf) rf.onclick = function () { showLogin(); };
+    var cl = $('hsxLogClear');
+    if (cl) cl.onclick = function () {
+      if (!root.confirm || root.confirm('تمسح سجل الدخول من الجهاز؟')) { loginLogWrite([]); showLogin(); toast('اتمسح سجل الدخول'); }
+    };
+    activate('view-login-x', 'سجل الدخول', 'مين دخل · امتى · من أنهي جهاز');
+  }
+  root.HSX_LOGIN = { record: loginRecord, list: loginLogRead, summary: loginSummary, clear: function () { return loginLogWrite([]); } };
 
   /* ---------- رجوع + حفظ مكان الشاشة ---------- */
   var STORE = 'hsx-ui-state-v1';
