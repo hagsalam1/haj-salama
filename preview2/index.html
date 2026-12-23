@@ -8,6 +8,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="hsx.css">
+<link rel="stylesheet" href="hsx-followup.css?v=1">
 </head>
 <body>
   <div class="shell">
@@ -62,6 +63,7 @@
         <section class="view" id="view-inventory" data-view="inventory"></section>
         <section class="view" id="view-profit" data-view="profit"></section>
         <section class="view" id="view-control" data-view="control"></section>
+        <section class="view" id="view-followup" data-view="followup"></section>
       </main>
     </div>
 
@@ -114,6 +116,7 @@
 </script>
 <script src="test-auth.js" defer>
 </script>
+<script src="vendor/tafqeet-wrapper.js" defer></script>
 <script src="hsx7.js?v=8" defer></script>
   <script>
   if ('serviceWorker' in navigator) {
@@ -147,5 +150,6 @@
     });
   }
   </script>
+<script src="hsx-followup.js?v=1"></script>
 </body>
 </html>
