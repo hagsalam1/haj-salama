@@ -442,10 +442,10 @@
       return 'أكبر 3 عملاء مديونين: ' + top.map(function (c) { return c.name + ' (' + money(c.balance) + ')'; }).join('، ') + '.';
     }
     if (/مورد|علينا|مشتري/.test(txt)) {
+      var st = (window.HSBI_SUPPLIERS && window.HSBI_SUPPLIERS.totals) ? window.HSBI_SUPPLIERS.totals() : null;
       var sups = s.suppliers.filter(function (x) { return x.balance > 0.01; }).sort(function (a, b) { return b.balance - a.balance; });
-      var totalDue = sups.reduce(function (a, x) { return a + x.balance; }, 0);
-      if (!sups.length) return 'مفيش أرصدة مستحقة علينا للموردين حاليًا.';
-      return 'إجمالي المستحق علينا للموردين: ' + money(totalDue) + ' (' + sups.length + ' مورد). الأكبر: ' + sups[0].name + ' (' + money(sups[0].balance) + ').';
+      if (!st || !sups.length) return 'مفيش أرصدة مستحقة علينا للموردين حاليًا.';
+      return 'صافي المستحق للموردين: ' + money(st.net) + ' (' + st.count + ' مورد) · منهم ' + money(st.forUs) + ' لصالحنا عند موردين. الأكبر علينا: ' + sups[0].name + ' (' + money(sups[0].balance) + ').';
     }
     if (/ناقص|مخزن|مخزون|خلص|سالب|راكد/.test(txt)) {
       if (!s.wh || !s.wh.ok) return 'بيانات حركة المخزون غير متاحة في النسخة الحالية.';
@@ -454,7 +454,31 @@
     if (/ربح|مكسب|صافي|تكلف/.test(txt)) {
       if (role === 'rep') return 'بيانات الأرباح والتكاليف متاحة للمالك والمدير فقط.';
       if (!s.profit || s.profit.gross == null) return 'مجمل الربح غير مكتمل حاليًا لعدم توفر سطور تكلفة كافية.';
-      return 'صافي المبيعات: ' + money(s.profit.net) + ' · التكلفة المسجلة: ' + money(s.profit.cost) + ' · مجمل الربح: ' + money(s.profit.gross) + (s.profit.incompleteCost ? ' (غير مكتمل لوجود أصناف بلا تكلفة).' : '.');
+      var tier = s.profit.tier;
+      return 'صافي المبيعات: ' + money(s.profit.net) + ' · التكلفة (كتالوج الأصناف): ' + money(s.profit.cost) + ' · مجمل الربح: ' + money(s.profit.gross) +
+        (tier === 'low' ? ' (غير مكتمل — الرقم مبالغ فيه لأن تكلفة سطور مش محسوبة).' : (tier === 'est' ? ' (تقديري — تكلفة كتالوج الأصناف الحالية).' : ' (بتكلفة كتالوج الأصناف الحالية).')) +
+        (s.profit.cov && s.profit.cov.pct != null ? (' تغطية التكلفة ' + s.profit.cov.pct + '% · ' + (s.profit.cov.unavailable || 0) + ' سطر غير متاح.') : '');
+    }
+    /* ===== أسئلة الأصناف: من نفس دالة التحليل (مصدر واحد) ===== */
+    if (/أكثر.*(مبيع|بييع)|اكتر.*(مبيع|بييع)|مبيعات الأصناف|أعلى مبيع/.test(txt)) {
+      var ia = null; try { ia = window.HSBI_ITEMS.analyze({ staleDays: Number(state.staleDays) || 180 }); } catch (e) { ia = null; }
+      if (!ia) return 'تحليل الأصناف محتاج سطور فواتير في النسخة.';
+      var q3 = ia.topQty.slice(0, 3).map(function (o) { return o.name + ' (' + num(o.qty) + ' ' + o.unit + ')'; }).join(' · ');
+      var v3 = ia.topValue.slice(0, 3).map(function (o) { return o.name + ' (' + money(o.value) + ')'; }).join(' · ');
+      return 'أكثر مبيعًا بالكمية: ' + q3 + '. وبالقيمة: ' + v3 + '. (الكمية بوحدتها — مفيش جمع بين وحدات مختلفة).';
+    }
+    if (/أكثر.*ربح|أعلى ربح|أربح صنف|خاسر|خسارة/.test(txt)) {
+      if (role === 'rep') return 'بيانات الأرباح والتكاليف متاحة للمالك والمدير فقط.';
+      var ip = null; try { ip = window.HSBI_ITEMS.analyze({ staleDays: 180 }); } catch (e) { ip = null; }
+      if (!ip) return 'تحليل الأصناف محتاج سطور فواتير في النسخة.';
+      var p3 = ip.topProfit.slice(0, 3).map(function (o) { return o.name + ' (' + money(o.profit) + ')'; }).join(' · ');
+      var l3 = ip.losers.slice(0, 3).map(function (o) { return o.name + ' (' + money(o.profit) + ')'; }).join(' · ');
+      return 'أكثر ربحًا: ' + p3 + '.' + (ip.losers.length ? (' الخاسر (' + ip.losers.length + ' صنف): ' + l3 + '.') : ' مفيش أصناف خاسرة.');
+    }
+    if (/راكد|بايظ|واقف/.test(txt)) {
+      var ir = null; try { ir = window.HSBI_ITEMS.analyze({ staleDays: Number(state.staleDays) || 180 }); } catch (e) { ir = null; }
+      if (!ir) return 'تحليل الأصناف محتاج سطور فواتير في النسخة.';
+      return 'الراكد (' + ir.staleDays + ' يوم): ' + ir.stagnantCount + ' صنف. أعلى واحد: ' + (ir.stagnant[0] ? (ir.stagnant[0].name + ' (' + num(ir.stagnant[0].qty) + ' ' + ir.stagnant[0].unit + ')') : '—') + '.';
     }
     if (/سعر|أسعار|شراء|بيع/.test(txt)) {
       return 'عندك ' + s.prices.length + ' صنف في «قائمة الأسعار». افتح تبويب «الأسعار» وبدّل بين أسعار البيع وأسعار الشراء مع بحث فوري.';
