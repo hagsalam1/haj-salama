@@ -45,9 +45,14 @@
         if (tot >= 5 && dash / tot > 0.3) problems.push({ kind: 'dash_column', sev: 3, detail: 'عمود «' + hn + '» فيه ' + Math.round((dash / tot) * 100) + '% فاضي/«—» — يا يتشال يا يتقال سببه' });
       });
     });
-    var rows = rootEl.querySelectorAll('table tbody tr').length;
+    var tableRows = rootEl.querySelectorAll('table tbody tr').length;
+    var listRows = rootEl.querySelectorAll('.list > .item-row, .list > .item, .pc-card, .hsx-list > *, [data-hsx-cust], [data-hsx-inv]').length;
+    var rows = Math.max(tableRows, listRows);
+    /* صفر صفوف في شاشة المفروض فيها بيانات = فشل أحمر، مش «سليم».
+       أداة بتعدّي الفاضي على إنه سليم مش هتلاقي خطأ أبدًا. */
     if (opt.expectRows && rows === 0) problems.push({ kind: 'empty_table', sev: 3, detail: 'جدول من غير أي صف' });
-    if (opt.minRows && rows > 0 && rows < opt.minRows) problems.push({ kind: 'few_rows', sev: 2, detail: rows + ' صف بس (متوقع ' + opt.minRows + '+)' });
+    if (opt.minRows && rows === 0) problems.push({ kind: 'empty_screen', sev: 3, detail: 'الشاشة فاضية — مفيش ولا صف (متوقع ' + opt.minRows + '+)' });
+    else if (opt.minRows && rows < opt.minRows) problems.push({ kind: 'few_rows', sev: 2, detail: rows + ' صف بس (متوقع ' + opt.minRows + '+)' });
     var cards = [].slice.call(rootEl.querySelectorAll('.kpi,.stat,.card,.strip-item,.metric')).map(txt).filter(Boolean);
     var zeros = cards.filter(function (c) { return /(^|\s)0(\s|$)/.test(c) && /(عميل|مورد|فاتورة|صنف|رصيد|مبيعات)/.test(c); });
     if (zeros.length) problems.push({ kind: 'zero_card', sev: 1, detail: 'كارت قيمته صفر: ' + zeros.slice(0, 2).join(' | ') });
