@@ -2431,7 +2431,19 @@
       if (fn) fn(); else reapply();
     } catch (e) { try { console.error('rerender', e); } catch (x) {} }
   }
-  try { root.addEventListener('hsbi-local-data', function () { setTimeout(rerenderCurrent, 60); }); } catch (e) {}
+  try {
+    root.addEventListener('hsbi-local-data', function () {
+      /* ممنوع شاشة تفضل على بيانات نسخة قديمة: بنفضّي محتوى أي شاشة مش مفتوحة
+         عشان تترسم من جديد من نفس المصدر أول ما تتفتح. */
+      try {
+        Array.prototype.forEach.call(document.querySelectorAll('section.view'), function (el) {
+          var isCurrent = el.classList.contains('active');
+          if (!isCurrent) { el.innerHTML = ''; }
+        });
+      } catch (e) {}
+      setTimeout(rerenderCurrent, 60);
+    });
+  } catch (e) {}
   function showSuppliers() { current = 'suppliers'; activate('view-suppliers', 'الموردين', 'كل الموردين وأرصدتهم وكشوفهم'); renderSuppliers(); reapply(); }
   function showPrices() { current = 'prices'; activate('view-prices-x', 'قائمة الأسعار', 'أسعار من فواتير البيع والشراء'); renderPrices(); reapply(); }
   function showUpload() { current = 'upload'; renderUpload(); reapply(); }
@@ -3038,7 +3050,9 @@
     }
     var rows = [];
     (d.customers || []).forEach(function (c) {
-      var bal = Number(c.balance_current != null ? c.balance_current : c.balance);
+      /* نفس مصدر شاشة العملاء بالظبط (بما فيه الفواتير المستقبلية) — قبل كده كان
+         بياخد الرصيد من جدول العملاء فالإجمالي كان ناقص 60. */
+      var bal = custBal(c);
       if (!isFinite(bal) || bal <= 0.009) return;
       var list = (byCust[String(c.code == null ? '' : c.code)] || []).slice().sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
       var rem = bal, b30 = 0, b60 = 0, b90 = 0, b99 = 0, noDate = 0;
