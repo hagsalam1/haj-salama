@@ -1,17 +1,18 @@
-/* firebase-config.test.js — إعدادات مشروع الاختبار فقط (haj-salama-erp-test).
-   مشروع الإنتاج ما يتلمسش: الكود بيقرأ من الملف ده لو موجود، ولو مش موجود
-   أو القيم فاضية المنصة بتشتغل محلي زي دلوقتي بالحرف.
-   المصدر: Firebase Console → Project settings → Your apps → Web app (مشروع الاختبار). */
+/* firebase-config.test.js — نسخة النشر على اللينك.
+   نفس مشروع الإنتاج (haj-salama-accounts) اللي المندوبين داخلين بيه، عشان
+   محدش يحتاج يسجّل من جديد. الإعدادات منقولة حرفيًا من index.html القديم.
+   القراءة والدخول شغالين؛ النشر (الكتابة) مقفول في النسخة دي بالكود. */
 window.HSBI_FIREBASE_TEST = {
   enabled: true,
-  label: 'نسخة اختبار',
-  projectId: 'haj-salama-erp-test',
+  label: 'نسخة الإنتاج',
+  projectId: 'haj-salama-accounts',
+  readOnly: true,
   config: {
-    apiKey: 'AIzaSyAt-EfZ3uPv4utBxpESzCv_P1AK4eIcP6w',
-    authDomain: 'haj-salama-erp-test.firebaseapp.com',
-    projectId: 'haj-salama-erp-test',
-    storageBucket: 'haj-salama-erp-test.firebasestorage.app',
-    messagingSenderId: '47249490056',
-    appId: '1:47249490056:web:0ae418ee4d9266dcaa1f3d'
+    apiKey: 'AIzaSyCT9k-dwBJ85S6nnidcxqScwVQND_KyWpA',
+    authDomain: 'haj-salama-accounts.firebaseapp.com',
+    projectId: 'haj-salama-accounts',
+    storageBucket: 'haj-salama-accounts.firebasestorage.app',
+    messagingSenderId: '503430747305',
+    appId: '1:503430747305:web:17fc3bea52bfc09ebe45b8'
   }
 };

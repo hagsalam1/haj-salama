@@ -2615,12 +2615,29 @@
         if (!r) return null;
         var arr = Array.isArray(r) ? r.slice() : [r.id, r.amount != null ? r.amount : r.value, r.date, r.branch];
         var cells = arr.map(function (c) { return String(c == null ? '' : c).trim(); });
-        var amtCell = cells[1] == null ? '' : cells[1];
-        var amt = (!isDate(amtCell) && amtCell !== '') ? n(amtCell.replace(/,/g, '')) : null;
+        /* المبلغ: الخانة التانية الأول (الترتيب المعتاد)، ولو طلعت تاريخ أو فاضية
+           بندوّر على أول خانة رقم مش تاريخ بعد خانة الرقم التسلسلي. كده لو
+           الأعمدة اتعرضت بترتيب مختلف مايتحوّلش المبلغ لتاريخ ولا يتشال السطر. */
+        var numAt = function (i) {
+          var v = cells[i] == null ? '' : cells[i];
+          if (v === '' || isDate(v)) return null;
+          var x = n(v.replace(/,/g, ''));
+          return x == null ? null : x;
+        };
+        var amt = numAt(1), amtIdx = 1;
+        if (amt == null) {
+          for (var ci = 1; ci < cells.length; ci++) { var cand = numAt(ci); if (cand != null) { amt = cand; amtIdx = ci; break; } }
+        }
         if (amt == null) { expSkipped.push({ row: idx + 1, cells: cells.join(' | ') }); return null; }
-        var dateCell = isDate(cells[2]) ? cells[2] : (isDate(amtCell) ? amtCell : '');
-        var branchCell = cells.length > 3 ? cells[cells.length - 1] : '';
-        return { id: code(cells[0]), amount: Math.round(amt * 100) / 100, date: dateCell, branch: isDate(branchCell) ? '' : code(branchCell) };
+        var dateCell = '';
+        for (var di = 0; di < cells.length; di++) { if (di !== amtIdx && isDate(cells[di])) { dateCell = cells[di]; break; } }
+        var branchCell = '';
+        for (var bi = cells.length - 1; bi >= 0; bi--) {
+          if (bi === amtIdx || isDate(cells[bi]) || cells[bi] === '') continue;
+          if (n(cells[bi].replace(/,/g, '')) != null) continue;
+          branchCell = cells[bi]; break;
+        }
+        return { id: code(cells[0]), amount: Math.round(amt * 100) / 100, date: dateCell, branch: code(branchCell) };
       }).filter(Boolean);
     })();
     raw.expenses = expRows;

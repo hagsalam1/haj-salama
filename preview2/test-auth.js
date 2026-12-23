@@ -74,7 +74,7 @@
     if (!box) return;
     var p = user ? await profile() : null;
     box.innerHTML =
-      '<div class="note note-warn" style="margin-bottom:10px">بيئة اختبار — مشروع <b>' + esc(cfg.projectId) + '</b>. أي حساب أو بيانات هنا مالهاش علاقة بالإنتاج.</div>' +
+      '<div class="note note-warn" style="margin-bottom:10px">نسخة الإنتاج — مشروع <b>' + esc(cfg.projectId) + '</b>. الحسابات هنا هي حسابات الإنتاج نفسها، والقراءة بس — النشر مقفول في النسخة دي.</div>' +
       '<div class="card"><div class="sec-head"><h2>الحساب</h2></div><div class="ledger-box">' +
       '<div class="ledger-row"><span>البريد</span><b>' + esc(user ? user.email : 'مش داخل') + '</b></div>' +
       '<div class="ledger-row"><span>حالة الحساب</span><b>' + esc(user ? statusLabel(p) : 'مش داخل — سجّل الدخول أو اعمل حساب') + '</b></div>' +
@@ -387,7 +387,7 @@
     }).join('') || '<div class="ledger-row"><span>مفيش مستخدمين مطابقين</span><b>—</b></div>';
 
     v.innerHTML =
-      '<div class="note note-warn" style="margin-bottom:10px">بيئة اختبار — مشروع ' + esc(cfg.projectId) + '. الأرقام من Firestore بتاع المشروع ده بس.</div>' +
+      '<div class="note note-warn" style="margin-bottom:10px">نسخة الإنتاج — مشروع ' + esc(cfg.projectId) + '. الأرقام من Firestore بتاع المشروع ده بس.</div>' +
       '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>الملخص</h2></div><div class="ledger-box">' +
       '<div class="ledger-row"><span>إجمالي المستخدمين</span><b>' + total + '</b></div>' +
       '<div class="ledger-row"><span>دخلوا فعلًا (مفعّلين)</span><b>' + approved + '</b></div>' +
@@ -487,7 +487,7 @@
           '<button type="button" id="hsxTestIn" style="width:100%;padding:14px;border-radius:12px;border:none;background:linear-gradient(180deg,#22c55e,#16a34a);color:#052e16;font-size:16px;font-weight:800;cursor:pointer;box-shadow:0 8px 22px rgba(34,197,94,.28)">دخول</button>' +
           '<div style="text-align:center;margin-top:14px"><button type="button" id="hsxTestUp" style="background:none;border:none;color:#93c5fd;font-size:13.5px;cursor:pointer;padding:6px">حساب جديد</button></div>' +
           '<div id="hsxTestMsg" style="min-height:18px;margin-top:10px;font-size:12.5px;line-height:1.6;text-align:center;color:#fca5a5"></div>' +
-          '<div style="margin-top:14px;text-align:center;font-size:10.5px;opacity:.38">بيئة اختبار · ' + esc(cfg.projectId) + '</div>' +
+          '<div style="margin-top:14px;text-align:center;font-size:10.5px;opacity:.38">نسخة الإنتاج · ' + esc(cfg.projectId) + '</div>' +
         '</div>' +
       '</div>';
 

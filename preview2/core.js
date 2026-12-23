@@ -1154,7 +1154,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     for(const r of inside){
       if((r.type!=='receipt'&&r.debit==null)||r.credit==null){runningKnown=false;lines.push(Object.assign({},r,{balance:null}));missing++;continue;}
       if(runningKnown)run=round(run+(r.debit||0)-r.credit);
-      lines.push(Object.assign({},r,{balance:runningKnown?run:null}));
+      /* الافتتاحي مجهول ⇒ الرقم محسوب من صفر، فلازم يتعلّم «بدون افتتاحي»
+         عشان مايتبانش كرصيد مؤكد. الحساب نفسه ما بيتغيّرش. */
+      lines.push(Object.assign({},r,{balance:runningKnown?run:null,balancePartial:!!openingUnknown}));
     }
     if(acc.unresolved.length){
       /* الحركات اللي تاريخها ناقص بتفضل في الرصيد (الكارت بيحسبها) — بتتعلّم كتحذير
@@ -1300,6 +1302,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       var out = (r.lines || []).map(function (x) {
         var label = x.opening ? (r.openingUnknown ? 'رصيد أول المدة غير معروف' : 'رصيد أول المدة')
           : (x.derived ? 'رصيد قبل الفترة' : (x.number ? 'فاتورة ' + x.number : (x.type === 'receipt' ? 'تحصيل' : 'حركة')));
+        /* الافتتاحي مجهول: الرصيد الجاري محسوب من صفر، فبيتقال جنبه بالاسم. */
+        if (x.balancePartial && !x.opening) label += ' — بدون افتتاحي';
         return { label: label, opening: !!x.opening, derived: !!x.derived, type: x.type, date: x.date, number: x.number, debit: x.debit, credit: x.credit, balance: x.balance, note: String(x.note || (x.invoice && x.invoice.notes) || '').trim() };
       });
       /* مفيش أي إزاحة: لو رصيد الكشف مش مطابق لرصيد البطاقة، بنرجّع الرقمين
@@ -1689,9 +1693,38 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       m[k] = { code: k, name: x.name, unit: x.unit1 || '—', opening: open, qty: open, min: (x.min == null ? null : Number(x.min)), pack: x.pack, unit1: x.unit1, unit2: x.unit2, buy: 0, sale: 0, ret: 0 };
     });
     var L = e.invoice_lines || {};
-    (L.buy || []).forEach(function (r) { var o = m[String(r.item_code)]; if (o) { var q = num(r.qty_base != null ? r.qty_base : r.qty); o.buy += q; o.qty += q; } });
-    (L.sale || []).forEach(function (r) { var o = m[String(r.item_code)]; if (o) { var q = num(r.qty_base != null ? r.qty_base : r.qty); o.sale += q; o.qty -= q; } });
-    (L.returns || []).forEach(function (r) { var o = m[String(r.item_code)]; if (o) { var q = num(r.qty_base != null ? r.qty_base : r.qty); o.ret += q; o.qty += q; } });
+    /* القرار على مستوى الصنف مش السطر — نفس قاعدة buildMovementStock بالحرف:
+       لو الصنف ظهر بـqty_base في أي سطر، كل سطوره بتتحول للوحدة الأساسية بمعامل
+       التعبئة؛ ولو مفيش qty_base خالص للصنف، بنستخدم الكمية الخام زي ما هي.
+       قبل كده كان القرار لكل سطر لوحده، فسطر شراء بالكرتونة من غير qty_base كان
+       بيدخل «5» مكان «60» ويطلع رصيد سالب. */
+    var packF = {}, unit2 = {}, hasBase = {};
+    var pkArr = Array.isArray(e.item_packing) ? e.item_packing : [];
+    pkArr.forEach(function (p) {
+      if (!p || p.code == null) return;
+      var k = String(p.code), f = Number(p.pack_factor);
+      if (isFinite(f) && f > 0) packF[k] = f;
+      unit2[k] = String(p.unit2 == null ? '' : p.unit2).trim();
+    });
+    ['opening', 'buy', 'sale', 'returns'].forEach(function (g) {
+      (L[g] || []).forEach(function (r) {
+        if (r && r.item_code != null && Number(r.qty_base) > 0) hasBase[String(r.item_code)] = true;
+      });
+    });
+    function lineQty(r) {
+      var k = String(r.item_code);
+      var qb = Number(r.qty_base);
+      if (qb > 0) return qb;
+      var raw = num(r.qty);
+      if (!hasBase[k]) return raw;
+      var f = packF[k] || 0, u = String(r.unit == null ? '' : r.unit).trim();
+      if (f > 0 && u && unit2[k] && u === unit2[k]) return raw * f;
+      if (f > 0 && !u) return raw * f;
+      return raw;
+    }
+    (L.buy || []).forEach(function (r) { var o = m[String(r.item_code)]; if (o) { var q = lineQty(r); o.buy += q; o.qty += q; } });
+    (L.sale || []).forEach(function (r) { var o = m[String(r.item_code)]; if (o) { var q = lineQty(r); o.sale += q; o.qty -= q; } });
+    (L.returns || []).forEach(function (r) { var o = m[String(r.item_code)]; if (o) { var q = lineQty(r); o.ret += q; o.qty += q; } });
     return m;
   }
 
