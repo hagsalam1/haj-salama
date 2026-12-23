@@ -3282,13 +3282,20 @@
   }
   function appendExtraButtons(g) {
     try {
-      if (!g || g.querySelector('[data-hsx-extra]')) return;
+      if (!g) return;
+      /* بنضيف الناقص بس — من غير أي مسح، عشان ما نعملش حلقة مع MutationObserver.
+         ولو الشاشة ليها زرار أصلاً بنسيب زرار app.js (زرار واحد لكل شاشة). */
+      var have = {};
+      Array.prototype.forEach.call(g.children, function (b) { have[String(b.textContent || '').trim()] = 1; });
+      var added = 0;
       EXTRA_VIEWS.forEach(function (v) {
+        var label = String(v.label).trim();
+        if (have[label]) return;
         var b = document.createElement('button');
         b.type = 'button';
         b.className = 'mnav-btn';
         b.dataset.hsxExtra = '1';
-        b.textContent = v.label;
+        b.textContent = label;
         b.onclick = function () {
           try {
             var sh = document.getElementById('moreSheet'), bd = document.getElementById('moreBackdrop');
@@ -3298,8 +3305,11 @@
           } catch (e) { console.error('nav', v.key, e); }
         };
         g.appendChild(b);
+        have[label] = 1;
+        added++;
       });
-    } catch (e) {}
+      return added;
+    } catch (e) { return 0; }
   }
   function applyFocus() {
     if (!FOCUS_VIEWS || !FOCUS_VIEWS.length) return;   /* لسه ما اتعرفتش */
@@ -3371,6 +3381,8 @@
     var g = $('moreGrid');
     if (g) {
       Array.prototype.forEach.call(g.children, function (b) {
+        /* أزرارنا إحنا ممنوع تتخفي — كانت بتتمسح بالـloop ده فكان بيفضل زرار واحد. */
+        if (b.hasAttribute && b.hasAttribute('data-hsx-extra')) return;
         var t = String(b.textContent || '');
         if (/الموردين|قوائم|الأسعار/.test(t)) return;
         b.style.display = 'none';
