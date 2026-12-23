@@ -324,6 +324,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     /* shape() كانت بترمي لو اتنادت من غير داتا (المسار الحيّ بينده قبل التحميل). */
     if(!raw||typeof raw!=='object')raw={};
     const meta=Object.assign({},raw.meta||{}), summary=raw.summary||{};
+    /* تقرير القراءة (.bak) لازم يوصل للداتا اللي بتترسم — الشاشة بتقرا منه. */
+    const rep0=opts.report||raw.report||null;
+    if(rep0){
+      if(meta.lines_unmatched==null&&rep0.lines_unmatched!=null)meta.lines_unmatched=rep0.lines_unmatched;
+      if(meta.lines_unmatched_value==null&&rep0.lines_unmatched_value!=null)meta.lines_unmatched_value=rep0.lines_unmatched_value;
+      if(meta.lines_attached==null&&rep0.lines!=null)meta.lines_attached=rep0.lines;
+      if(meta.lines_by_kind==null&&rep0.lines_by_kind)meta.lines_by_kind=rep0.lines_by_kind;
+      if(meta.tables_found==null&&rep0.tables_found)meta.tables_found=rep0.tables_found;
+      if(meta.schema_fingerprint==null&&rep0.schema_fingerprint)meta.schema_fingerprint=rep0.schema_fingerprint;
+    }
     const source=String(meta.source||summary.source||opts.filename||'');
     const cutoff=iso(meta.day)||iso((source.match(/^\d{4}-\d{2}-\d{2}(?=--|[._ ]|$)/)||[])[0]);
     /* استرجاع الرؤوس اللي المستندات ما وصلتش: المستخرج بيقرا رؤوس البيع والشراء كلها
