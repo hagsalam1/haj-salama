@@ -2348,6 +2348,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
          عمود) أو لما الوحدة مش معروفة في البطاقة. */
       if (u.u2 && u.f && s === u.u2) return { q: q * u.f, how: 'u2×pack' };
       if (u.u1 && s === u.u1) return { q: q, how: 'u1' };
+      /* البطاقة الساكتة (مفيش unit2/pack) ⇒ الكمية الخام. ممنوع ناخد qty_base
+         من سطر فردي ونعمّمه: 392 و194 بطاقتهم وحدة واحدة، والـ×22/×20 على 3
+         سطور عندهم إعداد وحدة مؤقت، مش معامل موثّق. */
+      if (!(u.u2 && u.f)) return { q: q, how: 'بطاقة بلا معامل — خام' };
       var lf = lineFactor[code];
       if (lf && qb > q && Math.abs(qb - q * lf) < 1e-6) return { q: qb, how: 'معامل السطر×' + lf };
       if (qb > 0) return { q: qb, how: 'qty_base' };
