@@ -32,7 +32,8 @@
       { name: 'set_font', description: 'تغيير حجم الخط (scale من 0.85 إلى 1.3).',
         params: { type: 'object', properties: { scale: { type: 'number' } }, required: ['scale'] },
         schema: { scale: { type: 'number', min: 0.85, max: 1.3 } } },
-      { name: 'undo_theme', description: 'يرجّع آخر تغيير في الشكل.', params: { type: 'object', properties: {}, required: [] }, schema: {} }
+      { name: 'undo_theme', description: 'يرجّع آخر تغيير في الشكل.', params: { type: 'object', properties: {}, required: [] }, schema: {} },
+      { name: 'scan_data', description: 'فحص جودة البيانات: فواتير مش مطابقة · من غير أصناف · تواريخ مستقبلية · أرقام مكررة.', params: { type: 'object', properties: {}, required: [] }, schema: {} }
     ];
   }
 
@@ -139,6 +140,12 @@
     set_theme: setTheme,
     set_font: setFont,
     undo_theme: undoTheme,
+    scan_data: function () {
+      var r = root.HSX && root.HSX._anomalyScan ? root.HSX._anomalyScan() : null;
+      if (!r) return { ok: false, kind: 'warn', text: 'محرك الفحص مش متاح.' };
+      var rows = Object.keys(r.byCode || {}).map(function (k) { return [k, r.byCode[k]]; });
+      return { ok: true, tool: 'scanData', value: { rows: rows, count: r.total, summary: r.byCode }, source: 'النسخة المحمّلة', asOf: new Date().toISOString().slice(0, 10), period: null, note: (root.HSXANOMALY && root.HSXANOMALY.headline) ? root.HSXANOMALY.headline(r) : '' };
+    },
     ask_clarification: function (a) { return { ok: false, kind: 'clarify', text: String(a.question || 'حدد المطلوب أكتر.'), question: String(a.question || '') }; }
   };
 
@@ -273,7 +280,34 @@
     if (!AG || !TK) return Promise.resolve(localEngine(q));
     if (!getKey()) return localEngine(q);
     if (!AG._patched) { extraDefs().forEach(function (d) { AG.defs.push(d); }); AG._patched = true; }
+    /* الفلتر الأول (مناطق/مبالغ/فترات) — قبل التوكنة، عشان اسم منطقة زي «ميت رهينة»
+       مايتحوّلش لاسم عميل. */
+    var FLT = root.HSXFILTER, flt = null;
+    try {
+      var meta0 = (root.HSBI_GET_DATA && root.HSBI_GET_DATA().meta) || {};
+      if (FLT && FLT.parse) flt = FLT.parse(q, { ref: meta0.day || meta0.period_to || '' });
+    } catch (e) { flt = null; }
     var tok = TK.tokenize(q, customers());
+    /* لو التوكنة خدت اسم منطقة كأنه عميل — نرجّعه منطقة */
+    if (flt && flt.area && tok.map) {
+      var areaN = String((FLT.norm ? FLT.norm(flt.area) : flt.area) || '');
+      Object.keys(tok.map).forEach(function (k) {
+        var nmn = String((FLT.norm ? FLT.norm(tok.map[k].name) : tok.map[k].name) || '');
+        if (areaN && (nmn.indexOf(areaN) >= 0 || areaN.indexOf(nmn) >= 0)) {
+          tok.text = String(tok.text).split(k).join('منطقة ' + flt.area);
+          delete tok.map[k];
+          tok.tokens = Math.max(0, (tok.tokens || 1) - 1);
+        }
+      });
+    }
+    /* منطقة اتلخبطت مع اسم عميل → مش سؤال توضيح، دي فلتر */
+    if (flt && flt.area && tok.ambiguous && tok.ambiguous.length) {
+      var an2 = String((FLT.norm ? FLT.norm(flt.area) : flt.area) || '');
+      tok.ambiguous = tok.ambiguous.filter(function (a) {
+        var w = String((FLT.norm ? FLT.norm(a.window) : a.window) || '');
+        return !(an2 && (w.indexOf(an2) >= 0 || an2.indexOf(w) >= 0));
+      });
+    }
     if (tok.ambiguous && tok.ambiguous.length) {
       var cands = tok.ambiguous[0].candidates || [];
       return Promise.resolve({ ok: false, kind: 'clarify', text: 'الاسم «' + tok.ambiguous[0].window + '» ينطبق على أكتر من عميل — حدد:', candidates: cands.map(function (c) { return { code: String(c.code), name: String(c.name || '') }; }) });
@@ -282,10 +316,8 @@
     /* فلتر محلي (مناطق/مبالغ/فترات): لو الثقة عالية ومفيش تعارض، بنحطه في نص الطلب.
        لو الثقة ضعيفة أو فيه تعارض — مابنستخدمهوش خالص (أسوأ من مفيش فلتر). */
     try {
-      var FLT = root.HSXFILTER;
       if (FLT && FLT.parse) {
-        var meta = (root.HSBI_GET_DATA && root.HSBI_GET_DATA().meta) || {};
-        var f = FLT.parse(question, { ref: meta.day || meta.period_to || '' });
+        var f = flt;
         var usable = f && f.fields > 0 && f.fields >= 2 && !f.conflict && f.confidence !== 'low';
         if (usable) {
           var bits = [];
@@ -394,7 +426,7 @@
       '<input type="password" id="hsxAPKey" placeholder="AIza..." style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line,#cbd5e1);background:var(--bg,#f8fafc);color:inherit" value="' + (getKey() ? '••••••••' : '') + '">' +
       '<div style="display:flex;gap:8px;margin-top:8px"><button type="button" class="chip active" id="hsxAPSave">حفظ المفتاح</button><button type="button" class="chip" id="hsxAPClear">مسح</button><button type="button" class="chip" id="hsxAPModels">جلب الموديلات</button></div>' +
       '<div id="hsxAPStatus" style="margin-top:8px;font-size:12px;color:var(--muted,#64748b)">' + (getKey() ? 'المفتاح محفوظ · الموديل: ' + getModel() : 'مفيش مفتاح — المساعد بيشتغل بالوضع المحلي') + '</div>' +
-      '<div style="margin-top:12px;border-top:1px solid var(--line,#e2e8f0);padding-top:8px"><button type="button" class="chip active" id="hsxAPCheck">فحص النسخة</button></div>' +
+      '<div style="margin-top:12px;border-top:1px solid var(--line,#e2e8f0);padding-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="chip active" id="hsxAPCheck">فحص النسخة</button><button type="button" class="chip" id="hsxAPAnom">افحص البيانات</button></div>' +
       '<div style="margin-top:12px;border-top:1px solid var(--line,#e2e8f0);padding-top:8px"><b>الشكل</b>' +
       '<div style="display:flex;gap:8px;align-items:center;margin-top:6px"><span>اللون الأساسي</span><input type="color" id="hsxAPAccent" value="' + (cssVar('accent') || '#10b981') + '"><button type="button" class="chip" id="hsxAPPreview">معاينة</button><button type="button" class="chip" id="hsxAPUndo">تراجع</button></div></div>';
     document.body.appendChild(p);
@@ -412,6 +444,7 @@
       });
     };
     S('hsxAPPreview').onclick = function () { var r = setTheme({ accent: S('hsxAPAccent').value }); renderThemePrompt(r); };
+    S('hsxAPAnom').onclick = function () { p.remove(); try { if (root.HSX && root.HSX.anomaly) root.HSX.anomaly(); } catch (e) {} };
     S('hsxAPCheck').onclick = function () { p.remove(); try { if (root.HSX && root.HSX.check) root.HSX.check(); } catch (e) {} };
     S('hsxAPUndo').onclick = function () { var r = undoTheme(); S('hsxAPStatus').textContent = String(r.text || ''); };
   }
