@@ -3225,8 +3225,10 @@
           if (side && !side.querySelector('[data-hsx-focus]')) applyFocus();
           var bot = document.getElementById('bottomNav');
           if (bot && !bot.querySelector('[data-hsx-focus]')) applyFocus();
+          /* زر «المزيد» لازم يفضل ظاهر: هو المدخل الوحيد للشاشات اللي مش في الشريط. */
           var bm = document.getElementById('btnMore');
-          if (bm && bm.style.display !== 'none') bm.style.display = 'none';
+          if (bm && bm.style.display === 'none') bm.style.display = '';
+          watchMoreGrid();
           /* علامة الشاشة المفتوحة على أزرارنا (app.js بيحط active على أزراره القديمة) */
           try { syncFocusActive(); } catch (e) {}
           /* لو التطبيق فتح على شاشة مش من الستة (زي الرفع) وبقى فيه بيانات → العملاء */
@@ -3250,6 +3252,38 @@
         el.__hsxFocusWatch = true;
         var mo = new MutationObserver(function () { applyFocus(); });
         mo.observe(el, { childList: true });
+      });
+    } catch (e) {}
+  }
+  /* app.js بيعيد بناء «المزيد» في كل فتح (3 أزرار بس) فبنرجع نضيف مداخلنا بعدها. */
+  function watchMoreGrid() {
+    try {
+      var g = document.getElementById('moreGrid');
+      if (!g || g.__hsxExtraWatch) return;
+      g.__hsxExtraWatch = true;
+      var mo = new MutationObserver(function () { appendExtraButtons(g); });
+      mo.observe(g, { childList: true });
+      appendExtraButtons(g);
+    } catch (e) {}
+  }
+  function appendExtraButtons(g) {
+    try {
+      if (!g || g.querySelector('[data-hsx-extra]')) return;
+      EXTRA_VIEWS.forEach(function (v) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'mnav-btn';
+        b.dataset.hsxExtra = '1';
+        b.textContent = v.label;
+        b.onclick = function () {
+          try {
+            var sh = document.getElementById('moreSheet'), bd = document.getElementById('moreBackdrop');
+            if (sh) sh.hidden = true;
+            if (bd) bd.hidden = true;
+            focusGo(v.key);
+          } catch (e) { console.error('nav', v.key, e); }
+        };
+        g.appendChild(b);
       });
     } catch (e) {}
   }
@@ -3286,6 +3320,22 @@
         b.onclick = function () { focusGo(v.key); };
         bot.appendChild(b);
       });
+      /* app.js كان بيحط زر «المزيد» هنا، وإحنا كنا بنمسحه مع إعادة بناء الشريط —
+         فكانت شاشات كتير من غير مدخل. بنحطه تاني ونوصّله بشيت الشاشات. */
+      var moreBtn = document.createElement('button');
+      moreBtn.type = 'button';
+      moreBtn.className = 'bnav-btn';
+      moreBtn.id = 'hsxMoreBtn';
+      moreBtn.innerHTML = '<span>المزيد</span>';
+      moreBtn.onclick = function () {
+        try {
+          var sh = document.getElementById('moreSheet'), bd = document.getElementById('moreBackdrop');
+          if (sh) sh.hidden = false;
+          if (bd) bd.hidden = false;
+          watchMoreGrid();
+        } catch (e) {}
+      };
+      bot.appendChild(moreBtn);
     }
     try { syncFocusActive(); } catch (e) {}
     /* قائمة «المزيد»: منع أي مدخل مش من الستة */
