@@ -30,6 +30,21 @@
     });
     if (empties) problems.push({ kind: 'empty_cell', sev: 2, detail: empties + ' خلية فاضية وسط جدول' });
     if (dashes) problems.push({ kind: 'dash_cell', sev: 1, detail: dashes + ' خلية فيها «—» بدل رقم' });
+    /* عمود أكتر من 30% «—» أو فاضي = شاشة هتبان بايظة للمستخدم */
+    [].slice.call(rootEl.querySelectorAll('table')).forEach(function (tb, ti) {
+      var heads = [].slice.call(tb.querySelectorAll('thead th')).map(function (h) { return txt(h); });
+      var trs = [].slice.call(tb.querySelectorAll('tbody tr'));
+      if (!trs.length || !heads.length) return;
+      heads.forEach(function (hn, ci) {
+        var dash = 0, tot = 0;
+        trs.forEach(function (tr) {
+          var cell = tr.children[ci]; if (!cell) return;
+          var t2 = txt(cell); tot++;
+          if (t2 === '' || t2 === '—' || t2 === '-' || t2 === '–') dash++;
+        });
+        if (tot >= 5 && dash / tot > 0.3) problems.push({ kind: 'dash_column', sev: 3, detail: 'عمود «' + hn + '» فيه ' + Math.round((dash / tot) * 100) + '% فاضي/«—» — يا يتشال يا يتقال سببه' });
+      });
+    });
     var rows = rootEl.querySelectorAll('table tbody tr').length;
     if (opt.expectRows && rows === 0) problems.push({ kind: 'empty_table', sev: 3, detail: 'جدول من غير أي صف' });
     if (opt.minRows && rows > 0 && rows < opt.minRows) problems.push({ kind: 'few_rows', sev: 2, detail: rows + ' صف بس (متوقع ' + opt.minRows + '+)' });
