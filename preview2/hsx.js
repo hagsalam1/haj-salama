@@ -75,6 +75,49 @@
   }
   /* خلفية بيضا حوالين الشعار: شكله غامق شوية على الوضع الداكن */
   function logoBox(px) { return '<span class="hsx-logo">' + logoImg(px) + '</span>'; }
+  function balCls(v) { return v == null ? 'c-mute' : (v > 0.009 ? 'c-bad' : (v < -0.009 ? 'c-ok' : 'c-mute')); }
+  function balMark(v) { return v == null ? '' : (v > 0.009 ? ' \u25B2' : (v < -0.009 ? ' \u25BC' : ' \u2022')); }
+  /* رصيد الطرف قبل الفاتورة وبعدها — من محرّك الحسابات نفسه (مش حساب يدوي) */
+  function invBalancePair(v) {
+    try {
+      var isSup = String(v.kind || '') === 'purchase' || String(v.kind || '') === 'purchaseback';
+      var code = isSup ? v.supplier_code : v.customer_code;
+      var party = isSup ? supplierRow(code) : customerRow(code);
+      if (!party) return null;
+      var closing = isSup ? num(party.balance) : (function () {
+        try { var acc = root.HSBI_ACCOUNTS && root.HSBI_ACCOUNTS.account && root.HSBI_ACCOUNTS.account(D(), normCode(code)); return acc ? num(acc.closing) : null; } catch (e) { return null; }
+      })();
+      if (closing === null) return null;
+      var moves = [];
+      if (isSup) {
+        buyHeaders().filter(function (b) { return normCode(b.supplier_code) === normCode(code); }).forEach(function (b) {
+          moves.push({ date: normDate(b.date), number: b.number, amount: num(b.creditor), paid: num(b.debit) });
+        });
+      } else {
+        invoices().filter(function (x) { return normCode(x.customer_code) === normCode(code) && (x.kind === 'sale' || x.kind === 'saleback' || !x.kind); }).forEach(function (x) {
+          moves.push({ date: normDate(x.date), number: x.number, amount: num(x.total), paid: num(x.creditor) });
+        });
+      }
+      moves.sort(function (a, b) { return String(a.date).localeCompare(String(b.date)) || (num(a.number) || 0) - (num(b.number) || 0); });
+      var idx = -1;
+      for (var i = moves.length - 1; i >= 0; i--) { if (String(moves[i].number) === String(v.number)) { idx = i; break; } }
+      if (idx < 0) return null;
+      function net(m) { return (m.amount !== null && m.paid !== null) ? m.amount - m.paid : null; }
+      var after = closing;
+      for (var j = moves.length - 1; j > idx; j--) { var nj = net(moves[j]); if (nj === null) return null; after -= nj; }
+      after = Math.round(after * 100) / 100;
+      var ni = net(moves[idx]);
+      var before = ni === null ? null : Math.round((after - ni) * 100) / 100;
+      return { before: before, after: after };
+    } catch (e) { return null; }
+  }
+  function balCardsHtml(bp) {
+    if (!bp) return '';
+    return '<div class="hsx-bal2">' +
+      '<div class="hsx-balcard"><span>\u0627\u0644\u0631\u0635\u064a\u062f \u0642\u0628\u0644</span><b class="' + balCls(bp.before) + '">' + money(bp.before) + balMark(bp.before) + '</b></div>' +
+      '<div class="hsx-balcard"><span>\u0627\u0644\u0631\u0635\u064a\u062f \u0628\u0639\u062f</span><b class="' + balCls(bp.after) + '">' + money(bp.after) + balMark(bp.after) + '</b></div>' +
+      '</div>';
+  }
   function docHead(title, meta) {
     return '<div class="hsx-doc-head"><span class="hsx-doc-logo">' + logoBox(58) + '</span>' +
       '<div class="hsx-doc-meta"><div class="hsx-doc-co">' + esc(companyName()) + '</div>' +
@@ -299,28 +342,36 @@
     var invCount = moves.length;
     var pays = moves.filter(function (m) { return num(m.paid) > 0; }).length;
 
-    var cards = moves.slice().reverse().map(function (m, idx) {
-      var i2 = moves.length - 1 - idx;
-      var before = runBefore[i2];
-      var ok = (m.amount !== null && m.paid !== null && before !== null);
-      return '<div class="card" style="margin-bottom:10px">' +
-        '<div class="item-title" style="justify-content:space-between"><span>' + esc(m.date || NA) + '</span>' +
-        '<span class="item-sub">' + (before === null ? 'رصيده قبل اليوم: ' + NA : 'رصيده قبل اليوم: ' + money(before)) + '</span></div>' +
-        '<div class="item-title" style="justify-content:space-between;margin-top:6px"><span>' + (isSup ? 'فاتورة توريد' : 'فاتورة') + ' رقم ' + esc(m.number || NA) + '</span>' +
-        '<span class="item-sub">' + esc(m.who || '') + '</span></div>' +
-        '<div class="hero-row" style="margin-top:10px;padding-top:0;border-top:0">' +
-          '<div class="hero-sub"><span>' + (isSup ? 'أخذ بـ' : 'قيمة الفاتورة') + '</span><b>' + money(m.amount) + '</b></div>' +
-          '<div class="hero-sub"><span>' + (isSup ? 'مدفوع للمورد' : 'دفع منها') + '</span><b class="c-ok">' + money(m.paid) + '</b></div>' +
-          '<div class="hero-sub"><span>باقي منها</span><b class="c-bad">' + money(m.remaining) + '</b></div>' +
-        '</div>' +
-        '<div class="item-sub" style="margin-top:10px;white-space:normal">' +
-          (ok
-            ? ('مشتريات اليوم: ' + money(m.amount) + ' − مدفوعات اليوم: ' + money(m.paid) + ' + رصيده قبل اليوم: ' + money(before) + ' = رصيده آخر اليوم: ' + money(before + m.amount - m.paid))
-            : 'معادلة اليوم: ' + NA + ' (بيانات ناقصة في الفاتورة)') +
-        '</div>' +
-        '<button type="button" class="btn ghost" style="margin-top:10px;width:100%" data-hsx-inv="' + esc(m.number) + '" data-hsx-kind="' + esc(m.kind) + '">فتح الفاتورة</button>' +
-      '</div>';
-    }).join('');
+    /* جدول الحركات: مدين · دائن · الرصيد قبل · الرصيد بعد (تراكمي من أول المدة) */
+    function balCls(v) { return v == null ? 'c-mute' : (v > 0.009 ? 'c-bad' : (v < -0.009 ? 'c-ok' : 'c-mute')); }
+    function balMark(v) { return v == null ? '' : (v > 0.009 ? ' \u25B2' : (v < -0.009 ? ' \u25BC' : ' \u2022')); }
+    function kindLabel(m) {
+      if (String(m.number || '') === '\u0633\u062f\u0627\u062f \u0646\u0642\u062f\u064a') return '\u0633\u062f\u0627\u062f';
+      if (m.kind === 'saleback') return '\u0645\u0631\u062a\u062c\u0639 \u0628\u064a\u0639';
+      if (m.kind === 'purchaseback') return '\u0645\u0631\u062a\u062c\u0639 \u0634\u0631\u0627\u0621';
+      if (m.kind === 'buy' || isSup) return '\u0641\u0627\u062a\u0648\u0631\u0629 \u0634\u0631\u0627\u0621';
+      return '\u0641\u0627\u062a\u0648\u0631\u0629 \u0628\u064a\u0639';
+    }
+    var afterAll = null;
+    var cards = moves.length ? ('<div class="hsx-tbl-wrap"><table class="hsx-rtbl"><thead><tr>' +
+      '<th>\u0627\u0644\u062a\u0627\u0631\u064a\u062e</th><th>\u0627\u0644\u0646\u0648\u0639</th><th>\u0645\u062f\u064a\u0646</th><th>\u062f\u0627\u0626\u0646</th>' +
+      '<th>\u0627\u0644\u0631\u0635\u064a\u062f \u0642\u0628\u0644</th><th>\u0627\u0644\u0631\u0635\u064a\u062f \u0628\u0639\u062f</th><th></th></tr></thead><tbody>' +
+      moves.map(function (m, i) {
+        var before = runBefore[i];
+        var after = (before !== null && m.amount !== null && m.paid !== null) ? Math.round((before + m.amount - m.paid) * 100) / 100 : null;
+        afterAll = after;
+        return '<tr><td>' + esc(m.date || NA) + '</td><td>' + esc(kindLabel(m)) + '</td>' +
+          '<td class="n">' + money(m.amount) + '</td><td class="n">' + money(m.paid) + '</td>' +
+          '<td class="n ' + balCls(before) + '">' + money(before) + balMark(before) + '</td>' +
+          '<td class="n ' + balCls(after) + '">' + money(after) + balMark(after) + '</td>' +
+          '<td><button type="button" class="chip" data-hsx-inv="' + esc(m.number) + '" data-hsx-kind="' + esc(m.kind) + '">\u0641\u062a\u062d</button></td></tr>';
+      }).join('') + '</tbody></table></div>') : '';
+    var balDiff = (closing !== null && afterAll !== null) ? Math.round((afterAll - closing) * 100) / 100 : null;
+    var balCheck = (balDiff === null)
+      ? '<div class="hint">\u0622\u062e\u0631 \u0631\u0635\u064a\u062f \u0641\u064a \u0627\u0644\u0643\u0634\u0641: ' + NA + '</div>'
+      : (Math.abs(balDiff) < 0.005
+        ? '<div class="hint c-ok">\u0622\u062e\u0631 \u0631\u0635\u064a\u062f \u0641\u064a \u0627\u0644\u0643\u0634\u0641 = \u0627\u0644\u0631\u0635\u064a\u062f \u0627\u0644\u062d\u0627\u0644\u064a: ' + money(closing) + ' \u2713</div>'
+        : '<div class="hint c-bad">\u0641\u0631\u0642 \u0641\u064a \u0622\u062e\u0631 \u0631\u0635\u064a\u062f: ' + money(balDiff) + ' \u2014 \u0622\u062e\u0631 \u0635\u0641 ' + money(afterAll) + ' \u0648\u0627\u0644\u0631\u0635\u064a\u062f \u0627\u0644\u062d\u0627\u0644\u064a ' + money(closing) + '</div>');
 
     openDrawer(party.name + ' (' + label + ')',
       'كود ' + code + (last ? ' · آخر فاتورة ' + (last.date || NA) + ' بقيمة ' + money(last.amount) : ' · مفيش فواتير'),
@@ -343,7 +394,7 @@
         '<button type="button" class="chip active" data-hsx-tab="inv">الفواتير (' + invCount + ')</button>' +
         '<button type="button" class="chip" data-hsx-tab="pay">الدفعات (' + pays + ')</button>' +
       '</div>' +
-      '<div id="hsxPartyBody">' + (cards || '<div class="empty">لا توجد حركات مسجلة.</div>') + '</div>');
+      '<div id="hsxPartyBody">' + (cards ? (balCheck + cards) : '<div class="empty">لا توجد حركات مسجلة.</div>') + '</div>');
 
     var body = $('hsxPartyBody');
     var allCards = cards;
@@ -403,6 +454,7 @@
     }
     openDrawer(__badge + ' رقم ' + number, (normDate(v.date) || NA) + (__party ? (' · ' + __party) : ''),
       docHead(__badge + ' رقم ' + number, (normDate(v.date) || '') + ((v.customer_name || v.supplier_name) ? (' · ' + (v.customer_name || v.supplier_name)) : '')) +
+      balCardsHtml(invBalancePair(v)) +
       '<div class="chips" style="margin-bottom:8px"><span class="tag ' + (__isRet ? 'tag-ret' : '') + '" style="align-self:center">' + esc(__badge) + '</span>' +
       '<button type="button" class="chip" id="hsxInvPrint">طباعة ' + (__isRet ? 'المرتجع' : 'الفاتورة') + '</button></div>' +
       '<div class="ledger-box"><div class="ledger-row"><span>إجمالي الفاتورة</span><b>' + money(v.total) + '</b></div>' +
