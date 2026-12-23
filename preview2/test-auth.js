@@ -403,7 +403,8 @@
       var acts = '';
       var isOwnerRow = u.role === 'owner';
       if (st === 'pending' && !isOwnerRow) acts += '<button class="chip" data-ok="' + esc(u.uid) + '">موافقة</button> <button class="chip" data-no="' + esc(u.uid) + '">رفض</button> ';
-      if (!isMe && st === 'approved' && !isOwnerRow) acts += (u.role === 'manager' ? '<button class="chip" data-demote="' + esc(u.uid) + '">إرجاع كمستخدم</button>' : '<button class="chip" data-promote="' + esc(u.uid) + '">ترقية لمدير</button>');
+      /* الأدوار للمالك بس: المدير ميشوفش أزرار الترقية/الإرجاع أصلًا. */
+      if (!isMe && st === 'approved' && !isOwnerRow && myRole() === 'owner') acts += (u.role === 'manager' ? '<button class="chip" data-demote="' + esc(u.uid) + '">إرجاع كمستخدم</button>' : '<button class="chip" data-promote="' + esc(u.uid) + '">ترقية لمدير</button>');
       if (!isMe && !isOwnerRow) {
         acts += ' <button class="chip" data-del="' + esc(u.uid) + '">حذف</button>';
         acts += ' <button class="chip" data-toggle="' + esc(u.uid) + '">' + (st === 'disabled' ? 'تفعيل' : 'إيقاف') + '</button>';
