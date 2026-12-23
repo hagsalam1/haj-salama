@@ -918,10 +918,19 @@
         for (const l of invoiceLines) {
           const ints = l.ints || [];
           let off = -1, val = null;
-          for (const o of [8, 4, 12, 16]) {
-            const v = ints[INT_OFFSETS.indexOf(o)];
-            if (v == null) continue;
-            if (knownNumbers.has(String(v).trim())) { off = o; val = v; break; }
+          /* رقم الفاتورة عند إزاحة 8 هو الصح دايمًا. قبل كده كان بيدوّر على أي
+             إزاحة فيها رقم معروف، فلو الرقم الحقيقي مالوش رأس (سطر يتيم) كان
+             بياخد رقم المورد/العميل ويحسبه «رقم الفاتورة» ويزحلق باقي الأرقام
+             كلها — ده اللي كان بيخرّب 322 سطر. دلوقتي: 8 لو قيمته رقم فاتورة
+             منطقي، وبعدها بس نجرّب باقي الإزاحات. */
+          const v8 = ints[INT_OFFSETS.indexOf(8)];
+          if (v8 != null && Number(v8) > 0 && Number(v8) < 10000000) { off = 8; val = v8; }
+          if (off < 0) {
+            for (const o of [4, 12, 16]) {
+              const v = ints[INT_OFFSETS.indexOf(o)];
+              if (v == null) continue;
+              if (knownNumbers.has(String(v).trim())) { off = o; val = v; break; }
+            }
           }
           /* مش لاقي مرشّح؟ بنسيب الرقم اللي في int@8 زي ما هو وبنعلّمه — الصف مش بيتشال. */
           if (off < 0) { numResolve.unmatched++; l.num_valid = false; continue; }
@@ -980,6 +989,8 @@
       const verify = { invoicesChecked: vTot, invoicesMatched: vHit, ratio: vTot ? Math.round(vHit / vTot * 1000) / 1000 : 0, basis: 'المطلوب = مجموع السطور − الخصم' };
       const chosen = { accepted: verify.ratio >= 0.6, ratio: verify.ratio, tot: vTot };
       const lineOut = { sale: [], buy: [], opening: [], returns: [], confidence: verify.ratio, matchedInvoices: vTot, verify: verify };
+      let unreadableLines = 0;
+      let rotationFixed = 0;
       /* ملخّص كل فاتورة: إجمالي · خصم · مطلوب · مدفوع · متبقي — من رأس الفاتورة نفسه. */
       const invSummary = [];
       const seenHdr = new Set();
@@ -1022,7 +1033,32 @@
         const saleSeen = new Set(), buySeen = new Set();
         for (const r of invoiceLines) {
           if (!(Number.isFinite(r.qty) && Number.isFinite(r.price))) continue;
-          const row = { ints: r.ints, number: r.num, date: r.date, item_code: r.item_code, item_name: r.item_name, unit: r.unit, party_code: r.party_code, qty: Math.round(r.qty * 1000) / 1000, price: Math.round(r.price * 100) / 100, total: Number.isFinite(r.total) ? Math.round(r.total * 100) / 100 : null, qty_base: Number.isFinite(r.qty_base) ? Math.round(r.qty_base * 1000) / 1000 : null, supplier_code: r.supplier_code, customer_code: r.customer_code, statement: r.type_raw || '' };
+          /* بعض السطور الأرقام فيها ملفوفة (كمية/سعر/إجمالي مكان بعض). بنفكّها
+             من نفس بايتات السطر: لو كمية×سعر ≠ الإجمالي، وبوضع الإزاحات الأصلي
+             (qty@112 · price@120 · total@128) المعادلة تتحقق، ناخد الأصلي —
+             إثبات حسابي، مش تخمين. */
+          let __q = r.qty, __p = r.price, __t = r.total;
+          const __rawQ = r.dbls ? r.dbls[2] : null, __rawP = r.dbls ? r.dbls[4] : null, __rawT = r.dbls ? r.dbls[6] : null;
+          const __okPair = (q, p, t) => (q != null && p != null && t != null && q > 0 && Math.abs(q * p - t) <= Math.max(0.5, Math.abs(t) * 0.01));
+          if (!__okPair(__q, __p, __t) && __okPair(__rawQ, __rawP, __rawT)) {
+            __q = __rawQ; __p = __rawP; __t = __rawT;
+            rotationFixed++;
+          }
+          const row = { ints: r.ints, number: r.num, date: r.date, item_code: r.item_code, item_name: r.item_name, unit: r.unit, party_code: r.party_code, qty: Math.round(__q * 1000) / 1000, price: Math.round(__p * 100) / 100, total: Number.isFinite(__t) ? Math.round(__t * 100) / 100 : null, qty_base: Number.isFinite(r.qty_base) ? Math.round(r.qty_base * 1000) / 1000 : null, supplier_code: r.supplier_code, customer_code: r.customer_code, statement: r.type_raw || '' };
+          /* سطور فكّها الرقمي مش متسق: qty/price/total أصفار، أو الأرقام مزحلقة
+             (qty = price = qty_base وقيمة السطر رقم صغير جدًا). السطر ده مش
+             بيتحوّل لصفر ولا بيتخمّن — بيتعزل ويتعدّ، واللي بيقراه بيشوفه في
+             التشخيص «سطور غير مقروءة». */
+          var __unreadable = false;
+          if (!(Number(row.qty) > 0)) __unreadable = true;
+          else if (Number(row.qty) === Number(row.price) && Number(row.qty) === Number(row.qty_base) &&
+                   row.total != null && Number(row.total) < 10 && Number(row.qty) > 10) __unreadable = true;
+          if (__unreadable) {
+            lineOut.unreadable = lineOut.unreadable || [];
+            lineOut.unreadable.push(row);
+            unreadableLines++;
+            continue;
+          }
           if (r.kind === 'opening') { lineOut.opening.push(row); continue; }
           if (r.kind === 'buy') { lineOut.buy.push(row); buySeen.add(String(r.num)); continue; }
           if (r.kind === 'sale') { lineOut.sale.push(row); saleSeen.add(String(r.num)); continue; }
@@ -1212,6 +1248,8 @@
         device: DEVICE_INFO,
         lines_over_cap: linesOverCap,
         lines_read: invoiceLines.length,
+        lines_unreadable: unreadableLines,
+        lines_rotation_fixed: rotationFixed,
         suppliers: suppliersList,
         customers: customersList,
         customers_count: customersList.length,
@@ -2379,7 +2417,9 @@
       if (!it || it.code == null) return;
       var c = String(it.code).trim(); if (!c) return;
       __catCodes.add(c);
-      var nm = __normName(it.name); if (nm && !__catByName.has(nm)) __catByName.set(nm, c);
+      /* الكود «0» مش كود صنف — ده سلوت مقروء غلط في جدول الأصناف. مبنطابقش عليه
+         بالاسم، وإلا سطور الصنف تتحوّل لكود 0 وتاخد تكلفة مش بتاعتها. */
+      var nm = __normName(it.name); if (nm && c !== '0' && !__catByName.has(nm)) __catByName.set(nm, c);
     });
     report.lines_code_by_name = 0;
     /* نفس التصحيح على سطور الفواتير اللي محرك التكلفة بيقراها (ex.invoice_lines):
@@ -2413,14 +2453,26 @@
       });
       report.line_code_offset = bestIx;
       report.line_code_scores = score;
-      var byOffset = 0, byName = 0, missed = 0, seen = 0;
+      var byOffset = 0, byName = 0, missed = 0, seen = 0, rotated = 0;
+      var __ok = function (q, p2, t) { return (q != null && p2 != null && t != null && q > 0 && Math.abs(q * p2 - t) <= Math.max(0.5, Math.abs(t) * 0.01)); };
       ['sale', 'buy', 'returns'].forEach(function (k) {
         (L[k] || []).forEach(function (r) {
           if (!r) return;
           seen++;
+          /* نفس تصحيح «الأرقام الملفوفة» على السطور الخام اللي محرك التكلفة بيقراها. */
+          if (r.dbls && !__ok(r.qty, r.price, r.total) && __ok(r.dbls[2], r.dbls[4], r.dbls[6])) {
+            r.qty = r.dbls[2]; r.price = r.dbls[4]; r.total = r.dbls[6];
+            rotated++;
+          }
           if (bestIx != null && r.ints) {
             var v = r.ints[bestIx];
-            if (v != null && __catCodes.has(String(v).trim())) { r.item_code = String(v).trim(); byOffset++; return; }
+            if (v != null && __catCodes.has(String(v).trim())) {
+              /* الإزاحة المختارة مقبولة بس لو الكود بتاعها يخص نفس اسم الصنف —
+                 وإلا يبقى الرقم ده مش كود الصنف في السطر ده. */
+              var vk = String(v).trim();
+              var vn = __catByName.get(__normName(r.item_name));
+              if (vn == null || vn === vk) { r.item_code = vk; byOffset++; return; }
+            }
           }
           var c = code(r.item_code);
           if (__catCodes.has(String(c))) return;
@@ -2428,6 +2480,7 @@
           if (bn) { r.item_code = bn; byName++; } else { missed++; }
         });
       });
+      report.lines_rotation_fixed = (report.lines_rotation_fixed || 0) + rotated;
       report.lines_code_by_offset = byOffset;
       report.lines_code_fixed_by_name = byName;
       report.lines_code_unresolved = missed;
