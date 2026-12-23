@@ -716,8 +716,16 @@
     } catch (e) {}
     return null;
   }
+  /* قرار المالك: ملف النسخة (.bak) ما يترفعش على Firebase بأي شكل — لا خام ولا
+     base64 ولا أجزاء. بيتقرا في المتصفح وبيفضل على جهاز صاحبه. الكود بتاع النشر
+     موجود زي ما هو، بس كل نقاط النداء مقفولة من هنا. */
+  var SNAPSHOT_UPLOAD_DISABLED = true;
   function publishNow(raw, cb) {
     var TA = root.HSBI_TEST_AUTH;
+    if (SNAPSHOT_UPLOAD_DISABLED) {
+      if (cb) cb({ ok: false, error: 'رفع النسخة على Firebase مقفول — الملف بيفضل على الجهاز.' });
+      return;
+    }
     if (!TA || !TA.publish) { if (cb) cb({ ok: false, error: 'وحدة المشاركة مش محمّلة' }); return; }
     if (!signedIn()) { if (cb) cb({ ok: false, error: 'مش داخل بحساب' }); return; }
     var r = raw || rawSnapshot();
@@ -1029,6 +1037,7 @@
     if (pb) pb.onclick = function () {
       var pm = $('hsxPubMsg');
       var st = publishStatus();
+      if (SNAPSHOT_UPLOAD_DISABLED) { if (pm) pm.textContent = 'رفع النسخة على Firebase مقفول — الملف بيفضل على جهازك.'; return; }
       if (st && pm) pm.textContent = 'آخر نشر: ' + String(st.at || '').slice(0, 16).replace('T', ' ') + (st.ok ? (' · ' + st.parts + ' جزء · ' + Math.round((st.bytes || 0) / 1024) + ' كيلوبايت') : (' · فشل: ' + (st.error || '')));
       publishNow(null, function (r) { if (pm) pm.textContent = r.ok ? 'تم النشر ✓' : ('فشل: ' + r.error); });
     };
@@ -1397,6 +1406,7 @@
 
   /* مشاركة النسخة مع باقي المناديب: كتابة مستند meta + أجزاء ≤700KB (≈ كتابات أقل من 60) */
   function shareSnapshot(raw, rep, _x) {
+    if (SNAPSHOT_UPLOAD_DISABLED) return;
     try {
       var TA = root.HSBI_TEST_AUTH;
       if (!TA || !TA.enabled || !TA.publish) return;
