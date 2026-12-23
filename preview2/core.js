@@ -2105,6 +2105,23 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     return out;
   }
   try { window.__hsBuildLines = __buildLines; if (!window.__hsLinesFromInv) window.__hsLinesFromInv = __buildLines; } catch (e) {}
+  /* تصنيف سعر الصنف: الصفر سعر مسجّل (يحتاج مراجعة)، والغايب «غير متاح».
+     والفرق بيتحسب على التكلفة (ربح على الشراء) وعلى البيع (هامش على البيع) —
+     الرقمين مختلفين وكل واحد بيتكتب باسمه. */
+  function priceInfo(p) {
+    var sale = (p && p.sale != null && isFinite(Number(p.sale))) ? Number(p.sale) : null;
+    var buy = (p && p.buy != null && isFinite(Number(p.buy))) ? Number(p.buy) : null;
+    var diff = (sale != null && buy != null) ? Math.round((sale - buy) * 100) / 100 : null;
+    var onCost = (diff != null && buy > 0) ? Math.round((diff / buy) * 1000) / 10 : null;
+    var onSale = (diff != null && sale > 0) ? Math.round((diff / sale) * 1000) / 10 : null;
+    return {
+      sale: sale, buy: buy, diff: diff, onCost: onCost, onSale: onSale,
+      saleZero: sale === 0, buyZero: buy === 0,
+      saleMissing: sale == null, buyMissing: buy == null,
+      underCost: (diff != null && diff < 0)
+    };
+  }
+  window.HSBI_PRICES = { info: priceInfo };
   window.HSBI_ITEMS = { analyze: itemsAnalytics };
   window.HSBI_LINES_AUDIT = { count: linesAudit };
   window.HSBI_WAREHOUSE = { mount: mount, buckets: buckets, balances: balances };
