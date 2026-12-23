@@ -360,7 +360,14 @@
     /* كشف واحد موحّد: فواتير + مرتجعات + تحصيل، مرتب من الأحدث للأقدم،
        وكل سطر فاتورة بيفتح جوه الكشف. */
     rows = rows.slice().sort(function (a, b) { return String(b.date || '') > String(a.date || '') ? 1 : (String(b.date || '') < String(a.date || '') ? -1 : 0); });
-    var html = notesHtml +
+    var __parityC = (function () {
+      var cb = rows.cardBalance, sb = rows.statementBalance, un = rows.unexplained;
+      if (cb == null || sb == null) return '';
+      if (Math.abs(Number(cb) - Number(sb)) < 0.005) return '';
+      return '<div class="note note-warn" style="white-space:normal">رصيد البطاقة: <b>' + money(cb) + '</b> · رصيد الكشف: <b>' + money(sb) + '</b>' +
+        (un != null ? ' · <b>فرق غير مفسّر: ' + money(un) + '</b>' : '') + '</div>';
+    })();
+    var html = notesHtml + __parityC +
       '<div class="strip strip-2">' +
         '<div class="strip-item"><span>المبيعات</span><b>' + num(c.sales) + '</b></div>' +
         '<div class="strip-item"><span>الرصيد الجاري</span><b class="' + (c.balance > 0 ? 'c-bad' : 'c-ok') + '">' + money(c.balance) + '</b></div>' +
@@ -424,7 +431,14 @@
     });
     /* نفس شكل كشف العميل بالحرف: الأحدث فوق، والرصيد في الشريط الأول. */
     rows = rows.slice().sort(function (a, b) { return String(b.date || '') > String(a.date || '') ? 1 : (String(b.date || '') < String(a.date || '') ? -1 : 0); });
-    var html =
+    var __parity = (function () {
+      var cb = rows.cardBalance, sb = rows.statementBalance, un = rows.unexplained;
+      if (cb == null || sb == null) return '';
+      if (Math.abs(Number(cb) - Number(sb)) < 0.005) return '';
+      return '<div class="note note-warn" style="white-space:normal">رصيد البطاقة: <b>' + money(cb) + '</b> · رصيد الكشف: <b>' + money(sb) + '</b>' +
+        (un != null ? ' · <b>فرق غير مفسّر: ' + money(un) + '</b>' : '') + '</div>';
+    })();
+    var html = __parity +
       '<div class="strip">' +
         '<div class="strip-item"><span>مشتريات</span><b>' + num(buys) + '</b></div>' +
         '<div class="strip-item"><span>مدفوع</span><b class="c-ok">' + num(paid) + '</b></div>' +
