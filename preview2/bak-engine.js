@@ -184,143 +184,6 @@
     return '';
   }
 
-
-  /* ===== سطور جدول invoice =====
-     خريطة الأعمدة الحقيقية (من برنامج حساباتي نفسه — 39 عمودًا: 18 ثابت + 21 نص):
-     ثابت (من بداية البيانات بعد ترويسة السجل): invoice_id@0 · store_cod@4 · supplier_cod@8 ·
-     customer_cod@12 · delegate_cod@16 · item_cod@20 · branch_cod@24 · link_buy@28 · link_sale@32 ·
-     fifo@36 · syanh1@40 · syanh2@44 · tored@48 · wazn@56 · ksm2@64 · point@72 · avg_buyprice@80 ·
-     ex_datetime@88 (96 بايت).
-     نص (بالترتيب): invoice_number · invoice_date · sale_type · invoice_type · item_name ·
-     item_unit · item_quantity · item_price · item_total · price_buy · item_Profit · item_in ·
-     item_oute · item_categorey · color · size · username · ksm · Expiration · Extra · itemNotes.
-     الأرقام في هذا الجدول نصوص (nvarchar) والبرنامج بيحوّلها float — فبنقراها نص ونحوّلها.
-     الصفوف اللي status & 0x10 = forwarded stub لسطر اتنقل لصفحة تانية — بتتفلتر. */
-  const LINE_VAR_COLS = ['invoice_number', 'invoice_date', 'sale_type', 'invoice_type', 'item_name', 'item_unit', 'item_quantity', 'item_price', 'item_total', 'price_buy', 'item_Profit', 'item_in', 'item_oute', 'item_categorey', 'color', 'size', 'username', 'ksm', 'Expiration', 'Extra', 'itemNotes'];
-  const LINE_FIXED_COLS = 18;
-  function arabicNum(v) {
-    var t = String(v == null ? '' : v).trim();
-    if (!t) return null;
-    t = t.replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
-         .replace(/[\u06F0-\u06F9]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); })
-         .replace(/[\u066B]/g, '.').replace(/,/g, '.');
-    var n = Number(t);
-    return Number.isFinite(n) ? n : null;
-  }
-  /* ترتيبات محتملة للأعمدة النصية في جدول invoice — الاختيار بالإثبات (تاريخ/نوع/اسم). */
-  var LINE_VAR_ORDERS = [
-    ['invoice_number', 'invoice_date', 'sale_type', 'invoice_type', 'item_name', 'item_unit', 'item_quantity', 'item_price', 'item_total', 'price_buy', 'item_Profit', 'item_in', 'item_oute', 'item_categorey', 'color', 'size', 'username', 'ksm', 'Expiration', 'Extra', 'itemNotes'],
-    ['invoice_date', 'store_cod', 'sale_type', 'invoice_type', 'item_name', 'item_unit', 'item_quantity', 'item_price', 'item_total', 'price_buy', 'item_Profit', 'item_in', 'item_oute', 'item_categorey', 'color', 'size', 'username', 'ksm', 'Expiration', 'Extra', 'itemNotes'],
-    ['invoice_date', 'branch_cod', 'sale_type', 'invoice_type', 'item_name', 'item_unit', 'item_quantity', 'item_price', 'item_total', 'price_buy', 'item_Profit', 'item_in', 'item_oute', 'item_categorey', 'color', 'size', 'username', 'ksm', 'Expiration', 'Extra', 'itemNotes'],
-    ['invoice_date', 'sale_type', 'invoice_type', 'item_name', 'item_unit', 'item_quantity', 'item_price', 'item_total', 'price_buy', 'item_Profit', 'item_in', 'item_oute', 'item_categorey', 'color', 'size', 'username', 'ksm', 'Expiration', 'Extra', 'itemNotes']
-  ];
-  var LINE_ORDER_PICK = null;
-  function scoreLineOrder(names, g, num) {
-    var at = function (nm) { var i = names.indexOf(nm); return i < 0 ? '' : g(i); };
-    var sc = 0;
-    if (/^\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2}$/.test(at('invoice_date'))) sc += 3;
-    if (/sale|buy|back|رصيد|فاتورة/i.test(at('invoice_type') + at('sale_type'))) sc += 2;
-    if (/[\u0600-\u06FF]/.test(at('item_name'))) sc += 2;
-    if (String(at('item_unit')).length > 0) sc += 1;
-    if (num(at('item_quantity')) != null) sc += 1;
-    if (num(at('item_total')) != null) sc += 1;
-    if (/^\d+$/.test(at('invoice_number'))) sc += 1;
-    return sc;
-  }
-
-  function decodeLineRow(page, sOff, endOff) {
-    var len = endOff - sOff;
-    if (len < 44) return null;
-    var dv = new DataView(page.buffer, page.byteOffset + sOff, len);
-    var statusA = page[sOff];
-    var fl = dv.getUint16(2, true);
-    if (fl < 40 || fl + 4 > len) return null;
-    var nc = dv.getUint16(fl, true);
-    if (!(nc >= 20 && nc <= 64)) return null;
-    var bmLen = Math.ceil(nc / 8);
-    var bmAt = fl + 2;
-    var nvarAt = bmAt + bmLen;
-    if (nvarAt + 2 > len) return null;
-    var nvar = dv.getUint16(nvarAt, true);
-    if (nvar > 40 || nvarAt + 2 + 2 * nvar > len) return null;
-    var offsAt = nvarAt + 2;
-    var dataStart = offsAt + 2 * nvar;
-    var intAt = function (o) { try { return (4 + o + 4 <= len) ? dv.getInt32(4 + o, true) : null; } catch (e) { return null; } };
-    var vals = [];
-    var vi = 0;
-    for (var ord = 0; ord < nc; ord++) {
-      var isNull = (page[sOff + bmAt + (ord >> 3)] >> (ord & 7)) & 1;
-      if (ord < LINE_FIXED_COLS) continue;
-      if (isNull) continue;
-      if (vi >= nvar) break;
-      var vend = dv.getUint16(offsAt + 2 * vi, true) & 0x7FFF;
-      var from = vi ? (dv.getUint16(offsAt + 2 * (vi - 1), true) & 0x7FFF) : dataStart;
-      var txt = '';
-      if (vend > from && vend <= len && from >= 0) {
-        try { txt = cleanText(decodeBytes(page.subarray(sOff + from, sOff + vend), 'cp1256')); } catch (e) { txt = ''; }
-      }
-      vals[ord - LINE_FIXED_COLS] = txt;
-      vi++;
-    }
-    var get = function (i) { var v = vals[i]; return v == null ? '' : String(v).trim(); };
-    if (LINE_ORDER_PICK == null) {
-      var best = 0, bestScore = -1;
-      for (var vi0 = 0; vi0 < LINE_VAR_ORDERS.length; vi0++) {
-        var sc = scoreLineOrder(LINE_VAR_ORDERS[vi0], get, arabicNum);
-        if (sc > bestScore) { bestScore = sc; best = vi0; }
-      }
-      LINE_ORDER_PICK = best;
-    }
-    /* الخريطة الثابتة المؤكدة بالبايت على ملف العميل (فاتورة 19134 و19167):
-       int: invoice_id@4 · invoice_number@8 · store@12 · supplier@16 · customer@20 ·
-            delegate@24 · item_cod@28 · branch@32
-       double: wazn@52 · qty@112 · price@120 · total@128 · item_oute@152 */
-    var dbl = function (o) { try { return (o + 8 <= len) ? dv.getFloat64(o, true) : null; } catch (e) { return null; } };
-    var d = function (o) { var v = dbl(o); return (v != null && Number.isFinite(v) && Math.abs(v) < 1e12) ? Math.round(v * 10000) / 10000 : null; };
-    /* النصوص: التاريخ والنوع والاسم والوحدة بتتعرف بشكلها مش برقمها (الملف فيه عمود
-       فاضي زيادة في بعض الصفوف، فالترتيب الرقمي بيتزحلق). */
-    var dateIx = -1, typeIx = -1;
-    for (var q = 0; q < vals.length; q++) {
-      var tv = get(q);
-      if (dateIx < 0 && /^\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2}$/.test(tv)) dateIx = q;
-      if (typeIx < 0 && /^(sale|buy|saleback|buyback|reserved|ard)$/i.test(tv)) typeIx = q;
-      if (typeIx < 0 && /رصيد افتتاحي|فاتورة (بيع|شراء)/.test(tv)) typeIx = q;
-    }
-    var nameIx = -1, unitIx = -1;
-    if (typeIx >= 0) {
-      for (var q2 = typeIx + 1; q2 < vals.length; q2++) {
-        var nv = get(q2);
-        if (!nv) continue;
-        if (nameIx < 0 && /[\u0600-\u06FF]/.test(nv) && nv.length > 1) { nameIx = q2; continue; }
-        if (nameIx >= 0) { unitIx = q2; break; }
-      }
-    }
-    var pv = function (ix) { return ix < 0 ? '' : get(ix); };
-    return {
-      forwarded: !!(statusA & 0x10),
-      line_order: -1,
-      /* كل الـints المرشّحة من أول ٣٢ بايت — بنحدد إزاحة رقم الفاتورة بمطابقة
-         مجموعة أرقام الرؤوس الحقيقية (إثبات، مش تخمين). */
-      ints: [intAt(0), intAt(4), intAt(8), intAt(12), intAt(16), intAt(20), intAt(24), intAt(28)],
-      line_id: intAt(0), number_int: intAt(4), store_cod: intAt(8), supplier_cod: intAt(12),
-      /* كود الصنف عند 20 (مثبت على سطر 18565: ints[5] = 230 واسمه «فراخ 1500/1600»
-         في الكتالوج) — و24 بيطلع 1 ثابت في الملف ده. لو نسخة تانية إزاحتها غير
-         كده، مُختار الإزاحة بالداتا (bestIx) بيصحّحها بعدين. */
-      customer_cod: intAt(16), delegate_cod: intAt(24), item_cod: intAt(20), branch_cod: intAt(28),
-      number: intAt(4) != null ? String(intAt(4)) : '',
-      number_valid: (function () { var n0 = intAt(4); return n0 != null && n0 > 0 && n0 < 10000000; })(),
-      date: pv(dateIx), invoice_type: pv(typeIx), sale_type: '',
-      item_name: pv(nameIx), unit: pv(unitIx),
-      qty: d(112), price: d(120), total: d(128), wazn: d(52), item_oute: d(152), price_buy: d(52),
-      /* مرشّحات الـdouble على إزاحات +0/+4 — بعد تحديد إزاحة الصف بنختار منها. */
-      dbls: [d(52), d(56), d(112), d(116), d(120), d(124), d(128), d(132), d(152), d(156)],
-      item_in: null,
-      notes: ''
-    };
-  }
-  /* دالة الفك الواحدة — متاحة لباقي الـIIFEs عشان مفيش نسختين. */
-  try { root.HSBI_DECODE_LINE = decodeLineRow; } catch (e) {}
-
   function rawFloat(dv, off, maxLen) {
     if (off + 8 > maxLen) return null;
     const v = dv.getFloat64(off, true);
@@ -335,74 +198,6 @@
   }
 
   /* عدد صحيح آمن: لو القراءة تعدّي حدود الصف أو الرقم غير معقول، بنرجّع null. */
-
-  /* عمود «nots» (ملاحظات الفاتورة): بنلاقيه بالاسم في أعمدة الجدول وبنقرا
-     السّلوت اللي يقابله. لو العمود مش موجود → null (ومفيش ملاحظة بتتخترع). */
-  const notesSlotCache = Object.create(null);
-  function notesSlotOf(tm, tname) {
-    if (tname in notesSlotCache) return notesSlotCache[tname];
-    let idx = null;
-    try {
-      const cols = (tm && tm.get(tname) || {}).columns || [];
-      let vi = 0;
-      for (const c of cols) {
-        if (c && c.fixedOffset >= 0) continue;
-        const nm = String((c && c.name) || '').toLowerCase();
-        if (nm === 'nots' || nm === 'notes' || nm === 'note') { idx = vi; break; }
-        vi++;
-      }
-    } catch (e) { idx = null; }
-    notesSlotCache[tname] = idx;
-    return idx;
-  }
-  /* قراءة عمود نصي بترتيبه (ordinal) مع احترام الـnull bitmap: العمود الفاضي مش
-     بياخد سلوت، فالقراءة بالرقم الثابت بتزحلق — وده اللي كان بيخلي الملاحظات فاضية. */
-  function readVarByOrdinal(page, sOff, endOff, targetOrdinal, tm, tname) {
-    try {
-      const cols = (tm && tm.get(tname) || {}).columns || [];
-      const varOrds = [];
-      for (const c of cols) { if (c && c.fixedOffset < 0 && c.ordinal != null) varOrds.push(c.ordinal); }
-      const len = endOff - sOff;
-      if (len < 8) return '';
-      const dv = new DataView(page.buffer, page.byteOffset + sOff, len);
-      const fl = dv.getUint16(2, true);
-      const nc = dv.getUint16(fl, true);
-      const bmLen = Math.ceil(nc / 8);
-      const bmAt = fl + 2;
-      const nvarAt = bmAt + bmLen;
-      const nvar = dv.getUint16(nvarAt, true);
-      const offsAt = nvarAt + 2;
-      const dataStart = offsAt + 2 * nvar;
-      if (nvarAt + 2 + 2 * nvar > len) return '';
-      let vi = 0, out = '';
-      for (let ord = 0; ord < nc; ord++) {
-        const isVar = varOrds.indexOf(ord) >= 0;
-        const isNull = (page[sOff + bmAt + (ord >> 3)] >> (ord & 7)) & 1;
-        if (!isVar) continue;
-        if (isNull) continue;
-        if (vi >= nvar) break;
-        const vend = dv.getUint16(offsAt + 2 * vi, true) & 0x7FFF;
-        const from = vi ? (dv.getUint16(offsAt + 2 * (vi - 1), true) & 0x7FFF) : dataStart;
-        if (ord === targetOrdinal) {
-          if (vend > from && vend <= len) out = cleanText(decodeBytes(page.subarray(sOff + from, sOff + vend), 'cp1256')).trim();
-          break;
-        }
-        vi++;
-      }
-      return out;
-    } catch (e) { return ''; }
-  }
-  function readNotesSlot(page, sl, tname, tm) {
-    const cols = (tm && tm.get(tname) || {}).columns || [];
-    let target = null;
-    for (const c of cols) {
-      const nm = String((c && c.name) || '').toLowerCase();
-      if (nm === 'nots' || nm === 'notes' || nm === 'note') { target = c.ordinal; break; }
-    }
-    if (target == null) return '';
-    return readVarByOrdinal(page, sl.sOff, sl.endOff, target, tm, tname);
-  }
-
   function safeInt(dv, off, maxLen) {
     if (off + 4 > maxLen) return null;
     const v = dv.getInt32(off, true);
@@ -590,7 +385,7 @@
       /* سطور الفواتير: جدول invoice هو سطور الأصناف (تاريخ + رقم فاتورة + صنف + وحدة)،
          والأرقام (كمية/سعر) في الجزء الثابت من السجل. بنجمع كل القيم الرقمية المرشّحة
          وبعدين نختار الزوج (كمية، سعر) اللي مجموعه يطابق إجمالي الفواتير — مفيش تخمين. */
-      let invoiceLines = [];
+      const invoiceLines = [];
       let linesOverCap = false;
       const lineDiag = { seen: 0, short: 0, noNum: 0, sample: [], sampleOk: [], fixture: null, fixtureLines: [], shortSamples: [] };
       const itemDiag = [];
@@ -660,10 +455,8 @@
                   const date = readVarSlot(page, sl.sOff, sl.endOff, 0, 'cp1256');
                   const statement = readVarSlot(page, sl.sOff, sl.endOff, 5, 'cp1256');
                   const type = readVarSlot(page, sl.sOff, sl.endOff, 6, 'cp1256');
-                  const buyNotes = readNotesSlot(page, sl, 'invoice_buy', tableMeta);
                   structuredBuyInvoices.push({
                     id: invId,
-                    notes: buyNotes,
                     number: (invNum > 0 && invNum < 10000000) ? String(invNum) : (statement || String(invId)),
                     date: date || '',
                     supplier_code: supCod,
@@ -769,26 +562,8 @@
                     try { _sv = readVarSlot(page, sl.sOff, sl.endOff, _si, 'cp1256') || ''; } catch (e) { _sv = ''; }
                     saleSlots.push(_sv);
                   }
-                  /* الملاحظات: بالعمود أولًا، ولو فاضي بناخد أول سلوت نصي مش معروف
-                     (غير التاريخ/البيان/النوع/رصيد سابق) — ده اللي بيحصل في 19384
-                     حيث الملاحظة «بعد 20992» في سلوت حرّ. */
-                  let saleNotes = readNotesSlot(page, sl, 'invoice_sale', tableMeta);
-                  if (!saleNotes) {
-                    const known = [date, statement, type].map(function (x) { return String(x || '').trim(); });
-                    for (const sv2 of saleSlots) {
-                      const t2 = String(sv2 || '').trim();
-                      if (!t2) continue;
-                      if (known.indexOf(t2) >= 0) continue;
-                      if (/^(sale|buy|saleback|buyback|رصيد سابق|True|False)$/i.test(t2)) continue;
-                      if (/^\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2}$/.test(t2)) continue;
-                      if (/^\d+$/.test(t2)) continue;
-                      saleNotes = t2;
-                      break;
-                    }
-                  }
                   structuredSaleInvoices.push({
                     id: invId,
-                    notes: saleNotes,
                     number: (invNum > 0 && invNum < 10000000) ? String(invNum) : (statement || String(invId)),
                     date: date || '',
                     branch_code: branchCod,
@@ -808,44 +583,57 @@
                 }
               }
             } else if (tname === 'invoice') {
-              /* سطور الفواتير من خريطة الأعمدة المثبتة بالبايت (19134 و19167):
-                 ints: id@4 · number@8 · store@12 · supplier@16 · customer@20 · delegate@24 · item@28 · branch@32
-                 doubles: wazn@52 · qty@112 · price@120 · total@128 · oute@152
-                 النصوص (تاريخ/نوع/اسم/وحدة) بتتعرف بشكلها. مفيش صف بيتشال هنا:
-                 الصفوف اللي رقمها غير منطقي بتتسجل وبتتحل بعدين بمطابقة أرقام الرؤوس. */
+              /* جدول invoice = سطور الفواتير. التخطيط اتأكد من 15 سجل حقيقي (منهم فاتورة 19134):
+                 معرّف السطر int32@4 · رقم الفاتورة int32@8 · كود العميل/المورد int32@16 ·
+                 كود الصنف int32@24 · كود الوحدة int32@28 ·
+                 الكمية double@112 · السعر double@120 · إجمالي السطر double@128 · الكمية بالوحدة الأساسية double@152.
+                 السلوتات: 0 التاريخ · 3 النوع (sale/buy/رصيد افتتاحي) · 4 اسم الصنف · 5 اسم الوحدة.
+                 اختبار القبول: فاتورة 19134 = 7 سطور مجموعها 6476.25 بالظبط. */
               const rLen = sl.endOff - sl.sOff;
               lineDiag.seen++;
-              const row = decodeLineRow(page, sl.sOff, sl.endOff);
-              if (!row) {
-                lineDiag.short++;
-                if (lineDiag.shortSamples.length < 6) lineDiag.shortSamples.push({ why: 'decode', rLen });
-              } else {
-                if (row.forwarded) lineDiag.forwarded = (lineDiag.forwarded || 0) + 1;
-                if (!row.number) lineDiag.noNum++;
-                else if (row.number_valid === false) lineDiag.badNum = (lineDiag.badNum || 0) + 1;
-                const typeRaw = String(row.invoice_type || row.sale_type || '').trim().toLowerCase();
-                const kind = /saleback/.test(typeRaw) ? 'return'
-                  : (/buyback/.test(typeRaw) ? 'buyback'
-                    : (/buy/.test(typeRaw) ? 'buy'
-                      : (/sale/.test(typeRaw) ? 'sale'
-                        : (/رصيد افتتاحي|opening/.test(typeRaw) ? 'opening' : typeRaw))));
-                if (invoiceLines.length < MAX_INVOICE_LINES) {
-                  invoiceLines.push({
-                    ints: row.ints, dbls: row.dbls, num_pending: true,
-                    line_id: row.line_id, num: String(row.number), date: row.date, type_raw: row.invoice_type || row.sale_type, kind,
-                    supplier_code: row.supplier_cod, customer_code: row.customer_cod,
-                    party_code: (kind === 'buy' || kind === 'buyback') ? row.supplier_cod : row.customer_cod,
-                    item_code: row.item_cod, item_name: row.item_name, unit: row.unit,
-                    qty: row.qty, price: row.price, total: row.total, price_buy: row.price_buy,
-                    qty_base: (row.item_oute != null && row.item_oute !== 0) ? row.item_oute : row.qty,
-                    in_qty: row.item_in, out_qty: row.item_oute, branch_cod: row.branch_cod, store_cod: row.store_cod,
-                    line_notes: row.notes
-                  });
-                } else linesOverCap = true;
-                if (String(row.number) === '19134' && lineDiag.fixtureLines.length < 12) {
-                  lineDiag.fixtureLines.push({ number: String(row.number), item_code: row.item_cod, item_name: row.item_name, unit: row.unit, qty: row.qty, price: row.price, total: row.total, type: row.invoice_type });
+              if (rLen < 168) { lineDiag.short++; if (lineDiag.shortSamples.length < 6) lineDiag.shortSamples.push({ why: 'rLen', rLen }); }
+              else {
+                const rdv = new DataView(page.buffer, page.byteOffset + sl.sOff, rLen);
+                const fixedLen = rdv.getUint16(2, true);
+                if (fixedLen < 168) { lineDiag.short++; if (lineDiag.shortSamples.length < 6) lineDiag.shortSamples.push({ why: 'fixedLen', rLen, fixedLen }); }
+                else {
+                  const lineId = rdv.getInt32(4, true);
+                  const invNum = rdv.getInt32(8, true);
+                  const partyCode = rdv.getInt32(16, true);
+                  const itemCode = rdv.getInt32(24, true);
+                  const unitCode = rdv.getInt32(28, true);
+                  /* أسماء الأعمدة الحقيقية من كتالوج القاعدة: supplier_cod ثم customer_cod.
+                     في سطور الشراء الطرف هو المورد (@12)، وفي البيع هو العميل (@16). */
+                  const supCode = rdv.getInt32(12, true);
+                  const custCode = rdv.getInt32(16, true);
+                  const qty = rawFloat(rdv, 112, rLen);
+                  const price = rawFloat(rdv, 120, rLen);
+                  const lineTotal = rawFloat(rdv, 128, rLen);
+                  const qtyBase = rawFloat(rdv, 152, rLen);
+                  /* مرشّحات إضافية للأعمدة اللي البرنامج بيحسب بيها التكلفة والربح:
+                     price_buy وitem_Profit. مش بنعتمد على واحدة منهم غير لما تتأكد
+                     من معادلة الربح نفسها: profit = (price − price_buy) × qty. */
+                  const cand136 = rawFloat(rdv, 136, rLen);
+                  const cand144 = rawFloat(rdv, 144, rLen);
+                  const cand160 = rawFloat(rdv, 160, rLen);
+                  const date = readVarSlot(page, sl.sOff, sl.endOff, 0, 'cp1256');
+                  const typeRaw = String(readVarSlot(page, sl.sOff, sl.endOff, 3, 'cp1256') || '').trim();
+                  const itemName = readVarSlot(page, sl.sOff, sl.endOff, 4, 'cp1256');
+                  const unitName = readVarSlot(page, sl.sOff, sl.endOff, 5, 'cp1256');
+                  const isOpening = typeRaw.indexOf('رصيد افتتاحي') >= 0;
+                  const kind = isOpening ? 'opening'
+                    : (/back|مرتجع|رد/i.test(typeRaw) ? 'return'
+                      : (/buy|شراء/i.test(typeRaw) ? 'buy'
+                        : (/sale|بيع/i.test(typeRaw) ? 'sale' : '')));
+                  if (invNum > 0) {
+                    if (invoiceLines.length < MAX_INVOICE_LINES) invoiceLines.push({ line_id: lineId, num: String(invNum), date, type_raw: typeRaw, kind, supplier_code: supCode, customer_code: custCode, party_code: partyCode, item_code: itemCode, item_name: itemName, unit: unitName, unit_code: unitCode, qty, price, total: lineTotal, qty_base: qtyBase, cand: { d136: cand136, d144: cand144, d160: cand160 } });
+                    else linesOverCap = true;
+                    if (String(invNum) === '19134' && lineDiag.fixtureLines.length < 12) {
+                      lineDiag.fixtureLines.push({ number: String(invNum), item_code: itemCode, item_name: itemName, unit: unitName, qty, price, total: lineTotal, qty_base: qtyBase, type: typeRaw });
+                    }
+                  } else lineDiag.noNum++;
+                  if (lineDiag.sampleOk.length < 3) lineDiag.sampleOk.push({ number: String(invNum), date, type: typeRaw, item: itemName, unit: unitName, qty, price, total: lineTotal });
                 }
-                if (lineDiag.sampleOk.length < 3) lineDiag.sampleOk.push({ number: String(row.number), date: row.date, type: row.invoice_type, item: row.item_name, unit: row.unit, qty: row.qty, price: row.price, total: row.total });
               }
             }
             const texts = parseRecordStrings(page, sl.sOff, sl.endOff);
@@ -907,70 +695,6 @@
       };
       structuredSaleInvoices.forEach(addHeader);
       structuredBuyInvoices.forEach(addHeader);
-      /* ===== إزاحة رقم الفاتورة بالإثبات =====
-         بعض صفوف invoice الجزء الثابت فيها متزحلق عمود واحد. مجموعة أرقام الفواتير
-         الحقيقية من الرؤوس (invoice_sale + invoice_buy) بتحسم الإزاحة: أي مرشّح من
-         أول ٣٢ بايت قيمته في المجموعة هو إزاحة الصف، وباقي الأكواد بنفس الإزاحة.
-         الصفوف اللي مفيش فيها مرشّح مطابق بتتشال (مش بنخترع رقم). */
-      const knownNumbers = new Set();
-      structuredSaleInvoices.forEach(function (h) { if (h && h.number != null) knownNumbers.add(String(h.number).trim()); });
-      structuredBuyInvoices.forEach(function (h) { if (h && h.number != null) knownNumbers.add(String(h.number).trim()); });
-      const numResolve = { known: knownNumbers.size, matched_at8: 0, matched_shifted: 0, unmatched: 0 };
-      if (knownNumbers.size) {
-        const INT_OFFSETS = [4, 8, 12, 16];
-        for (const l of invoiceLines) {
-          const ints = l.ints || [];
-          let off = -1, val = null;
-          /* رقم الفاتورة عند إزاحة 8 هو الصح دايمًا. قبل كده كان بيدوّر على أي
-             إزاحة فيها رقم معروف، فلو الرقم الحقيقي مالوش رأس (سطر يتيم) كان
-             بياخد رقم المورد/العميل ويحسبه «رقم الفاتورة» ويزحلق باقي الأرقام
-             كلها — ده اللي كان بيخرّب 322 سطر. دلوقتي: 8 لو قيمته رقم فاتورة
-             منطقي، وبعدها بس نجرّب باقي الإزاحات. */
-          const v8 = ints[INT_OFFSETS.indexOf(8)];
-          if (v8 != null && Number(v8) > 0 && Number(v8) < 10000000) { off = 8; val = v8; }
-          if (off < 0) {
-            for (const o of [4, 12, 16]) {
-              const v = ints[INT_OFFSETS.indexOf(o)];
-              if (v == null) continue;
-              if (knownNumbers.has(String(v).trim())) { off = o; val = v; break; }
-            }
-          }
-          /* مش لاقي مرشّح؟ بنسيب الرقم اللي في int@8 زي ما هو وبنعلّمه — الصف مش بيتشال. */
-          if (off < 0) { numResolve.unmatched++; l.num_valid = false; continue; }
-          l.num_valid = true;
-          l.num = String(val);
-          l.num_offset = off;
-          if (off === 8) numResolve.matched_at8++; else numResolve.matched_shifted++;
-          const pickInt = function (rel) { const o = off + rel; const ix = INT_OFFSETS.indexOf(o); return ix >= 0 ? ints[ix] : null; };
-          if (pickInt(4) != null) l.store_cod = pickInt(4);
-          if (pickInt(8) != null) l.supplier_code = pickInt(8);
-          if (pickInt(12) != null) l.customer_code = pickInt(12);
-          if (pickInt(16) != null) l.delegate_code = pickInt(16);
-          if (pickInt(20) != null) l.item_code = pickInt(20);
-          if (pickInt(24) != null) l.branch_cod = pickInt(24);
-          l.party_code = (l.kind === 'buy' || l.kind === 'buyback') ? l.supplier_code : l.customer_code;
-          /* نفس الإزاحة على الـdoubles: qty@112 · price@120 · total@128 · wazn@52 · oute@152 (+delta) */
-          const delta = off - 8;
-          const db = l.dbls || [];
-          const pickD = function (base) {
-            const idx = (base === 52) ? 0 : (base === 112) ? 2 : (base === 120) ? 4 : (base === 128) ? 6 : (base === 152) ? 8 : -1;
-            if (idx < 0) return null;
-            const j = idx + delta / 4;
-            return (j >= 0 && j < db.length) ? db[j] : null;
-          };
-          if (delta !== 0) {
-            l.qty = pickD(112);
-            l.price = pickD(120);
-            l.total = pickD(128);
-            l.price_buy = pickD(52);
-            l.out_qty = pickD(152);
-            if (l.qty != null && l.price != null && l.total == null) l.total = Math.round(l.qty * l.price * 10000) / 10000;
-            l.qty_base = (l.out_qty != null && l.out_qty !== 0) ? l.out_qty : l.qty;
-          }
-        }
-        /* مفيش فلترة: السطور اللي رقمها مش متحقق بتفضل بالرقم اللي في الملف. */
-      }
-
       /* بنتحقق من التخطيط بجمع سطور كل فاتورة ومقارنته بإجماليها في رأس الفاتورة.
          ده فحص قبول، مش اختيار أعمدة — الأعمدة ثابتة ومتأكدة. */
       const perInv = new Map();
@@ -992,8 +716,6 @@
       const verify = { invoicesChecked: vTot, invoicesMatched: vHit, ratio: vTot ? Math.round(vHit / vTot * 1000) / 1000 : 0, basis: 'المطلوب = مجموع السطور − الخصم' };
       const chosen = { accepted: verify.ratio >= 0.6, ratio: verify.ratio, tot: vTot };
       const lineOut = { sale: [], buy: [], opening: [], returns: [], confidence: verify.ratio, matchedInvoices: vTot, verify: verify };
-      let unreadableLines = 0;
-      let rotationFixed = 0;
       /* ملخّص كل فاتورة: إجمالي · خصم · مطلوب · مدفوع · متبقي — من رأس الفاتورة نفسه. */
       const invSummary = [];
       const seenHdr = new Set();
@@ -1036,32 +758,7 @@
         const saleSeen = new Set(), buySeen = new Set();
         for (const r of invoiceLines) {
           if (!(Number.isFinite(r.qty) && Number.isFinite(r.price))) continue;
-          /* بعض السطور الأرقام فيها ملفوفة (كمية/سعر/إجمالي مكان بعض). بنفكّها
-             من نفس بايتات السطر: لو كمية×سعر ≠ الإجمالي، وبوضع الإزاحات الأصلي
-             (qty@112 · price@120 · total@128) المعادلة تتحقق، ناخد الأصلي —
-             إثبات حسابي، مش تخمين. */
-          let __q = r.qty, __p = r.price, __t = r.total;
-          const __rawQ = r.dbls ? r.dbls[2] : null, __rawP = r.dbls ? r.dbls[4] : null, __rawT = r.dbls ? r.dbls[6] : null;
-          const __okPair = (q, p, t) => (q != null && p != null && t != null && q > 0 && Math.abs(q * p - t) <= Math.max(0.5, Math.abs(t) * 0.01));
-          if (!__okPair(__q, __p, __t) && __okPair(__rawQ, __rawP, __rawT)) {
-            __q = __rawQ; __p = __rawP; __t = __rawT;
-            rotationFixed++;
-          }
-          const row = { ints: r.ints, number: r.num, date: r.date, item_code: r.item_code, item_name: r.item_name, unit: r.unit, party_code: r.party_code, qty: Math.round(__q * 1000) / 1000, price: Math.round(__p * 100) / 100, total: Number.isFinite(__t) ? Math.round(__t * 100) / 100 : null, qty_base: Number.isFinite(r.qty_base) ? Math.round(r.qty_base * 1000) / 1000 : null, supplier_code: r.supplier_code, customer_code: r.customer_code, statement: r.type_raw || '' };
-          /* سطور فكّها الرقمي مش متسق: qty/price/total أصفار، أو الأرقام مزحلقة
-             (qty = price = qty_base وقيمة السطر رقم صغير جدًا). السطر ده مش
-             بيتحوّل لصفر ولا بيتخمّن — بيتعزل ويتعدّ، واللي بيقراه بيشوفه في
-             التشخيص «سطور غير مقروءة». */
-          var __unreadable = false;
-          if (!(Number(row.qty) > 0)) __unreadable = true;
-          else if (Number(row.qty) === Number(row.price) && Number(row.qty) === Number(row.qty_base) &&
-                   row.total != null && Number(row.total) < 10 && Number(row.qty) > 10) __unreadable = true;
-          if (__unreadable) {
-            lineOut.unreadable = lineOut.unreadable || [];
-            lineOut.unreadable.push(row);
-            unreadableLines++;
-            continue;
-          }
+          const row = { number: r.num, date: r.date, item_code: r.item_code, item_name: r.item_name, unit: r.unit, party_code: r.party_code, qty: Math.round(r.qty * 1000) / 1000, price: Math.round(r.price * 100) / 100, total: Number.isFinite(r.total) ? Math.round(r.total * 100) / 100 : null, qty_base: Number.isFinite(r.qty_base) ? Math.round(r.qty_base * 1000) / 1000 : null, supplier_code: r.supplier_code, customer_code: r.customer_code, statement: r.type_raw || '' };
           if (r.kind === 'opening') { lineOut.opening.push(row); continue; }
           if (r.kind === 'buy') { lineOut.buy.push(row); buySeen.add(String(r.num)); continue; }
           if (r.kind === 'sale') { lineOut.sale.push(row); saleSeen.add(String(r.num)); continue; }
@@ -1175,9 +872,26 @@
         }
       }
 
-      /* جدول العملاء بيتقرأ في pass تاني من بايتات الملف (HSBAK.open → readRows('customers'))
-         لأن المستخرج هنا بيشتغل على صفحات مش على وصف جدول. */
-      const customersList = [];
+      /* جدول العملاء: بنقراه من الجدول نفسه (readRows) مش من أكواد الفواتير. */
+      const customersList = (function () {
+        try {
+          const t = tables.get('customers');
+          if (!t) return [];
+          const rows = readTable(data, t, { maxRows: 5000 }) || [];
+          return rows.map(function (r) {
+            const g = function () { for (let i = 0; i < arguments.length; i++) { const k = arguments[i]; if (r[k] !== undefined && r[k] !== null) return r[k]; } return null; };
+            return {
+              code: g('customers_cod', 'customers_code', 'code', 'id'),
+              name: String(g('customers_name', 'name') || '').trim(),
+              mobile: String(g('customers_mobile', 'mobile') || '').trim(),
+              phone: String(g('customers_phone', 'phone') || '').trim(),
+              address: String(g('customers_address', 'address') || '').trim(),
+              delegate: g('customers_delegate', 'delegate'),
+              sabq: g('customers_sabq', 'sabq', 'opening')
+            };
+          }).filter(function (c) { return c.code != null; });
+        } catch (e) { return []; }
+      })();
       const suppliersList = Array.from(structuredSuppliers.values()).map(s => ({
         code: s.code,
         name: s.name,
@@ -1251,8 +965,6 @@
         device: DEVICE_INFO,
         lines_over_cap: linesOverCap,
         lines_read: invoiceLines.length,
-        lines_unreadable: unreadableLines,
-        lines_rotation_fixed: rotationFixed,
         suppliers: suppliersList,
         customers: customersList,
         customers_count: customersList.length,
@@ -1268,8 +980,6 @@
         item_opening: Object.keys(itemOpening).map(function (k) { return itemOpening[k]; }),
         price_buy_calibration: pbCal,
         invoice_lines_stats: lineStats,
-        invoice_number_resolve: numResolve,
-        invoice_lines_diag: { seen: lineDiag.seen, noNum: lineDiag.noNum, badNum: lineDiag.badNum || 0, forwarded: lineDiag.forwarded || 0, short: lineDiag.short },
         invoice_line_fixture: lineDiag.fixture,
         fixture_records: fixtureHits,
         item_slot_sample: itemSlotSample,
@@ -1604,11 +1314,6 @@
 
   function decodeRow(pg, start, maxLen, cols, varCols, cal) {
     if (start < 0 || start + 6 > pg.length) return null;
-    /* جدول كل أعمدته متغيرة (زي inventory): التخطيط المعتاد مبني على جزء ثابت،
-       فبنستخدم تخطيط «كل الأعمدة متغيرة» الأول. */
-    var anyFixed = false;
-    for (var cf = 0; cf < cols.length; cf++) { if (cols[cf].fixedOffset >= 0) { anyFixed = true; break; } }
-    if (!anyFixed) { var allVar = decodeAllVarRow(pg, start, maxLen, cols); if (allVar) return allVar; }
     var shift = (cal && cal.shift) || 0;
     var lay = pickLayout(pg, start, Math.min(maxLen, pg.length - start), cols, varCols);
     if (!lay) return null;
@@ -1744,219 +1449,6 @@
     return tables;
   }
 
-
-  /* ===== قراءة متسامحة للصفوف =====
-     بعض الجداول (inventory · halek · solf) ليها أعمدة نصية متغيرة كتير وpickLayout
-     بيرفض الصف كله فبيضيع. هنا بنقرا الأعمدة الثابتة بموضعها المسجّل، والأعمدة النصية
-     بنجيبها من منطقة المتغيّرات: بنجرّب خريطة الإزاحات، ولو مش منطقية بنقسّم النص
-     على فواصل NUL ونوزّعه بالترتيب. أي صف اتقرأ كده بيتعلّم _lenient. */
-
-  /* ===== صف كل أعمدته نص متغير الطول (زي جدول inventory) =====
-     تخطيط SQL Server لما مفيش أي عمود ثابت:
-       [0]=statusA [1]=statusB [2]=عدد الأعمدة (بايت)
-       ثم null bitmap بطول ⌈n/8⌉ بايت
-       ثم (n+1) إزاحة uint16 little-endian نسبة لبداية منطقة البيانات
-       ثم البيانات (كل عمود UTF-16LE بطول الإزاحة التالية − الحالية)
-     بنجرّب أكتر من طول ترويسة (3/4/2) وبنقبل التخطيط اللي إزاحاته متزايدة وآخرها
-     جوّه الصف — من غير ما نخترع قيم. */
-  function decodeAllVarRow(pg, start, maxLen, cols) {
-    var n = cols.length;
-    if (!n || start < 0 || start + 8 > pg.length) return null;
-    var rowEnd = start + Math.min(maxLen, pg.length - start);
-    var bitmapLen = Math.ceil(n / 8);
-    var headers = [3, 4, 2];
-    for (var h = 0; h < headers.length; h++) {
-      var hdr = headers[h];
-      var bmAt = start + hdr;
-      var offAt = bmAt + bitmapLen;
-      var dataAt = offAt + 2 * (n + 1);
-      if (dataAt > rowEnd) continue;
-      var dv = new DataView(pg.buffer, pg.byteOffset, pg.byteLength);
-      var offs = [], okOffsets = true, prev = 0;
-      for (var i = 0; i <= n; i++) {
-        if (offAt + 2 * i + 2 > pg.length) { okOffsets = false; break; }
-        var v = dv.getUint16(offAt + 2 * i, true);
-        if (v < prev) { okOffsets = false; break; }
-        prev = v; offs.push(v);
-      }
-      if (!okOffsets) continue;
-      if (dataAt + offs[n] > rowEnd) continue;
-      var row = {}, good = 0;
-      for (var c = 0; c < n; c++) {
-        var isNull = (pg[bmAt + (c >> 3)] >> (c & 7)) & 1;
-        if (isNull) { row[cols[c].name] = null; good++; continue; }
-        var from = dataAt + offs[c], to = dataAt + offs[c + 1];
-        if (to <= from) { row[cols[c].name] = ''; good++; continue; }
-        var bytes = pg.subarray(from, Math.min(to, pg.length));
-        var str = '';
-        for (var b = 0; b + 1 < bytes.length; b += 2) {
-          var ch = bytes[b] | (bytes[b + 1] << 8);
-          if (ch === 0) break;
-          str += String.fromCharCode(ch);
-        }
-        row[cols[c].name] = str.replace(/\u0000+$/, '');
-        good++;
-      }
-      if (good === n) { row._lenient = true; row._allvar = hdr; return row; }
-    }
-    return null;
-  }
-
-
-  /* ===== قراءة صف بالأعمدة المتغيرة من السجل مباشرة =====
-     تخطيط SQL Server الفعلي (زي جدول inventory: ٨ أعمدة نص + عمود int ثابت):
-       [0..1] بايتا الحالة · [2..3] طول الجزء الثابت fl · [fl..] عدد الأعمدة (uint16) ·
-       null bitmap بطول ⌈nc/8⌉ · عدد المتغيّرات nvar (uint16) · إزاحات نهاية nvar (uint16) ·
-       ثم بيانات الأعمدة المتغيّرة (CP1256).
-     الأعمدة الثابتة بتتقرا من start+4+fixedOffset. الدالة مستقلة تمامًا عن أي قارئ تاني. */
-  function decodeRowBySlots(pg, start, maxLen, cols, encoding) {
-    var rowEnd = start + Math.min(maxLen, pg.length - start);
-    var len = rowEnd - start;
-    if (len < 8) return null;
-    var dv = new DataView(pg.buffer, pg.byteOffset + start, len);
-    var fl = dv.getUint16(2, true);
-    if (fl + 2 > len) return null;
-    var nc = dv.getUint16(fl, true);
-    if (!(nc > 0) || nc > 512) return null;
-    var vp = fl + 2 + Math.ceil(nc / 8);
-    if (vp + 2 > len) return null;
-    var nvar = dv.getUint16(vp, true);
-    if (nvar > 512 || vp + 2 + 2 * nvar > len) return null;
-    var dataAt = start + vp + 2 + 2 * nvar;
-    var row = {}, vi = 0, any = false;
-    for (var i = 0; i < cols.length; i++) {
-      var col = cols[i];
-      if (col.fixedOffset >= 0) {
-        var at = start + 4 + col.fixedOffset;
-        try { row[col.name] = (at + (needBytes(col.type) || 1) <= pg.length) ? readValue(pg.subarray(at, pg.length), 0, col) : null; } catch (e) { row[col.name] = null; }
-        any = true;
-        continue;
-      }
-      if (vi >= nvar) { row[col.name] = null; continue; }
-      /* الإزاحات في هذا التخطيط نسبية لبداية السجل (مش لبداية البيانات)، والعمود
-         الأول بيبدأ من أول منطقة البيانات. جربنا الاتنين على hex حقيقي من ملف العميل. */
-      var from = vi ? (dv.getUint16(vp + 2 + 2 * (vi - 1), true) & 0x7fff) : (dataAt - start);
-      var to = dv.getUint16(vp + 2 + 2 * vi, true) & 0x7fff;
-      var txt = '';
-      if (to > from && start + to <= pg.length) {
-        try { txt = decodeString(pg.subarray(start + from, start + to), false); } catch (e2) { txt = ''; }
-      }
-      row[col.name] = txt.replace(/\u0000+$/, '');
-      if (txt) any = true;
-      vi++;
-    }
-    if (!any) return null;
-    row._lenient = true; row._slots = true;
-    return row;
-  }
-
-  function decodeRowLenient(pg, start, maxLen, cols, varCols) {
-    if (start < 0 || start + 6 > pg.length) return null;
-    var row = {}, fixedBytes = 0, varList = [];
-    for (var c = 0; c < cols.length; c++) {
-      var col = cols[c];
-      if (col.fixedOffset >= 0) { if (col.fixedOffset + 1 > fixedBytes) fixedBytes = col.fixedOffset + (needBytes(col.type) || 1); }
-      else varList.push(col);
-    }
-    if (start + 4 + fixedBytes > pg.length) return null;
-    var dv = new DataView(pg.buffer, pg.byteOffset, pg.byteLength);
-    for (var c2 = 0; c2 < cols.length; c2++) {
-      var cl = cols[c2];
-      if (cl.fixedOffset < 0) continue;
-      var at = start + 4 + cl.fixedOffset;
-      if (at + (needBytes(cl.type) || 1) > pg.length) { row[cl.name] = null; continue; }
-      try { row[cl.name] = readValue(pg.subarray(at, pg.length), 0, cl); } catch (e) { row[cl.name] = null; }
-    }
-    if (!varList.length) { row._lenient = true; return row; }
-    var nvarAt = start + 4 + fixedBytes;
-    var nvar = nvarAt + 2 <= pg.length ? dv.getUint16(nvarAt, true) : 0;
-    var varStart = nvarAt + 2 + 2 * nvar;
-    var end = start + Math.min(maxLen, pg.length - start);
-    if (nvar > 0 && nvar < 400 && varStart <= end) {
-      for (var vi = 0; vi < varList.length; vi++) {
-        if (vi >= nvar) { row[varList[vi].name] = null; continue; }
-        var o0 = vi ? dv.getUint16(nvarAt + 2 + 2 * (vi - 1), true) : 0;
-        var o1 = dv.getUint16(nvarAt + 2 + 2 * vi, true);
-        if (!(o1 > o0) || start + varStart + o1 > pg.length) { row[varList[vi].name] = null; continue; }
-        var bytes = pg.subarray(start + varStart + o0, start + varStart + o1);
-        try { row[varList[vi].name] = readVarValue(bytes, varList[vi]); } catch (e2) { row[varList[vi].name] = null; }
-      }
-      row._lenient = true;
-      return row;
-    }
-    /* آخر حل: قسّم منطقة المتغيّرات على NUL ونوزّعها بالترتيب. */
-    var texts = [], cur = '';
-    for (var b = start + 4 + fixedBytes; b + 1 < end; b += 2) {
-      var ch = pg[b] | (pg[b + 1] << 8);
-      if (ch === 0) { if (cur) { texts.push(cur); cur = ''; } continue; }
-      if (ch >= 0x20 && ch !== 0xffff) cur += String.fromCharCode(ch);
-    }
-    if (cur) texts.push(cur);
-    for (var vi2 = 0; vi2 < varList.length; vi2++) row[varList[vi2].name] = texts[vi2] != null ? texts[vi2] : null;
-    row._lenient = true;
-    return row;
-  }
-
-
-  /* ===== بديل لاكتشاف السلوتس =====
-     بعض الصفحات (زي inventory) عدد السلوتس في ترويستها غلط أو صغير، فبنكتشف مصفوفة
-     السلوتس من آخر الصفحة: القيم uint16 اللي بترجع لورا لازم تكون **متناقصة** وكلها
-     بين 96 و PAGE-4. أول قيمة تكسر الشرط = نهاية المصفوفة. ده بيدي عدد الصفوف الحقيقي
-     في الصفحة من غير الاعتماد على عدّاد الترويسة. */
-  function slotListScan(pg) {
-    var dv = new DataView(pg.buffer, pg.byteOffset, PAGE);
-    var offs = [];
-    for (var i = 1; i <= 2000; i++) {
-      var at = PAGE - 2 * i;
-      if (at < 96) break;
-      var v = dv.getUint16(at, true);
-      if (v < 96 || v > PAGE - 4) break;
-      if (offs.length && v >= offs[offs.length - 1]) break;
-      offs.push(v);
-    }
-    if (!offs.length) return [];
-    offs.reverse();
-    var out = [];
-    var arrEnd = PAGE - 2 * offs.length;
-    for (var k = 0; k < offs.length; k++) {
-      out.push({ off: offs[k], end: (k + 1 < offs.length) ? offs[k + 1] : arrEnd });
-    }
-    return out;
-  }
-
-  /* نسخة مستقلة (نفس نطاق decodePages) لقراءة سطر جدول invoice بخريطة الأعمدة الحقيقية.
-     لازم تكون مستقلة لأن كل IIFE في الملف نطاق لوحده. */
-  /* ترتيبات محتملة للأعمدة النصية في جدول invoice — بنختار بالإثبات مش بالتخمين. */
-  var LINE_VAR_ORDERS = [
-    ['invoice_number', 'invoice_date', 'sale_type', 'invoice_type', 'item_name', 'item_unit', 'item_quantity', 'item_price', 'item_total', 'price_buy', 'item_Profit', 'item_in', 'item_oute', 'item_categorey', 'color', 'size', 'username', 'ksm', 'Expiration', 'Extra', 'itemNotes'],
-    ['invoice_date', 'store_cod', 'sale_type', 'invoice_type', 'item_name', 'item_unit', 'item_quantity', 'item_price', 'item_total', 'price_buy', 'item_Profit', 'item_in', 'item_oute', 'item_categorey', 'color', 'size', 'username', 'ksm', 'Expiration', 'Extra', 'itemNotes'],
-    ['invoice_date', 'branch_cod', 'sale_type', 'invoice_type', 'item_name', 'item_unit', 'item_quantity', 'item_price', 'item_total', 'price_buy', 'item_Profit', 'item_in', 'item_oute', 'item_categorey', 'color', 'size', 'username', 'ksm', 'Expiration', 'Extra', 'itemNotes'],
-    ['invoice_date', 'sale_type', 'invoice_type', 'item_name', 'item_unit', 'item_quantity', 'item_price', 'item_total', 'price_buy', 'item_Profit', 'item_in', 'item_oute', 'item_categorey', 'color', 'size', 'username', 'ksm', 'Expiration', 'Extra', 'itemNotes']
-  ];
-  var LINE_ORDER_PICK = null, LINE_ORDER_SCORE = -1;
-  function scoreLineOrder(names, g, num) {
-    var at = function (nm) { var i = names.indexOf(nm); return i < 0 ? '' : g(i); };
-    var sc = 0;
-    if (/^\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2}$/.test(at('invoice_date'))) sc += 3;
-    if (/sale|buy|back|رصيد|فاتورة/i.test(at('invoice_type') + at('sale_type'))) sc += 2;
-    if (/[\u0600-\u06FF]/.test(at('item_name'))) sc += 2;
-    if (String(at('item_unit')).length > 0) sc += 1;
-    if (num(at('item_quantity')) != null) sc += 1;
-    if (num(at('item_total')) != null) sc += 1;
-    if (/^\d+$/.test(at('invoice_number'))) sc += 1;
-    return sc;
-  }
-
-  function decodeLineRowLocal(pg, start, maxLen) {
-    /* دالة واحدة للفك: النسخة المحلية بقت غلاف حوالين decodeLineRow بنفس الإحداثيات.
-       كان فيه نسختين بيتفرّعوا في السطور اللي بتتربط بالرأس. */
-    var len = Math.min(maxLen, pg.length - start);
-    if (len < 44) return null;
-    var fn = (typeof root !== 'undefined' && root.HSBI_DECODE_LINE) ? root.HSBI_DECODE_LINE : null;
-    if (!fn) return null;
-    return fn(pg, start, start + len);
-  }
-
   function decodePages(u8, table, rows, limit) {
     var nPages = Math.floor(u8.length / PAGE);
     var pages = 0, truncated = false;
@@ -1969,10 +1461,6 @@
       pages++;
       var pg = u8.subarray(off, off + PAGE);
       var slots = slotList(pg);
-      /* لو عدّاد الترويسة طلّع سلوتس أقل من المعقول، بنكتشف المصفوفة من آخر الصفحة. */
-      if (slots.length < 8) {
-        try { var alt = slotListScan(pg); if (alt.length > slots.length) { slots = alt; table._scanned = (table._scanned || 0) + 1; } } catch (eS) {}
-      }
       /* معايرة مرة واحدة لكل جدول من أول صفحة فيها سطور. */
       if (!table._cal && slots.length) {
         try { table._cal = calibrate(pg, slots, table) || { delta: 0, avg: 0 }; }
@@ -1985,280 +1473,11 @@
         var st = s.off + delta, ml = s.end - st;
         if (ml < 8) continue;
         var row = null;
-        /* جدول سطور الفواتير: ميتاداتاه غلط (أرقامه نصوص وترتيبه مختلف)، فبنقراه
-           بخريطة الأعمدة الحقيقية بدل الميتاداتا. */
-        if (table.name === 'invoice') {
-          var lr = null;
-          try { lr = decodeLineRowLocal(pg, st, ml); } catch (eL) { lr = null; }
-          /* بنعدّ الحالات للعلم بس — مفيش صف بيتشال من المسار ده (الشيل كان بيضيّع سطور). */
-          if (lr && lr.forwarded) table._forwarded = (table._forwarded || 0) + 1;
-          if (lr && lr.number_valid === false) table._badnum = (table._badnum || 0) + 1;
-          if (lr) row = lr;
-        }
-        if (!row) { try { row = decodeRow(pg, st, ml, table.columns, table.varColumns, table._cal); } catch (e) { row = null; } }
-        if (!row) { try { row = decodeRowBySlots(pg, st, ml, table.columns, 'cp1256'); } catch (e4) { row = null; } }
-        if (!row) { try { row = decodeRowLenient(pg, st, ml, table.columns, table.varColumns); } catch (e3) { row = null; } }
-        if (row) table._lenient = (table._lenient || 0) + 1;
+        try { row = decodeRow(pg, st, ml, table.columns, table.varColumns, table._cal); } catch (e) { row = null; }
         if (row) rows.push(row); else table._bad = (table._bad || 0) + 1;
       }
     }
     return { pages: pages, truncated: truncated };
-  }
-
-
-  /* ===== كشف عمود المبلغ في جداول الحركة (kazna_move وشبهها) =====
-     المستخرج بيقرا التاريخ والبيان بس من جداول الحركة، والمبلغ بيفضل مش مقروء.
-     الدالة دي بتجرّب كل إزاحة ٨ بايت جوّه الصف وتقراها double (IEEE754 little-endian)
-     وكمان money (int64/10000)، وترشّح الإزاحة اللي مجموعها على صفوف «فاتورة بيع»
-     ومجموعها على صفوف «سداد نقدي» يقربوا من الرقمين المعروفين من حساباتي.
-     البصمة دي ما بتتغلطش: الإزاحة الصح هي الوحيدة اللي تطلع الرقمين. */
-
-  /* ===== صيد النص في صف (للأعمدة النصية اللي مش متعرّف عليها) =====
-     بعض جداول الحركة بيطلع البيان فيها فاضي لأن العمود نص متغير الطول ومسجّلش.
-     الدالة دي بتقرا بايتات الصف وبتجمع أطول سلسلة نص UTF-16LE فيها حروف عربية/لاتينية،
-     وبترجعها كمرشح. ده استنتاج مكتوب في التشخيص على إنه استنتاج، مش قراءة مؤكدة. */
-  function huntRowText(pg, st, len) {
-    var best = '', bestLen = 0;
-    var i = 0, max = Math.min(len, pg.byteLength - st);
-    while (i + 4 <= max) {
-      var a = pg[st + i] | (pg[st + i + 1] << 8);
-      var okChar = function (c) {
-        return (c >= 0x0621 && c <= 0x064A) || (c >= 0x0660 && c <= 0x0669) || (c >= 0x0020 && c <= 0x007E) || c === 0x060C || c === 0x061F;
-      };
-      if (okChar(a)) {
-        var j = i, str = '';
-        while (j + 4 <= max) {
-          var c2 = pg[st + j] | (pg[st + j + 1] << 8);
-          if (!okChar(c2)) break;
-          str += String.fromCharCode(c2); j += 2;
-        }
-        var hasArabic = /[\u0621-\u064A]/.test(str);
-        if (hasArabic && str.trim().length > bestLen) { best = str.trim(); bestLen = best.length; }
-        i = j > i ? j : i + 2;
-      } else i += 2;
-    }
-    return best;
-  }
-
-
-  /* بياخد نصوص مرشحة من أول N صف في الجدول (للبيان اللي مش مقروء). */
-  function huntTableTexts(u8, table, limit) {
-    limit = limit || 300;
-    var nPages = Math.floor(u8.length / PAGE), wanted = (table && table.mObjs) || [];
-    var out = [];
-    for (var p = 0; p < nPages && out.length < limit; p++) {
-      var off = p * PAGE;
-      if (u8[off] !== 1 || u8[off + 1] !== 1) continue;
-      var hdr = new DataView(u8.buffer, u8.byteOffset + off, PAGE);
-      if (wanted.indexOf(hdr.getUint32(24, true)) < 0) continue;
-      var pg = u8.subarray(off, off + PAGE);
-      var slots = slotList(pg);
-      if (!table._cal && slots.length) { try { table._cal = calibrate(pg, slots, table) || { delta: 0 }; } catch (e) { table._cal = { delta: 0 }; } }
-      var delta = (table._cal && table._cal.delta) || 0;
-      for (var i = 0; i < slots.length && out.length < limit; i++) {
-        var sl = slots[i], st = sl.off + delta, ml = sl.end - st;
-        if (ml < 8) continue;
-        out.push(huntRowText(pg, st, Math.min(ml, 512)));
-      }
-    }
-    return out;
-  }
-
-
-  /* ===== تفريغ سجلات خام للتشخيص =====
-     بيرجّع لأول N سجل: الإزاحة داخل الصفحة، طول السجل، أول ٩٦ بايت hex، وقراءة مبدئية
-     للترويسة (statusA/B · عدد الأعمدة · بايتات الـnull bitmap · إزاحات محتملة).
-     تشخيص بحت — مفيش تفسير أرقام ولا اختراع قيم. */
-  function dumpTableRows(u8, table, n) {
-    var opts = (n && typeof n === 'object') ? n : { n: n };
-    n = opts.n || 3;
-    var wantPages = !!opts.pageHexes || !!opts.perPage;
-    var maxPages = opts.maxPages || 20;
-    var out = { table: table && table.name, pages: 0, slots: 0, rows: [], bad: (table && table._bad) || 0, lenient: (table && table._lenient) || 0 };
-    if (wantPages) { out.pageHexes = []; out.perPage = []; }
-    if (!u8 || !table) return out;
-    var nPages = Math.floor(u8.length / PAGE), wanted = table.mObjs || [];
-    var cols = (table.columns || []).length;
-    var bmLen = Math.ceil(cols / 8);
-    /* في وضع pageHexes بنعدّ كل صفحات الجدول في الملف (مش بنقف عند maxPages)،
-       والـhex بيتجمع لأول maxPages بس. كده «عدد الصفحات» رقم حقيقي مش سقف الأداة. */
-    for (var p = 0; p < nPages && (wantPages || out.rows.length < n); p++) {
-      var off = p * PAGE;
-      if (u8[off] !== 1 || u8[off + 1] !== 1) continue;
-      var hdr = new DataView(u8.buffer, u8.byteOffset + off, PAGE);
-      if (wanted.indexOf(hdr.getUint32(24, true)) < 0) continue;
-      out.pages++;
-      var pg = u8.subarray(off, off + PAGE);
-      if (wantPages) {
-        var pgSlots = slotList(pg);
-        if (out.perPage.length < 60) {
-          out.perPage.push({
-            pageNo: out.pages, offset: off, mObj: hdr.getUint32(24, true),
-            typeA: pg[0], typeB: pg[1], countAt22: hdr.getUint16(22, true),
-            slots: pgSlots.length,
-            firstSlot: pgSlots.length ? pgSlots[0].off : null,
-            lastSlot: pgSlots.length ? pgSlots[pgSlots.length - 1].off : null,
-            freeCntAt26: (function () { try { return hdr.getUint16(26, true); } catch (e1) { return null; } })()
-          });
-        }
-      }
-      if (wantPages && out.pageHexes.length < maxPages) {
-        var hx = '';
-        for (var hb = 0; hb < PAGE; hb++) hx += ('0' + pg[hb].toString(16)).slice(-2);
-        out.pageHexes.push({ pageNo: out.pages, offset: off, countAt22: (new DataView(pg.buffer, pg.byteOffset, PAGE)).getUint16(22, true), hex: hx });
-      }
-      var slots = slotList(pg);
-      out.slots += slots.length;
-      if (!table._cal && slots.length) { try { table._cal = calibrate(pg, slots, table) || { delta: 0 }; } catch (e0) { table._cal = { delta: 0 }; } }
-      var delta = (table._cal && table._cal.delta) || 0;
-      for (var i = 0; i < slots.length && out.rows.length < n; i++) {
-        var sl = slots[i], st = sl.off + delta, len = sl.end - st;
-        if (len <= 0) continue;
-        /* hex كامل للصف (حتى hexLen) — التشخيص محتاج البايتات كلها مش أول 96. */
-        var take = Math.min(opts.hexLen || 600, len), hex = '';
-        for (var b = 0; b < take; b++) hex += ('0' + pg[st + b].toString(16)).slice(-2);
-        var offsFrom = function (base) {
-          var a = [];
-          for (var k = 0; k <= cols && k < 14; k++) a.push(pg[base + 2 * k] | (pg[base + 2 * k + 1] << 8));
-          return a;
-        };
-        var decodedLine = null;
-        if (table.name === 'invoice') { try { decodedLine = decodeLineRowLocal(pg, st, len); } catch (eD) { decodedLine = null; } }
-        out.rows.push({
-          slot: i, pageOffset: off, inPage: sl.off, delta: delta, start: st, len: len, hex: hex, decoded: decodedLine,
-          guess: {
-            statusA: pg[st], statusB: pg[st + 1], byte2: pg[st + 2], byte3: pg[st + 3],
-            /* طول الجزء الثابت من ترويسة السجل نفسه (uint16@2) — لو مش = fixedBytes
-               بتاع الجدول يبقى الميتاداتا مش مطابقة والقراءة لازم تتاخد من هنا. */
-            fixedLenAt2: pg[st + 2] | (pg[st + 3] << 8),
-            tableFixedBytes: table.fixedBytes || null,
-            colsInTable: cols, bmLen: bmLen,
-            bitmapAt2: (function () { var a = []; for (var k = 0; k < bmLen; k++) a.push(pg[st + 2 + k]); return a; })(),
-            bitmapAt3: (function () { var a = []; for (var k = 0; k < bmLen; k++) a.push(pg[st + 3 + k]); return a; })(),
-            offsetsAt3: offsFrom(st + 3 + bmLen),
-            offsetsAt4: offsFrom(st + 4 + bmLen)
-          }
-        });
-      }
-    }
-    out.columns = (table.columns || []).map(function (c) { return { name: c.name, type: c.type, length: c.length, fixedOffset: c.fixedOffset, variable: !!c.variable }; });
-    return out;
-  }
-
-  function probeAmounts(u8, table, targets) {
-    targets = targets || {};
-    var wantSale = targets.sales != null ? targets.sales : 35164160;
-    var wantCash = targets.cash != null ? targets.cash : 27774030;
-    var tol = targets.tolerance != null ? targets.tolerance : 100;
-    var nPages = Math.floor(u8.length / PAGE);
-    var wanted = (table && table.mObjs) || [];
-    var stats = new Map();
-    var rowsSeen = 0;
-    /* لو الجدول جاي بأعمدة مسجّلة فيها مبالغ (kz_wared / kz_sader)، مفيش داعي للتخمين:
-       بنجمع الأعمدة ونقول للمستخدم إن القراءة مؤكدة، والفرز محتاج البيان. */
-    var colNames = (table && table.columns || []).map(function (c) { return String(c.name || '').toLowerCase(); });
-    if (colNames.indexOf('kz_wared') >= 0 || colNames.indexOf('kz_sader') >= 0) {
-      var w = 0, d0 = 0, n0 = 0, noPyan = 0;
-      var u8t = u8;
-      var nPagesC = Math.floor(u8t.length / PAGE), wantedC = (table && table.mObjs) || [];
-      for (var pc = 0; pc < nPagesC; pc++) {
-        var ofc = pc * PAGE;
-        if (u8t[ofc] !== 1 || u8t[ofc + 1] !== 1) continue;
-        var hc = new DataView(u8t.buffer, u8t.byteOffset + ofc, PAGE);
-        if (wantedC.indexOf(hc.getUint32(24, true)) < 0) continue;
-        var pgc = u8t.subarray(ofc, ofc + PAGE);
-        var slc = slotList(pgc);
-        if (!table._cal && slc.length) { try { table._cal = calibrate(pgc, slc, table) || { delta: 0 }; } catch (ec) { table._cal = { delta: 0 }; } }
-        var dc = (table._cal && table._cal.delta) || 0;
-        for (var ic = 0; ic < slc.length; ic++) {
-          var sc = slc[ic], stc = sc.off + dc, mlc = sc.end - stc;
-          if (mlc < 8) continue;
-          var rc = null;
-          try { rc = decodeRow(pgc, stc, mlc, table.columns, table.varColumns, table._cal); } catch (e2) { rc = null; }
-          if (!rc) continue;
-          n0++;
-          w += Number(rc.kz_wared) || 0; d0 += Number(rc.kz_sader) || 0;
-          var py = rc.kz_pyan != null ? String(rc.kz_pyan) : '';
-          if (!py.trim()) noPyan++;
-        }
-      }
-      return { columns: true, rows: n0, wared: Math.round(w), sader: Math.round(d0), pyan_missing: noPyan,
-        message: 'المبالغ مقروءة من الأعمدة (kz_wared / kz_sader) — مفيش تخمين إزاحة. الفرز (بيع/سداد) محتاج عمود البيان.' };
-    }
-    var bump = function (o, kind, v) {
-      var e = stats.get(o);
-      if (!e) { e = { sale: 0, cash: 0, n: 0, money: { sale: 0, cash: 0 } }; stats.set(o, e); }
-      e.n++;
-      if (kind === 'sale') { e.sale += Math.abs(v.f); e.money.sale += Math.abs(v.m); }
-      else { e.cash += Math.abs(v.f); e.money.cash += Math.abs(v.m); }
-    };
-    for (var p = 0; p < nPages; p++) {
-      var off = p * PAGE;
-      if (u8[off] !== 1 || u8[off + 1] !== 1) continue;
-      var hdr = new DataView(u8.buffer, u8.byteOffset + off, PAGE);
-      if (wanted.indexOf(hdr.getUint32(24, true)) < 0) continue;
-      var pg = u8.subarray(off, off + PAGE);
-      var slots = slotList(pg);
-      if (!table._cal && slots.length) {
-        try { table._cal = calibrate(pg, slots, table) || { delta: 0, avg: 0 }; } catch (e0) { table._cal = { delta: 0, avg: 0 }; }
-      }
-      var delta = (table._cal && table._cal.delta) || 0;
-      for (var i = 0; i < slots.length; i++) {
-        var sl = slots[i], st = sl.off + delta, ml = sl.end - st;
-        if (ml < 16) continue;
-        var row = null;
-        try { row = decodeRow(pg, st, ml, table.columns, table.varColumns, table._cal); } catch (e1) { row = null; }
-        if (!row) continue;
-        var text = '';
-        for (var k in row) { if (typeof row[k] === 'string') text += ' ' + row[k]; }
-        var isSale = text.indexOf('فاتورة بيع') >= 0;
-        var isCash = text.indexOf('سداد نقدي') >= 0;
-        if (!isSale && !isCash) continue;
-        rowsSeen++;
-        var len = Math.min(ml, 256);
-        if (st + len > pg.byteLength) len = pg.byteLength - st;
-        var dv = new DataView(pg.buffer, pg.byteOffset + st, len);
-        for (var o = 0; o + 8 <= len; o++) {
-          var f = dv.getFloat64(o, true);
-          var lo = dv.getUint32(o, true), hi = dv.getInt32(o + 4, true);
-          var m = (hi * 4294967296 + lo) / 10000;
-          if (!isFinite(f) || Math.abs(f) > 1e12) f = 0;
-          if (!isFinite(m) || Math.abs(m) > 1e12) m = 0;
-          if (!f && !m) continue;
-          bump(o, isSale ? 'sale' : 'cash', { f: f, m: m });
-        }
-      }
-    }
-    var out = [];
-    stats.forEach(function (e, o) {
-      var dSale = Math.abs(e.sale - wantSale), dCash = Math.abs(e.cash - wantCash);
-      var mSale = Math.abs(e.money.sale - wantSale), mCash = Math.abs(e.money.cash - wantCash);
-      var hitD = dSale <= tol || dCash <= tol;
-      var hitM = mSale <= tol || mCash <= tol;
-      if (!hitD && !hitM) return;
-      out.push({
-        offset: o, kind: hitD ? 'double' : 'money',
-        sale: Math.round(hitD ? e.sale : e.money.sale), cash: Math.round(hitD ? e.cash : e.money.cash),
-        rows: e.n, dSale: Math.round(hitD ? dSale : mSale), dCash: Math.round(hitD ? dCash : mCash)
-      });
-    });
-    out.sort(function (a, b) { return (a.dSale + a.dCash) - (b.dSale + b.dCash); });
-    return { rows: rowsSeen, wantSale: wantSale, wantCash: wantCash, tolerance: tol, candidates: out.slice(0, 12), checkedOffsets: stats.size };
-  }
-
-  /* مساعدات لـapi.probeAmounts: بناخد إما handle من openBytes أو بايتات + اسم جدول. */
-  var __lastHandle = null;
-  function bytesFrom(x) {
-    if (!x) return null;
-    if (x instanceof Uint8Array) return x;
-    if (x.__bytes) return x.__bytes;
-    return null;
-  }
-  function tableFrom(x, name) {
-    if (!x) return null;
-    if (x instanceof Uint8Array) return null;
-    if (x.table && typeof x.table === 'function') return x.table(name);
-    return null;
   }
 
   function readTable(u8, table, opts) {
@@ -2321,20 +1540,16 @@
     collectCatalog(data, objects, columns, rowsets, allocs, rowCounts);
     var tables = buildTables(objects, columns, rowsets, allocs, rowCounts);
     return {
-      __bytes: data,
       mdfOffset: mdf, totalPages: Math.floor(data.length / PAGE), tables: tables,
       tableNames: Array.from(tables.keys()).sort(),
       has: function (n) { return tables.has(n); },
       table: function (n) { return tables.get(n) || null; },
       columns: function (n) { var t = tables.get(n); return t ? t.columns.map(function (c) { return c.name; }) : null; },
-      readRows: function (name, ropts) { return readTable(data, tables.get(name), ropts); },
-      probeAmounts: function (name, targets) { var t = tables.get(name); if (!t) return { error: 'الجدول مش موجود: ' + name }; return probeAmounts(data, t, targets); },
-      dump: function (name, n) { var t = tables.get(name); if (!t) return { error: 'الجدول مش موجود: ' + name }; return dumpTableRows(data, t, n); },
-      huntText: function (name, limit) { var t = tables.get(name); if (!t) return { error: 'الجدول مش موجود: ' + name }; return huntTableTexts(data, t, limit); }
+      readRows: function (name, ropts) { return readTable(data, tables.get(name), ropts); }
     };
   }
 
-  var api = { dumpTableRows: dumpTableRows, open: openFile, openBytes: openBytes, types: T, version: '3.3.0-row-layout-dropped-cols', probeAmounts: function (bytesOrHandle, name, targets) { var tb = tableFrom(bytesOrHandle, name); var by = bytesFrom(bytesOrHandle); if (!tb || !by) return { error: 'مش قادر أوصل للجدول أو البايتات' }; return probeAmounts(by, tb, targets); }, _test: { layoutCandidates: layoutCandidates, pickLayout: pickLayout, decodeRow: decodeRow, scoreLayout: scoreLayout, calibrate: calibrate, probeAmounts: probeAmounts } };
+  var api = { open: openFile, openBytes: openBytes, types: T, version: '3.3.0-row-layout-dropped-cols', _test: { layoutCandidates: layoutCandidates, pickLayout: pickLayout, decodeRow: decodeRow, scoreLayout: scoreLayout, calibrate: calibrate } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.HSBAK = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -2363,199 +1578,38 @@
         number: code(h.number), date: h.date || '', kind: back ? 'saleback' : 'sale',
         customer_code: code(h.customer_code), customer_name: h.customer_name || '',
         total: n(h.total), discount: n(h.discount), debtor: n(h.debtor), creditor: n(h.creditor),
-        statement: String(h.statement || h.type_label || '').trim(),
         is_opening_row: !!h.is_opening_row, lines: []
       });
     });
     (ex.buy_invoices || []).forEach(function (h) {
       if (!h || h.number == null) return;
-      /* «فاتورة مرتجع شراء» مش مشتريات: نوعها purchaseback وبتتستبعد من مجموع
-         المشتريات وبتتعرض في سطر مرتجعات لوحده (زي saleback في البيع). */
-      var buyBack = /back|return|مرتجع/i.test(String(h.type_label || h.type || ''));
       invs.push({
-        number: code(h.number), date: h.date || '', kind: buyBack ? 'purchaseback' : 'purchase',
+        number: code(h.number), date: h.date || '', kind: 'purchase',
         supplier_code: code(h.supplier_code || h.customer_code), supplier_name: h.supplier_name || h.customer_name || '',
         total: n(h.total), discount: n(h.discount), debtor: n(h.debtor), creditor: n(h.creditor),
-        statement: String(h.statement || h.type_label || '').trim(),
         is_opening_row: !!h.is_opening_row, lines: []
       });
     });
 
-    /* 2) سطور الفواتير — بتتعلق بالرأس بنفس النوع والرقم **والتاريخ**.
-       المفتاح القديم (kind|number) كان بيبلع الرؤوس المكررة: فيه 9 مفاتيح حقيقية
-       مكررة (purchase 2 · 31 · 38 · 40 · 43 · 44 · 46 · 49 و sale 9420896) —
-       الرأس التاني كان بيطغى على الأول وكل السطور تروح له.
-       وكمان مرتجعات البيع والشراء كانوا في نفس القائمة وبيتربطوا كلهم بـsaleback. */
-    var byKey = new Map();      // kind|number|date  (المفتاح الدقيق)
-    var byNum = new Map();      // kind|number       (احتياطي لو التاريخ مختلف)
-    /* نفس المفتاح للنوعين: الفاتورة purchase والسطر buy — غير كده سطور الشراء
-       كلها بتطلع «غير مطابقة». */
-    function kindsOf2(k) {
-      var ks = [k];
-      if (k === 'purchase') ks.push('buy');
-      if (k === 'buy') ks.push('purchase');
-      return ks;
-    }
-    invs.forEach(function (v) {
-      kindsOf2(String(v.kind)).forEach(function (k) {
-        byKey.set(k + '|' + v.number + '|' + String(v.date || ''), v);
-        var bk = k + '|' + v.number;
-        if (!byNum.has(bk)) byNum.set(bk, []);
-        if (byNum.get(bk).indexOf(v) < 0) byNum.get(bk).push(v);
-      });
-    });
+    /* 2) سطور الفواتير — بتتعلق بالرأس بنفس النوع والرقم */
+    var byKey = new Map();
+    invs.forEach(function (v) { byKey.set(v.kind + '|' + v.number, v); });
     var L = ex.invoice_lines || {};
-    report.lines_unmatched = 0;
-    report.lines_unmatched_value = 0;
-    report.lines_by_kind = {};
-    report.lines_examples = [];
-    report.lines_buy_sample = null;
-    /* كتالوج الأصناف للمطابقة: على بعض النسخ عمود كود الصنف في سطور الفواتير
-       بيرجع رقم صف (1، 2، 3…) مش كود الصنف الحقيقي، فكل سطر يبقى «غير مطابق»
-       والتكلفة تطلع صفر. بنطابق بكود الصنف لو موجود، وإلا باسم الصنف بالحرف
-       من نفس كتالوج النسخة — واللي ميتطابقش بيفضل «غير متاح» ومعدود، مفيش تخمين. */
-    var __normName = function (t) { return String(t == null ? '' : t).replace(/\s+/g, ' ').trim(); };
-    var __catCodes = new Set(), __catByName = new Map();
-    (ex.item_prices || []).forEach(function (it) {
-      if (!it || it.code == null) return;
-      var c = String(it.code).trim(); if (!c) return;
-      __catCodes.add(c);
-      /* مطابقة الاسم بتتحسب للكتالوج كله بما فيه الصنف اللي كوده مقروء «0»
-         (زي «فراخ 1500/1600»). لو الاسم اتكرر أكتر من مرة بنعلّمه مش مؤكد
-         ومش بنستخدمه — الإثبات لازم يكون واحد لواحد. */
-      var nm = __normName(it.name);
-      if (nm) {
-        if (!__catByName.has(nm)) __catByName.set(nm, c);
-        else if (__catByName.get(nm) !== c) __catByName.set(nm, '');
-      }
-    });
-    report.lines_code_by_name = 0;
-    /* نفس التصحيح على سطور الفواتير اللي محرك التكلفة بيقراها (ex.invoice_lines):
-       لو كود الصنف مش في الكتالوج بنستبدله بكود الصنف اللي اسمه مطابق بالحرف. */
-    (function fixLineCodes() {
-      if (!__catCodes.size) return;
-      /* إزاحة كود الصنف في السطر مش ثابتة بين النسخ: في نسخة 21-12 الكود عند
-         int#6، وفي 09-12 عند int#5. بنختار الإزاحة بالأرقام مش بالتخمين:
-         بنعدّ في كل إزاحة كام سطر قيمته موجودة في الكتالوج وكام واحد اسمه
-         مطابق لاسم الصنف في الكتالوج، وناخد الأعلى — والنتيجة بتتسجل في التشخيص. */
-      var cands = [5, 6, 3, 4];
-      var score = {};
-      var sample = (L.sale || []).slice(0, 4000);
-      cands.forEach(function (ix) {
-        var t = { seen: 0, inCat: 0, nameHit: 0 };
-        sample.forEach(function (r) {
-          if (!r || !r.ints) return;
-          var v = r.ints[ix]; if (v == null) return;
-          t.seen++;
-          var k = String(v).trim();
-          if (!__catCodes.has(k)) return;
-          t.inCat++;
-          if (__catByName.get(__normName(r.item_name)) === k) t.nameHit++;
-        });
-        score[ix] = t;
-      });
-      var bestIx = null, bestHit = 0;
-      Object.keys(score).forEach(function (ix) {
-        var t = score[ix];
-        if (t.inCat > bestHit) { bestHit = t.inCat; bestIx = Number(ix); }
-      });
-      report.line_code_offset = bestIx;
-      report.line_code_scores = score;
-      var byOffset = 0, byName = 0, missed = 0, seen = 0, rotated = 0;
-      var __ok = function (q, p2, t) { return (q != null && p2 != null && t != null && q > 0 && Math.abs(q * p2 - t) <= Math.max(0.5, Math.abs(t) * 0.01)); };
-      ['sale', 'buy', 'returns'].forEach(function (k) {
-        (L[k] || []).forEach(function (r) {
-          if (!r) return;
-          seen++;
-          /* نفس تصحيح «الأرقام الملفوفة» على السطور الخام اللي محرك التكلفة بيقراها. */
-          if (r.dbls && !__ok(r.qty, r.price, r.total) && __ok(r.dbls[2], r.dbls[4], r.dbls[6])) {
-            r.qty = r.dbls[2]; r.price = r.dbls[4]; r.total = r.dbls[6];
-            rotated++;
-          }
-          if (bestIx != null && r.ints) {
-            var v = r.ints[bestIx];
-            if (v != null && __catCodes.has(String(v).trim())) {
-              /* الإزاحة المختارة مقبولة بس لو الكود بتاعها يخص نفس اسم الصنف —
-                 وإلا يبقى الرقم ده مش كود الصنف في السطر ده. */
-              var vk = String(v).trim();
-              var vn = __catByName.get(__normName(r.item_name));
-              if (vn == null || vn === vk) { r.item_code = vk; byOffset++; return; }
-            }
-          }
-          var c = code(r.item_code);
-          if (__catCodes.has(String(c))) return;
-          var bn = __catByName.get(__normName(r.item_name));
-          /* كود السطر بيفضل زي ما هو (الهوية ما تتغيّرش)، والتكلفة بتتطابق بالاسم
-             لما الاسم يطابق صنف واحد بس — عشان الرقم يتحسب والإثبات يتسجل. */
-          if (bn) { r.cost_code = bn; byName++; } else { missed++; }
-        });
-      });
-      report.lines_rotation_fixed = (report.lines_rotation_fixed || 0) + rotated;
-      report.lines_code_by_offset = byOffset;
-      report.lines_cost_by_name = byName;
-      report.lines_code_unresolved = missed;
-      report.lines_code_seen = seen;
-    })();
-    function attach(list, kind, kindAlt) {
-      var bk = report.lines_by_kind[kind] || (report.lines_by_kind[kind] = { ok: 0, unmatched: 0, value: 0 });
+    function attach(list, kind) {
       (list || []).forEach(function (r) {
         if (!r) return;
         var num = code(r.num != null ? r.num : r.number);
-        var dt = String(r.date || '');
-        /* نوع السطر من عموده هو (statement)، مش من اسم القائمة اللي جاي فيها:
-           سطور مرتجع الشراء بتوصل في قائمة المشتريات وعمودها «buyback»، فرأسها
-           اسمه purchaseback — من غير كده كلها بتتحسب «غير مطابق». */
-        var ownKind = null;
-        if (r.statement === 'buyback') ownKind = 'purchaseback';
-        else if (r.statement === 'saleback') ownKind = 'saleback';
-        var k = ownKind || kind;
-        var kAlt = ownKind ? (ownKind === 'purchaseback' ? 'purchase' : null) : kindAlt;
-        var bk2 = report.lines_by_kind[k] || (report.lines_by_kind[k] = { ok: 0, unmatched: 0, value: 0 });
-        var head = byKey.get(k + '|' + num + '|' + dt) || (kAlt ? byKey.get(kAlt + '|' + num + '|' + dt) : null);
-        if (!head) {
-          /* احتياطي: نفس النوع والرقم — لو رأس واحد بس يبقى هو، لو أكتر من رأس
-             بنختار اللي تاريخه أقرب ومش بنخمّن لو مفيش تطابق. */
-          var cands = (byNum.get(k + '|' + num) || []).concat(kAlt ? (byNum.get(kAlt + '|' + num) || []) : []);
-          if (cands.length === 1) head = cands[0];
-          else if (cands.length > 1 && dt) {
-            var same = cands.filter(function (c) { return String(c.date || '') === dt; });
-            if (same.length === 1) head = same[0];
-          }
-        }
-        var __lc = code(r.item_code);
-        if (__catCodes.size && !__catCodes.has(String(__lc))) {
-          var __byName = __catByName.get(__normName(r.item_name));
-          if (__byName) { __lc = __byName; report.lines_code_by_name++; }
-        }
+        var k = kind + '|' + num;
+        var head = byKey.get(k);
         var line = {
-          item_code: __lc, item_name: r.item_name || '', unit: r.unit || '',
+          item_code: code(r.item_code), item_name: r.item_name || '', unit: r.unit || '',
           qty: n(r.qty), price: n(r.price), total: n(r.total)
         };
-        if (head) {
-          head.lines.push(line); report.lines++; bk2.ok++;
-          /* toRaw بينادي attach(L.buy, 'purchase') — لازم نقبل النوعين. */
-          if ((kind === 'buy' || kind === 'purchase') && !report.lines_buy_sample) {
-            report.lines_buy_sample = { number: num, date: dt, total: n(r.total) || 0, item: String(r.item_code || '') };
-          }
-        }
-        else {
-          report.lines_unmatched++;
-          var __v = (n(r.total) || (n(r.qty) || 0) * (n(r.price) || 0));
-          report.lines_unmatched_value = Math.round((report.lines_unmatched_value + __v) * 100) / 100;
-          bk2.unmatched++; bk2.value = Math.round((bk2.value + __v) * 100) / 100;
-          if (report.lines_examples.length < 10) report.lines_examples.push({ number: num, kind: kind, date: dt, total: __v, reason: 'مفيش رأس للفاتورة (غالبًا محذوفة)' });
-        }
+        if (head) { head.lines.push(line); report.lines++; }
       });
     }
     attach(L.sale, 'sale');
-    /* مرتجعات البيع ومرتجعات الشراء منفصلين: مرتجع البيع بيربط بـsaleback،
-       ومرتجع الشراء بـpurchaseback (كانوا بيتربطوا كلهم saleback). */
-    attach((L.returns || []).filter(function (r) {
-      return !/buy|شراء/i.test(String((r && (r.type_raw || r.statement || r.type)) || ''));
-    }), 'saleback');
-    attach((L.returns || []).filter(function (r) {
-      return /buy|شراء/i.test(String((r && (r.type_raw || r.statement || r.type)) || ''));
-    }), 'purchaseback');
+    attach(L.returns, 'saleback');
     attach(L.buy, 'purchase');
     raw.invoices = invs;
     report.invoices = invs.length;
@@ -2565,27 +1619,12 @@
        مش مديونيات عملاء، فمينفعش تتضاف لرصيد أي عميل. */
     var custRows = (ex.customers || []).map(function (c) {
       var cd = code(c.code != null ? c.code : c.customers_cod);
-      var g = function () { for (var i = 0; i < arguments.length; i++) { var v = c[arguments[i]]; if (v !== undefined && v !== null && String(v).trim() !== '') return String(v).trim(); } return ''; };
-      return {
-        code: cd,
-        name: String(c.name || c.customers_name || '').trim(),
-        sabq: n(c.sabq != null ? c.sabq : c.customers_sabq),
-        notes: g('notes', 'customers_nots'),
-        mobile: g('mobile', 'customers_mobile'),
-        phone: g('phone', 'customers_phone'),
-        address: g('address', 'customers_address'),
-        delegate: g('delegate', 'customers_delegate')
-      };
+      return { code: cd, name: String(c.name || c.customers_name || '').trim(), sabq: n(c.sabq != null ? c.sabq : c.customers_sabq) };
     }).filter(function (c) { return c.code; });
     var custSet = new Set(custRows.map(function (c) { return c.code; }));
     var custOpenings = custRows.filter(function (c) { return c.sabq != null && c.sabq !== 0; })
       .map(function (c) { return { customer_code: c.code, amount: Math.round(c.sabq * 100) / 100 }; });
-    raw.customers = custRows.map(function (c) {
-      return { code: c.code, name: c.name, balance: c.sabq == null ? null : c.sabq,
-               notes: c.notes || '', mobile: c.mobile || '', phone: c.phone || '', address: c.address || '', delegate: c.delegate || '' };
-    });
-    report.customers_with_notes = custRows.filter(function (c) { return !!c.notes; }).length;
-    report.customers_with_phone = custRows.filter(function (c) { return !!(c.mobile || c.phone); }).length;
+    raw.customers = custRows.map(function (c) { return { code: c.code, name: c.name, balance: c.sabq == null ? null : c.sabq }; });
     raw.openings = custOpenings;
     raw.customers_source = custRows.length ? 'customers' : 'derived';
     /* مفيش جدول عملاء = الأرصدة الافتتاحية «مش مقروءة»، مش صفر. */
@@ -2601,102 +1640,8 @@
     var invOpenRows = (L.opening || []).map(function (r) {
       if (!r) return null;
       var amt = n(r.total); if (amt == null) { var q = n(r.qty), p = n(r.price); if (q != null && p != null) amt = q * p; }
-      return { item_code: code(r.item_code), item_name: r.item_name || '', qty: n(Number(r.qty_base) > 0 ? r.qty_base : r.qty), price: n(r.price), amount: amt == null ? null : Math.round(amt * 100) / 100 };
+      return { item_code: code(r.item_code), item_name: r.item_name || '', qty: n(r.qty), price: n(r.price), amount: amt == null ? null : Math.round(amt * 100) / 100 };
     }).filter(Boolean);
-    /* المصروفات: من جدول expenses2 (كل صف: [الرقم، المبلغ، التاريخ، الفرع]) */
-    var expSkipped = [];
-    var expRows = (function () {
-      var t = (ex.tables && ex.tables.expenses2) || ex.expenses || [];
-      /* المستخرج ما بيجيبش أسماء أعمدة (الصفوف مصفوفات)، فبنتحقق من شكل كل خلية بدل
-         ما نثق في الترتيب: المبلغ لازم يبقى رقم، والتاريخ لازم يبان تاريخ.
-         لو خلية المبلغ فيها تاريخ بدل رقم، يبقى السطر ناقص المبلغ وبيتسجل، مش بيتشال. */
-      var isDate = function (v) { return /^\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2}/.test(String(v == null ? '' : v).trim()); };
-      return (Array.isArray(t) ? t : []).map(function (r, idx) {
-        if (!r) return null;
-        var arr = Array.isArray(r) ? r.slice() : [r.id, r.amount != null ? r.amount : r.value, r.date, r.branch];
-        var cells = arr.map(function (c) { return String(c == null ? '' : c).trim(); });
-        /* المبلغ: الخانة التانية الأول (الترتيب المعتاد)، ولو طلعت تاريخ أو فاضية
-           بندوّر على أول خانة رقم مش تاريخ بعد خانة الرقم التسلسلي. كده لو
-           الأعمدة اتعرضت بترتيب مختلف مايتحوّلش المبلغ لتاريخ ولا يتشال السطر. */
-        var numAt = function (i) {
-          var v = cells[i] == null ? '' : cells[i];
-          if (v === '' || isDate(v)) return null;
-          var x = n(v.replace(/,/g, ''));
-          return x == null ? null : x;
-        };
-        var amt = numAt(1), amtIdx = 1;
-        if (amt == null) {
-          for (var ci = 1; ci < cells.length; ci++) { var cand = numAt(ci); if (cand != null) { amt = cand; amtIdx = ci; break; } }
-        }
-        if (amt == null) { expSkipped.push({ row: idx + 1, cells: cells.join(' | ') }); return null; }
-        var dateCell = '';
-        for (var di = 0; di < cells.length; di++) { if (di !== amtIdx && isDate(cells[di])) { dateCell = cells[di]; break; } }
-        var branchCell = '';
-        for (var bi = cells.length - 1; bi >= 0; bi--) {
-          if (bi === amtIdx || isDate(cells[bi]) || cells[bi] === '') continue;
-          if (n(cells[bi].replace(/,/g, '')) != null) continue;
-          branchCell = cells[bi]; break;
-        }
-        return { id: code(cells[0]), amount: Math.round(amt * 100) / 100, date: dateCell, branch: code(branchCell) };
-      }).filter(Boolean);
-    })();
-    raw.expenses = expRows;
-    raw.expenses_skipped = expSkipped;
-    report.expenses_skipped = expSkipped.length;
-    if (expSkipped.length) report.notes.push(expSkipped.length + ' سطر مصروف في الملف الأصلي خلية المبلغ فيه فاضية (' + expSkipped.map(function (x) { return 'سطر ' + x.row + ': ' + x.cells; }).join(' · ') + ') — مش محسوب في الإجمالي لحد ما يتكتب مبلغه.');
-    report.expenses_rows = expRows.length;
-    report.expenses_total = Math.round(expRows.reduce(function (a, x) { return a + x.amount; }, 0) * 100) / 100;
-
-    /* حركة الخزنة: المبالغ لو الكشف نجح، وإلا بنقول إنها غير مقروءة (من غير أي اختراع). */
-    /* جدول inventory = قيمة المخزون الجاهزة من البرنامج نفسه (الرصيد × التكلفة).
-       لو الجدول مقروء بنعرض رقمه، وبنحتفظ بالرقم المحسوب من الحركة للمقارنة في التشخيص. */
-    (function inventoryTable() {
-      var t = (ex.tables && ex.tables.inventory) || null;
-      var rowsT = Array.isArray(t) ? t : [];
-      var picked = 0, value = 0, qty = 0, negs = 0;
-      rowsT.forEach(function (r) {
-        if (!r) return;
-        var tot, q;
-        if (Array.isArray(r)) {
-          /* ترتيب أعمدة inventory: item_cod · item_name · item_categorey · item_in ·
-             item_oute · item_inventory · item_price · item_totalprice · branch_cod */
-          q = n(r[5]); tot = n(r[7]);
-          if (tot == null && r.length >= 7) { var qq = n(r[5]), pp = n(r[6]); if (qq != null && pp != null) tot = qq * pp; }
-        } else {
-          tot = n(r.item_totalprice); q = n(r.item_inventory);
-          if (q == null && r.item_qty != null) q = n(r.item_qty);
-        }
-        if (tot == null && q == null) return;
-        picked++;
-        if (tot != null) value += tot;
-        if (q != null) { qty += q; if (q < 0) negs++; }
-      });
-      var expected = 0;
-      (Array.isArray(ex.catalog) ? ex.catalog : []).forEach(function (c) { if (c && c.name === 'inventory' && c.rows) expected = c.rows; });
-      raw.inventory_table = { rows: picked, rows_in_file: rowsT.length, rows_expected: expected, value: Math.round(value * 100) / 100, qty: Math.round(qty * 1000) / 1000, negatives: negs,
-        complete: !expected || picked >= expected * 0.95, source: 'inventory table (item_totalprice)' };
-      report.inventory_table = raw.inventory_table;
-      if (!picked) report.notes.push('جدول المخزون (inventory) مش مقروء من الملف — قيمة المخزون هتتعرض «غير مقروءة من البرنامج».');
-    })();
-
-    /* حركة الخزنة: معلومة صادقة عن اللي اتقرأ واللي لأ. مش مربوطة بحسابات
-       المبيعات/التحصيل — الأرقام دي بتفضل من الفواتير. */
-    (function kaznaReport() {
-      var pr = ex.kazna_probe || null;
-      var k = { ok: false, reason: 'حركة الخزنة مش مقروءة في النسخة دي.', rows: null, wared: null, sader: null, pyan: 'unknown' };
-      if (pr && pr.columns) {
-        k = { ok: true, rows: pr.rows, wared: pr.wared, sader: pr.sader, pyan: pr.pyan_missing > 0 ? 'unreadable' : 'read', pyan_missing: pr.pyan_missing, source: 'columns:kz_wared/kz_sader' };
-      } else if (ex.kazna_amounts) {
-        k = { ok: true, rows: ex.kazna_amounts.rows, wared: ex.kazna_amounts.sales_sum, sader: ex.kazna_amounts.cash_sum, pyan: 'unknown', source: 'probe:offset ' + ex.kazna_amounts.offset };
-      } else if (pr && pr.candidates && pr.candidates.length) {
-        k = { ok: false, reason: 'فيه مرشح إزاحة لكن مش متأكد: ' + pr.candidates[0].offset, rows: pr.rows, wared: pr.candidates[0].sale, sader: pr.candidates[0].cash, pyan: 'unknown', source: 'probe-candidate' };
-      }
-      if (ex.kazna_pyan_hunt) k.pyan_hunt = { tried: ex.kazna_pyan_hunt.tried, with_text: ex.kazna_pyan_hunt.with_text, sample: ex.kazna_pyan_hunt.sample };
-      report.kazna = k;
-      raw.kazna = k;
-      report.notes.push('حركة الخزنة: ' + (k.ok ? (k.rows + ' حركة · وارد ' + k.wared + ' · صادر ' + k.sader + ' · البيان ' + (k.pyan === 'read' ? 'مقروء' : 'غير مقروء')) : k.reason) + ' — مش داخلة في حسابات المبيعات والتحصيل (الحسابات من الفواتير).');
-    })();
-
     raw.inventory_opening = invOpenRows;
     report.inventory_opening_rows = invOpenRows.length;
     report.inventory_opening_total = Math.round(invOpenRows.reduce(function (a, x) { return a + (x.amount || 0); }, 0) * 100) / 100;
@@ -2716,36 +1661,13 @@
     if (raw.unknown_codes.length) report.notes.push(raw.unknown_codes.length + ' كود في الفواتير مش موجود في جدول العملاء — متسجلين في «أكواد غير معروفة» ومش محسوبين عملاء.');
 
     /* 3د) جدول مطابقة التشخيص */
-    report.tables_status = (function () {
-      var defs = [
-        ['customers', (ex.counts && ex.counts.customers), custRows.length],
-        ['supplier', (ex.counts && ex.counts.supplier), (ex.suppliers || []).length],
-        ['item', (ex.counts && ex.counts.item), (ex.item_prices || []).length],
-        ['invoice_sale', (ex.counts && ex.counts.invoice_sale), (ex.sale_invoices || []).length],
-        ['invoice_buy', (ex.counts && ex.counts.invoice_buy), (ex.buy_invoices || []).length],
-        ['customerPayment', (ex.counts && ex.counts.customerPayment), (ex.customerPayment || []).length],
-        ['employee', (ex.counts && ex.counts.employee), (ex.employees || []).length],
-        ['expenses2', (ex.counts && ex.counts.expenses2), expRows.length]
-      ];
-      var trunc = {};
-      (ex.truncatedTables || []).forEach(function (t) { trunc[t && t.name || String(t)] = 1; });
-      return defs.map(function (d) {
-        var file = d[1] == null ? null : Number(d[1]), read = d[2] || 0;
-        var status = read > 0 ? 'read' : (file ? 'unreadable' : 'empty');
-        if (trunc[d[0]]) status = read > 0 ? 'partial' : 'unreadable';
-        return { table: d[0], file: file, read: read, status: status, truncated: !!trunc[d[0]] };
-      });
-    })();
-    raw.tables_status = report.tables_status;
     report.table_match = [
       { table: 'customers', file: (ex.counts && ex.counts.customers) || null, read: custRows.length },
       { table: 'supplier', file: (ex.counts && ex.counts.supplier) || null, read: (ex.suppliers || []).length },
       { table: 'item', file: (ex.counts && ex.counts.item) || null, read: (ex.item_prices || []).length },
       { table: 'invoice_sale', file: (ex.counts && ex.counts.invoice_sale) || null, read: (ex.sale_invoices || []).length },
       { table: 'invoice_buy', file: (ex.counts && ex.counts.invoice_buy) || null, read: (ex.buy_invoices || []).length },
-      { table: 'customerPayment', file: (ex.counts && ex.counts.customerPayment) || null, read: (ex.customerPayment || []).length },
-      { table: 'employee', file: (ex.counts && ex.counts.employee) || null, read: (ex.employees || []).length },
-      { table: 'expenses2', file: (ex.counts && ex.counts.expenses2) || null, read: expRows.length }
+      { table: 'customerPayment', file: (ex.counts && ex.counts.customerPayment) || null, read: (ex.customerPayment || []).length }
     ];
 
     /* 3هـ) سطور الافتتاحي القديمة (مخزون) — بنحتفظ بقراءتها للتقارير فقط */
@@ -2818,41 +1740,6 @@
     if (!raw.items.length) report.missing.push('الأصناف — المستخرج مرجّعش جدول أصناف.');
     if (!raw.suppliers.length) report.missing.push('الموردين — المستخرج مرجّعش جدول موردين.');
     report.notes.push('التحويل ده مبني على الحقول المسمّاة في مستخرج MDF. لازم تراجع الأرقام في شاشة التشخيص بعد الفتح.');
-    /* سطور مش لاقية رأسها: بتتعرض في «الرقابة والنسخ» على الملف الحقيقي. */
-    raw.meta.lines_attached = report.lines || 0;
-    raw.meta.lines_unmatched = report.lines_unmatched || 0;
-    raw.meta.lines_unmatched_value = report.lines_unmatched_value || 0;
-    /* بصمة شكل النسخة: أسماء الجداول وأحجامها. لو المستخدم شغّل الخزنة وظهرت
-       جداول جديدة، البصمة بتتغيّر وبننبّه — من غير ما أي رقم موجود يتغيّر. */
-    /* بصمة الشكل من جداول النسخة الحقيقية (tables_status) — مش من مفاتيح كائن
-       الداتا. لازم تشمل اسم الجدول وعدد صفوفه عشان تبديل جدولين بنفس العدد يبان. */
-    var __tf = {};
-    var __ts = Array.isArray(raw.tables_status) ? raw.tables_status : (Array.isArray(ex.tables_status) ? ex.tables_status : []);
-    if (__ts.length) {
-      __ts.forEach(function (r) {
-        if (!r) return;
-        var nm = String(r.table || r.name || '').trim();
-        if (!nm) return;
-        var rows = (r.read != null ? r.read : (r.file != null ? r.file : 0));
-        __tf[nm] = Number(rows) || 0;
-      });
-    } else {
-      Object.keys(raw).forEach(function (k) {
-        var v = raw[k];
-        __tf[k] = Array.isArray(v) ? v.length : (v && typeof v === 'object' ? Object.keys(v).length : 0);
-      });
-    }
-    raw.meta.tables_found = __tf;
-    raw.meta.tables_source = __ts.length ? 'tables_status' : 'dataset-keys';
-    raw.meta.schema_fingerprint = (function () {
-      var str = Object.keys(__tf).sort().map(function (k) { return k + ':' + __tf[k]; }).join('|');
-      var h = 0x811c9dc5;
-      for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = (h * 0x01000193) >>> 0; }
-      return ('00000000' + h.toString(16)).slice(-8);
-    })();
-    raw.meta.lines_by_kind = report.lines_by_kind || {};
-    report.tables_found = __tf;
-    report.schema_fingerprint = raw.meta.schema_fingerprint;
     return { raw: raw, report: report };
   }
 
@@ -2889,35 +1776,6 @@
           if (rows.length) ex.customers = rows;
           ex.customers_read_pass2 = rows.length;
           ex.customers_pass2_pages = res && res.pages;
-          /* إحصاء قراءة الجداول الحرجة: كام صف اتقرأ، وكام صف رُفض، وكام اتقرأ
-             بالمسار المتسامح — عشان التشخيص يقول الحقيقة بدل التخمين. */
-          try {
-            ex.diag_tables = ['inventory', 'halek', 'solf', 'kazna_move'].map(function (nm) {
-              var t = hb.table && hb.table(nm);
-              if (!t) return { name: nm, present: false };
-              return { name: nm, present: true, cols: (t.columns || []).length, bad: t._bad || 0, lenient: t._lenient || 0 };
-            });
-          } catch (eD) { ex.diag_tables_error = String(eD && eD.message || eD); }
-          /* كشف عمود المبلغ في حركة الخزنة: بيتشغّل مرة واحدة هنا على الملف كامل،
-             وبيتحفظ في التشخيص. لو فشل، مفيش أي حساب بيتغيّر. */
-          try {
-            if (hb && typeof hb.probeAmounts === 'function' && hb.has && hb.has('kazna_move')) {
-              var pr = hb.probeAmounts('kazna_move', { sales: 35164160, cash: 27774030, tolerance: 100 });
-              ex.kazna_probe = pr;
-              if (pr && pr.candidates && pr.candidates.length) {
-                var best = pr.candidates[0];
-                ex.kazna_amounts = { offset: best.offset, kind: best.kind, sales_sum: best.sale, cash_sum: best.cash, rows: best.rows, source: 'kazna_move' };
-              }
-              /* البيان مش مقروء؟ بنجرّب نص الصف (استنتاج، مش قراءة مؤكدة) ونحط عيّنة للتشخيص. */
-              if (pr && pr.columns && pr.pyan_missing > 0) {
-                try {
-                  var hunted = hb.huntText('kazna_move', 200) || [];
-                  var withText = hunted.filter(function (x) { return x && x.length > 3; });
-                  ex.kazna_pyan_hunt = { tried: hunted.length, with_text: withText.length, sample: withText.slice(0, 5) };
-                } catch (eH) { ex.kazna_pyan_hunt = { error: String(eH && eH.message || eH) }; }
-              }
-            }
-          } catch (eP) { ex.kazna_probe_error = String(eP && eP.message || eP); }
           hb = null; res = null; /* بنسيب المقاطع تتجمّع */
         }
       } catch (e) { ex.customers_pass2_error = String(e && e.message || e); }
