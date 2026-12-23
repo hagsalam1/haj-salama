@@ -2305,6 +2305,119 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     try { __catByExt.set(e, m); } catch (err) {}
     return m;
   }
+  /* ===== سيناريو أ / ج: FIFO مع رصيد أول المدة كأول لوت =====
+     القاعدة (من مطابقة المدقق): اللوتات = رصيد أول المدة أولًا (سعر وحدته =
+     قيمته ÷ كميته) ثم فواتير الشراء بتاريخ الفاتورة؛ كل سطر بيع بيسحب من أقدم
+     لوت متاح بسعر اللوت. الوحدة الأساسية = unit1 من جدول التعبئة، والتحويل
+     بمطابقة **حرفية** على unit1/unit2 — مفيش توحيد «ة/ه» ومفيش ضرب بمعامل
+     على وحدة مش مطابقة. الوحدة اللي شكلها رقم (إزاحة عمود) بتاخد qty_base من
+     السطر نفسه. أي كمية مالقيتش لها لوت بتتعدّ وتتسمى «كمية بلا لوت» — مش
+     بتتحسب صفر ومش بتتخمّن. */
+  function fifoCost(saleLines, opts) {
+    opts = opts || {};
+    var withOpening = opts.opening !== false;
+    var e = ext(), packing = Array.isArray(e.item_packing) ? e.item_packing : [];
+    var U = {};
+    packing.forEach(function (p) {
+      if (!p || p.code == null) return;
+      var k = String(p.code).trim();
+      U[k] = { u1: String(p.unit1 || '').trim(), u2: String(p.unit2 || '').trim(), f: Number(p.pack_factor) > 1 ? Number(p.pack_factor) : null };
+    });
+    function numOnly(x) { return /^[\d\s.,\-\/]+$/.test(String(x == null ? '' : x).trim()); }
+    function dnorm(d) { return String(d || '').replace(/\//g, '-').slice(0, 10); }
+    /* قاعدة المصدر (اتأكدت من الملف نفسه):
+       - كمية البيع = qty_base من السطر (الملف بيحمل المعامل على السطر، ومش
+         موجود في البطاقة دايمًا: 392 معامل 22 · 194 معامل 20).
+       - كمية الشراء = الكمية × pack من البطاقة، وسعر الوحدة = إجمالي الفاتورة
+         ÷ الكمية الأساسية (يعني الشراء مسجّل بالكرتونة والبيع بالقطعة).
+       - الافتتاحي زي ما هو مسجّل. */
+    function baseQty(code, r, isBuy) {
+      var u = U[code] || {}, s = String(r.unit == null ? '' : r.unit).trim(), q = num(r.qty);
+      var qb = num(r.qty_base);
+      if (isBuy) {
+        if (u.u2 && u.f && s === u.u2) return { q: q * u.f, how: 'شراء u2×pack' };
+        if (u.u1 && s === u.u1) return { q: q, how: 'شراء u1' };
+        var nmb = String(r.item_name == null ? '' : r.item_name).trim();
+        if (u.u2 && u.f && nmb === u.u2) return { q: q * u.f, how: 'شراء اسم=u2' };
+        if (u.u1 && nmb === u.u1) return { q: q, how: 'شراء اسم=u1' };
+        if (qb > 0 && Math.abs(qb - q) > 1e-9) return { q: qb, how: 'شراء qty_base' };
+        if (u.f && u.f > 1) return { q: q * u.f, how: 'شراء×pack (بلا وحدة)' };
+        return { q: q, how: 'شراء×1' };
+      }
+      /* الوحدة المقروءة بتحكم الأول؛ qty_base بيتستخدم للوحدة الرقمية (إزاحة
+         عمود) أو لما الوحدة مش معروفة في البطاقة. */
+      if (u.u2 && u.f && s === u.u2) return { q: q * u.f, how: 'u2×pack' };
+      if (u.u1 && s === u.u1) return { q: q, how: 'u1' };
+      if (qb > 0) return { q: qb, how: 'qty_base' };
+      return { q: q, how: 'غير محدد' };
+    }
+    var lots = {}, hows = {};
+    function addLot(code, d, q, v, src) {
+      if (!(q > 0 && v > 0)) return;
+      (lots[code] || (lots[code] = [])).push({ d: d, q: q, p: v / q, src: src });
+    }
+    if (withOpening) {
+      ((e.invoice_lines || {}).opening || []).forEach(function (r) {
+        if (!r) return;
+        var k = String(r.item_code == null ? '' : r.item_code).trim(); if (!k) return;
+        var b = baseQty(k, r);
+        addLot(k, dnorm(r.date) || '0000-00-00', b.q, num(r.total), 'افتتاحي');
+        hows[b.how] = (hows[b.how] || 0) + 1;
+      });
+    }
+    ((e.invoice_lines || {}).buy || []).forEach(function (r) {
+      if (!r) return;
+      var k = String(r.item_code == null ? '' : r.item_code).trim(); if (!k) return;
+      var b = baseQty(k, r, true);
+      var v = num(r.total) || (num(r.qty) * num(r.price));
+      addLot(k, dnorm(r.date) || '9999-12-31', b.q, v, 'شراء');
+      hows[b.how] = (hows[b.how] || 0) + 1;
+    });
+    /* مرتجع الشراء بيرجّع من آخر لوت، ومرتجع البيع بيتضاف للمخزون بمتوسط
+       اللوتات المتاحة وقت الإرجاع — زي ما المصدر بيعمل. */
+    var retAll = ((e.invoice_lines || {}).returns || []);
+    retAll.forEach(function (r) {
+      if (!r) return;
+      var k = String(r.item_code == null ? '' : r.item_code).trim(); if (!k) return;
+      var b = baseQty(k, r, false), L = lots[k] || [];
+      if (!L.length) return;
+      var st = String(r.statement || '');
+      if (st === 'buyback' || st === 'purchaseback') {
+        var rem = b.q;
+        for (var i = L.length - 1; i >= 0 && rem > 1e-9; i--) {
+          var take = Math.min(rem, L[i].q); L[i].q -= take; rem -= take;
+        }
+      } else {
+        var totQ = 0, totV = 0;
+        L.forEach(function (x) { totQ += x.q; totV += x.q * x.p; });
+        var avg = totQ > 0 ? totV / totQ : (L[L.length - 1] ? L[L.length - 1].p : null);
+        if (avg != null) L.push({ d: dnorm(r.date) || '9999-12-30', q: b.q, p: avg, src: 'مرتجع بيع' });
+      }
+    });
+    Object.keys(lots).forEach(function (k) { lots[k].sort(function (a, b) { return a.d.localeCompare(b.d); }); });
+    var cost = 0, unfilledQty = 0, covered = 0, noLot = 0, byItem = {};
+    var sorted = (saleLines || []).slice().sort(function (a, b) { return dnorm(a.date).localeCompare(dnorm(b.date)); });
+    sorted.forEach(function (r) {
+      var k = String(r.item_code == null ? '' : r.item_code).trim(); if (!k) return;
+      var b = baseQty(k, r), rem = b.q, L = lots[k] || [], i = 0, c = 0;
+      while (rem > 1e-9 && i < L.length) {
+        var take = Math.min(rem, L[i].q);
+        c += take * L[i].p; L[i].q -= take; rem -= take;
+        if (L[i].q <= 1e-9) i++;
+      }
+      cost += c;
+      if (rem > 1e-9) { unfilledQty += rem; noLot++; } else covered++;
+      var o = byItem[k] || (byItem[k] = { q: 0, cost: 0, unfilled: 0, lines: 0 });
+      o.q += b.q; o.cost += c; o.unfilled += rem; o.lines++;
+    });
+    return {
+      cost: Math.round(cost * 100) / 100,
+      unfilledQty: Math.round(unfilledQty * 1000) / 1000,
+      linesNoLot: noLot, linesCovered: covered, unitHow: hows, byItem: byItem
+    };
+  }
+  /* تصدير السيناريوهات للاختبار وللعرض المسمّى على الشاشة. */
+  try { window.HSBI_COST_SCENARIOS = { fifo: fifoCost }; } catch (e) {}
   function costMap() {
     var e = ext(), m = {};
     var lines = (e.invoice_lines && e.invoice_lines.buy) || [];
