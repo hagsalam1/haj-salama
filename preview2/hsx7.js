@@ -1816,7 +1816,7 @@
           var vz = validateRaw(raw);
           if (!vz.ok) {
             var mm = $('hsxUpMsg');
-            var txt = 'الملف مرفوض: شكله ناقص أو فيه حقول غلط — ' + (vz.issues || []).join(' · ');
+            var txt = 'الملف مرفوض: شكله ناقص أو فيه حقول غلط — ' + (vz.issues || []).join(' · ') + ' — النسخة القديمة لسه شغالة زي ما هي.';
             if (mm) { mm.textContent = txt; mm.className = 'hsx-msg-bad'; }
             try { toast('الملف مرفوض — شكله ناقص', 'error'); } catch (e) { }
             try { logStep('رفض ملف: ' + txt, false); } catch (e) { }
@@ -1832,7 +1832,7 @@
           if (root.HSX) root.HSX._stage = 'خلص';
           var g = root.HSBI_GET_DATA();
           if (g) g.ext = raw.ext || g.ext || {};
-          if (root.HSAI_ENGINE && root.HSAI_ENGINE.reset) { try { root.HSAI_ENGINE.reset(); } catch (e) {} }
+          if (root.HSAI_ENGINE) { try { root.HSAI_ENGINE.reset && root.HSAI_ENGINE.reset(); } catch (e) {} try { root.HSAI_ENGINE.invalidate && root.HSAI_ENGINE.invalidate(); } catch (e) {} }
           if (root.HSBI_UI && root.HSBI_UI.refresh) { try { root.HSBI_UI.refresh(); } catch (e) {} }
           var tot = null;
           try { tot = root.HSBI_ACCOUNTS.totals(root.HSBI_GET_DATA()); } catch (e) {}
@@ -1851,8 +1851,25 @@
           var completePct = (typeof discovered === 'number' && discovered > 0 && typeof extracted === 'number')
             ? Math.round((extracted / discovered) * 100) + '%'
             : (ex.extractionComplete === true ? '100%' : NA);
+          /* تشخيص الرفع: المستخدم لازم يشوف بعينه إيه اللي اتقرا من الملف الجديد
+             وإيه اللي طلع صفر — مش يفضل شغال على نسخة قديمة وهو مش واخد باله. */
+          var cnt = function (k) { var a = raw && raw[k]; return Array.isArray(a) ? a.length : 0; };
+          var invWithLines = ((raw && raw.invoices) || []).filter(function (v) { return v && Array.isArray(v.lines) && v.lines.length; }).length;
+          var fileDay = (nd.meta && (nd.meta.day || nd.meta.period_to)) || (raw && raw.meta && (raw.meta.day || raw.meta.period_to)) || '';
+          var tableCounts = [
+            ['عملاء', cnt('customers')],
+            ['فواتير بيع', ((raw && raw.invoices) || []).filter(function (v) { return String(v.kind || 'sale') === 'sale'; }).length],
+            ['فواتير شراء', cnt('buyInvoices') || cnt('buy_invoices')],
+            ['دفعات', cnt('payments')],
+            ['أصناف', cnt('items')],
+            ['موردين', cnt('suppliers')],
+            ['موظفين', cnt('employees')]
+          ];
+          var zeroTables = tableCounts.filter(function (t) { return !t[1]; }).map(function (t) { return t[0]; });
           var rows = [
             ['المصدر النشط', 'ملف .bak — ' + file.name],
+            ['آخر يوم في الملف الجديد', fileDay || NA],
+            ['فواتير فيها سطور أصناف', invWithLines],
             ['جداول مكتشفة', discovered],
             ['جداول مستخرجة', extracted],
             ['جداول مقتطعة', trunc],
@@ -1867,10 +1884,16 @@
             ['مديونيات العملاء', tot ? money(tot.closing) : NA],
             ['مستحقات الموردين', money(Math.round(sup * 100) / 100)],
             ['مجمل الربح', np && np.gross != null ? money(Math.round(np.gross)) : NA]
-          ];
+          ].concat(tableCounts.map(function (t) { return ['صفوف: ' + t[0], t[1]]; }));
           card.innerHTML = '<div class="sec-head"><h2>نتيجة قراءة الملف</h2></div><div class="ledger-box">' +
             rows.map(function (r) { return '<div class="ledger-row"><span>' + esc(r[0]) + '</span><b>' + (r[1] === null || r[1] === undefined || r[1] === '' ? NA : esc(r[1])) + '</b></div>'; }).join('') +
-            '</div>' + (rep.missing && rep.missing.length ? '<div class="note note-warn" style="margin-top:8px">' + rep.missing.map(esc).join('<br>') + '</div>' : '') +
+            '</div>' + ((zeroTables.length || !invWithLines)
+              ? '<div style="margin-top:8px;padding:10px;border-radius:10px;background:#7f1d1d;color:#fff;font-size:13px;line-height:1.8">⚠ الملف الجديد اتقرا ناقص' +
+                (zeroTables.length ? '<br>جداول فاضية: <b>' + zeroTables.map(esc).join(' · ') + '</b>' : '') +
+                (!invWithLines ? '<br>مفيش أي فاتورة فيها سطور أصناف — الفواتير هتفتح من غير بنود.' : '') +
+                '<br>الأرقام فوق محسوبة من الملف الجديد زي ما هو — راجع الجداول دي في البرنامج قبل ما تعتمد عليها.</div>'
+              : '') +
+            (rep.missing && rep.missing.length ? '<div class="note note-warn" style="margin-top:8px">' + rep.missing.map(esc).join('<br>') + '</div>' : '') +
             '<p class="hint" style="margin-top:8px">' + esc((rep.notes || []).join(' ')) + '</p>';
           writeState({ lastLoad: { at: new Date().toISOString(), file: file.name, from: (nd.meta && nd.meta.period_from) || '', to: (nd.meta && nd.meta.period_to) || '', day: (nd.meta && nd.meta.day) || '' } });
           ensureBaseline(nd, file.name);
@@ -1941,7 +1964,7 @@
           root.HSBI_USE_DATA(nd, 'local-file');
           var g = root.HSBI_GET_DATA();
           if (g) g.ext = raw.ext || g.ext || {};
-          if (root.HSAI_ENGINE && root.HSAI_ENGINE.reset) { try { root.HSAI_ENGINE.reset(); } catch (e) {} }
+          if (root.HSAI_ENGINE) { try { root.HSAI_ENGINE.reset && root.HSAI_ENGINE.reset(); } catch (e) {} try { root.HSAI_ENGINE.invalidate && root.HSAI_ENGINE.invalidate(); } catch (e) {} }
           if (root.HSBI_UI && root.HSBI_UI.refresh) { try { root.HSBI_UI.refresh(); } catch (e) {} }
           writeState({ lastLoad: { at: new Date().toISOString(), file: nd.meta.filename || name, from: nd.meta.period_from || '', to: nd.meta.period_to || '', day: nd.meta.day || '' } });
           ensureBaseline(nd, name);
