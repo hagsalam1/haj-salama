@@ -164,7 +164,7 @@ table.hsx-rtbl { width: 100%; border-collapse: collapse; font-size: 12.5px; min-
 .pl-tbl thead th { background: #16324f; color: #fff; padding: 7px 8px; text-align: right; font-weight: 800; font-size: 11.5px; }
 .pl-tbl tbody td { padding: 5px 8px; border-bottom: 1px solid #e3e9f1; text-align: right; color: #111; }
 .pl-tbl tbody tr:nth-child(even) td { background: #f4f8fd; }
-.pl-tbl tbody tr.pl-sec td, .pl-tbl tbody tr.pl-sec:nth-child(even) td { background: #dce9f7 !important; color: #16324f !important; font-weight: 800; font-size: 12px; border-bottom: 1px solid #b9cde4; }
+.pl-tbl tbody tr.pl-sec td, .pl-tbl tbody tr.pl-sec:nth-child(even) td { background: #dce9f7 !important; color: #16324f !important; font-weight: 800; font-size: 12px; text-align: right !important; border-bottom: 1px solid #b9cde4; }
 .pl-tbl td.pl-price { color: #c62828; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pl-tbl td.pl-unit { color: #334155; white-space: nowrap; }
 .pl-tbl td.pl-name { font-weight: 600; }
