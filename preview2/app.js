@@ -884,6 +884,16 @@
         '<div class="ledger-row"><span>قيمة السطور غير المطابقة</span><b>' + (s.meta.lines_unmatched_value != null ? money(s.meta.lines_unmatched_value) : 'غير متاح') + '</b></div>' +
         '<div class="ledger-row"><span>بصمة شكل النسخة</span><b>' + (s.meta.schema_fingerprint ? esc(s.meta.schema_fingerprint) : 'غير متاح') + '</b></div>' +
         (function () {
+          var bk = s.meta.lines_by_kind || null;
+          if (!bk) return '';
+          var lbl = { sale: 'بيع', buy: 'شراء', saleback: 'مرتجع بيع', purchaseback: 'مرتجع شراء' };
+          var parts = Object.keys(bk).map(function (k) {
+            var o = bk[k] || {};
+            return esc(lbl[k] || k) + ': ' + num(o.ok || 0, 'count') + ' مربوط' + ((o.unmatched || 0) ? (' · ' + num(o.unmatched, 'count') + ' غير مطابق (' + money(o.value || 0) + ')') : '');
+          });
+          return parts.length ? '<div class="item-sub" style="white-space:normal">السطور بالتفصيل — ' + parts.join(' · ') + '</div>' : '';
+        })() +
+        (function () {
           var tf = s.meta.tables_found || null;
           if (!tf) return '';
           var keys = Object.keys(tf);
