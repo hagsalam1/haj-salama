@@ -115,3 +115,13 @@ table.hsx-rtbl { width: 100%; border-collapse: collapse; font-size: 12.5px; min-
 #drawerClose { flex: 0 0 auto; }
 /* عنوان الدرج كان بلون غامق على خلفية غامقة (باين إنه مقطوع) */
 #drawerTitle { color: var(--text, #e2e8f0) !important; font-weight: 800; }
+
+/* كروت الرصيد قبل/بعد + ألوان الحالة (أحمر/أخضر/رمادي + ▲▼) */
+.hsx-bal2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 10px; }
+.hsx-balcard { background: var(--card, #111a2e); border: 1px solid var(--line, #1e2b45); border-radius: 12px; padding: 10px 12px; }
+.hsx-balcard span { display: block; font-size: 11.5px; color: var(--muted, #94a3b8); margin-bottom: 4px; }
+.hsx-balcard b { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.c-bad { color: #f87171 !important; }
+.c-ok { color: #34d399 !important; }
+.c-mute { color: #94a3b8 !important; }
+@media (max-width: 430px) { .hsx-bal2 { grid-template-columns: 1fr; } }
