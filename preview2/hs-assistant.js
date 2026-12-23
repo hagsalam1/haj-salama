@@ -220,6 +220,8 @@
     if ($('hsaiBtn')) return;
     var b = document.createElement('button');
     b.id = 'hsaiBtn'; b.type = 'button'; b.className = 'hsai-btn'; b.setAttribute('aria-label', 'المدير الذكي');
+    b.innerHTML = '<i data-lucide="sparkles" class="ico" aria-hidden="true"></i>';
+    if (root.lucide && root.lucide.createIcons) { try { root.lucide.createIcons(); } catch (e) { } }
     b.innerHTML = '\u{1F4AC}';
     document.body.appendChild(b);
     var p = document.createElement('div');
