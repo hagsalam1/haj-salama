@@ -51,7 +51,9 @@
     } catch (e) {}
 
     var customers = safeArr(D && D.customers);
-    var invoices = safeArr(D && (D.allInvoices || D.invoices));
+    /* مفيش cutoff خفي: أي فاتورة بعد آخر يوم في النسخة داخلة في المجاميع
+       (كانت مستبعدة فالمبيعات تطلع ناقصة 3,060 بالظبط). */
+    var invoices = safeArr(D && (D.allInvoices || D.invoices)).concat(safeArr(D && D.futureInvoices));
     var payments = safeArr(D && (D.allPayments || D.payments));
     var openings = safeArr(D && D.openings);
     var items = safeArr(D && D.items);
