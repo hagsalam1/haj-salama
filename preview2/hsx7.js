@@ -4282,5 +4282,42 @@
     return { ok: true, total: r.total, byCode: r.byCode };
   }
 
-  root.HSX = { printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _icons: { paint: paintIcons, ensure: ensureLucide }, _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { repId = id; renderReports(); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: renderReps, late: renderLate, debts: renderDebts, aging: showAging, customers: showCustomers, _focus: function () { applyFocus(); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice, check: showCheck, _checkCounts: checkCounts, anomaly: showAnomaly, _anomalyScan: anomalyScan, _vdiff: vdiffCompare };
+  /* ===================== فحص الشاشات (self-check) ===================== */
+  function selfCheckScreens() {
+    var screens = [
+      { name: 'العملاء', go: function () { showCustomers(); }, minRows: 1, root: '.view.active' },
+      { name: 'الموردين', go: function () { showSuppliers(); }, root: '#view-suppliers' },
+      { name: 'الأسعار', go: function () { showPrices(); }, minRows: 1 },
+      { name: 'المندوبين', go: function () { renderReps(); }, root: '#view-reps-x' },
+      { name: 'المتأخرين', go: function () { renderLate(); }, root: '#view-late-x' },
+      { name: 'المديونيات', go: function () { renderDebts(); }, root: '#view-debts-x' },
+      { name: 'الأعمار', go: function () { showAging(); }, root: '#view-aging-x' },
+      { name: 'التقارير', go: function () { renderReports(); }, root: '#view-reports-x' },
+      { name: 'فحص النسخة', go: function () { showCheck(); }, root: '#view-check-x' },
+      { name: 'فحص البيانات', go: function () { showAnomaly(); }, root: '#view-anom-x' }
+    ];
+    return screens;
+  }
+  function runSelfCheck() {
+    var C = root.HSXCHECK;
+    var v = ensureView('view-selfcheck-x');
+    if (!C || !C.run) { v.innerHTML = toolbar('فحص الشاشات', '') + '<div class="hint">محرك الفحص مش محمّل.</div>'; activate('view-selfcheck-x', 'فحص الشاشات', 'محرك مش محمّل'); return Promise.resolve({ ok: false }); }
+    v.innerHTML = toolbar('فحص الشاشات', 'تفتيش آلي: NaN · undefined · خلايا فاضية · جداول فاضية') + '<div class="hint">بيفحص ' + selfCheckScreens().length + ' شاشة…</div>';
+    activate('view-selfcheck-x', 'فحص الشاشات', 'جاري الفحص');
+    return C.run(selfCheckScreens(), { wait: 400 }).then(function (r) {
+      var rows = r.report.map(function (x) {
+        var bad = x.problems && x.problems.length;
+        return '<tr><td>' + esc(x.name || x.screen || '') + '</td><td class="num">' + (x.rows || 0) + '</td><td>' + (bad ? '<span class="tag tag-bad">' + x.problems.length + ' ملاحظة</span>' : '<span class="tag tag-ok">سليم</span>') + '</td><td style="font-size:11px">' + esc((x.problems || []).slice(0, 2).map(function (p) { return p.detail; }).join(' · ')) + '</td></tr>';
+      }).join('');
+      var v2 = ensureView('view-selfcheck-x');
+      v2.innerHTML = toolbar('فحص الشاشات', 'تفتيش آلي للشاشات') +
+        '<div class="hsx-card" style="padding:12px;margin-bottom:10px;font-weight:800">' + esc(C.headline(r)) + '</div>' +
+        '<table class="hsx-tbl"><thead><tr><th>الشاشة</th><th>صفوف</th><th>الحالة</th><th>أول الملاحظات</th></tr></thead><tbody>' + rows + '</tbody></table>';
+      activate('view-selfcheck-x', 'فحص الشاشات', r.screens + ' شاشة');
+      reapply();
+      return { ok: true, total: r.total, withProblems: r.withProblems };
+    });
+  }
+
+  root.HSX = { printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _icons: { paint: paintIcons, ensure: ensureLucide }, _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { repId = id; renderReports(); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: renderReps, late: renderLate, debts: renderDebts, aging: showAging, customers: showCustomers, _focus: function () { applyFocus(); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice, check: showCheck, _checkCounts: checkCounts, anomaly: showAnomaly, _anomalyScan: anomalyScan, _vdiff: vdiffCompare, selfcheck: runSelfCheck };
 })(window);
