@@ -1,282 +1,729 @@
 /* hs-assistant.js — المدير الذكي (قراءة وتحليل وتقارير فقط)
-   - طبقة الأدوات في hs-tools.js هي اللي بتحسب. الموديل (لو فيه مفتاح) بيختار
-     الأداة وبارامتراتها بس؛ أي رقم في الرد لازم ييجي من نتيجة أداة.
-   - مفيش مفاتيح في الكود: المفتاح بيتحفظ في localStorage على جهاز المالك بس،
-     ومش بيتبعت لأي مكان غير نداء المزوّد، ومش بيظهر في أي رسالة أو تقرير.
-   - من غير مفتاح (أو لو فشل): الراوتر المحلي بيشتغل بنفس الأدوات. */
+   المبادئ الأمنية والهندسية:
+   1. كل الحسابات تتم في أدوات hs-tools.js على بيانات المنصة الحقيقية — AI لا يخترع أرقامًا.
+   2. ممنوع تخزين أي API Key في المتصفح أو localStorage أو الكود المصدري.
+      الاتصال الاختياري بنموذج ذكاء اصطناعي يتم فقط عبر Backend آمن (window.HSAI_AI_BACKEND_URL).
+   3. وضع القراءة فقط: أي طلب تعديل/حذف/إضافة يُرفض فورًا عبر HSAI_PERMISSIONS.
+   4. ذاكرة سياق محادثة حقيقية (عميل نشط · مورد نشط · فترة نشطة · آخر نتيجة) للطلبات المتتابعة.
+   5. فهم اللغة العربية واللهجة المصرية مع بديل محلي فوري عند عدم اتصال Backend. */
 (function (root) {
   'use strict';
-  var KEY_STORE = 'hsai-key-v1';
-  var KEY_META = 'hsai-key-meta-v1';
 
   function T() { return root.HSTOOLS || null; }
-  var memKey = '', memMeta = null;
-  function ls() { try { return root.localStorage || null; } catch (e) { return null; } }
-  function getKey() {
-    try { var v = ls() && ls().getItem(KEY_STORE); if (v) return String(v).trim(); } catch (e) { }
-    return memKey;
+  function P() { return root.HSAI_PERMISSIONS || null; }
+  function backendUrl() {
+    var u = root.HSAI_AI_BACKEND_URL || '';
+    return (typeof u === 'string' && u.trim()) ? u.trim() : '';
   }
-  function keyMeta() {
-    try { var m = ls() && ls().getItem(KEY_META); if (m) return JSON.parse(m); } catch (e) { }
-    return memMeta;
-  }
-  function saveKey(k) {
-    k = String(k == null ? '' : k).trim();
-    if (!k) return { ok: false, reason: 'اكتب المفتاح الأول' };
-    var meta = { at: new Date().toISOString(), last4: k.slice(-4), len: k.length };
-    memKey = k; memMeta = meta;
-    try {
-      if (!ls()) throw new Error('no-ls');
-      ls().setItem(KEY_STORE, k);
-      ls().setItem(KEY_META, JSON.stringify(meta));
-      var back = ls().getItem(KEY_STORE);
-      if (String(back || '').trim() !== k) throw new Error('write-mismatch');
-      return { ok: true, persisted: true, mask: keyMask() };
-    } catch (e) {
-      return { ok: true, persisted: false, mask: keyMask(), reason: 'المتصفح مش سامح بالحفظ الدائم — المفتاح شغال دلوقتي وهيتنسى لما تقفل الصفحة. لو في وضع خاص (Incognito) افتح الصفحة في وضع عادي.' };
-    }
-  }
-  function clearKey() {
-    memKey = ''; memMeta = null;
-    try { if (ls()) { ls().removeItem(KEY_STORE); ls().removeItem(KEY_META); } } catch (e) { }
-    return !getKey();
-  }
-  function keyMask() { var m = keyMeta(); return m && m.last4 ? ('••••' + m.last4) : ''; }
 
-  /* ---------- تحليل الفترة من الكلام ---------- */
-  function periodFromText(q) {
-    var t = String(q || '');
-    var ref = (T() && T().getAuditHistory) ? (T().getAuditHistory().asOf || '') : '';
-    var m = String(ref).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  /* ---------- ذاكرة السياق للمحادثة ---------- */
+  var CTX = {
+    activeCustomer: null,   // { code, name }
+    activeSupplier: null,   // { code, name }
+    activePeriod: null,     // { from, to }
+    lastTool: '',
+    lastResult: null,
+    turns: []
+  };
+  function resetContext() {
+    CTX.activeCustomer = null;
+    CTX.activeSupplier = null;
+    CTX.activePeriod = null;
+    CTX.lastTool = '';
+    CTX.lastResult = null;
+    CTX.turns = [];
+  }
+  function getContext() { return Object.assign({}, CTX); }
+  function updateContextFromResult(res) {
+    if (!res || !res.ok || !res.data || !res.data.value) return;
+    var v = res.data.value;
+    if (v.customer && v.customer.code) {
+      CTX.activeCustomer = { code: String(v.customer.code), name: String(v.customer.name || '') };
+      CTX.activeSupplier = null;
+    } else if (v.supplier && v.supplier.code) {
+      CTX.activeSupplier = { code: String(v.supplier.code), name: String(v.supplier.name || '') };
+      CTX.activeCustomer = null;
+    }
+    if (res.data.period) CTX.activePeriod = res.data.period;
+    CTX.lastTool = res.tool || '';
+    CTX.lastResult = res;
+  }
+
+  /* ---------- تحليل الفترة من الكلام (فصحى ومصري) ---------- */
+  function refDate() {
+    var t = T();
+    if (!t) return '';
+    try {
+      var d = (root.HSBI_GET_DATA && root.HSBI_GET_DATA()) || {};
+      var m = d.meta || {};
+      var raw = m.day || m.period_to || m.last_invoice_date || '';
+      var s = String(raw).replace(/\//g, '-');
+      var mt = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+      return mt ? mt[1] + '-' + ('0' + mt[2]).slice(-2) + '-' + ('0' + mt[3]).slice(-2) : '';
+    } catch (e) { return ''; }
+  }
+  function prevMonthOf(ref) {
+    var m = String(ref || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
     if (!m) return null;
     var y = +m[1], mo = +m[2];
+    var py = mo === 1 ? y - 1 : y, pm = mo === 1 ? 12 : mo - 1;
+    var last = new Date(py, pm, 0).getDate();
     function pad(n) { return ('0' + n).slice(-2); }
-    if (/الشهر\s*(ده|الحالي|دا)/.test(t)) return { from: y + '-' + pad(mo) + '-01', to: ref };
-    if (/الشهر\s*(اللي\s*فات|الماضي|السابق)/.test(t)) {
-      var py = mo === 1 ? y - 1 : y, pm = mo === 1 ? 12 : mo - 1;
-      var last = new Date(py, pm, 0).getDate();
-      return { from: py + '-' + pad(pm) + '-01', to: py + '-' + pad(pm) + '-' + pad(last) };
+    return { from: py + '-' + pad(pm) + '-01', to: py + '-' + pad(pm) + '-' + pad(last) };
+  }
+  function currentMonthOf(ref) {
+    var m = String(ref || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return null;
+    return { from: m[1] + '-' + m[2] + '-01', to: ref };
+  }
+  function periodFromText(q) {
+    var t = String(q || '');
+    var ref = refDate();
+    if (!ref) return null;
+    var m = t.match(/من\s*(\d{4}[-\/]\d{1,2}[-\/]\d{1,2})\s*(?:إلى|الى|لحد|لـ|حتى)\s*(\d{4}[-\/]\d{1,2}[-\/]\d{1,2})/);
+    if (m) {
+      return {
+        from: m[1].replace(/\//g, '-'),
+        to: m[2].replace(/\//g, '-')
+      };
     }
-    if (/(آخر|اخر)\s*(3|ثلاث)/.test(t)) { var d = new Date(y, mo - 1, 1); d.setMonth(d.getMonth() - 2); return { from: d.toISOString().slice(0, 10), to: ref }; }
-    if (/السنة|السنه|هذا العام/.test(t)) return { from: y + '-01-01', to: ref };
-    if (/كل الفترة|كل الفتره|من الأول/.test(t)) return null;
+    if (/الشهر\s*(ده|الحالي|دا)/.test(t)) return currentMonthOf(ref);
+    if (/الشهر\s*(اللي\s*فات|الماضي|السابق)/.test(t)) return prevMonthOf(ref);
+    if (/(آخر|اخر)\s*(3|ثلاث|تلات)\s*(شهور|أشهر|اشهر)/.test(t)) {
+      var mm = ref.match(/^(\d{4})-(\d{2})-/);
+      var d = new Date(+mm[1], +mm[2] - 1, 1);
+      d.setMonth(d.getMonth() - 2);
+      return { from: d.toISOString().slice(0, 10), to: ref };
+    }
+    if (/السنة|السنه|هذا العام/.test(t)) return { from: ref.slice(0, 4) + '-01-01', to: ref };
+    if (/كل الفترة|كل الفتره|من الأول|من الاول/.test(t)) return null;
     return null;
   }
 
-  /* ---------- الراوتر المحلي ---------- */
-  var INTENTS = [
-    { id: 'supBalance', re: /رصيد\s*(?:مورد|المورد)\s*[:：]?\s*(.*)/, tool: 'getSupplierStatement' },
-    { id: 'stockMove', re: /(?:حركة|حركه)\s*(?:صنف|الصنف)\s*[:：]?\s*(.*)/, tool: 'getStockMovement' },
-    { id: 'inventory', re: /قيمة\s*(?:المخزون|مخزون)|تقييم\s*(?:المخزون|مخزون)/, tool: 'getInventoryValuation' },
-    { id: 'supStatement', re: /كشف\s*(مورد|المورد)\s*[:：]?\s*(.+)/, tool: 'getSupplierStatement' },
-    { id: 'statement', re: /(كشف|حساب)\s*(حساب)?\s*(العميل)?\s*[:：]?\s*(.+)/, tool: 'getCustomerStatement' },
-    { id: 'balance', re: /(رصيد|حساب)\s*(العميل)?\s*[:：]?\s*(.+)/, tool: 'getCustomerBalance' },
-    { id: 'reps', re: /(مبيعات|أداء|اداء)\s*(المندوب|المندوبين|المناديب)\s*[:：]?\s*(.*)/, tool: 'getRepresentativePerformance' },
-    { id: 'late', re: /(المتأخرين|متأخرين|متاخرين)/, tool: 'getLateCustomers' },
-    { id: 'debtors', re: /(أكبر|اكبر)\s*(المديونيات|مديونيات)|مديونيات/, tool: 'getTopDebtors' },
-    { id: 'prices', re: /(?:قائمة|قايمة)\s*(?:الأسعار|الاسعار)\s*(.*)|سعر\s*صنف\s*(.*)|(?:أسعار|اسعار)\s*(.*)/, tool: 'getProductPrices' },
-    { id: 'purchases', re: /مشتريات|المشتريات/, tool: 'getPurchaseReport' },
-    { id: 'sales', re: /مبيعات|المبيعات/, tool: 'getSalesReport' },
-    { id: 'stock', re: /(مخزون|المخزون|تقييم)/, tool: 'getInventoryValuation' },
-    { id: 'audit', re: /(تدقيق|النسخة|النسخه|الملف)/, tool: 'getAuditHistory' }
-  ];
   function stripFillers(s) {
-    return String(s || '').replace(/\s+/g, ' ').replace(/^(من|في|فى|على|عن|بتاع|التابع لـ?)\s+/g, '').trim();
+    return String(s || '')
+      .replace(/(الشهر\s*(ده|الحالي|دا|اللي\s*فات|الماضي|السابق)|آخر\s*(3|ثلاث|تلات)\s*(شهور|أشهر|اشهر)|السنة|السنه|كل\s*الفترة|كل\s*الفتره|من\s*\d{4}[-\/]\d{1,2}[-\/]\d{1,2}\s*(?:إلى|الى|لحد|لـ|حتى)\s*\d{4}[-\/]\d{1,2}[-\/]\d{1,2})/g, '')
+      .replace(/\s+/g, ' ')
+      .replace(/^(للعميل|للمورد|لـ|ل|من|في|فى|على|عن|بتاع|التابع لـ?|اسم|كود)\s+/g, '')
+      .replace(/^[:：\-\s]+/, '')
+      .trim();
   }
-  /* يرجّع {tool, args, note} أو {unknown:true} */
+
+  /* ---------- الراوتر المحلي (يدعم العربية واللهجة المصرية + ذاكرة السياق) ---------- */
   function route(q) {
     var t = String(q || '').trim();
     if (!t) return { unknown: true };
-    if (/^(مساعدة|مساعده|بتعرف تعمل ايه|الأوامر|الاوامر)$/.test(t)) return { help: true };
-    var period = periodFromText(t);
-    for (var i = 0; i < INTENTS.length; i++) {
-      var it = INTENTS[i];
-      var m = t.match(it.re);
-      if (!m) continue;
-      var who = '';
-      for (var gi = m.length - 1; gi >= 1; gi--) { if (m[gi] != null && String(m[gi]).trim()) { who = m[gi]; break; } }
-      who = stripFillers(String(who).replace(/(الشهر ده|الشهر اللي فات|السنة|كل الفترة|آخر 3 شهور)/g, '').trim());
-      if (it.id === 'reps') {
-        var name = stripFillers(String(m[3] || '').replace(/(الشهر ده|الشهر اللي فات|السنة|كل الفترة)/g, '').trim());
-        return { tool: it.tool, args: [{ period: period }], filter: name || null, period: period };
-      }
-      if (it.id === 'late') {
-        var dm = t.match(/(\d+)\s*يوم/);
-        return { tool: it.tool, args: [dm ? Number(dm[1]) : 60], period: null };
-      }
-      if (it.id === 'debtors') {
-        var nm = t.match(/(\d+)/);
-        return { tool: it.tool, args: [nm ? Number(nm[1]) : 10], period: null };
-      }
-      if (it.tool === 'getProductPrices') return { tool: it.tool, args: [who || ''], period: period };
-      if (it.tool === 'getCustomerStatement' || it.tool === 'getCustomerBalance' || it.tool === 'getSupplierStatement' || it.tool === 'getStockMovement') {
-        if (!who) return { unknown: true, hint: 'اكتب الاسم أو الكود' };
-        return { tool: it.tool, args: [who, { period: period }], period: period };
-      }
-      return { tool: it.tool, args: [it.tool === 'getSalesReport' || it.tool === 'getPurchaseReport' ? { period: period } : undefined], period: period };
+
+    /* 1. فحص أمني صارم: منع أوامر التعديل والحذف */
+    if (P() && typeof P().isWriteRequest === 'function' && P().isWriteRequest(t)) {
+      return { blocked: true, reason: 'المدير الذكي يعمل في وضع القراءة والتحليل وإصدار التقارير فقط. غير مسموح بتعديل الأرصدة أو الأسعار أو حذف البيانات من خلاله.' };
     }
+
+    /* 2. أوامر مساعدة */
+    if (/^(مساعدة|مساعده|بتعرف تعمل ايه|الأوامر|الاوامر|help)$/i.test(t)) return { help: true };
+
+    /* 2.5 أوامر طبيعية مرنة بالعامية المصرية */
+    if (/(?:الأصناف|الاصناف|أصناف|اصناف|منتجات|حاجات).*(?:بتخسر|خسارة|خساره|أقل\s*من\s*التكلفة|اقل\s*من\s*التكلفة|هامش.*(?:قليل|ضعيف|منخفض))|(?:بتخسر|خسرانة|خسرانه)/.test(t)) {
+      var mPct = t.match(/(\d+)\s*%/);
+      return { tool: 'getLossOrLowMarginItems', args: [mPct ? Number(mPct[1]) : 10], period: null };
+    }
+    if (/(?:مين|العملاء|اللي).*\s(?:ليه|لهم|ليهم)\s*فلوس|دائنين|الأرصدة\s*السالبة|الارصدة\s*السالبة|رصيد\s*سالب/.test(t)) {
+      return { tool: 'getCustomers', args: [{ filter: 'negative', sort: 'balance_asc' }], period: null };
+    }
+    if (/(?:عملاء|العملاء|اللي).*(?:رصيدهم\s*صفر|صفري|صفرية|صفريين)/.test(t)) {
+      return { tool: 'getCustomers', args: [{ filter: 'zero', sort: 'name' }], period: null };
+    }
+    if (/(?:مين|أكتر|اكتر|أعلى|اعلى|أكبر|اكبر).*(?:عميل|عملاء|مديون|عليه\s*فلوس|عليهم\s*فلوس)/.test(t)) {
+      var topN = t.match(/(\d+)/);
+      return { tool: 'getTopDebtors', args: [topN ? Number(topN[1]) : 5], period: null };
+    }
+    if (/(?:علينا\s*كام|مديونية\s*الموردين|مين\s*الموردين\s*اللي\s*علينا)/.test(t)) {
+      return { tool: 'getSuppliers', args: [{ filter: 'due', sort: 'balance_desc' }], period: null };
+    }
+    if (/(?:الشغل\s*عامل\s*ايه|الشغل\s*عامل\s*إيه|إيه\s*الأخبار|ايه\s*الاخبار|ملخص\s*(?:اليوم|الشهر|عام|شامل|سريع)|وضع\s*الشركة)/.test(t)) {
+      return { action: 'executiveAnalysis', period: periodFromText(t) };
+    }
+    if (/(?:كام|كم)\s*(?:عليه|ليه|رصيده|حسابه)/.test(t) && CTX.activeCustomer) {
+      return { tool: 'getCustomerBalance', args: [CTX.activeCustomer.code], period: null };
+    }
+    if (/(?:ملخص|تقرير\s*شامل|كل\s*حاجه|كل\s*حاجة)\s*(?:عن)?\s*(?:العميل)?\s*(.+)/.test(t)) {
+      var em = t.match(/(?:عن|للعميل)\s*(.+)$/);
+      var eWho = stripFillers((em && em[1]) || '');
+      if (eWho && !/(الشغل|الشهر|اليوم|الأسعار|الاسعار|الموردين)/.test(eWho)) {
+        return { action: 'explainBalance', target: eWho };
+      }
+    }
+
+    /* 3. أوامر سياقية متتابعة (PDF / Excel / مقارنة بالشهر اللي فات) */
+    if (/(?:اعمله|صدّره|صدره|طلع|اطبع|حوّله|حوله|تنزيل|تحميل)\s*(?:ملف\s*)?(pdf|بي\s*دي\s*اف|بي دي إف)/i.test(t) || /^pdf$/i.test(t)) {
+      return { action: 'exportPDF' };
+    }
+    if (/(?:اعمله|صدّره|صدره|طلع|حوّله|حوله|تنزيل|تحميل)\s*(?:ملف\s*)?(excel|xlsx|إكسيل|اكسيل|إكسل|اكسل)/i.test(t) || /^(excel|xlsx|اكسيل|اكسل)$/i.test(t)) {
+      return { action: 'exportExcel' };
+    }
+    if (/(قارن|فرق)\s*(?:رصيده|رصيدها|حسابه|الرصيد)\s*(?:بالشهر\s*(?:اللي\s*فات|الماضي|السابق))/.test(t) && CTX.activeCustomer) {
+      return { action: 'compareCustomerPrevMonth', code: CTX.activeCustomer.code, name: CTX.activeCustomer.name };
+    }
+    if (/(فسّر|فسر|ليه|سبب)\s*(?:اختلاف|فرق|زيادة|نقص)\s*(?:رصيد|حساب)(.*)/.test(t)) {
+      var whoRaw = stripFillers((t.match(/(?:رصيد|حساب)(.*)/) || [])[1] || '');
+      var target = whoRaw || (CTX.activeCustomer && CTX.activeCustomer.code) || '';
+      if (!target) return { unknown: true, hint: 'حدد اسم أو كود العميل عشان أفسرلك رصيده.' };
+      return { action: 'explainBalance', target: target };
+    }
+
+    var period = periodFromText(t);
+
+    /* 4. مقارنة الأسعار أو التغييرات */
+    if (/(قارن|مقارنة|مقارنه)\s*(?:الأسعار|الاسعار)|(?:تغيرت|اتغيرت|تغيرات|تغيير)\s*(?:أسعارها|اسعارها|الأسعار|الاسعار)/.test(t)) {
+      return { tool: 'comparePrices', args: [null, ''], period: null };
+    }
+    if (/(تغييرات|تعديلات|فروقات)\s*(?:البيانات|النسخة|النسخه)/.test(t)) {
+      return { tool: 'getDataChanges', args: [null], period: null };
+    }
+
+    /* 5. قوائم الأسعار (شراء / بيع) */
+    if (/(?:قائمة|قايمة|أسعار|اسعار)\s*(?:الشراء|شراء|التكلفة|تكلفة)\s*(.*)/.test(t)) {
+      var pq = stripFillers((t.match(/(?:الشراء|شراء|التكلفة|تكلفة)\s*(.*)/) || [])[1] || '');
+      return { tool: 'getPurchasePrices', args: [pq, {}], period: null };
+    }
+    if (/(?:قائمة|قايمة|أسعار|اسعار)\s*(?:البيع|بيع)\s*(.*)/.test(t)) {
+      var sq = stripFillers((t.match(/(?:البيع|بيع)\s*(.*)/) || [])[1] || '');
+      return { tool: 'getSalePrices', args: [sq, {}], period: null };
+    }
+    if (/(?:قائمة|قايمة)\s*(?:الأسعار|الاسعار)\s*(.*)|سعر\s*(?:صنف)?\s*(.*)|(?:أسعار|اسعار)\s*(.*)/.test(t)) {
+      var pm = t.match(/(?:قائمة|قايمة)\s*(?:الأسعار|الاسعار)\s*(.*)|سعر\s*(?:صنف)?\s*(.*)|(?:أسعار|اسعار)\s*(.*)/);
+      var aq = stripFillers(pm[1] || pm[2] || pm[3] || '');
+      return { tool: 'getSalePrices', args: [aq, {}], period: null };
+    }
+
+    /* 6. الموردون */
+    if (/(?:(?:اعرض|عرض|كل|جميع|قائمة|قايمة|تقرير)\s*)?(?:الموردين|الموردون)(?:\s*حسب\s*(?:المديونية|المديونيه|الرصيد))?/.test(t)) {
+      var supFilter = /علينا|مديون|مستحق/.test(t) ? 'due' : (/مقدمة|لنا|سالب/.test(t) ? 'advance' : 'all');
+      return { tool: 'getSuppliers', args: [{ filter: supFilter, sort: 'balance_desc' }], period: null };
+    }
+    if (/(?:اعمل\s*)?(?:كشف|رصيد|حساب)\s*(?:مورد|المورد)\s*[:：]?\s*(.+)/.test(t)) {
+      var sm = t.match(/(?:مورد|المورد)\s*[:：]?\s*(.+)/);
+      var sWho = stripFillers(sm[1]);
+      if (!sWho) return { unknown: true, hint: 'اكتب اسم أو كود المورد' };
+      return { tool: 'getSupplierStatement', args: [sWho, { period: period }], period: period };
+    }
+
+    /* 7. العملاء */
+    if (/(?:(?:اعرض|عرض|كل|جميع|قائمة|قايمة|تقرير)\s*)?(?:العملاء|عملاء)(?:\s*حسب\s*(?:الرصيد|المديونية|المديونيه))?/.test(t)) {
+      var cf = /صفري|صفر/.test(t) ? 'zero' : (/لهم|ليه|سالب|دائن/.test(t) ? 'negative' : (/عليهم|عليه|موجب|مدين/.test(t) ? 'positive' : 'all'));
+      return { tool: 'getCustomers', args: [{ filter: cf, sort: 'balance_desc' }], period: null };
+    }
+    if (/(?:اعمل\s*)?كشف\s*(?:حساب)?\s*(?:للعميل|لـ|ل)?\s*(.+)/.test(t)) {
+      var cm = t.match(/كشف\s*(?:حساب)?\s*(.+)/);
+      var cWho = stripFillers(cm[1]);
+      if (!cWho && CTX.activeCustomer) cWho = CTX.activeCustomer.code;
+      if (!cWho) return { unknown: true, hint: 'اكتب اسم أو كود العميل' };
+      return { tool: 'getCustomerStatement', args: [cWho, { period: period }], period: period };
+    }
+    if (/(?:رصيد|حساب)\s*(?:العميل|لـ|ل)?\s*(.+)/.test(t)) {
+      var bm = t.match(/(?:رصيد|حساب)\s*(.+)/);
+      var bWho = stripFillers(bm[1]);
+      if (!bWho && CTX.activeCustomer) bWho = CTX.activeCustomer.code;
+      if (!bWho) return { unknown: true, hint: 'اكتب اسم أو كود العميل' };
+      return { tool: 'getCustomerBalance', args: [bWho], period: null };
+    }
+
+    /* 8. التقارير ومقارنة فترتين والتحليل والتوصيات */
+    if (/(?:قارن|مقارنة)\s*(?:تقريرين|فترتين|الشهر\s*ده\s*باللي\s*فات)/.test(t)) {
+      var rf = refDate();
+      return { tool: 'getReports', args: ['comparePeriods', { periodA: currentMonthOf(rf), periodB: prevMonthOf(rf) }], period: null };
+    }
+    if (/(?:إجمالي|اجمالي|ملخص)\s*(?:الأرصدة|الارصدة|الأرصده|التقرير|التقارير)|(?:تحليل|حلل|اكتشف\s*الأخطاء|اخطاء|توصيات|قرارات)/.test(t)) {
+      return { action: 'executiveAnalysis', period: period };
+    }
+    if (/(?:المتأخرين|متأخرين|متاخرين)/.test(t)) {
+      var dm = t.match(/(\d+)\s*يوم/);
+      return { tool: 'getLateCustomers', args: [dm ? Number(dm[1]) : 60], period: null };
+    }
+    if (/(?:أكبر|اكبر)\s*(?:المديونيات|مديونيات)|مديونيات/.test(t)) {
+      var nm = t.match(/(\d+)/);
+      return { tool: 'getTopDebtors', args: [nm ? Number(nm[1]) : 10], period: null };
+    }
+    if (/(?:مبيعات|أداء|اداء)\s*(?:المندوب|المندوبين|المناديب)/.test(t)) {
+      return { tool: 'getRepresentativePerformance', args: [{ period: period }], period: period };
+    }
+    if (/مشتريات|المشتريات/.test(t)) return { tool: 'getPurchaseReport', args: [{ period: period }], period: period };
+    if (/مبيعات|المبيعات/.test(t)) return { tool: 'getSalesReport', args: [{ period: period }], period: period };
+    if (/تقرير/.test(t)) return { tool: 'getReports', args: ['summary', { period: period }], period: period };
+    if (/(?:تدقيق|النسخة|النسخه|الملف)/.test(t)) return { tool: 'getAuditHistory', args: [], period: null };
+
     return { unknown: true };
   }
 
+  /* ---------- تنفيذ الإجراءات السياقية ---------- */
+  function runAction(r) {
+    var t = T();
+    if (!t) return { ok: false, kind: 'error', text: 'طبقة الأدوات مش محمّلة.' };
+
+    if (r.action === 'exportPDF' || r.action === 'exportExcel') {
+      if (!CTX.lastResult || !CTX.lastResult.ok) {
+        return { ok: false, kind: 'error', text: 'مفيش تقرير أو كشف حساب سابق لتصديره. اطلب كشف حساب أو قائمة أسعار الأول وبعدين قول «اعمله PDF» أو «صدّره Excel».' };
+      }
+      var fn = r.action === 'exportPDF' ? t.generatePDF : t.generateExcel;
+      return { ok: true, kind: 'exportAsync', exportType: r.action === 'exportPDF' ? 'pdf' : 'excel', promise: fn(CTX.lastResult), text: 'جاري تجهيز الملف...' };
+    }
+
+    if (r.action === 'compareCustomerPrevMonth') {
+      var ref = refDate();
+      var pPrev = prevMonthOf(ref);
+      var pCur = currentMonthOf(ref);
+      var cur = t.getCustomerStatement(r.code, { period: pCur });
+      var prev = t.getCustomerStatement(r.code, { period: pPrev });
+      if (!cur.ok || !prev.ok) return { ok: false, kind: 'toolFail', text: (cur && cur.reason) || (prev && prev.reason) || 'تعذر مقارنة الفترتين.' };
+      var diff = Math.round(((cur.value.closing || 0) - (prev.value.closing || 0)) * 100) / 100;
+      return {
+        ok: true, kind: 'result', tool: 'compareCustomerPeriod',
+        data: {
+          ok: true, tool: 'compareCustomerPeriod',
+          value: {
+            customer: cur.value.customer,
+            prevPeriod: pPrev, prevClosing: prev.value.closing,
+            curPeriod: pCur, curClosing: cur.value.closing,
+            diff: diff
+          },
+          source: 'HSBI_ACCOUNTS.statement لفترتين متتاليتين',
+          asOf: ref,
+          period: pCur,
+          formula: 'التغير = رصيد الفترة الحالية − رصيد الشهر السابق',
+          note: diff > 0 ? 'الرصيد المستحق على العميل زاد.' : (diff < 0 ? 'الرصيد المستحق على العميل قل.' : 'لم يتغير الرصيد عن الشهر السابق.')
+        }
+      };
+    }
+
+    if (r.action === 'explainBalance') {
+      var st = t.getCustomerStatement(r.target, {});
+      if (!st.ok) return { ok: false, kind: 'toolFail', text: st.reason, candidates: st.candidates };
+      var v = st.value;
+      var calcClosing = Math.round(((v.opening || 0) + (v.periodDebit || 0) - (v.periodCredit || 0)) * 100) / 100;
+      var res = {
+        ok: true, kind: 'result', tool: 'explainBalance',
+        data: {
+          ok: true, tool: 'explainBalance',
+          value: {
+            customer: v.customer,
+            opening: v.opening,
+            totalDebit: v.periodDebit,
+            totalCredit: v.periodCredit,
+            computedClosing: calcClosing,
+            accountClosing: v.accountClosing,
+            diff: Math.round(((v.accountClosing || 0) - calcClosing) * 100) / 100,
+            movesCount: v.count
+          },
+          source: st.source,
+          asOf: st.asOf,
+          formula: 'الرصيد = افتتاحي + إجمالي المدين − إجمالي الدائن',
+          note: Math.abs((v.accountClosing || 0) - calcClosing) < 0.02
+            ? 'الحساب مطابق تمامًا بدون أي فرق غير مفسر.'
+            : 'يوجد فرق يحتاج مراجعة (تحقق من حركات بدون تاريخ صالح أو رصيد بطاقة مكرر).'
+        }
+      };
+      updateContextFromResult(res);
+      return res;
+    }
+
+    if (r.action === 'executiveAnalysis') {
+      var rep = t.getReports('summary', { period: r.period });
+      if (!rep.ok) return { ok: false, kind: 'toolFail', text: rep.reason };
+      var insights = [];
+      var cs = rep.value.customers;
+      if (cs) {
+        insights.push('إجمالي العملاء: ' + cs.totalCustomers + ' (عليهم: ' + cs.positiveCount + ' · لهم: ' + cs.negativeCount + ' · صفري: ' + cs.zeroCount + ').');
+        if (cs.unknownCount > 0) insights.push('تحذير: ' + cs.unknownCount + ' عميل رصيدهم غير متاح لعدم اكتمال بياناتهم.');
+      }
+      var ss = rep.value.suppliers;
+      if (ss && ss.noOpeningCount > 0) insights.push('تحذير: ' + ss.noOpeningCount + ' مورد بدون رصيد أول المدة مسجل.');
+      var eng = root.HSAI_ENGINE;
+      if (eng && typeof eng.run === 'function') {
+        try {
+          var stObj = eng.run();
+          if (stObj && Array.isArray(stObj.decisions)) {
+            stObj.decisions.slice(0, 3).forEach(function (d) { insights.push('توصية: ' + d.title); });
+          }
+        } catch (e) {}
+      }
+      return {
+        ok: true, kind: 'result', tool: 'executiveAnalysis',
+        data: Object.assign({}, rep, { tool: 'executiveAnalysis', value: Object.assign({}, rep.value, { insights: insights }) })
+      };
+    }
+
+    return { ok: false, kind: 'unknown', text: 'إجراء غير معروف.' };
+  }
+
+  /* ---------- تشغيل الاستعلام المحلي ---------- */
   function run(q) {
     var r = route(q);
-    if (r.help) return { ok: true, kind: 'help', text: 'أقدر أقولك: كشف حساب <اسم> · رصيد <اسم> · كشف مورد <اسم> · مبيعات [الفترة] · مشتريات · مبيعات المندوب <اسم> · المتأخرين [X يوم] · أكبر المديونيات · قائمة أسعار <صنف> · تدقيق النسخة. جرّب أي واحدة.' };
-    if (r.unknown || !r.tool) return { ok: false, kind: 'unknown', text: 'مش فاهم الطلب. جرّب: «كشف حساب محمد وحيد» أو «مبيعات الشهر اللي فات».' };
+    if (r.blocked) return { ok: false, kind: 'blocked', text: r.reason };
+    if (r.help) {
+      return {
+        ok: true, kind: 'help',
+        text: 'أقدر أنفذ لك فورًا من بياناتك الحقيقية:\n' +
+          '• اعرض جميع العملاء · العملاء حسب الرصيد · العملاء الصفريين\n' +
+          '• اعمل كشف حساب للعميل [الاسم أو الكود]\n' +
+          '• اعمل كشف حساب للمورد [الاسم] · الموردين حسب المديونية\n' +
+          '• قائمة أسعار البيع · قائمة أسعار الشراء · قارن الأسعار\n' +
+          '• مبيعات الشهر ده · مبيعات الشهر اللي فات · قارن تقريرين\n' +
+          '• إجمالي الأرصدة · تحليل وتوصيات · فسّر سبب اختلاف رصيد [عميل]\n' +
+          '• بعد أي تقرير: قول «اعمله PDF» أو «صدّره Excel» أو «قارن رصيده بالشهر اللي فات».'
+      };
+    }
+    if (r.action) return runAction(r);
+    if (r.unknown || !r.tool) {
+      return { ok: false, kind: 'unknown', text: r.hint || 'مش فاهم الطلب بالظبط. جرّب: «اعرض جميع العملاء» أو «كشف حساب أحمد» أو «قائمة أسعار البيع».' };
+    }
     var t = T();
     if (!t || typeof t[r.tool] !== 'function') return { ok: false, kind: 'error', text: 'طبقة الأدوات مش محمّلة.' };
     var out;
     try { out = t[r.tool].apply(null, r.args || []); } catch (e) { return { ok: false, kind: 'error', text: 'الأداة رجّعت خطأ: ' + (e && e.message || e) }; }
-    if (!out || out.ok !== true) return { ok: false, kind: 'toolFail', text: (out && out.reason) || 'الأداة مش راجعة نتيجة', candidates: out && out.candidates, tool: r.tool };
-    return { ok: true, kind: 'result', tool: r.tool, data: out, period: out.period };
+    if (!out || out.ok !== true) {
+      return { ok: false, kind: out && out.denied ? 'denied' : 'toolFail', text: (out && out.reason) || 'مفيش نتيجة', candidates: out && out.candidates, tool: r.tool };
+    }
+    var wrapped = { ok: true, kind: 'result', tool: r.tool, data: out, period: out.period };
+    updateContextFromResult(wrapped);
+    return wrapped;
   }
 
-  /* ---------- المزوّد (اختياري): Gemini — بيختار الأداة بس ---------- */
-  function askProvider(q, ctx) {
-    var k = getKey();
-    if (!k) return Promise.resolve({ ok: false, reason: 'no-key' });
-    var tools = ['getCustomerStatement', 'getCustomerBalance', 'getSupplierStatement', 'getSalesReport', 'getPurchaseReport', 'getTopDebtors', 'getLateCustomers', 'getRepresentativePerformance', 'getProductPrices', 'getStockMovement', 'getInventoryValuation', 'getAuditHistory'];
-    var prompt = 'انت راوتر أدوات لمنصة حسابات. اختر أداة واحدة من القائمة وحدد بارامتراتها. أعد JSON فقط بالشكل {"tool":"...","args":[...]} أو {"tool":null} لو مش واضح. الأدوات: ' + tools.join(', ') + '. سؤال المستخدم: ' + q + (ctx ? (' | سياق سابق: ' + ctx) : '');
-    var url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=' + encodeURIComponent(k);
-    return root.fetch(url, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0, maxOutputTokens: 200 } })
-    }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-      .then(function (j) {
-        var txt = (((j.candidates || [])[0] || {}).content || {}).parts ? j.candidates[0].content.parts.map(function (p) { return p.text || ''; }).join('') : '';
-        var m = String(txt).match(/\{[\s\S]*\}/);
-        if (!m) return { ok: false, reason: 'no-json' };
-        var pick = JSON.parse(m[0]);
-        if (!pick || !pick.tool) return { ok: false, reason: 'no-tool' };
-        if (tools.indexOf(pick.tool) === -1) return { ok: false, reason: 'bad-tool' };
-        return { ok: true, tool: pick.tool, args: Array.isArray(pick.args) ? pick.args : [] };
-      }).catch(function (e) { return { ok: false, reason: String(e && e.message || e) }; });
+  /* ---------- اتصال الوكيل الذكي الحقيقي عبر Backend آمن (بدون أي API Key في المتصفح!) ---------- */
+  function currentRole() { return P() && typeof P().currentRole === 'function' ? P().currentRole() : 'local'; }
+  function backendBase() {
+    var u = backendUrl();
+    if (!u) return '';
+    return u.replace(/\/api\/ai\/chat\/?$/, '').replace(/\/+$/, '');
   }
-
-  function ask(q, ctx) {
-    var local = run(q);
-    if (local.ok && local.kind !== 'unknown') return Promise.resolve(local);
-    return askProvider(q, ctx).then(function (p) {
-      if (!p.ok) return local && local.kind ? local : { ok: false, kind: 'unknown', text: 'مش فاهم الطلب (شغال بالفهم المحلي).' };
-      var t = T();
-      var out;
-      try { out = t[p.tool].apply(null, p.args || []); } catch (e) { return { ok: false, kind: 'error', text: 'الأداة رجّعت خطأ' }; }
-      if (!out || out.ok !== true) return { ok: false, kind: 'toolFail', text: (out && out.reason) || 'مفيش نتيجة', candidates: out && out.candidates };
-      return { ok: true, kind: 'result', tool: p.tool, data: out, via: 'provider' };
+  function postBackend(payload, timeoutMs) {
+    var url = backendUrl();
+    if (!url || typeof fetch !== 'function') return Promise.resolve({ ok: false, reason: 'no-backend' });
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return Promise.resolve({ ok: false, reason: 'offline', message: 'لا يوجد اتصال بالإنترنت — يعمل المدير الذكي محليًا.' });
+    }
+    var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = controller ? setTimeout(function () { controller.abort(); }, timeoutMs || 15000) : null;
+    return fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: controller ? controller.signal : undefined,
+      body: JSON.stringify(payload)
+    }).then(function (r) {
+      if (timer) clearTimeout(timer);
+      if (r.status === 429) return { ok: false, reason: 'quota', message: 'تم تجاوز حد استخدام خدمة الذكاء الاصطناعي أو نفد الرصيد — تم التحويل للمحرك المحلي.' };
+      if (r.status === 401 || r.status === 403) return { ok: false, reason: 'auth', message: 'غير مصرح بالاتصال بخدمة الذكاء الاصطناعي.' };
+      if (r.status === 503) return { ok: false, reason: 'missing_key', message: 'مفتاح API غير مضبوط على الخادم بعد — يقوم المالك بإدخاله مرة واحدة ليعمل للجميع.' };
+      if (!r.ok) return { ok: false, reason: 'http_' + r.status, message: 'خدمة الذكاء الاصطناعي غير متاحة حاليًا (HTTP ' + r.status + ').' };
+      return r.json();
+    }).catch(function (e) {
+      if (timer) clearTimeout(timer);
+      var msg = (e && e.name === 'AbortError') ? 'انتهت مهلة انتظار الخادم — تم التحويل للمحرك المحلي.' : 'تعذر الاتصال بخادم الذكاء الاصطناعي — يعمل المساعد بالمحرك المحلي.';
+      return { ok: false, reason: 'network', message: msg };
     });
   }
 
-  root.HSAI_ASSIST = { route: route, run: run, ask: ask, getKey: getKey, saveKey: saveKey, clearKey: clearKey, keyMask: keyMask, keyMeta: keyMeta, periodFromText: periodFromText };
+  function configureServerKey(apiKey, provider, model, setupToken) {
+    var base = backendBase();
+    if (!base) return Promise.resolve({ ok: false, message: 'لم يتم ربط عنوان الخادم الوسيط (HSAI_AI_BACKEND_URL) بعد.' });
+    if (currentRole() !== 'owner' && currentRole() !== 'local') {
+      return Promise.resolve({ ok: false, message: 'ضبط مفتاح API مسموح للمالك فقط.' });
+    }
+    var headers = { 'Content-Type': 'application/json' };
+    if (setupToken) headers['X-Setup-Token'] = String(setupToken).trim();
+    return fetch(base + '/api/ai/config', {
+      method: 'POST',
+      headers: headers,
+      body: JSON.stringify({ role: currentRole(), apiKey: String(apiKey || '').trim(), provider: provider || 'gemini', model: model || '' })
+    }).then(function (r) { return r.json(); }).catch(function () {
+      return { ok: false, message: 'تعذر الوصول إلى الخادم لحفظ المفتاح.' };
+    });
+  }
+
+  function runAgentLoop(q) {
+    var ctxPayload = {
+      activeCustomer: CTX.activeCustomer,
+      activeSupplier: CTX.activeSupplier,
+      activePeriod: CTX.activePeriod,
+      lastTool: CTX.lastTool,
+      asOf: refDate()
+    };
+    return postBackend({
+      mode: 'plan',
+      query: String(q || '').slice(0, 800),
+      role: currentRole(),
+      context: ctxPayload,
+      history: CTX.turns.slice(-8).map(function (h) { return { role: h.role || 'user', text: h.text || h.q || '' }; })
+    }, 15000).then(function (plan) {
+      if (!plan || !plan.ok) return { ok: false, reason: (plan && plan.reason) || 'plan_failed', message: plan && plan.message };
+      if (plan.action === 'refuse_write') {
+        return { ok: false, kind: 'blocked', text: plan.reply || 'المدير الذكي يعمل في وضع القراءة والتحليل فقط.' };
+      }
+      if (plan.action === 'export_pdf') return runAction({ action: 'exportPDF' });
+      if (plan.action === 'export_excel') return runAction({ action: 'exportExcel' });
+      if (plan.action === 'reply') {
+        CTX.turns.push({ role: 'user', text: q, at: new Date().toISOString() });
+        CTX.turns.push({ role: 'assistant', text: plan.reply || '', at: new Date().toISOString() });
+        return { ok: true, kind: 'ai_text', text: plan.reply || '', via: 'backend' };
+      }
+      var calls = Array.isArray(plan.toolCalls) ? plan.toolCalls : [];
+      if (!calls.length) return { ok: false, reason: 'no_tools' };
+      var t = T();
+      if (!t) return { ok: false, kind: 'error', text: 'طبقة الأدوات مش محمّلة.' };
+      var executed = [];
+      var primaryWrapped = null;
+      for (var i = 0; i < calls.length; i++) {
+        var c = calls[i];
+        if (!c || typeof t[c.tool] !== 'function') continue;
+        var out;
+        try { out = t[c.tool].apply(null, Array.isArray(c.args) ? c.args : []); } catch (e) { out = { ok: false, tool: c.tool, reason: String(e && e.message || e) }; }
+        executed.push({ tool: c.tool, args: c.args, result: out });
+        if (!primaryWrapped && out && out.ok === true) {
+          primaryWrapped = { ok: true, kind: 'result', tool: c.tool, data: out, via: 'backend', period: out.period };
+          updateContextFromResult(primaryWrapped);
+        }
+      }
+      if (!executed.length) return { ok: false, reason: 'exec_empty' };
+      return postBackend({
+        mode: 'answer',
+        query: String(q || '').slice(0, 800),
+        role: currentRole(),
+        context: ctxPayload,
+        toolResults: executed.map(function (x) { return { tool: x.tool, result: x.result }; })
+      }, 20000).then(function (ans) {
+        var aiText = (ans && ans.ok && ans.answer) ? String(ans.answer) : '';
+        if (primaryWrapped) {
+          primaryWrapped.aiAnswer = aiText;
+          CTX.turns.push({ role: 'user', text: q, at: new Date().toISOString() });
+          CTX.turns.push({ role: 'assistant', text: aiText || ('تم تنفيذ ' + primaryWrapped.tool), at: new Date().toISOString() });
+          return primaryWrapped;
+        }
+        var first = executed[0].result || {};
+        return {
+          ok: false,
+          kind: first.denied ? 'denied' : 'toolFail',
+          text: aiText || first.reason || 'مفيش نتيجة',
+          candidates: first.candidates,
+          tool: executed[0].tool
+        };
+      });
+    });
+  }
+
+  function ask(q) {
+    /* 1. حماية أمنية محلية فورية قبل أي نداء */
+    if (P() && typeof P().isWriteRequest === 'function' && P().isWriteRequest(q)) {
+      return Promise.resolve({ ok: false, kind: 'blocked', text: 'المدير الذكي يعمل في وضع القراءة والتحليل وإصدار التقارير فقط. غير مسموح بتعديل الأرصدة أو الأسعار أو حذف البيانات.' });
+    }
+    /* 2. عند ربط الخادم الوسيط: أرسل أي سؤال حر مباشرة للذكاء الاصطناعي الحقيقي أولًا */
+    if (backendUrl()) {
+      return runAgentLoop(q).then(function (aiRes) {
+        if (aiRes && (aiRes.ok || aiRes.kind === 'blocked' || aiRes.kind === 'denied' || aiRes.kind === 'toolFail' || aiRes.kind === 'exportAsync')) {
+          return aiRes;
+        }
+        var local = run(q);
+        if (aiRes && aiRes.message) local.warning = aiRes.message;
+        return local;
+      });
+    }
+    /* 3. بدون خادم: اعمل فورًا بالراوتر المحلي بدون أخطاء */
+    var local = run(q);
+    CTX.turns.push({ role: 'user', text: q, at: new Date().toISOString() });
+    return Promise.resolve(local);
+  }
+
+  root.HSAI_ASSIST = {
+    route: route,
+    run: run,
+    ask: ask,
+    periodFromText: periodFromText,
+    getContext: getContext,
+    resetContext: resetContext,
+    configureServerKey: configureServerKey
+  };
 })(typeof window === 'undefined' ? globalThis : window);
-/* ---------- واجهة المحادثة (زر ثابت في كل شاشة) ---------- */
+
+/* ---------- واجهة المدير الذكي (RTL احترافية متوافقة مع الموبايل) ---------- */
 (function (root) {
   'use strict';
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
-  function money(v) { return v == null || !isFinite(v) ? '—' : Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
-  var history = [], lastResult = null;
+  function money(v) { return v == null || !isFinite(Number(v)) ? '—' : Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
+  var SUGGESTIONS = [
+    'اعرض جميع العملاء',
+    'الموردين حسب المديونية',
+    'قائمة أسعار البيع',
+    'إجمالي الأرصدة'
+  ];
+
+  function renderTable(headers, rows) {
+    if (!rows || !rows.length) return '<div class="hint">لا توجد صفوف للعرض.</div>';
+    return '<div class="hsai-tbl-wrap"><table class="hsai-tbl"><thead><tr>' +
+      headers.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') +
+      '</tr></thead><tbody>' +
+      rows.slice(0, 20).map(function (r) {
+        return '<tr>' + r.map(function (c) { return '<td>' + esc(c == null ? '—' : (typeof c === 'number' ? money(c) : c)) + '</td>'; }).join('') + '</tr>';
+      }).join('') +
+      '</tbody></table></div>' +
+      (rows.length > 20 ? '<div class="hint">معروض أول 20 صف من ' + rows.length + ' — صدّر Excel أو PDF لعرض الكل.</div>' : '');
+  }
 
   function card(res) {
     if (!res.ok) {
-      var cands = (res.candidates || []).map(function (c) { return '<button type="button" class="chip" data-hsai-pick="' + esc(c.code) + '">' + esc(c.name) + '</button>'; }).join('');
-      return '<div class="hsai-msg hsai-bad">' + esc(res.text || 'مفيش نتيجة') + (cands ? '<div class="chips" style="margin-top:6px">' + cands + '</div>' : '') + '</div>';
+      var cls = res.kind === 'blocked' || res.kind === 'denied' ? 'hsai-msg hsai-bad' : 'hsai-msg hsai-warn';
+      var cands = (res.candidates || []).map(function (c) {
+        return '<button type="button" class="chip" data-hsai-pick="' + esc(c.code) + '" data-hsai-tool="' + esc(res.tool || 'getCustomerStatement') + '">' + esc(c.name) + ' (' + esc(c.code) + ')</button>';
+      }).join('');
+      return '<div class="' + cls + '">' + esc(res.text || 'مفيش نتيجة') +
+        (res.warning ? '<div class="hsai-src">' + esc(res.warning) + '</div>' : '') +
+        (cands ? '<div class="chips" style="margin-top:6px">' + cands + '</div>' : '') + '</div>';
     }
-    if (res.kind === 'help') return '<div class="hsai-msg">' + esc(res.text) + '</div>';
-    var d = res.data || {}, v = d.value;
-    var head = '<div class="hsai-src">المصدر: ' + esc(d.source || '') + (d.period ? (' · الفترة ' + esc((d.period.from || 'البداية') + ' → ' + (d.period.to || 'النهاردة'))) : ' · كل الفترة') + '</div>';
+    if (res.kind === 'help' || res.kind === 'ai_text') {
+      return '<div class="hsai-msg" style="white-space:pre-line">' + esc(res.text) + '</div>';
+    }
+    var aiLead = res.aiAnswer ? '<div class="hsai-ai-lead" style="margin-bottom:8px;white-space:pre-line;line-height:1.75">' + esc(res.aiAnswer) + '</div>' : '';
+    var d = res.data || {}, v = d.value || {};
+    var metaHtml = '<div class="hsai-src">المصدر: ' + esc(d.source || '—') +
+      (d.asOf ? (' · بتاريخ ' + esc(d.asOf)) : '') +
+      (d.period ? (' · الفترة ' + esc((d.period.from || 'البداية') + ' → ' + (d.period.to || 'النهاية'))) : '') +
+      (d.formula ? ('<br>المعادلة: ' + esc(d.formula)) : '') +
+      (d.note ? ('<br>' + esc(d.note)) : '') +
+      '</div>';
+    var actionsHtml = '<div class="hsai-card-actions">' +
+      '<button type="button" class="chip" data-hsai-export="pdf">تصدير PDF</button>' +
+      '<button type="button" class="chip" data-hsai-export="excel">تصدير Excel</button>' +
+      (v.customer && v.customer.code ? '<button type="button" class="chip" data-hsai-follow="قارن رصيده بالشهر اللي فات">مقارنة بالشهر السابق</button>' : '') +
+      '</div>';
+
     if (res.tool === 'getCustomerBalance' || res.tool === 'getInventoryValuation') {
-      return '<div class="hsai-msg"><b>' + esc((v.customer && v.customer.name) || 'الرصيد') + '</b><div class="hsai-big">' + money(v.balance != null ? v.balance : v.value) + '</div>' + head + '</div>';
+      return '<div class="hsai-msg">' + aiLead + '<b>' + esc((v.customer && v.customer.name) || 'الرصيد') + '</b>' +
+        '<div class="hsai-big">' + money(v.balance != null ? v.balance : v.value) + '</div>' +
+        (v.status ? '<div class="hint">' + esc(v.status) + '</div>' : '') + metaHtml + actionsHtml + '</div>';
     }
     if (res.tool === 'getCustomerStatement' || res.tool === 'getSupplierStatement') {
-      var rows = v.rows || v.movements || [];
-      var who = (v.customer && v.customer.name) || (v.supplier && v.supplier.name) || '';
-      var bal = v.balance != null ? v.balance : (v.closing != null ? v.closing : null);
-      var body = rows.slice(-12).map(function (r) {
-        var d = String(r.date || '').slice(0, 10);
-        var dr = r.debit != null ? r.debit : r.debtor;
-        var cr = r.credit != null ? r.credit : r.creditor;
-        return '<div class="hsai-row"><span>' + esc(d) + ' · ' + esc(r.number || '') + '</span><b>' +
-          (dr ? ('+' + money(dr)) : '') + (cr ? (' −' + money(cr)) : '') + '</b></div>';
-      }).join('');
-      return '<div class="hsai-msg"><b>' + esc(who) + '</b>' +
-        '<div class="hsai-big">' + money(bal) + '</div>' +
-        '<div class="hint">آخر ' + Math.min(rows.length, 12) + ' حركة من ' + rows.length + '</div>' +
-        body + head + '</div>';
+      var who = (v.customer && (v.customer.name + ' (كود ' + v.customer.code + ')')) || (v.supplier && (v.supplier.name + ' (كود ' + v.supplier.code + ')')) || '';
+      var rows = (v.rows || []).slice(-20).map(function (r) { return [r.date || '—', r.number || r.type || '', r.debit || 0, r.credit || 0, r.balance]; });
+      return '<div class="hsai-msg">' + aiLead + '<b>' + esc(who) + '</b>' +
+        '<div class="hsai-big">' + money(v.closing != null ? v.closing : v.balance) + '</div>' +
+        '<div class="hint">افتتاحي: ' + money(v.opening) + ' · عدد الحركات: ' + (v.count || 0) + '</div>' +
+        renderTable(['التاريخ', 'مرجع', 'مدين', 'دائن', 'الرصيد'], rows) + metaHtml + actionsHtml + '</div>';
     }
-    if (res.tool === 'getRepresentativePerformance' && v.matched != null) {
-      var rr = (v.reps || []).slice(0, 15).map(function (r) {
-        return '<div class="hsai-row"><span>' + esc(r.name) + '</span><b>' + money(r.sales) + '</b></div>';
-      }).join('');
-      return '<div class="hsai-msg">' + rr +
-        '<div class="hsai-row"><span>الإجمالي</span><b>' + money(v.totalSales) + '</b></div>' +
-        '<div class="hint">' + (v.matched ? '✓ مطابق لإجمالي المبيعات' : ('فرق: ' + money(v.diff))) + '</div>' + head + '</div>';
+    if (res.tool === 'getCustomers') {
+      var s = v.summary || {};
+      var cRows = (v.rows || []).map(function (r) { return [r.code, r.name, r.balance, r.statusLabel]; });
+      return '<div class="hsai-msg">' + aiLead + '<b>العملاء (' + (v.totalCustomers || 0) + ')</b>' +
+        '<div class="hsai-kpi-grid">' +
+        '<div><span>عليهم</span><b>' + money(s.totalPositive) + '</b></div>' +
+        '<div><span>لهم</span><b>' + money(s.totalNegative) + '</b></div>' +
+        '<div><span>الصافي</span><b>' + money(s.totalNet) + '</b></div>' +
+        '<div><span>صفري</span><b>' + (s.zeroCount || 0) + '</b></div></div>' +
+        renderTable(['الكود', 'العميل', 'الرصيد', 'الحالة'], cRows) + metaHtml + actionsHtml + '</div>';
     }
-    if (res.tool === 'getSalesReport' || res.tool === 'getPurchaseReport') {
-      var rows = Object.keys(v).map(function (k) { return '<div class="hsai-row"><span>' + esc(k) + '</span><b>' + (typeof v[k] === 'number' ? money(v[k]) : esc(v[k])) + '</b></div>'; }).join('');
-      return '<div class="hsai-msg">' + rows + head + '</div>';
+    if (res.tool === 'getSuppliers') {
+      var ss = v.summary || {};
+      var sRows = (v.rows || []).map(function (r) { return [r.code, r.name, r.purchases, r.paid, r.balance]; });
+      return '<div class="hsai-msg">' + aiLead + '<b>الموردون (' + (v.totalSuppliers || 0) + ')</b>' +
+        '<div class="hsai-kpi-grid">' +
+        '<div><span>علينا</span><b>' + money(ss.totalDue) + '</b></div>' +
+        '<div><span>دفعات لنا</span><b>' + money(ss.totalAdvance) + '</b></div>' +
+        '<div><span>المشتريات</span><b>' + money(ss.totalPurchases) + '</b></div>' +
+        '<div><span>المدفوع</span><b>' + money(ss.totalPaid) + '</b></div></div>' +
+        renderTable(['الكود', 'المورد', 'مشتريات', 'مدفوع', 'الرصيد'], sRows) + metaHtml + actionsHtml + '</div>';
     }
-    var list = v.rows || v.top || v.customers || v.reps || v.items || [];
-    if (Array.isArray(list)) {
-      var body = list.slice(0, 15).map(function (r) {
-        var name = r.name || r.customer && r.customer.name || r.code || '';
-        var val = r.balance != null ? money(r.balance) : (r.sales != null ? money(r.sales) : (r.credit != null ? money(r.credit) : ''));
-        return '<div class="hsai-row"><span>' + esc(name) + '</span><b>' + val + '</b></div>';
-      }).join('');
-      return '<div class="hsai-msg">' + (body || '<div class="hint">مفيش صفوف</div>') + head + '</div>';
+    if (res.tool === 'getSalePrices' || res.tool === 'getPurchasePrices' || res.tool === 'getProductPrices') {
+      var isBuy = res.tool === 'getPurchasePrices';
+      var pRows = (v.items || []).map(function (x) {
+        return isBuy
+          ? [x.code, x.name, x.buyPiece, x.buyCarton]
+          : [x.code, x.name, x.sellPiece, x.sellCarton, x.marginOnSalePct != null ? (x.marginOnSalePct + '%') : '—'];
+      });
+      var hdrs = isBuy ? ['الكود', 'الصنف', 'شراء قطعة', 'شراء كرتونة'] : ['الكود', 'الصنف', 'بيع قطعة', 'بيع كرتونة', 'الهامش'];
+      return '<div class="hsai-msg">' + aiLead + '<b>' + (isBuy ? 'قائمة أسعار الشراء' : 'قائمة أسعار البيع') + ' (' + (v.totalItems || 0) + ')</b>' +
+        renderTable(hdrs, pRows) + metaHtml + actionsHtml + '</div>';
     }
-    return '<div class="hsai-msg"><pre style="white-space:pre-wrap;margin:0;font-size:11px">' + esc(JSON.stringify(v).slice(0, 800)) + '</pre>' + head + '</div>';
+    if (res.tool === 'compareCustomerPeriod') {
+      return '<div class="hsai-msg"><b>مقارنة رصيد ' + esc(v.customer.name) + '</b>' +
+        renderTable(['الفترة', 'الرصيد'], [
+          [(v.prevPeriod.from + ' → ' + v.prevPeriod.to), v.prevClosing],
+          [(v.curPeriod.from + ' → ' + v.curPeriod.to), v.curClosing],
+          ['الفرق', v.diff]
+        ]) + metaHtml + '</div>';
+    }
+    if (res.tool === 'explainBalance') {
+      return '<div class="hsai-msg"><b>تفسير رصيد ' + esc(v.customer.name) + '</b>' +
+        renderTable(['البند', 'القيمة'], [
+          ['رصيد أول المدة', v.opening],
+          ['إجمالي المدين', v.totalDebit],
+          ['إجمالي الدائن', v.totalCredit],
+          ['الناتج المحسوب', v.computedClosing],
+          ['الرصيد بالبطاقة', v.accountClosing],
+          ['الفرق', v.diff]
+        ]) + metaHtml + '</div>';
+    }
+    if (res.tool === 'getLossOrLowMarginItems') {
+      var lr = (v.items || []).map(function (x) {
+        return [x.code, x.name, x.buyPiece, x.sellPiece, x.marginOnSalePct != null ? (x.marginOnSalePct + '%') : '—'];
+      });
+      return '<div class="hsai-msg">' + aiLead + '<b>أصناف بأقل من التكلفة أو هامش أقل من ' + (v.thresholdPct || 10) + '%</b>' +
+        '<div class="hint">أصناف بتخسر: ' + (v.lossCount || 0) + ' · هامش منخفض: ' + (v.lowMarginCount || 0) + ' · بدون تكلفة: ' + (v.missingCostCount || 0) + '</div>' +
+        renderTable(['الكود', 'الصنف', 'شراء', 'بيع', 'الهامش'], lr) + metaHtml + actionsHtml + '</div>';
+    }
+    if (res.tool === 'executiveAnalysis') {
+      var ins = (v.insights || []).map(function (line) { return '<li>' + esc(line) + '</li>'; }).join('');
+      return '<div class="hsai-msg"><b>التحليل التنفيذي والتوصيات</b>' +
+        (ins ? '<ul style="margin:6px 0;padding-inline-start:18px">' + ins + '</ul>' : '') +
+        metaHtml + actionsHtml + '</div>';
+    }
+    var kv = Object.keys(v).filter(function (k) { return v[k] !== null && typeof v[k] !== 'object'; })
+      .map(function (k) { return [k, v[k]]; });
+    return '<div class="hsai-msg">' + aiLead + renderTable(['البند', 'القيمة'], kv) + metaHtml + actionsHtml + '</div>';
   }
 
   function push(html) {
     var box = $('hsaiLog');
-    if (!box) return;
+    if (!box) return null;
     var d = document.createElement('div');
     d.className = 'hsai-turn';
     d.innerHTML = html;
     box.appendChild(d);
     box.scrollTop = box.scrollHeight;
+    return d;
+  }
+
+  function updateContextBadge() {
+    var badge = $('hsaiCtxBadge');
+    if (!badge) return;
+    var c = root.HSAI_ASSIST.getContext();
+    if (c.activeCustomer) { badge.textContent = 'السياق: عميل ' + c.activeCustomer.name; badge.hidden = false; }
+    else if (c.activeSupplier) { badge.textContent = 'السياق: مورد ' + c.activeSupplier.name; badge.hidden = false; }
+    else { badge.hidden = true; }
+  }
+
+  function handleExport(promise, label) {
+    var wait = push('<div class="hsai-msg">جاري تجهيز ملف ' + esc(label) + '…</div>');
+    promise.then(function (r) {
+      if (wait) wait.innerHTML = '<div class="hsai-msg ' + (r.ok ? 'hsai-good' : 'hsai-warn') + '">' +
+        esc(r.ok ? (r.note || 'تم التصدير بنجاح.') : (r.reason || 'تعذر التصدير.')) + '</div>';
+    });
   }
 
   function send(q) {
     q = String(q || '').trim();
     if (!q) return;
     push('<div class="hsai-q">' + esc(q) + '</div>');
-    var res = root.HSAI_ASSIST.run(q);
-    lastResult = res; root.HSAI_ASSIST.last = res;
-    if (!res.ok && (res.kind === 'unknown')) {
-      push('<div class="hsai-msg">بفكر…</div>');
-      root.HSAI_ASSIST.ask(q, lastResult ? lastResult.tool : '').then(function (r2) { lastResult = r2; push(card(r2)); });
-      return;
-    }
-    lastResult = res;
-    push(card(res));
-  }
-
-  function keyStateHtml() {
-    var k = root.HSAI_ASSIST.getKey();
-    if (!k) return '<div class="hsai-keyrow" id="hsaiKeyState"><span class="hsai-bad-dot">لسه مفيش مفتاح</span> — المساعد شغال بالفهم المحلي.</div>';
-    var m = (root.HSAI_ASSIST.keyMeta && root.HSAI_ASSIST.keyMeta()) || {};
-    var at = m.at ? String(m.at).slice(0, 10) : '';
-    var persisted = true;
-    try { persisted = !!(root.localStorage && String(root.localStorage.getItem('hsai-key-v1') || '').trim() === k); } catch (e) { persisted = false; }
-    return '<div class="hsai-keyrow hsai-keyok" id="hsaiKeyState">✓ محفوظ ' + esc(root.HSAI_ASSIST.keyMask()) + (at ? (' · من ' + esc(at)) : '') +
-      (persisted ? ' · هيفضل موجود بعد ما تقفل الصفحة' : ' · على الذاكرة بس (المتصفح مش سامح بالحفظ)') + '</div>';
-  }
-  function settings() {
-    return '<div class="hsai-settings" id="hsaiSettings"><label>مفتاح الذكاء الاصطناعي (اختياري)</label>' +
-      keyStateHtml() +
-      '<input type="password" id="hsaiKey" placeholder="الصق المفتاح هنا (أي شكل مقبول)" autocomplete="off" spellcheck="false">' +
-      '<div class="chips"><button type="button" class="chip" id="hsaiKeySave">احفظ المفتاح</button>' +
-      '<button type="button" class="chip chip-quiet" id="hsaiKeyClear">امسح</button>' +
-      '<a class="chip" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">مفتاح مجاني من Google AI Studio</a></div>' +
-      '<div class="hint">المفتاح بيتحفظ على جهازك بس، ومش بيظهر تاني ولا بيتبعت لأي مكان غير المزوّد.</div></div>';
-  }
-  function refreshKeyBox() {
-    var box = $('hsaiSettings');
-    if (!box) return;
-    var st = $('hsaiKeyState');
-    if (st) { var d = document.createElement('div'); d.innerHTML = keyStateHtml(); box.replaceChild(d.firstChild, st); }
-    else { box.insertAdjacentHTML('afterbegin', keyStateHtml()); }
-    if (root.lucide && root.lucide.createIcons) { try { root.lucide.createIcons(); } catch (e) { } }
+    var pending = push('<div class="hsai-msg">جاري التحليل من البيانات الفعلية…</div>');
+    root.HSAI_ASSIST.ask(q).then(function (res) {
+      if (res && res.kind === 'exportAsync' && res.promise) {
+        if (pending) pending.remove();
+        handleExport(res.promise, res.exportType === 'pdf' ? 'PDF' : 'Excel');
+        return;
+      }
+      if (pending) pending.innerHTML = card(res);
+      else push(card(res));
+      updateContextBadge();
+    }).catch(function () {
+      if (pending) pending.innerHTML = '<div class="hsai-msg hsai-bad">حدث خطأ أثناء تنفيذ الطلب. حاول مرة أخرى.</div>';
+    });
   }
 
   function mount() {
@@ -284,36 +731,124 @@
     var b = document.createElement('button');
     b.id = 'hsaiBtn'; b.type = 'button'; b.className = 'hsai-btn'; b.setAttribute('aria-label', 'المدير الذكي');
     b.innerHTML = '<i data-lucide="sparkles" class="ico" aria-hidden="true"></i>';
-    if (root.lucide && root.lucide.createIcons) { try { root.lucide.createIcons(); } catch (e) { } }
     var host = document.querySelector('.topbar-end');
     if (host) { b.className = 'icon-btn hsai-top'; b.title = 'المدير الذكي'; host.insertBefore(b, host.firstChild); }
     else document.body.appendChild(b);
+
     var p = document.createElement('div');
-    p.id = 'hsaiPanel'; p.className = 'hsai-panel'; p.hidden = true;
-    p.innerHTML = '<div class="hsai-head"><b>المدير الذكي — الحاج سلامة</b><button type="button" class="icon-btn" id="hsaiClose" aria-label="إغلاق">✕</button></div>' +
-      '<div class="hsai-log" id="hsaiLog"></div>' +
-      '<div class="hsai-in"><input type="text" id="hsaiQ" placeholder="اكتب: كشف حساب محمد وحيد · مبيعات الشهر اللي فات" autocomplete="off"><button type="button" class="chip" id="hsaiSend">إرسال</button></div>' +
-      settings();
+    p.id = 'hsaiPanel'; p.className = 'hsai-panel'; p.hidden = true; p.dir = 'rtl';
+    p.innerHTML =
+      '<div class="hsai-head"><b>المدير الذكي — الحاج سلامة</b>' +
+      '<div style="display:flex;gap:6px;align-items:center">' +
+      '<span class="hsai-mode-pill" title="لا يتم تخزين أي مفاتيح API في المتصفح">' + (root.HSAI_AI_BACKEND_URL ? 'متصل بالخادم الآمن' : 'محلي · قراءة فقط') + '</span>' +
+      '<button type="button" class="icon-btn" id="hsaiClose" aria-label="إغلاق">✕</button></div></div>' +
+      '<div class="hsai-ctx" id="hsaiCtxBadge" hidden></div>' +
+      '<div class="hsai-sugg" id="hsaiSugg">' + SUGGESTIONS.map(function (s) { return '<button type="button" class="chip" data-hsai-q="' + esc(s) + '">' + esc(s) + '</button>'; }).join('') + '</div>' +
+      '<div class="hsai-log" id="hsaiLog"><div class="hsai-msg">أهلًا بك. أنا المدير الذكي لمنصة الحاج سلامة (وضع قراءة وتحليل فقط). اختار اقتراحًا من الأعلى أو اكتب سؤالك بالعامية أو الفصحى.</div></div>' +
+      '<div class="hsai-in"><input type="text" id="hsaiQ" placeholder="مثال: اعمل كشف حساب للعميل... أو قارن الأسعار" autocomplete="off"><button type="button" class="chip" id="hsaiSend">إرسال</button></div>';
     document.body.appendChild(p);
+
     b.onclick = function () { p.hidden = !p.hidden; if (!p.hidden) { var i = $('hsaiQ'); if (i) i.focus(); } };
     var cl = $('hsaiClose'); if (cl) cl.onclick = function () { p.hidden = true; };
-    var sb = $('hsaiSend');
-    var qi = $('hsaiQ');
+    var sb = $('hsaiSend'), qi = $('hsaiQ');
     function go() { var v = qi ? qi.value : ''; if (qi) qi.value = ''; send(v); }
     if (sb) sb.onclick = go;
     if (qi) qi.onkeydown = function (e) { if (e.key === 'Enter') go(); };
-    var ks = $('hsaiKeySave'); if (ks) ks.onclick = function () {
-      var el = $('hsaiKey'); var r = root.HSAI_ASSIST.saveKey(el ? el.value : '');
-      if (el) el.value = '';
-      refreshKeyBox();
-      push('<div class="hsai-msg ' + (r.ok ? 'hsai-good' : 'hsai-bad') + '">' +
-        (r.ok ? ('اتحفظ المفتاح ' + esc(r.mask || '') + (r.persisted ? ' — هيفضل على الجهاز.' : ' — ' + esc(r.reason || ''))) : ('مش اتحفظ: ' + esc(r.reason || ''))) + '</div>');
-    };
-    var kc = $('hsaiKeyClear'); if (kc) kc.onclick = function () {
-      root.HSAI_ASSIST.clearKey(); refreshKeyBox();
-      push('<div class="hsai-msg">اتمسح المفتاح — المساعد شغال بالفهم المحلي.</div>');
-    };
+
+    p.addEventListener('click', function (e) {
+      var t = e.target;
+      if (!t || !t.getAttribute) return;
+      var sq = t.getAttribute('data-hsai-q');
+      if (sq) { send(sq); return; }
+      var fq = t.getAttribute('data-hsai-follow');
+      if (fq) { send(fq); return; }
+      var pick = t.getAttribute('data-hsai-pick');
+      if (pick) {
+        var tl = t.getAttribute('data-hsai-tool') || 'getCustomerStatement';
+        send((tl === 'getSupplierStatement' ? 'كشف مورد ' : 'كشف حساب ') + pick);
+        return;
+      }
+      var exp = t.getAttribute('data-hsai-export');
+      if (exp) { send(exp === 'pdf' ? 'اعمله PDF' : 'صدّره Excel'); }
+    });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
+
+  function mountHome(container) {
+    if (!container) return;
+    if (container.dataset && container.dataset.hsaiHome === '1') return;
+    if (container.dataset) container.dataset.hsaiHome = '1';
+    container.innerHTML =
+      '<div class="hsai-home" dir="rtl">' +
+      '  <div class="hsai-home-hero">' +
+      '    <div><h2>المدير الذكي — الحاج سلامة</h2>' +
+      '    <p>اسألني أي سؤال عن العملاء أو الموردين أو الأسعار أو الأرصدة، وأصدر لك كشوف الحسابات والتقارير فورًا.</p></div>' +
+      '    <span class="hsai-mode-pill">' + (root.HSAI_AI_BACKEND_URL ? 'ذكاء اصطناعي متصل' : 'محلي · قراءة فقط') + '</span>' +
+      '  </div>' +
+      '  <div class="hsai-home-actions">' +
+      '    <button type="button" class="chip" data-hsai-nav="upload">رفع نسخة باك</button>' +
+      '    <button type="button" class="chip" data-hsai-nav="login">تسجيل الدخول</button>' +
+      '    <button type="button" class="chip" data-hsai-nav="reports">التقارير</button>' +
+      '    <button type="button" class="chip" data-hsai-nav="late">المتأخرين</button>' +
+      '    <button type="button" class="chip" data-hsai-nav="debts">المديونيات</button>' +
+      '  </div>' +
+      '  <div class="hsai-sugg">' + SUGGESTIONS.map(function (s) { return '<button type="button" class="chip" data-hsai-q="' + esc(s) + '">' + esc(s) + '</button>'; }).join('') + '</div>' +
+      '  <div class="hsai-home-in"><input type="text" id="hsaiHomeQ" placeholder="مثال: اعمل كشف حساب لأحمد... أو قارن الأسعار" autocomplete="off"><button type="button" class="chip active" id="hsaiHomeSend">إرسال</button></div>' +
+      '  <div class="hsai-home-log" id="hsaiHomeLog"><div class="hsai-msg">جاهز للتحليل. اكتب سؤالك بالعامية أو الفصحى أو اضغط على أحد الاقتراحات أعلاه.</div></div>' +
+      '</div>';
+
+    var hLog = container.querySelector('#hsaiHomeLog');
+    var hQ = container.querySelector('#hsaiHomeQ');
+    var hSend = container.querySelector('#hsaiHomeSend');
+
+    function sendHome(q) {
+      q = String(q || '').trim();
+      if (!q || !hLog) return;
+      var qDiv = document.createElement('div');
+      qDiv.className = 'hsai-turn';
+      qDiv.innerHTML = '<div class="hsai-q">' + esc(q) + '</div>';
+      hLog.appendChild(qDiv);
+      var pending = document.createElement('div');
+      pending.className = 'hsai-turn';
+      pending.innerHTML = '<div class="hsai-msg">جاري التحليل من البيانات الفعلية…</div>';
+      hLog.appendChild(pending);
+      hLog.scrollTop = hLog.scrollHeight;
+      root.HSAI_ASSIST.ask(q).then(function (res) {
+        if (res && res.kind === 'exportAsync' && res.promise) {
+          res.promise.then(function (r) {
+            pending.innerHTML = '<div class="hsai-msg ' + (r.ok ? 'hsai-good' : 'hsai-warn') + '">' + esc(r.ok ? (r.note || 'تم التصدير.') : (r.reason || 'تعذر التصدير.')) + '</div>';
+          });
+          return;
+        }
+        pending.innerHTML = card(res);
+        hLog.scrollTop = hLog.scrollHeight;
+      }).catch(function () {
+        pending.innerHTML = '<div class="hsai-msg hsai-bad">حدث خطأ أثناء تنفيذ الطلب.</div>';
+      });
+    }
+    function goHome() { var v = hQ ? hQ.value : ''; if (hQ) hQ.value = ''; sendHome(v); }
+    if (hSend) hSend.onclick = goHome;
+    if (hQ) hQ.onkeydown = function (e) { if (e.key === 'Enter') goHome(); };
+    container.addEventListener('click', function (e) {
+      var t = e.target;
+      if (!t || !t.getAttribute) return;
+      var nav = t.getAttribute('data-hsai-nav');
+      if (nav && root.HSBI_UI && typeof root.HSBI_UI.go === 'function') { root.HSBI_UI.go(nav); return; }
+      var sq = t.getAttribute('data-hsai-q');
+      if (sq) { sendHome(sq); return; }
+      var fq = t.getAttribute('data-hsai-follow');
+      if (fq) { sendHome(fq); return; }
+      var pick = t.getAttribute('data-hsai-pick');
+      if (pick) {
+        var tl = t.getAttribute('data-hsai-tool') || 'getCustomerStatement';
+        sendHome((tl === 'getSupplierStatement' ? 'كشف مورد ' : 'كشف حساب ') + pick);
+        return;
+      }
+      var exp = t.getAttribute('data-hsai-export');
+      if (exp) { sendHome(exp === 'pdf' ? 'اعمله PDF' : 'صدّره Excel'); }
+    });
+  }
+  root.HSAI_ASSIST.mountHome = mountHome;
+
   root.HSAI_ASSIST.mount = mount;
 })(typeof window === 'undefined' ? globalThis : window);
