@@ -107,8 +107,9 @@
           var s2 = await sdk.au.signInWithEmailAndPassword(auth, c.email, c.pass);
           var pr = await profile();
           var st = pr && !pr._error ? (pr.status || (pr.active === true ? 'approved' : 'pending')) : (pr && pr._error ? 'error' : 'pending');
-          if (st === 'approved') { root.__hsxJustSignedIn = true; say('دخلت: ' + s2.user.email); goHome(); return; }
+          if (st === 'approved') { root.__hsxJustSignedIn = true; try { root.HSX_LOGIN && root.HSX_LOGIN.record(s2.user.email, 'دخول'); } catch (e) {} say('دخلت: ' + s2.user.email); goHome(); return; }
           if (st === 'error') { say('دخلت، بس مش قادر أقرأ الصلاحيات: ' + pr._error); return; }
+          try { root.HSX_LOGIN && root.HSX_LOGIN.record(s2.user.email, 'دخول (بانتظار الموافقة)'); } catch (e) {}
           say('دخلت: ' + s2.user.email + ' — الحساب لسه بانتظار موافقة المالك، مش هيفتح الرئيسية لحد ما يتفعّل.');
         }
       } catch (e) {
@@ -351,11 +352,30 @@
       cb(null, usersCache);
     }, function (err) { cb(err, usersCache); });
   }
+  /* ===== حماية المالك =====
+     مفيش حذف ولا إيقاف ولا تخفيض لحساب المالك، ومحدش يرقّي مدير غير المالك،
+     ومفيش أي إجراء على نفسك. الحماية هنا في الكود قبل أي نداء للسيرفر. */
+  function targetUser(uid) { return (usersCache || []).filter(function (x) { return x.uid === uid; })[0] || null; }
+  function myRole() { var p = profileCache || null; return (p && p.role) || 'rep'; }
+  function guardAction(uid, action) {
+    var t = targetUser(uid);
+    if (!t) return 'الحساب مش موجود';
+    if (user && uid === user.uid) return 'مش منفعش تعمل ده على حسابك انت';
+    if (t.role === 'owner') return 'حساب المالك محمي — مفيش ' + action + ' عليه';
+    if (action === 'الترقية لمدير' && myRole() !== 'owner') return 'الترقية لمدير للمالك بس';
+    if (myRole() !== 'owner' && myRole() !== 'manager') return 'الإجراء ده للمالك أو المدير بس';
+    return '';
+  }
   async function updateUser(uid, patch) {
+    var t = targetUser(uid);
+    if (t && t.role === 'owner' && (patch.role || patch.status || patch.active === false)) throw new Error('حساب المالك محمي');
     var k = await ensureDb();
     await k.fs.updateDoc(k.fs.doc(db, 'users', uid), patch);
   }
   async function deleteUser(uid) {
+    var t = targetUser(uid);
+    if (t && t.role === 'owner') throw new Error('حساب المالك محمي — مفيش حذف');
+    if (user && uid === user.uid) throw new Error('مش منفعش تحذف حسابك');
     var k = await ensureDb();
     await k.fs.deleteDoc(k.fs.doc(db, 'users', uid));
   }
@@ -379,9 +399,14 @@
     var rows = shown.map(function (u) {
       var st = statusOf(u), isMe = u.uid === me;
       var acts = '';
-      if (st === 'pending') acts += '<button class="chip" data-ok="' + esc(u.uid) + '">موافقة</button> <button class="chip" data-no="' + esc(u.uid) + '">رفض</button> ';
-      if (!isMe && st === 'approved') acts += (u.role === 'manager' ? '<button class="chip" data-demote="' + esc(u.uid) + '">إرجاع كمستخدم</button>' : '<button class="chip" data-promote="' + esc(u.uid) + '">ترقية لمدير</button>');
-      if (!isMe && u.role !== 'owner') acts += ' <button class="chip" data-del="' + esc(u.uid) + '">حذف</button>';
+      var isOwnerRow = u.role === 'owner';
+      if (st === 'pending' && !isOwnerRow) acts += '<button class="chip" data-ok="' + esc(u.uid) + '">موافقة</button> <button class="chip" data-no="' + esc(u.uid) + '">رفض</button> ';
+      if (!isMe && st === 'approved' && !isOwnerRow) acts += (u.role === 'manager' ? '<button class="chip" data-demote="' + esc(u.uid) + '">إرجاع كمستخدم</button>' : '<button class="chip" data-promote="' + esc(u.uid) + '">ترقية لمدير</button>');
+      if (!isMe && !isOwnerRow) {
+        acts += ' <button class="chip" data-del="' + esc(u.uid) + '">حذف</button>';
+        acts += ' <button class="chip" data-toggle="' + esc(u.uid) + '">' + (st === 'disabled' ? 'تفعيل' : 'إيقاف') + '</button>';
+      }
+      if (isOwnerRow) acts = '<small style="opacity:.6">محمي</small>';
       return '<div class="ledger-row" style="align-items:flex-start"><span>' + esc(u.email || u.uid.slice(0, 8)) +
         '<br><small style="opacity:.7">' + esc(roleAr(u.role)) + ' · ' + esc(statusAr(st)) + (isOnline(u) ? ' · شغال' : ' · مش شغال') + ' · آخر دخول: ' + esc(fmtTs(u.lastLoginAt)) + '</small></span><b style="font-weight:400">' + acts + '</b></div>';
     }).join('') || '<div class="ledger-row"><span>مفيش مستخدمين مطابقين</span><b>—</b></div>';
@@ -393,7 +418,7 @@
       '<div class="ledger-row"><span>دخلوا فعلًا (مفعّلين)</span><b>' + approved + '</b></div>' +
       '<div class="ledger-row"><span>مسجلين وبانتظار الموافقة</span><b>' + pending + '</b></div>' +
       '<div class="ledger-row"><span>شغالين دلوقتي</span><b>' + online + '</b></div>' +
-      '</div><p class="hint">«شغال» = آخر دخول أو آخر نشاط في آخر 15 دقيقة. عدد مرات الدخول محتاج جدول سجل دخول — لسه مش موجود.</p></div>' +
+      '</div><p class="hint">«شغال» = آخر دخول أو آخر نشاط في آخر 15 دقيقة. عدد مرات الدخول وآخر دخول لكل حساب في تبويب «سجل الدخول».</p></div>' +
       '<div class="card"><div class="sec-head"><h2>المستخدمين</h2></div>' +
       '<div class="search" style="margin-bottom:8px"><input id="hsxUq" type="search" placeholder="بحث بالبريد أو الاسم" value="' + esc(usersFilter.q) + '"></div>' +
       '<div class="chips" style="margin-bottom:8px">' +
@@ -407,15 +432,30 @@
     Array.prototype.forEach.call(v.querySelectorAll('[data-st]'), function (b) { b.onclick = function () { usersFilter.status = b.dataset.st; renderUsers(); }; });
     Array.prototype.forEach.call(v.querySelectorAll('[data-rl]'), function (b) { b.onclick = function () { usersFilter.role = b.dataset.rl; renderUsers(); }; });
     function msg(t) { var m = document.getElementById('hsxUmsg'); if (m) m.textContent = t; }
-    Array.prototype.forEach.call(v.querySelectorAll('[data-ok]'), function (b) { b.onclick = function () { updateUser(b.dataset.ok, { status: 'approved', active: true, approved: true, decidedAt: new Date().toISOString() }).then(function () { msg('اتفعّل.'); }).catch(function (e) { msg('فشل: ' + (e.code || e.message)); }); }; });
+    function guarded(uid, action, run) {
+      var g = guardAction(uid, action);
+      if (g) { msg(g); return; }
+      run();
+    }
+    Array.prototype.forEach.call(v.querySelectorAll('[data-toggle]'), function (b) {
+      b.onclick = function () {
+        var t = targetUser(b.dataset.toggle) || {};
+        var off = statusOf(t) === 'disabled';
+        guarded(b.dataset.toggle, off ? 'التفعيل' : 'الإيقاف', function () {
+          updateUser(b.dataset.toggle, off ? { status: 'approved', active: true } : { status: 'disabled', active: false })
+            .then(function () { msg(off ? 'اتفعّل.' : 'اتوقف.'); }).catch(function (e) { msg('فشل: ' + (e.code || e.message)); });
+        });
+      };
+    });
+    Array.prototype.forEach.call(v.querySelectorAll('[data-ok]'), function (b) { b.onclick = function () { guarded(b.dataset.ok, 'الاعتماد', function () { updateUser(b.dataset.ok, { status: 'approved', active: true, approved: true, decidedAt: new Date().toISOString() }).then(function () { msg('اتفعّل.'); }).catch(function (e) { msg('فشل: ' + (e.code || e.message)); }); }); }; });
     Array.prototype.forEach.call(v.querySelectorAll('[data-no]'), function (b) { b.onclick = function () { updateUser(b.dataset.no, { status: 'rejected', active: false, approved: false, decidedAt: new Date().toISOString() }).then(function () { msg('اترفض.'); }).catch(function (e) { msg('فشل: ' + (e.code || e.message)); }); }; });
-    Array.prototype.forEach.call(v.querySelectorAll('[data-promote]'), function (b) { b.onclick = function () { updateUser(b.dataset.promote, { role: 'manager' }).then(function () { msg('اترقّى مدير.'); }).catch(function (e) { msg('فشل: ' + (e.code || e.message)); }); }; });
-    Array.prototype.forEach.call(v.querySelectorAll('[data-demote]'), function (b) { b.onclick = function () { updateUser(b.dataset.demote, { role: 'rep' }).then(function () { msg('رجع مستخدم.'); }).catch(function (e) { msg('فشل: ' + (e.code || e.message)); }); }; });
+    Array.prototype.forEach.call(v.querySelectorAll('[data-promote]'), function (b) { b.onclick = function () { guarded(b.dataset.promote, 'الترقية لمدير', function () { updateUser(b.dataset.promote, { role: 'manager' }).then(function () { msg('اترقّى مدير.'); }).catch(function (e) { msg('فشل: ' + (e.code || e.message)); }); }); }; });
+    Array.prototype.forEach.call(v.querySelectorAll('[data-demote]'), function (b) { b.onclick = function () { guarded(b.dataset.demote, 'الإرجاع كمستخدم', function () { updateUser(b.dataset.demote, { role: 'rep' }).then(function () { msg('رجع مستخدم.'); }).catch(function (e) { msg('فشل: ' + (e.code || e.message)); }); }); }; });
     Array.prototype.forEach.call(v.querySelectorAll('[data-del]'), function (b) {
       b.onclick = function () {
         var u = usersCache.filter(function (x) { return x.uid === b.dataset.del; })[0] || {};
         if (!root.confirm('تأكيد حذف المستخدم: ' + (u.email || u.uid) + '؟ الحذف بيشيل مستند الصلاحيات.')) return;
-        deleteUser(b.dataset.del).then(function () { msg('اتحذف.'); }).catch(function (e) { msg('فشل: ' + (e.code || e.message)); });
+        guarded(b.dataset.del, 'الحذف', function () { deleteUser(b.dataset.del).then(function () { msg('اتحذف.'); }).catch(function (e) { msg('فشل: ' + (e.code || e.message)); }); });
       };
     });
   }
