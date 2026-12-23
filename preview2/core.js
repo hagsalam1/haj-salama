@@ -1298,13 +1298,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
           : (x.derived ? 'رصيد قبل الفترة' : (x.number ? 'فاتورة ' + x.number : (x.type === 'receipt' ? 'تحصيل' : 'حركة')));
         return { label: label, opening: !!x.opening, derived: !!x.derived, type: x.type, date: x.date, number: x.number, debit: x.debit, credit: x.credit, balance: x.balance, note: String(x.note || (x.invoice && x.invoice.notes) || '').trim() };
       });
+      /* مفيش أي إزاحة: لو رصيد الكشف مش مطابق لرصيد البطاقة، بنرجّع الرقمين
+         مع بعض ومعاهم الفرق — الشاشة بتعرضهم وما بتصلّحش حاجة. */
       try {
         var c0 = r.customer || {};
         var ref = Number(c0.balance_current != null ? c0.balance_current : c0.balance);
         var last = out.length ? out[out.length - 1] : null;
         if (last && last.balance != null && isFinite(ref) && isFinite(Number(last.balance))) {
-          var delta = Math.round((ref - Number(last.balance)) * 100) / 100;
-          if (Math.abs(delta) > 0.005) out.forEach(function (x) { if (x.balance != null) x.balance = Math.round((Number(x.balance) + delta) * 100) / 100; });
+          var d2 = Math.round((ref - Number(last.balance)) * 100) / 100;
+          out.cardBalance = Math.round(ref * 100) / 100;
+          out.statementBalance = Math.round(Number(last.balance) * 100) / 100;
+          if (Math.abs(d2) > 0.005) out.unexplained = d2;
         }
       } catch (e) {}
       return out;
@@ -1510,14 +1514,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     /* رصيد أول المدة: عمود الافتتاحي لو موجود، وإلا **رصيد بطاقة المورد** من جدول
        الموردين (هو اللي القايمة بتعرضه). من غير كده كان الكشف يبدأ من صفر
        والقايمة تقول 225,872 على نفس المورد في نفس اللحظة — رقمين لشخص واحد. */
-    var startVal = null;
+    var startVal = null, startFrom = '';
     if (sup) {
-      if (sup.openingKnown && sup.opening != null && isFinite(Number(sup.opening))) startVal = num(sup.opening);
-      else { var __tb = (sup.tableBalance != null ? sup.tableBalance : sup.balance); if (__tb != null && isFinite(Number(__tb))) startVal = num(__tb); }
+      var __tb0 = (sup.tableBalance != null ? sup.tableBalance : sup.balance);
+      if (sup.openingKnown && sup.opening != null && isFinite(Number(sup.opening)) && Number(sup.opening) !== 0) { startVal = num(sup.opening); startFrom = 'عمود الافتتاحي'; }
+      else if (__tb0 != null && isFinite(Number(__tb0))) { startVal = num(__tb0); startFrom = 'بطاقة المورد'; }
     }
     var run = startVal;
     var outRows = [];
-    if (startVal != null) outRows.push({ opening: true, number: '', date: '', credit: null, debit: null, discount: null, balance: run, label: (sup && sup.openingKnown ? 'رصيد أول المدة' : 'رصيد بطاقة المورد (أول المدة)') });
+    if (startVal != null) outRows.push({ opening: true, number: '', date: '', credit: null, debit: null, discount: null, balance: run, label: 'رصيد أول المدة' + (startFrom === 'بطاقة المورد' ? ' (من بطاقة المورد)' : ''), from: startFrom });
     else outRows.push({ missingOpening: true, number: '', date: '', credit: null, debit: null, discount: null, balance: null, label: 'رصيد أول المدة غير موجود في النسخة' });
     rows.forEach(function (b) {
       /* مرتجع الشراء بيقلل اللي علينا: بيتعرض مدين بدل دائن. */
@@ -1529,18 +1534,18 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       run = run == null ? null : (run + credit - debit);
       outRows.push({ number: b.number || String(b.id || ''), date: b.date || '', credit: credit, debit: debit, discount: disc, balance: run });
     });
-    /* القايمة والدرج لازم يقولو نفس الرقم: رصيد بطاقة المورد من جدول الموردين هو
-       المرجع، فبنثبّت آخر رصيد في الكشف عليه ونزحلق كل السطور بنفس الفرق —
-       الحركات نفسها ما بتتغيّرش، بس الرصيد النهائي يطابق القايمة دايمًا. */
+    /* ممنوع تحريك السطور عشان الأرقام تتطابق: الحساب بيفضل زي ما هو سطر بسطر،
+       وأي فرق بين رصيد بطاقة المورد ورصيد الكشف بيظهر **سطر مسمّى** في آخر الكشف
+       ومش بيتصلّح. */
     var __ref = sup ? (sup.tableBalance != null ? sup.tableBalance : sup.balance) : null;
-    if (sup && __ref != null && isFinite(Number(__ref)) && outRows.length) {
+    if (__ref != null && isFinite(Number(__ref))) {
       var lastRow = outRows[outRows.length - 1];
-      if (lastRow && lastRow.balance != null && isFinite(Number(lastRow.balance))) {
-        var delta = Math.round((Number(__ref) - Number(lastRow.balance)) * 100) / 100;
-        if (Math.abs(delta) > 0.005) outRows.forEach(function (r) { if (r.balance != null) r.balance = Math.round((Number(r.balance) + delta) * 100) / 100; });
-      } else if (outRows.length === 1) {
-        outRows[0].balance = Number(__ref);
-        outRows[0].label = 'رصيد بطاقة المورد (أول المدة)';
+      var lastBal = (lastRow && lastRow.balance != null && isFinite(Number(lastRow.balance))) ? Number(lastRow.balance) : null;
+      if (lastBal != null) {
+        var diff = Math.round((Number(__ref) - lastBal) * 100) / 100;
+        outRows.cardBalance = Math.round(Number(__ref) * 100) / 100;
+        outRows.statementBalance = Math.round(lastBal * 100) / 100;
+        if (Math.abs(diff) > 0.005) outRows.unexplained = diff;
       }
     }
     return outRows;
