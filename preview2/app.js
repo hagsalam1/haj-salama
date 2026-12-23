@@ -174,17 +174,22 @@
       var ext = D.ext || (window.HSBI_LAST_RAW && window.HSBI_LAST_RAW.ext) || {};
       var ip = Array.isArray(ext.item_prices) ? ext.item_prices : [];
       if (ip.length) {
-        prices = ip.map(function (x) {
-          return {
-            code: String(x.code || ''),
-            name: x.name || String(x.code || ''),
-            unit: x.unit1 || x.unit || '—',
-            unit2: x.unit2 || '',
-            buy: x.price_buy != null ? Number(x.price_buy) : (x.cost != null ? Number(x.cost) : null),
-            sale: x.price_sale != null ? Number(x.price_sale) : (x.price != null ? Number(x.price) : null),
-            qty: x.qty != null ? Number(x.qty) : null
-          };
-        });
+        /* أسماء الأعمدة الحقيقية للمستخرج (buy_piece/sell_piece) في core.js — مصدر واحد
+           للتحويل، ومفيش نسخة تانية هنا تفترق عنها. */
+        prices = (window.HSBI_PRICES && window.HSBI_PRICES.fromExt)
+          ? window.HSBI_PRICES.fromExt(ip)
+          : [];
+        if (!prices.length) {
+          prices = ip.map(function (x) {
+            return {
+              code: String(x.code || ''), name: x.name || String(x.code || ''),
+              unit: x.unit1 || x.unit || '—', unit2: x.unit2 || '',
+              buy: x.buy_piece != null ? Number(x.buy_piece) : (x.buy_carton != null ? Number(x.buy_carton) : null),
+              sale: x.sell_piece != null ? Number(x.sell_piece) : (x.sell_carton != null ? Number(x.sell_carton) : null),
+              qty: x.opening != null ? Number(x.opening) : null
+            };
+          });
+        }
       } else if (Array.isArray(D.items)) {
         prices = D.items.map(function (x) {
           return {
