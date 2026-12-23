@@ -2657,12 +2657,26 @@
     raw.meta.lines_unmatched_value = report.lines_unmatched_value || 0;
     /* بصمة شكل النسخة: أسماء الجداول وأحجامها. لو المستخدم شغّل الخزنة وظهرت
        جداول جديدة، البصمة بتتغيّر وبننبّه — من غير ما أي رقم موجود يتغيّر. */
+    /* بصمة الشكل من جداول النسخة الحقيقية (tables_status) — مش من مفاتيح كائن
+       الداتا. لازم تشمل اسم الجدول وعدد صفوفه عشان تبديل جدولين بنفس العدد يبان. */
     var __tf = {};
-    Object.keys(raw).forEach(function (k) {
-      var v = raw[k];
-      __tf[k] = Array.isArray(v) ? v.length : (v && typeof v === 'object' ? Object.keys(v).length : 0);
-    });
+    var __ts = Array.isArray(raw.tables_status) ? raw.tables_status : (Array.isArray(ex.tables_status) ? ex.tables_status : []);
+    if (__ts.length) {
+      __ts.forEach(function (r) {
+        if (!r) return;
+        var nm = String(r.table || r.name || '').trim();
+        if (!nm) return;
+        var rows = (r.read != null ? r.read : (r.file != null ? r.file : 0));
+        __tf[nm] = Number(rows) || 0;
+      });
+    } else {
+      Object.keys(raw).forEach(function (k) {
+        var v = raw[k];
+        __tf[k] = Array.isArray(v) ? v.length : (v && typeof v === 'object' ? Object.keys(v).length : 0);
+      });
+    }
     raw.meta.tables_found = __tf;
+    raw.meta.tables_source = __ts.length ? 'tables_status' : 'dataset-keys';
     raw.meta.schema_fingerprint = (function () {
       var str = Object.keys(__tf).sort().map(function (k) { return k + ':' + __tf[k]; }).join('|');
       var h = 0x811c9dc5;
