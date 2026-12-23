@@ -67,9 +67,15 @@
         ['المرتجعات', m(a.sales.returnsTotal)],
         ['آخر شهر مسجّل', a.sales.latestMonth ? (a.sales.latestMonth.month + ' : ' + m(a.sales.latestMonth.sales)) : 'غير متاح']
       ];
-    } else if (reportId === 'debtors' || reportId === 'customers') {
+    } else if (reportId === 'debtors') {
       rows = (a.customers.topDebtors || []).map(function (x) { return [x.name + ' (كود ' + x.code + ')', m(x.closing)]; });
       if (!rows.length) rows = [['لا توجد مديونيات مسجّلة', '0.00']];
+    } else if (reportId === 'customers') {
+      rows = (a.customers.all || []).map(function (x) {
+        var st = x.closing == null ? 'غير متاح' : (x.closing > 0.01 ? 'عليه' : (x.closing < -0.01 ? 'له' : 'صفري'));
+        return [x.name + ' (كود ' + x.code + ' · ' + st + ')', x.closing == null ? 'غير متاح' : m(x.closing)];
+      });
+      if (!rows.length) rows = [['لا يوجد عملاء مسجّلون', '0.00']];
     } else if (reportId === 'suppliers') {
       rows = (a.suppliers.rows || []).slice(0, 20).map(function (x) { return [x.name + ' (كود ' + (x.code || '—') + ')', m(x.balance)]; });
     } else if (reportId === 'reps') {
