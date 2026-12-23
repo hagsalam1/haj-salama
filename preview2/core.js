@@ -561,6 +561,34 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       }
     })();
     meta.invoice_notes=notesStats;
+    /* المندوب على الفاتورة: العمود delegate_code موجود في الرؤوس الخام
+       (ext.sale_invoices / ext.buy_invoices) وبيتوه في المستندات. بنمرّره هنا
+       كحقل إضافي بس — مفيش أي أثر على أي مبلغ أو عدد. */
+    (function(){
+      const e0=raw.ext||{};
+      const nd=(x)=>{const t=String(x||'').replace(/\//g,'-');const m=t.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);return m?(m[1]+'-'+('0'+m[2]).slice(-2)+'-'+('0'+m[3]).slice(-2)):t.slice(0,10);};
+      const kindOf=(k)=>{const t=String(k||'').toLowerCase();return (t==='purchase'||t==='buy'||t==='buyback')?'purchase':(t==='saleback'||t==='return')?'saleback':'sale';};
+      const dmap=new Map(), dloose=new Map();
+      let withDelegate=0;
+      const putD=(h)=>{
+        if(!h||h.number==null)return;
+        const dc=(h.delegate_code!=null&&String(h.delegate_code).trim()!=='')?String(h.delegate_code).trim():'';
+        if(!dc)return;
+        const k=kindOf(h.kind);
+        dmap.set(k+'|'+String(h.number)+'|'+nd(h.date),dc);
+        const lk=k+'|'+String(h.number);
+        if(!dloose.has(lk))dloose.set(lk,dc); else if(dloose.get(lk)!==dc)dloose.set(lk,'');
+      };
+      (Array.isArray(e0.sale_invoices)?e0.sale_invoices:[]).forEach(putD);
+      (Array.isArray(e0.buy_invoices)?e0.buy_invoices:[]).forEach(putD);
+      for(const v of invoices){
+        if(!v||v.number==null)continue;
+        const k=kindOf(v.kind);
+        const dc=dmap.get(k+'|'+String(v.number)+'|'+nd(v.date))||dloose.get(k+'|'+String(v.number))||'';
+        if(dc){ v.delegate_code=dc; withDelegate++; }
+      }
+      meta.delegate_code_rows=withDelegate;
+    })();
     /* توحيد شكل التاريخ قبل أي مقارنة: السطور بتيجي "2026/12/07" والمقارنة النصية مع
        cutoff بصيغة ISO كانت بتعتبر كل تاريخ بالسلاش أكبر من الحد فترميه. بنحوّل مرة واحدة
        هنا، وكل المقارنات بعد كده على ISO. */
