@@ -2267,7 +2267,6 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
   /* تكلفة الصنف من كتالوج الأصناف — نفس أساس الوحدة اللي بيتباع بيها.
      ممنوع سعر سطر الشراء: بيبقى بوحدة تانية (كرتونة مقابل كيلو) فبيضاعف التكلفة. */
   var __catByExt = new WeakMap();
-  var __priceForLine = null;
   function catalogCost() {
     var e = ext(), d = D(), m = {};
     try { if (__catByExt.has(e)) return __catByExt.get(e); } catch (err) {}
@@ -2303,46 +2302,6 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
         put(x.code, Number(x.cost), null, null);
       });
     }
-    /* لوتات الشراء لكل صنف: تاريخ · وحدة · سعر الوحدة. السعر في سطر الشراء هو
-       **سعر الوحدة المكتوبة في السطر** (اتأكد: الإجمالي = الكمية × السعر في
-       4,919 من 5,087 سطر). فمفيش أي ضرب في معامل هنا. */
-    var buyLots = {};
-    ((e.invoice_lines || {}).buy || []).forEach(function (r) {
-      if (!r) return;
-      var k = String(r.item_code == null ? '' : r.item_code).trim();
-      var v = Number(r.price);
-      if (!k || !isFinite(v) || v <= 0) return;
-      (buyLots[k] || (buyLots[k] = [])).push({ d: String(r.date || ''), carton: /كرتون|كرتونه|شنطة|شنطه|بوكس|carton|box/i.test(String(r.unit || '')), p: v });
-    });
-    Object.keys(buyLots).forEach(function (k) { buyLots[k].sort(function (a, b) { return String(a.d).localeCompare(String(b.d)); }); });
-    /* سعر الوحدة للسطر: (1) شراء بنفس الوحدة قبل أو يوم البيع — الأحدث.
-       (2) تحويل بالمعامل من سعر الوحدة التانية. (3) غير متاح. */
-    function priceForLine(code, unit, date) {
-      var k = String(code == null ? '' : code).trim();
-      var isCarton = /كرتون|كرتونه|شنطة|شنطه|بوكس|carton|box/i.test(String(unit || ''));
-      var lots = buyLots[k] || [];
-      var d = String(date || '').replace(/\//g, '-').slice(0, 10);
-      var best = null;
-      for (var i = 0; i < lots.length; i++) {
-        var L = lots[i];
-        if (!!L.carton !== !!isCarton) continue;
-        if (d && L.d && String(L.d).replace(/\//g, '-').slice(0, 10) > d) continue;
-        best = L;
-      }
-      if (best) return { v: best.p, src: 'شراء بنفس الوحدة' };
-      var c = m[k];
-      if (c) {
-        if (isCarton) {
-          if (c.carton != null) return { v: c.carton, src: 'بطاقة (كرتونة)' };
-          if (c.pack != null && c.piece != null) return { v: c.pack * c.piece, src: 'معامل × قطعة' };
-        } else {
-          if (c.piece != null) return { v: c.piece, src: 'بطاقة (قطعة)' };
-          if (c.pack != null && c.carton != null) return { v: Math.round((c.carton / c.pack) * 10000) / 10000, src: 'كرتونة ÷ معامل' };
-        }
-      }
-      return null;
-    }
-    try { __priceForLine = priceForLine; } catch (e) {}
     try { __catByExt.set(e, m); } catch (err) {}
     return m;
   }
