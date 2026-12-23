@@ -47,11 +47,18 @@
   function normDate(d) { return String(d || '').replace(/\//g, '-').slice(0, 10); }
   function invoices() { var d = D(); return (d && (d.allInvoices || d.invoices)) || []; }
   /* مبيعات الفاتورة = صافي المدين (بعد الخصم) — نفس أساس حساباتي. */
+  /* التعريف النهائي (قرار المستخدم): إجمالي المبيعات = Σ(total − discount) لكل صفوف البيع،
+     كل الفواتير في النسخة، من غير أي استبعاد. لو الخصم مش موجود بنستخدم الإجمالي. */
   function saleAmt(v) {
     if (!v) return 0;
+    var t = num(v.total);
+    if (t !== null) {
+      var dis = num(v.discount);
+      return Math.round((t - (dis || 0)) * 100) / 100;
+    }
     var dbt = num(v.debtor);
     if (dbt !== null && dbt !== undefined) return dbt;
-    return num(v.total) || 0;
+    return 0;
   }
   function buyHeaders() { return Array.isArray(ext().buy_invoices) ? ext().buy_invoices : []; }
   function buyLines() { var e = ext(); var L = e.invoice_lines; if (L && Array.isArray(L.buy)) return L.buy; if (Array.isArray(L)) return L; return []; }
@@ -3070,7 +3077,21 @@
       return { code: String(c.code == null ? '' : c.code), name: String(c.name || '').trim() || ('كود ' + c.code), balance: b, delegate: String(c.delegate || '').trim(), mobile: String(c.mobile || c.phone || '').trim() };
     });
     var q = custQ.trim();
-    var shown = rows.filter(function (r) { return !q || matchQ(q, [r.name, r.code, r.mobile]); }).slice(0, 120);
+    var shown = rows.filter(function (r) { return !q || matchQ(q, [r.name, r.code, r.mobile]); });
+    /* الكود المطابق بالحرف الأول، بعده اللي بيبدأ بالكود، بعده اللي فيه الكود، وبعدهم الاسم */
+    if (q) {
+      var qq = String(q).trim();
+      var rank = function (r) {
+        if (String(r.code) === qq) return 0;
+        if (String(r.code).indexOf(qq) === 0) return 1;
+        if (String(r.code).indexOf(qq) >= 0) return 2;
+        if (String(r.name).trim() === qq) return 3;
+        if (String(r.name).indexOf(qq) >= 0) return 4;
+        return 5;
+      };
+      shown = shown.slice().sort(function (a, b) { return rank(a) - rank(b) || String(a.code).localeCompare(String(b.code)); });
+    }
+    shown = shown.slice(0, 120);
     var tot = rows.reduce(function (a, r) { return a + (r.balance === null ? 0 : r.balance); }, 0);
     var unknown = rows.filter(function (r) { return r.balance === null; }).length;
     var owing = rows.filter(function (r) { return r.balance !== null && r.balance > 0; }).length;
@@ -3324,7 +3345,7 @@
         return '<div class="hint" style="white-space:normal;margin:4px 0">«إجمالي المبيعات» = إجمالي الفاتورة − الخصم، <b>قبل خصم المرتجعات</b>. المرتجعات في الفترة: ' + money(retSum) + ' · صافي المبيعات بعد المرتجعات: ' + money(Math.round((kpiSales - retSum) * 100) / 100) + '.</div>';
       })() +
       kpiRow([
-        { label: 'إجمالي المبيعات', value: money(kpiSales), cls: 'kpi-v-big', sub: esc(periodTitle()) + ' · قبل المرتجعات' },
+        { label: 'إجمالي المبيعات', value: money(kpiSales), cls: 'kpi-v-big', sub: 'إجمالي الفاتورة − الخصم · قبل المرتجعات · كل الفواتير' },
         { label: 'محصّل', value: money(kpiPaid), cls: 'c-ok', sub: kpiSales ? (Math.round((kpiPaid / kpiSales) * 1000) / 10 + '% نسبة التحصيل') : 'مفيش مبيعات' },
         { label: 'متبقي', value: money(kpiRem), cls: 'c-bad' },
         { label: 'مندوبين', value: String(named.length), sub: withInv + ' لهم فواتير · ' + zero + ' من غير فواتير' },
@@ -4164,7 +4185,8 @@
       { key: 'buy', name: 'فواتير الشراء', rows: buy, zeroOk: false },
       { key: 'lines', name: 'سطور الفواتير', rows: lines, zeroOk: false },
       { key: 'payments', name: 'الدفعات', rows: (d.allPayments || d.payments || []).length, zeroOk: false },
-      { key: 'employees', name: 'المناديب', rows: (d.employees || []).length, zeroOk: false },
+      /* جدول المناديب بييجي من .bak بس — على مسار JSON غيابه طبيعي، مش تحذير */
+      { key: 'employees', name: 'المناديب', rows: (d.employees || []).length, zeroOk: !(d.ext && (d.ext.totalTables || d.ext.employees)) },
       { key: 'expenses', name: 'المصروفات', rows: (d.expenses || []).length, zeroOk: true },
       { key: 'item_prices', name: 'أسعار الأصناف (ext)', rows: Array.isArray(ex.item_prices) ? ex.item_prices.length : 0, zeroOk: true }
     ];
@@ -4244,8 +4266,8 @@
         return head + t1 + t2;
       })();
     current = 'check';
-    activate('view-check-x', 'فحص النسخة', 'المسار · الجداول · التحذيرات');
     reapply();
+    activate('view-check-x', 'فحص النسخة', 'المسار · الجداول · التحذيرات');
     return { path: path, rows: rows, bad: bad.map(function (r) { return r.key; }) };
   }
 
@@ -4284,8 +4306,8 @@
       (top ? '<h3 style="margin:14px 0 6px;font-size:14px">أول 20 ملاحظة</h3><table class="hsx-tbl"><thead><tr><th>النوع</th><th>رقم الفاتورة</th><th>العميل</th><th>التاريخ</th><th>المبلغ</th></tr></thead><tbody>' + top + '</tbody></table>' : '') +
       '<div class="hint" style="white-space:normal;margin-top:8px">الفحص ده بيعرض اللي في حساباتي زي ما هو — <b>مبنحذفش ومبنعدّلش</b>. أي رقم غريب بيظهر هنا بالرقم والعميل عشان تراجعه بنفسك.</div>';
     current = 'anom';
-    activate('view-anom-x', 'فحص البيانات', r.total + ' ملاحظة · ' + (r.ref || ''));
     reapply();
+    activate('view-anom-x', 'فحص البيانات', r.total + ' ملاحظة · ' + (r.ref || ''));
     return { ok: true, total: r.total, byCode: r.byCode };
   }
 
