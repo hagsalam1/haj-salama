@@ -295,6 +295,59 @@
   function supplierRow(code) {
     return supplierRows().filter(function (s) { return normCode(s.code) === normCode(code); })[0] || null;
   }
+  /* ---------- 2) شاشة الطرف الواحدة: عميل · مورد · عامل ----------
+     كل الحركات (فواتير · دفعات · مرتجعات · رصيد أول المدة) في شاشة واحدة،
+     من الأحدث للأقدم، وكل حركة بكارت فيه «أخد · دفع منها · باقي منها» وسطر
+     الحساب بالأرقام. الرصيد بيتحسب من الحركة نفسها (مدين − دائن) مش من رقم مخزّن. */
+  function partyMoves(kind, code) {
+    var isSup = kind === 'supplier';
+    var want = normCode(code);
+    var out = [];
+    invoices().forEach(function (v) {
+      if (!v) return;
+      var k = normCode(isSup ? v.supplier_code : v.customer_code);
+      if (k !== want) return;
+      var st = String(v.statement || '').trim();
+      var kd = String(v.kind || '');
+      var isOpen = st === 'رصيد سابق' || v.is_opening_row;
+      var type = null, amount = 0, paid = 0;
+      if (isSup) {
+        var credit = num(v.creditor), debit = num(v.debtor);
+        if (isOpen) { type = 'opening'; amount = credit || 0; }
+        else if (kd === 'purchaseback') { type = 'return'; amount = -(debit || 0); }
+        else if (kd === 'payment' || st === 'سداد نقدي') { type = 'payment'; paid = debit || 0; }
+        else if (kd === 'purchase' || kd === 'buy') { type = 'invoice'; amount = credit || 0; paid = debit || 0; }
+        else return;
+      } else {
+        var dr = num(v.debtor), cr = num(v.creditor);
+        if (isOpen) { type = 'opening'; amount = dr || 0; }
+        else if (kd === 'saleback') { type = 'return'; amount = -(dr || 0); }
+        else if (st === 'سداد نقدي' && !kd) { type = 'payment'; paid = cr || 0; }
+        else if (kd === 'sale') { type = 'invoice'; amount = dr || 0; paid = cr || 0; }
+        else return;
+      }
+      out.push({
+        type: type, date: normDate(v.date), number: String(v.number || ''), kind: kd,
+        who: String(v.rep_name || v.rep || v.customer_name || v.supplier_name || '').trim(),
+        amount: Math.round(amount * 100) / 100, paid: Math.round(paid * 100) / 100,
+        remaining: Math.round((amount - paid) * 100) / 100
+      });
+    });
+    /* الترتيب الحسابي من الأقدم للأقدم (الافتتاحي الأول)، والعرض بعد كده معكوس. */
+    out.sort(function (a, b) {
+      if (a.type === 'opening' && b.type !== 'opening') return -1;
+      if (b.type === 'opening' && a.type !== 'opening') return 1;
+      return String(a.date).localeCompare(String(b.date)) || (Number(a.number) || 0) - (Number(b.number) || 0);
+    });
+    var run = 0;
+    out.forEach(function (m) {
+      m.before = Math.round(run * 100) / 100;
+      run = Math.round((run + m.amount - m.paid) * 100) / 100;
+      m.after = run;
+    });
+    return { rows: out, closing: run };
+  }
+
   function openParty(kind, code, opts) {
     var d = D() || {};
     var isSup = kind === 'supplier';
@@ -302,127 +355,128 @@
     if (!party) { openDrawer('غير موجود', '', '<div class="empty">لا توجد بيانات لهذا السجل في النسخة النشطة.</div>'); return; }
     if (!(opts && opts.noPush)) pushLevel({ level: 'party', kind: kind, code: String(code), scroll: 0 });
 
-    /* الرصيد الجاري: من HSBI_ACCOUNTS للعميل، ومن قائمة الموردين للمورد. */
-    var closing = null, opening = null;
-    if (isSup) {
-      /* غياب رصيد أول المدة = صفر، والرصيد غير متاح بس لو مش مقروء. */
-      opening = party.openingKnown ? num(party.opening) : 0;
-      closing = num(party.balance);
-    } else {
+    var mv = partyMoves(kind, code);
+    var rows = mv.rows;
+    var closing = null;
+    if (isSup) closing = num(party.balance);
+    else {
       try {
         var acc = root.HSBI_ACCOUNTS && root.HSBI_ACCOUNTS.account && root.HSBI_ACCOUNTS.account(d, normCode(code));
-        if (acc) { opening = acc.opening && acc.opening.available ? num(acc.opening.amount) : null; closing = num(acc.closing); }
+        if (acc) closing = num(acc.closing);
       } catch (e) { closing = null; }
     }
+    if (closing === null) closing = mv.closing;
 
-    /* الحركات: فواتير البيع للعميل، فواتير الشراء للمورد — مرتبة بالتاريخ. */
-    var moves = [];
-    if (isSup) {
-      buyHeaders().filter(function (b) { return normCode(b.supplier_code) === normCode(code); }).forEach(function (b) {
-        var credit = num(b.creditor), debit = num(b.debtor);
-        moves.push({ date: normDate(b.date), number: b.number, who: b.supplier_name || party.name, kind: 'buy',
-          amount: credit, paid: debit, remaining: (credit !== null && debit !== null) ? credit - debit : null });
-      });
-    } else {
-      invoices().filter(function (v) { return normCode(v.customer_code) === normCode(code) && (v.kind === 'sale' || v.kind === 'saleback' || !v.kind); }).forEach(function (v) {
-        var total = num(v.total), paid = num(v.creditor);
-        moves.push({ date: normDate(v.date), number: v.number, who: v.rep || v.rep_name || '', kind: v.kind || 'sale',
-          amount: total, paid: paid, remaining: (total !== null && paid !== null) ? total - paid : null });
-      });
-    }
-    moves.sort(function (a, b) { return String(a.date).localeCompare(String(b.date)) || (num(a.number) || 0) - (num(b.number) || 0); });
-
-    /* رصيد قبل اليوم لكل حركة: من الرصيد الجاري رجوعًا — بدون اختراع. */
-    var runBefore = [];
-    if (closing !== null) {
-      var run = closing;
-      for (var i = moves.length - 1; i >= 0; i--) {
-        var m = moves[i];
-        /* بنرجع بالرصيد للخلف: رصيد «قبل اليوم» = الجاري − صافي الحركة */
-        if (m.amount !== null && m.paid !== null) run = run - (m.amount - m.paid);
-        else run = null;
-        runBefore[i] = run;
-      }
-    }
-
-    var last = moves.length ? moves[moves.length - 1] : null;
     var label = isSup ? 'مورد' : 'عميل';
-    var invCount = moves.length;
-    var pays = moves.filter(function (m) { return num(m.paid) > 0; }).length;
+    var invRows = rows.filter(function (r) { return r.type === 'invoice'; });
+    var payRows = rows.filter(function (r) { return r.type === 'payment'; });
+    var retRows = rows.filter(function (r) { return r.type === 'return'; });
+    var last = rows.length ? rows[rows.length - 1] : null;
+    var wordBuy = isSup ? 'مشتريات' : 'مبيعات';
 
-    /* جدول الحركات: مدين · دائن · الرصيد قبل · الرصيد بعد (تراكمي من أول المدة) */
-    function balCls(v) { return v == null ? 'c-mute' : (v > 0.009 ? 'c-bad' : (v < -0.009 ? 'c-ok' : 'c-mute')); }
-    function balMark(v) { return v == null ? '' : (v > 0.009 ? ' \u25B2' : (v < -0.009 ? ' \u25BC' : ' \u2022')); }
-    function kindLabel(m) {
-      if (String(m.number || '') === '\u0633\u062f\u0627\u062f \u0646\u0642\u062f\u064a') return '\u0633\u062f\u0627\u062f';
-      if (m.kind === 'saleback') return '\u0645\u0631\u062a\u062c\u0639 \u0628\u064a\u0639';
-      if (m.kind === 'purchaseback') return '\u0645\u0631\u062a\u062c\u0639 \u0634\u0631\u0627\u0621';
-      if (m.kind === 'buy' || isSup) return '\u0641\u0627\u062a\u0648\u0631\u0629 \u0634\u0631\u0627\u0621';
-      return '\u0641\u0627\u062a\u0648\u0631\u0629 \u0628\u064a\u0639';
+    function fmtD(iso) { return isoToDmy(iso) || NA; }
+    function mark(v) { return v == null ? '' : (v > 0.009 ? ' \u25B2' : (v < -0.009 ? ' \u25BC' : ' \u2022')); }
+    function cls(v) { return v == null ? 'c-mute' : (v > 0.009 ? 'c-bad' : (v < -0.009 ? 'c-ok' : 'c-mute')); }
+
+    function cardOf(m) {
+      var isOpen = m.type === 'opening', isRet = m.type === 'return', isPay = m.type === 'payment';
+      var title = isOpen ? 'رصيد أول المدة'
+        : isRet ? (isSup ? 'مرتجع شراء' : 'مرتجع بيع')
+          : isPay ? 'دفعة'
+            : (isSup ? 'فاتورة شراء' : 'فاتورة بيع');
+      var numTxt = (m.number && m.number !== 'سداد نقدي') ? ('رقم ' + m.number) : '';
+      var eq = money(m.before) +
+        (m.amount < 0 ? ' − ' + money(Math.abs(m.amount)) : (m.amount > 0 ? ' + ' + money(m.amount) : '')) +
+        (m.paid > 0 ? ' − ' + money(m.paid) : '') + ' = ' + money(m.after);
+      var eqParts = [];
+      if (m.amount !== 0) eqParts.push((m.amount < 0 ? 'مرتجع اليوم' : wordBuy + ' اليوم') + ': ' + money(Math.abs(m.amount)));
+      if (m.paid !== 0) eqParts.push('مدفوعات اليوم: ' + money(m.paid));
+      return '<div class="pc-card pc-' + m.type + '">' +
+        '<div class="pc-top"><span class="pc-date">' + esc(fmtD(m.date)) + '</span>' +
+        '<span class="pc-before">رصيده قبل اليوم: ' + money(m.before) + mark(m.before) + '</span></div>' +
+        '<div class="pc-mid"><b>' + esc(title) + (numTxt ? ' ' + esc(numTxt) : '') + '</b>' +
+        (m.who ? '<span class="pc-who">' + esc(m.who) + '</span>' : '') + '</div>' +
+        '<div class="pc-boxes">' +
+        '<div class="pc-b pc-take"><span>أخد</span><b>' + money(m.amount) + '</b></div>' +
+        '<div class="pc-b pc-pay"><span>دفع منها</span><b>' + money(m.paid) + '</b></div>' +
+        '<div class="pc-b pc-rest"><span>باقي منها</span><b class="' + cls(m.remaining) + '">' + money(m.remaining) + mark(m.remaining) + '</b></div>' +
+        '</div>' +
+        (eqParts.length ? '<div class="pc-eq">' + esc(eqParts.join(' · ')) + '</div>' : '') +
+        '<div class="pc-eq pc-eq-b">رصيده آخر اليوم = ' + eq + '</div>' +
+        (m.number && m.number !== 'سداد نقدي' ? '<div class="pc-actions"><button type="button" class="chip" data-hsx-inv="' + esc(m.number) + '" data-hsx-kind="' + esc(m.kind) + '">فتح الحركة</button></div>' : '') +
+        '</div>';
     }
-    var afterAll = null;
-    var cards = moves.length ? ('<div class="hsx-tbl-wrap"><table class="hsx-rtbl"><thead><tr>' +
-      '<th>\u0627\u0644\u062a\u0627\u0631\u064a\u062e</th><th>\u0627\u0644\u0646\u0648\u0639</th><th>\u0645\u062f\u064a\u0646</th><th>\u062f\u0627\u0626\u0646</th>' +
-      '<th>\u0627\u0644\u0631\u0635\u064a\u062f \u0642\u0628\u0644</th><th>\u0627\u0644\u0631\u0635\u064a\u062f \u0628\u0639\u062f</th><th></th></tr></thead><tbody>' +
-      moves.map(function (m, i) {
-        var before = runBefore[i];
-        var after = (before !== null && m.amount !== null && m.paid !== null) ? Math.round((before + m.amount - m.paid) * 100) / 100 : null;
-        afterAll = after;
-        return '<tr><td>' + esc(m.date || NA) + '</td><td>' + esc(kindLabel(m)) + '</td>' +
-          '<td class="n">' + money(m.amount) + '</td><td class="n">' + money(m.paid) + '</td>' +
-          '<td class="n ' + balCls(before) + '">' + money(before) + balMark(before) + '</td>' +
-          '<td class="n ' + balCls(after) + '">' + money(after) + balMark(after) + '</td>' +
-          '<td><button type="button" class="chip" data-hsx-inv="' + esc(m.number) + '" data-hsx-kind="' + esc(m.kind) + '">\u0641\u062a\u062d</button></td></tr>';
-      }).join('') + '</tbody></table></div>') : '';
-    var balDiff = (closing !== null && afterAll !== null) ? Math.round((afterAll - closing) * 100) / 100 : null;
-    var balCheck = (balDiff === null)
-      ? '<div class="hint">\u0622\u062e\u0631 \u0631\u0635\u064a\u062f \u0641\u064a \u0627\u0644\u0643\u0634\u0641: ' + NA + '</div>'
-      : (Math.abs(balDiff) < 0.005
-        ? '<div class="hint c-ok">\u0622\u062e\u0631 \u0631\u0635\u064a\u062f \u0641\u064a \u0627\u0644\u0643\u0634\u0641 = \u0627\u0644\u0631\u0635\u064a\u062f \u0627\u0644\u062d\u0627\u0644\u064a: ' + money(closing) + ' \u2713</div>'
-        : '<div class="hint c-bad">\u0641\u0631\u0642 \u0641\u064a \u0622\u062e\u0631 \u0631\u0635\u064a\u062f: ' + money(balDiff) + ' \u2014 \u0622\u062e\u0631 \u0635\u0641 ' + money(afterAll) + ' \u0648\u0627\u0644\u0631\u0635\u064a\u062f \u0627\u0644\u062d\u0627\u0644\u064a ' + money(closing) + '</div>');
 
-    openDrawer(party.name + ' (' + label + ')',
-      'كود ' + code + (last ? ' · آخر فاتورة ' + (last.date || NA) + ' بقيمة ' + money(last.amount) : ' · مفيش فواتير'),
-      docHead('كشف حساب ' + label + ' · ' + party.name, 'كود ' + code) +
-      '<div class="hero-stat" style="margin-bottom:12px"><div class="hero-label">المطلوب سداده دلوقتي</div>' +
-        '<div class="hero-value" style="color:' + (closing !== null && closing > 0 ? 'var(--bad)' : 'var(--ok)') + '">' + money(closing) + '</div>' +
-        '<div class="hero-sub"><span>أول المدة: ' + money(opening) + (isSup ? (party.assumedFromCard ? ' (مفترض من بطاقة المورد)' : (party.noOpening ? ' (مفيش سجل — افترضنا صفر)' : '')) : '') + '</span></div></div>' +
-      (function () {
-        if (isSup) return '';
-        var p2 = party || {};
-        var bits = [];
-        if (p2.notes) bits.push('<div class="note" style="white-space:normal;margin-bottom:6px"><b>ملاحظات:</b> ' + esc(p2.notes) + '</div>');
-        var contact = [p2.mobile, p2.phone].filter(Boolean).join(' · ');
-        if (contact) bits.push('<div class="item-sub">تليفون: ' + esc(contact) + '</div>');
-        if (p2.address) bits.push('<div class="item-sub" style="white-space:normal">العنوان: ' + esc(p2.address) + '</div>');
-        if (p2.delegate) bits.push('<div class="item-sub">المندوب: ' + esc(p2.delegate) + '</div>');
-        return bits.length ? '<div class="card" style="margin-bottom:10px">' + bits.join('') + '</div>' : '';
-      })() +
-      '<div class="chips" style="margin-bottom:10px">' +
-        '<button type="button" class="chip active" data-hsx-tab="inv">الفواتير (' + invCount + ')</button>' +
-        '<button type="button" class="chip" data-hsx-tab="pay">الدفعات (' + pays + ')</button>' +
-      '</div>' +
-      '<div id="hsxPartyBody">' + (cards ? (balCheck + cards) : '<div class="empty">لا توجد حركات مسجلة.</div>') + '</div>');
+    var allHtml = rows.length ? rows.slice().reverse().map(cardOf).join('') : '<div class="empty">لا توجد حركات مسجلة.</div>';
+    var invHtml = invRows.length ? invRows.slice().reverse().map(cardOf).join('') : '<div class="empty">لا توجد فواتير.</div>';
+    var payHtml = payRows.length ? payRows.slice().reverse().map(cardOf).join('') : '<div class="empty">لا توجد دفعات مسجلة.</div>';
+    var retHtml = retRows.length ? retRows.slice().reverse().map(cardOf).join('') : '<div class="empty">لا توجد مرتجعات.</div>';
+
+    var diff = Math.round((mv.closing - Number(closing || 0)) * 100) / 100;
+    var check = Math.abs(diff) < 0.005
+      ? '<div class="hint c-ok">مجموع الحركات = الرصيد المعروض (' + money(closing) + ') \u2713</div>'
+      : '<div class="hint c-bad">فرق بين مجموع الحركات (' + money(mv.closing) + ') والرصيد المعروض (' + money(closing) + '): ' + money(diff) + '</div>';
+
+    var head = '<div class="pc-head">' +
+      '<div class="pc-name">' + esc(party.name) + ' <span>(' + label + ')</span></div>' +
+      '<div class="pc-due-l">المطلوب سداده</div>' +
+      '<div class="pc-due ' + cls(closing) + '">' + money(closing) + mark(closing) + '</div>' +
+      '<div class="pc-last">' + (last ? ('آخر تعامل: ' + fmtD(last.date) + ' · ' + (last.type === 'invoice' ? (isSup ? 'فاتورة شراء' : 'فاتورة بيع') : last.type === 'payment' ? 'دفعة' : last.type === 'return' ? 'مرتجع' : 'رصيد أول المدة') + ' · ' + money(last.amount !== 0 ? Math.abs(last.amount) : last.paid)) : 'مفيش تعاملات') + '</div>' +
+      '<div class="pc-btns"><button type="button" class="chip" id="pcStatement">كشف حساب</button>' +
+      '<button type="button" class="chip" id="pcNote">ملاحظة</button></div>' +
+      '</div>';
+
+    var tabs = '<div class="chips pc-tabs">' +
+      '<button type="button" class="chip active" data-pc-tab="all">الكل (' + rows.length + ')</button>' +
+      '<button type="button" class="chip" data-pc-tab="inv">الفواتير (' + invRows.length + ')</button>' +
+      '<button type="button" class="chip" data-pc-tab="pay">الدفعات (' + payRows.length + ')</button>' +
+      '<button type="button" class="chip" data-pc-tab="ret">المرتجعات (' + retRows.length + ')</button>' +
+      '</div>';
+
+    var extra = '';
+    if (!isSup) {
+      var bits = [];
+      var contact = [party.mobile, party.phone].filter(Boolean).join(' · ');
+      if (contact) bits.push('تليفون: ' + esc(contact));
+      if (party.address) bits.push('العنوان: ' + esc(party.address));
+      if (party.delegate) bits.push('المندوب: ' + esc(party.delegate));
+      if (bits.length) extra = '<div class="pc-meta">' + bits.join(' · ') + '</div>';
+    }
+
+    openDrawer(party.name + ' (' + label + ')', 'كود ' + code + (last ? ' · آخر تعامل ' + fmtD(last.date) : ''),
+      head + extra + tabs + '<div id="hsxPartyBody" class="pc-body">' + allHtml + '</div>' + check);
 
     var body = $('hsxPartyBody');
-    var allCards = cards;
-    var payCards = moves.slice().reverse().filter(function (m) { return num(m.paid) > 0; }).map(function (m) {
-      return '<div class="card" style="margin-bottom:10px"><div class="item-title" style="justify-content:space-between"><span>' + esc(m.date || NA) + '</span><span class="c-ok">' + money(m.paid) + '</span></div>' +
-        '<div class="item-sub">دفعة على فاتورة رقم ' + esc(m.number || NA) + (m.who ? ' · ' + esc(m.who) : '') + '</div></div>';
-    }).join('');
-    Array.prototype.forEach.call(document.querySelectorAll('[data-hsx-tab]'), function (b) {
-      b.onclick = function () {
-        Array.prototype.forEach.call(document.querySelectorAll('[data-hsx-tab]'), function (x) { x.classList.toggle('active', x === b); });
-        if (body) body.innerHTML = b.dataset.hsxTab === 'inv' ? (allCards || '<div class="empty">لا توجد فواتير.</div>') : (payCards || '<div class="empty">لا توجد دفعات مسجلة.</div>');
-        wireInv();
-      };
-    });
+    var map = { all: allHtml, inv: invHtml, pay: payHtml, ret: retHtml };
     function wireInv() {
       Array.prototype.forEach.call(document.querySelectorAll('[data-hsx-inv]'), function (b) {
         b.onclick = function () { openInvoice(b.dataset.hsxInv, b.dataset.hsxKind); };
       });
     }
+    Array.prototype.forEach.call(document.querySelectorAll('[data-pc-tab]'), function (b) {
+      b.onclick = function () {
+        Array.prototype.forEach.call(document.querySelectorAll('[data-pc-tab]'), function (x) { x.classList.toggle('active', x === b); });
+        if (body) { body.innerHTML = map[b.dataset.pcTab] || ''; body.scrollTop = 0; }
+        wireInv();
+      };
+    });
     wireInv();
+
+    var stBtn = $('pcStatement');
+    if (stBtn) stBtn.onclick = function () {
+      var txt = 'كشف حساب ' + label + ' · ' + party.name + '\nكود ' + code + '\nالرصيد: ' + money(closing) + '\n\n' +
+        rows.slice().reverse().map(function (m) {
+          return fmtD(m.date) + ' · ' + (m.type === 'invoice' ? 'فاتورة' : m.type === 'payment' ? 'دفعة' : m.type === 'return' ? 'مرتجع' : 'أول المدة') +
+            (m.number && m.number !== 'سداد نقدي' ? (' رقم ' + m.number) : '') + ' · أخد ' + money(m.amount) + ' · دفع ' + money(m.paid) + ' · رصيد ' + money(m.after);
+        }).join('\n');
+      printVia('<div dir="rtl"><h2>' + esc(companyName()) + '</h2><pre style="white-space:pre-wrap;font-family:inherit">' + esc(txt) + '</pre></div>');
+    };
+    var ntBtn = $('pcNote');
+    if (ntBtn) ntBtn.onclick = function () {
+      var t = root.prompt ? root.prompt('اكتب الملاحظة على ' + party.name) : '';
+      if (!t) return;
+      try { if (root.HSX_NOTES && root.HSX_NOTES.add) root.HSX_NOTES.add(code, party.name, t); toast('اتحفظت الملاحظة'); } catch (e) { toast('الملاحظة ماتحفظتش', 'error'); }
+    };
   }
 
   /* ---------- 4) فتح فاتورة (عرض فقط) ---------- */
