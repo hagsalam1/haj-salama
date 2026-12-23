@@ -245,6 +245,24 @@
       return Promise.resolve({ ok: false, kind: 'clarify', text: 'الاسم «' + tok.ambiguous[0].window + '» ينطبق على أكتر من عميل — حدد:', candidates: cands.map(function (c) { return { code: String(c.code), name: String(c.name || '') }; }) });
     }
     var question = tok.text;
+    /* فلتر محلي (مناطق/مبالغ/فترات): لو الثقة عالية ومفيش تعارض، بنحطه في نص الطلب.
+       لو الثقة ضعيفة أو فيه تعارض — مابنستخدمهوش خالص (أسوأ من مفيش فلتر). */
+    try {
+      var FLT = root.HSXFILTER;
+      if (FLT && FLT.parse) {
+        var meta = (root.HSBI_GET_DATA && root.HSBI_GET_DATA().meta) || {};
+        var f = FLT.parse(question, { ref: meta.day || meta.period_to || '' });
+        var usable = f && f.fields > 0 && f.fields >= 2 && !f.conflict && f.confidence !== 'low';
+        if (usable) {
+          var bits = [];
+          if (f.area) bits.push('المنطقة: ' + f.area);
+          if (f.amount) bits.push('المبلغ: ' + (f.amount.op || '') + ' ' + f.amount.value);
+          if (f.period) bits.push('الفترة: ' + (f.period.label || f.period.from || ''));
+          if (f.status) bits.push('الحالة: ' + f.status);
+          if (bits.length) { question = question + ' · فلتر محلي: ' + bits.join(' · '); root.__hsxLastFilter = f; }
+        } else { root.__hsxLastFilter = null; }
+      }
+    } catch (e) {}
     if (tok.suspects && tok.suspects.length) {
       var w = tok.suspects[0].word;
       var fr = null;
