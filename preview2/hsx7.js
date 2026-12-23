@@ -125,7 +125,7 @@
       var party = isSup ? supplierRow(code) : customerRow(code);
       if (!party) return null;
       var closing = isSup ? num(party.balance) : (function () {
-        try { var acc = root.HSBI_ACCOUNTS && root.HSBI_ACCOUNTS.account && root.HSBI_ACCOUNTS.account(D(), normCode(code)); return acc ? num(acc.closing) : null; } catch (e) { return null; }
+        try { var acc = root.HSBI_ACCOUNTS && root.HSBI_ACCOUNTS.account && root.HSBI_ACCOUNTS.account(D(), normCode(code)); return acc ? withFuture(code, num(acc.closing)) : null; } catch (e) { return null; }
       })();
       if (closing === null) return null;
       var moves = [];
@@ -3603,6 +3603,18 @@
   /* رصيد العميل: الحالي لو «كل الفترة»، وإلا رصيد حتى آخر يوم في الفترة */
   /* رصيد العميل = Σ(مدين − دائن) على كل صفوفه في invoice_sale
      (بيع · مرتجع · رصيد افتتاحي · سداد نقدي) — نفس حسبة حساباتي. */
+  /* قرار المستخدم: مفيش cutoff خفي — أي فاتورة بعد آخر يوم في النسخة داخلة في الرصيد. */
+  function withFuture(code, base) {
+    if (base == null) return base;
+    var d = D() || {};
+    var k = normCode(code);
+    var delta = (d.futureInvoices || []).reduce(function (a, v) {
+      if (normCode(v.customer_code) !== k) return a;
+      var dr = num(v.debtor) || 0, cr = num(v.creditor) || 0;
+      return a + (String(v.kind) === 'saleback' ? -(num(v.total) || 0) : dr) - cr;
+    }, 0);
+    return Math.round((Number(base) + delta) * 100) / 100;
+  }
   function custMoves(code) {
     var k = normCode(code);
     var d = D() || {};
