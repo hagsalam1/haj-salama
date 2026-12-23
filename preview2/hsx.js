@@ -1417,6 +1417,214 @@
       return 'لسه مفيش — أول نسخة ترفعها بتبقى الأساسية تلقائيًا';
     } catch (e) { return 'غير متاح'; }
   }
+  /* ===================== النسخة المحفوظة (الأرشيف) =====================
+     نسخة واحدة بس، بيختارها المالك بنفسه من مُنتقي ملفات. بتتحفظ في IndexedDB
+     كبايتات الملف الأصلي + بياناتها. **مفيش أي رفع أو استرجاع بيمسحها**، ومفيش
+     حذف تلقائي — الحذف بزر صريح. مش بتروح Firebase ولا بتخرج من الجهاز. */
+  var ARCH_DB = 'hsx-archive-v1', ARCH_ST = 'files', ARCH_KEY = 'current';
+  function archOpen() {
+    return new Promise(function (ok, no) {
+      try {
+        var r = root.indexedDB.open(ARCH_DB, 1);
+        r.onupgradeneeded = function () { try { if (!r.result.objectStoreNames.contains(ARCH_ST)) r.result.createObjectStore(ARCH_ST); } catch (e) { } };
+        r.onsuccess = function () { ok(r.result); };
+        r.onerror = function () { no(r.error || new Error('مفيش IndexedDB')); };
+      } catch (e) { no(e); }
+    });
+  }
+  function archGet() {
+    return archOpen().then(function (db) {
+      return new Promise(function (ok) {
+        var out = null;
+        try {
+          var t = db.transaction(ARCH_ST, 'readonly');
+          var q = t.objectStore(ARCH_ST).get(ARCH_KEY);
+          q.onsuccess = function () { out = q.result || null; };
+          q.onerror = function () { out = null; };
+          t.oncomplete = function () { try { db.close(); } catch (e) { } ok(out); };
+          t.onabort = function () { try { db.close(); } catch (e) { } ok(null); };
+        } catch (e) { ok(null); }
+      });
+    }).catch(function () { return null; });
+  }
+  function archPut(rec) {
+    return archOpen().then(function (db) {
+      return new Promise(function (ok, no) {
+        try {
+          var t = db.transaction(ARCH_ST, 'readwrite');
+          t.objectStore(ARCH_ST).put(rec, ARCH_KEY);
+          t.oncomplete = function () { try { db.close(); } catch (e) { } ok(true); };
+          t.onerror = function () { try { db.close(); } catch (e) { } no(t.error || new Error('الحفظ فشل')); };
+          t.onabort = function () { try { db.close(); } catch (e) { } no(t.error || new Error('الحفظ اتلغى')); };
+        } catch (e) { no(e); }
+      });
+    });
+  }
+  function archDel() {
+    return archOpen().then(function (db) {
+      return new Promise(function (ok) {
+        try {
+          var t = db.transaction(ARCH_ST, 'readwrite');
+          t.objectStore(ARCH_ST).delete(ARCH_KEY);
+          t.oncomplete = function () { try { db.close(); } catch (e) { } ok(true); };
+          t.onerror = function () { try { db.close(); } catch (e) { } ok(false); };
+        } catch (e) { ok(false); }
+      });
+    }).catch(function () { return false; });
+  }
+  function fmtSize(n) {
+    n = Number(n) || 0;
+    if (n >= 1073741824) return (Math.round(n / 107374182.4) / 10) + ' جيجا';
+    if (n >= 1048576) return (Math.round(n / 104857.6) / 10) + ' ميجا';
+    return Math.round(n / 1024) + ' كيلوبايت';
+  }
+  function archStamp(iso) {
+    var d = new Date(iso || '');
+    if (isNaN(d)) return NA;
+    return pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1) + '/' + d.getFullYear() + ' · ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+  /* فحص الملف قبل الحفظ: نفس مسار الرفع (bak أو JSON) — التالف مابيستبدلش المحفوظة. */
+  function archValidate(f) {
+    var name = String(f.name || '');
+    var isJson = /\.json$/i.test(name);
+    if (isJson) {
+      return f.text().then(function (txt) {
+        var raw = JSON.parse(txt);
+        if (!raw || !Array.isArray(raw.invoices) || !raw.invoices.length) throw new Error('الملف مش نسخة سليمة (مفيش فواتير)');
+        return raw;
+      });
+    }
+    if (!root.HSBI_BAK_INGEST) return Promise.reject(new Error('محرك قراءة النسخ مش محمّل — افتح شاشة الرفع الأول'));
+    return Promise.resolve().then(function () { return root.HSBI_BAK_INGEST(f, function () { }); }).then(function (ex) {
+      var raw = root.HSBI_BAK_TO_RAW ? root.HSBI_BAK_TO_RAW(ex, name) : null;
+      if (!raw || !Array.isArray(raw.invoices) || !raw.invoices.length) throw new Error('الملف مش نسخة سليمة (مفيش فواتير)');
+      return raw;
+    });
+  }
+  function archiveSaveFile(f) {
+    return archGet().then(function (cur) {
+      {
+        var q = cur
+          ? ('فيه نسخة محفوظة بتاريخ ' + archStamp(cur.at) + ' بحجم ' + fmtSize(cur.size) + ' — هتستبدلها بالملف «' + f.name + '» (' + fmtSize(f.size) + ')؟')
+          : ('هنحفظ «' + f.name + '» (' + fmtSize(f.size) + ') كنسخة محفوظة مش بتتمسح مع أي رفع؟');
+        if (!root.confirm(q)) return;
+        sayMsg('بيتحقق من الملف قبل الحفظ…', 'warn');
+        archValidate(f).then(function (raw) {
+          var counts = {
+            customers: (raw.customers || []).length,
+            invoices: (raw.invoices || []).length,
+            items: (raw.items || []).length
+          };
+          var rec = { name: f.name, size: f.size, at: new Date().toISOString(), counts: counts, blob: null };
+          return f.arrayBuffer().then(function (buf) {
+            rec.blob = new Blob([buf], { type: 'application/octet-stream' });
+            return archPut(rec);
+          }).then(function () { __archRec = rec; return counts; });
+        }).then(function (c) {
+          sayMsg('اتحفظت النسخة المحفوظة: ' + f.name + ' · ' + fmtSize(f.size) + ' · ' + c.customers + ' عميل · ' + c.invoices + ' فاتورة · ' + c.items + ' صنف', 'ok');
+          toast('اتحفظت النسخة المحفوظة');
+          renderArchiveBox();
+        }).catch(function (e) {
+          var quota = e && (e.name === 'QuotaExceededError' || /quota|space/i.test(String(e.message || '')));
+          var msg = quota
+            ? ('مساحة الجهاز مش كافية لحفظ نسخة ' + fmtSize(f.size) + '. المحفوظة القديمة زي ما هي. امسح ملفات تانية من المتصفح أو احفظ النسخة على الكمبيوتر.')
+            : ('النسخة المحفوظة ماتغيرتش: ' + (e && (e.arabic || e.message) || e));
+          sayMsg(msg, 'warn');
+          toast(quota ? 'مساحة غير كافية' : 'فشل الحفظ', 'error');
+        });
+      }
+    });
+  }
+  function archivePick() {
+    var inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = '.bak,.json,application/octet-stream';
+    inp.onchange = function () {
+      var f = inp.files && inp.files[0];
+      if (f) archiveSaveFile(f);
+    };
+    inp.click();
+  }
+  function archiveRestore() {
+    archGet().then(function (rec) {
+      if (!rec) return;
+      if (!root.confirm('استرجاع النسخة المحفوظة بتاريخ ' + archStamp(rec.at) + ' كنسخة نشطة؟ النسخة المحفوظة هتفضل زي ما هي.')) return;
+      try {
+        var f = new File([rec.blob], rec.name, { type: 'application/octet-stream' });
+        showUpload();
+        setTimeout(function () {
+          var inp = $('hsxUpInput');
+          if (!inp) return;
+          try {
+            var dt = new DataTransfer();
+            dt.items.add(f);
+            inp.files = dt.files;
+            inp.dispatchEvent(new Event('change'));
+          } catch (e) { sayMsg('المتصفح مش سامح بالاسترجاع المباشر — حمّل النسخة وارفعها من الشاشة.', 'warn'); }
+        }, 80);
+      } catch (e) {
+        sayMsg('الاسترجاع مش ممكن في المتصفح ده — استخدم «تحميل» وارفع الملف.', 'warn');
+      }
+    });
+  }
+  function archiveDownload() {
+    archGet().then(function (rec) {
+      if (!rec) return;
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(rec.blob);
+      a.download = rec.name || 'نسخة-محفوظة.bak';
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { try { URL.revokeObjectURL(a.href); a.remove(); } catch (e) { } }, 900);
+      toast('اتنزّلت النسخة المحفوظة');
+    });
+  }
+  function archiveDelete() {
+    archGet().then(function (rec) {
+      if (!rec) return;
+      if (!root.confirm('حذف النسخة المحفوظة بتاريخ ' + archStamp(rec.at) + ' نهائيًا؟ مفيش رجوع بعد كده.')) return;
+      archDel().then(function () { __archRec = null; toast('اتمسحت النسخة المحفوظة'); renderArchiveBox(); });
+    });
+  }
+  var __archRec = null;
+  function renderArchiveBox() {
+    var box = $('hsxArchBox');
+    if (!box) return;
+    if (__archRec) { paintArchive(__archRec); return; }
+    box.innerHTML = '<div class="hint">بيقرأ…</div>';
+    archGet().then(function (rec) {
+      __archRec = rec;
+      paintArchive(rec);
+    });
+  }
+  function paintArchive(rec) {
+    var box = $('hsxArchBox');
+    if (!box) return;
+    {
+      if (!rec) {
+        box.innerHTML = '<div class="empty">مفيش نسخة محفوظة. اضغط «احفظ نسخة محفوظة» واختار ملف النسخة بنفسك — مش بتتحفظ تلقائيًا.</div>';
+        return;
+      }
+      var c = rec.counts || {};
+      box.innerHTML = '<div class="pc-card" style="margin-bottom:8px">' +
+        '<div class="pc-mid"><b>' + esc(rec.name || 'نسخة محفوظة') + '</b><span class="pc-who">' + esc(archStamp(rec.at)) + '</span></div>' +
+        '<div class="pc-boxes">' +
+        '<div class="pc-b pc-take"><span>الحجم</span><b>' + esc(fmtSize(rec.size)) + '</b></div>' +
+        '<div class="pc-b pc-pay"><span>عملاء</span><b>' + (c.customers == null ? NA : c.customers) + '</b></div>' +
+        '<div class="pc-b pc-rest"><span>فواتير</span><b>' + (c.invoices == null ? NA : c.invoices) + '</b></div>' +
+        '</div>' +
+        '<div class="pc-eq">أصناف: ' + (c.items == null ? NA : c.items) + ' · محفوظة على الجهاز بس · مش على Firebase</div>' +
+        '</div>' +
+        '<div class="chips">' +
+        '<button type="button" class="chip" id="hsxArchRestore">استرجاع</button>' +
+        '<button type="button" class="chip" id="hsxArchDownload">تحميل</button>' +
+        '<button type="button" class="chip chip-quiet" id="hsxArchDelete">احذف</button>' +
+        '</div>';
+      var r1 = $('hsxArchRestore'); if (r1) r1.onclick = archiveRestore;
+      var r2 = $('hsxArchDownload'); if (r2) r2.onclick = archiveDownload;
+      var r3 = $('hsxArchDelete'); if (r3) r3.onclick = archiveDelete;
+    }
+  }
+
   function renderUpload() {
     var v = ensureView('view-upload-x');
     /* D() بترجع null قبل أول تحميل — وكانت بتكسر الشاشة كلها عند d.report.
@@ -1443,6 +1651,10 @@
       (banner ? '<div class="card" style="margin-bottom:10px;border-color:#f59e0b"><div class="note note-warn">⚠ ' + esc(banner) + '</div></div>' : '') +
       box('النسخة النشطة', active) +
       '<div class="card" style="margin-bottom:10px"><button type="button" id="hsxPublishBtn" style="width:100%;padding:12px;border-radius:12px;border:none;background:#0ea5e9;color:#04202e;font-weight:800">انشر النسخة للمناديب</button><div id="hsxPubMsg" class="hint" style="margin-top:8px"></div></div>' +
+      '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>النسخة المحفوظة (الأرشيف)</h2></div>' +
+      '<div class="hint" style="margin-bottom:8px">نسخة واحدة، باختيارك انت، ومش بتتمسح مع أي رفع جديد.</div>' +
+      '<div id="hsxArchBox"><div class="hint">بيقرأ…</div></div>' +
+      '<button type="button" class="chip" id="hsxArchSave" style="margin-top:8px">احفظ نسخة محفوظة</button></div>' +
       '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>افتح نسخة من الجهاز</h2></div>' +
       '<div class="upload-box"><strong>ملف النسخة (.bak أو JSON)</strong>الملف اللي بيطلع من زر «نزّل نسخة» تحت، أو أي نسخة اتحفظت من نفس المنصة.' +
       '<label class="chip" style="display:inline-block;margin-top:10px;cursor:pointer">اختار ملف النسخة<input type="file" id="hsxUpInput" accept="*/*" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden"></label>' +
@@ -1644,6 +1856,9 @@
       if (btn) btn.onclick = function () { readBak(f); };
       if (nm) nm.textContent = 'الملف المختار: ' + f.name;
     }
+    renderArchiveBox();
+    var archBtn = $('hsxArchSave');
+    if (archBtn) archBtn.onclick = archivePick;
     if (inp) inp.onchange = function () {
       var f = inp.files && inp.files[0];
       if (!f) return;
@@ -3354,5 +3569,5 @@
   }
   function showReports() { renderReports(); }
 
-  root.HSX = { _showReports: function () { renderReports(); }, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { repId = id; renderReports(); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: renderReps, late: renderLate, debts: renderDebts, aging: showAging, customers: showCustomers, _focus: function () { applyFocus(); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice };
+  root.HSX = { _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { repId = id; renderReports(); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: renderReps, late: renderLate, debts: renderDebts, aging: showAging, customers: showCustomers, _focus: function () { applyFocus(); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice };
 })(window);
