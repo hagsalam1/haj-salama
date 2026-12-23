@@ -932,8 +932,10 @@
           if (attached == null) attached = (s.invoices || []).reduce(function (a, v) { return a + ((v && v.lines) ? v.lines.length : 0); }, 0);
           var un = s.meta.lines_unmatched != null ? s.meta.lines_unmatched : (rp ? rp.lines_unmatched : null);
           var unv = s.meta.lines_unmatched_value != null ? s.meta.lines_unmatched_value : (rp ? rp.lines_unmatched_value : null);
+          /* المعادلة المقفولة: إجمالي سطور النسخة = مربوط + غير مطابق + مستبعد.
+             بنحسبها دايمًا من السطور المرسومة عشان الخانات ماتسيبش سطر من غير خانة. */
           var audit = null;
-          if (un == null && window.HSBI_LINES_AUDIT && window.HSBI_LINES_AUDIT.count) {
+          if (window.HSBI_LINES_AUDIT && window.HSBI_LINES_AUDIT.count) {
             try { audit = window.HSBI_LINES_AUDIT.count(); } catch (e) { audit = null; }
           }
           if (audit) { un = audit.unmatched; unv = audit.value; }
@@ -950,7 +952,10 @@
               '<div class="item-sub" style="white-space:normal;color:#b45309">النسخة دي محفوظة قبل إضافة التقرير' + (src ? (' (المصدر: ' + esc(src) + ')') : '') + (isBak ? ' — ارفع الـ.bak مرة تانية مرة واحدة، وبعدها الرقم يظهر ويتخزن مع النسخة.' : ' — بيتحسب عند قراءة .bak.') + '</div>';
           }
           if (audit) {
-            out += '<div class="item-sub" style="white-space:normal;color:#64748b">محسوب الآن من سطور النسخة المرسومة (نفس قاعدة الديكودر) — مش من التقرير المخزّن.</div>';
+            out += '<div class="ledger-row"><span>معادلة السطور</span><b>' + num(audit.total, 'count') + ' = ' + num(audit.attached, 'count') + ' + ' + num(audit.unmatched, 'count') + ' + ' + num(audit.skipped, 'count') + '</b></div>' +
+              '<div class="item-sub" style="white-space:normal">سطور النسخة ' + num(audit.total, 'count') + ' = مربوط ' + num(audit.attached, 'count') + ' + غير مطابق ' + num(audit.unmatched, 'count') + ' + مستبعد ' + num(audit.skipped, 'count') + ' (من غير رقم فاتورة)</div>' +
+              (audit.buySample ? '<div class="item-sub" style="white-space:normal">عيّنة شراء مربوطة: فاتورة ' + esc(audit.buySample.number) + ' · ' + money(audit.buySample.total) + ' · ' + esc(audit.buySample.date || '') + '</div>' : '') +
+              (audit.examples && audit.examples.length ? '<div class="item-sub" style="white-space:normal;color:#b45309">أمثلة: ' + audit.examples.map(function (x) { return (x.number ? ('#' + esc(x.number)) : '—') + ' ' + esc(x.kind) + ' (' + esc(x.reason) + ')'; }).join(' · ') + '</div>' : '');
           }
           return out;
         })() +
