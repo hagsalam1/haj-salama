@@ -5,7 +5,8 @@
 
 | المكتبة | النسخة | الرخصة | الحجم | مستخدمة في |
 |---|---|---|---|---|
-| Chart.js | 4.4.4 | MIT | 201 ك.ب | رسوم: أكبر المديونيات · أداء المندوبين |
+| **Apache ECharts** | **5.5.1** | **Apache-2.0** | **1,007 ك.ب** | **الرسوم: أكبر المديونيات · أداء المندوبين (المحرك الأساسي)** |
+| Chart.js | 4.4.4 | MIT | 201 ك.ب | احتياطي لو ECharts ماتحمّلتش |
 | List.js | 2.3.1 | MIT | 19 ك.ب | البحث والفرز والترقيم في القوائم |
 | Notyf | 3.10.0 | MIT | 7.5 ك.ب (+5 ك.ب CSS) | التنبيهات المنبثقة |
 | flatpickr | 4.6.13 | MIT | 49 ك.ب (+16 ك.ب CSS + لغة عربية) | اختيار التاريخ |
@@ -15,6 +16,7 @@
 **الأرقام والتواريخ العربية:** بتنسيق `Intl` المدمج في المتصفح (معيار ECMA-402) — مش مكتبة خارجية، عشان الحجم ميفضلش معقول.
 
 ## مصادر التنزيل
+- `https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js` — https://github.com/apache/echarts (Apache-2.0)
 - `https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js`
 - `https://cdn.jsdelivr.net/npm/list.js@2.3.1/dist/list.min.js`
 - `https://cdn.jsdelivr.net/npm/notyf@3.10.0/notyf.min.js` و`notyf.min.css`
@@ -23,3 +25,6 @@
 - `https://cdn.jsdelivr.net/npm/@fontsource/cairo@5.0.13/files/cairo-arabic-400-normal.woff2` و`-700-normal.woff2`
 
 نصوص الرخص الكاملة: MIT (https://opensource.org/license/mit) · OFL-1.1 (https://openfontlicense.org).
+
+## سبب اختيار ECharts
+رسم تفاعلي بيشتغل على موبايل وديسكتوب، بيقرا نفس أرقام Chart.js بالحرف، Apache-2.0 بتسمح بالاستخدام التجاري، وبيتعرض للطباعة من غير مشاكل. Chart.js اتساب كاحتياطي لحد ما ECharts تثبت على كل الشاشات.

@@ -3024,8 +3024,38 @@
     return __vendor[src];
   }
   function vendorBase() { return 'vendor/'; }
+  /* Apache ECharts بدل Chart.js (Apache-2.0 · vendored). Chart.js بيفضل كاحتياط
+     لو ECharts ماتحمّلتش، والاتنين بيرسموا نفس الأرقام. */
+  function ensureECharts() {
+    return loadJs(vendorBase() + 'echarts.min.js').then(function (okLib) { return okLib && root.echarts ? true : false; });
+  }
   function ensureCharts() {
     return loadJs(vendorBase() + 'chart.umd.min.js').then(function (okLib) { return okLib && root.Chart ? true : false; });
+  }
+  /* تحويل إعداد Chart.js لنفس الرسم في ECharts — نفس البيانات بالحرف. */
+  function toEChartsOption(cfg) {
+    var ds = (cfg && cfg.data && cfg.data.datasets) || [];
+    var labels = (cfg && cfg.data && cfg.data.labels) || [];
+    var type = (cfg && cfg.type) || 'bar';
+    var series = ds.map(function (d) {
+      var t = (d.type || type) === 'doughnut' ? 'pie' : (d.type || type);
+      var col = d.backgroundColor;
+      return {
+        name: d.label || '', type: t, data: (d.data || []).slice(),
+        itemStyle: col ? { color: Array.isArray(col) ? col : col } : undefined,
+        radius: t === 'pie' ? ['45%', '70%'] : undefined
+      };
+    });
+    return {
+      animation: false,
+      textStyle: { fontFamily: 'Cairo, Tahoma, Arial, sans-serif' },
+      tooltip: { trigger: type === 'pie' ? 'item' : 'axis', valueFormatter: function (v) { return money(v); } },
+      legend: { show: ds.length > 1, textStyle: { color: '#94a3b8' } },
+      grid: { left: 8, right: 8, top: ds.length > 1 ? 30 : 12, bottom: 8, containLabel: true },
+      xAxis: type === 'pie' ? undefined : { type: 'category', data: labels, axisLabel: { color: '#94a3b8', fontSize: 10 }, axisLine: { lineStyle: { color: '#334155' } } },
+      yAxis: type === 'pie' ? undefined : { type: 'value', axisLabel: { color: '#94a3b8', fontSize: 10 }, splitLine: { lineStyle: { color: 'rgba(148,163,184,.15)' } } },
+      series: series
+    };
   }
   function ensureList() { return loadJs(vendorBase() + 'list.min.js').then(function (okLib) { return okLib && root.List ? true : false; }); }
   function ensureNotyf() {
@@ -3055,9 +3085,21 @@
   }
   function chartInto(el, cfg) {
     if (!el) return;
-    ensureCharts().then(function (okLib) {
-      if (!okLib) { el.innerHTML = '<div class="hint">الرسم محتاج مكتبة Chart.js — مش محمّلة.</div>'; return; }
-      try { if (el.__chart) el.__chart.destroy(); el.__chart = new root.Chart(el, cfg); } catch (e) {}
+    ensureECharts().then(function (ok) {
+      if (ok) {
+        try {
+          if (el.__echart) { try { el.__echart.dispose(); } catch (e) { } }
+          el.innerHTML = '';
+          el.style.height = el.style.height || '220px';
+          el.__echart = root.echarts.init(el, null, { renderer: 'canvas' });
+          el.__echart.setOption(toEChartsOption(cfg));
+          return;
+        } catch (e) { /* لو ECharts فشل، بنكمل على Chart.js */ }
+      }
+      ensureCharts().then(function (okLib) {
+        if (!okLib) { el.innerHTML = '<div class="hint">الرسم محتاج مكتبة رسوم — مش محمّلة.</div>'; return; }
+        try { if (el.__chart) el.__chart.destroy(); el.__chart = new root.Chart(el, cfg); } catch (e) { }
+      });
     });
   }
 
