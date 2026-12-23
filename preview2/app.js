@@ -357,6 +357,9 @@
           (r.at || r.by ? '<br><small style="opacity:.7">' + esc((r.by || '') + (r.at ? ' · ' + r.at : '')) + '</small>' : '') + '</div>';
       }).join('') : '<div class="item-sub">مفيش ملاحظات على العميل ده.</div>') +
       '</div>';
+    /* كشف واحد موحّد: فواتير + مرتجعات + تحصيل، مرتب من الأحدث للأقدم،
+       وكل سطر فاتورة بيفتح جوه الكشف. */
+    rows = rows.slice().sort(function (a, b) { return String(b.date || '') > String(a.date || '') ? 1 : (String(b.date || '') < String(a.date || '') ? -1 : 0); });
     var html = notesHtml +
       '<div class="strip strip-2">' +
         '<div class="strip-item"><span>المبيعات</span><b>' + num(c.sales) + '</b></div>' +
@@ -368,7 +371,8 @@
           : (r.type === 'saleback' ? '<span class="tag tag-ret">مرتجع</span>'
           : (r.type === 'receipt' ? '<span class="tag tag-ok">تحصيل</span>'
           : '<span class="tag tag-info">بيع</span>'));
-        return '<div class="item-row">' +
+        var clickable = !r.opening && r.number != null && (r.type === 'sale' || r.type === 'saleback');
+        return '<' + (clickable ? 'button type="button" class="item-row" data-inv="' + esc(r.number) + '" data-inv-kind="' + esc(r.type || 'sale') + '"' : 'div class="item-row"') + '>' +
           '<div class="item-main"><div class="item-title">' + esc(lbl) + ' ' + tag + '</div>' +
           '<div class="item-sub">' + esc(r.date || '—') + ' · مدين ' + money(r.debit) + ' · دائن ' + money(r.credit) + '</div>' +
           (function () {
@@ -379,9 +383,18 @@
             return '<div class="item-sub" style="white-space:normal;opacity:.85">ملاحظة: ' + esc(nt) + '</div>';
           })() + '</div>' +
           '<div class="item-val">' + money(r.balance) + '<small>رصيد</small></div>' +
-        '</div>';
+        '</' + (clickable ? 'button' : 'div') + '>';
       }).join('') + '</div>' : '<div class="empty">لا توجد حركات مسجّلة لهذا العميل.</div>');
     openDrawer(c.name, 'كود العميل: ' + c.code, html);
+    (function () {
+      var dr = document.getElementById('drawerBody') || document.querySelector('.drawer-body');
+      if (!dr) return;
+      Array.prototype.forEach.call(dr.querySelectorAll('[data-inv]'), function (b) {
+        b.onclick = function () {
+          try { if (window.HSX && typeof window.HSX.openInvoice === 'function') { window.HSX.openInvoice(b.dataset.inv, b.dataset.invKind || 'sale'); } } catch (e) {}
+        };
+      });
+    })();
     var nb = $('hsxAddNote'), nf = $('hsxNoteForm'), nt = $('hsxNoteText');
     if (nb && nf && nt) {
       nb.onclick = function () { nf.hidden = false; nt.focus(); };
@@ -409,6 +422,8 @@
       paid += Number(r.debit) || 0;
       if (r.balance != null && isFinite(r.balance)) last = r.balance;
     });
+    /* نفس شكل كشف العميل بالحرف: الأحدث فوق، والرصيد في الشريط الأول. */
+    rows = rows.slice().sort(function (a, b) { return String(b.date || '') > String(a.date || '') ? 1 : (String(b.date || '') < String(a.date || '') ? -1 : 0); });
     var html =
       '<div class="strip">' +
         '<div class="strip-item"><span>مشتريات</span><b>' + num(buys) + '</b></div>' +
@@ -418,7 +433,8 @@
       (rows.length ? '<div class="list">' + rows.map(function (r) {
         var lbl = r.opening ? 'رصيد أول المدة' : (r.missingOpening ? 'بدون رصيد أول المدة' : ('فاتورة ' + esc(r.number)));
         var clickable = !r.opening && !r.missingOpening && r.number != null;
-        return '<' + (clickable ? 'button type="button" class="item-row" data-inv="' + esc(r.number) + '" data-inv-kind="purchase"' : 'div class="item-row"') + '>' +
+        var __k = (r.type === 'purchaseback' || r.kind === 'purchaseback') ? 'purchaseback' : 'purchase';
+        return '<' + (clickable ? 'button type="button" class="item-row" data-inv="' + esc(r.number) + '" data-inv-kind="' + __k + '"' : 'div class="item-row"') + '>' +
           '<div class="item-main"><div class="item-title">' + esc(lbl) + '</div>' +
           '<div class="item-sub">' + esc(r.date || '—') + ' · مشتريات ' + money(r.credit) + ' · مدفوع ' + money(r.debit) + '</div></div>' +
           '<div class="item-val">' + num(miss ? null : r.balance) + '<small>رصيد</small></div>' +
@@ -1040,6 +1056,20 @@
         ((p && p.cov && p.cov.pct != null) ? '<div class="item-sub" style="white-space:normal;color:' + (p.tier === 'ok' ? '#475569' : '#b45309') + '">تغطية التكلفة ' + p.cov.pct + '% · ' + (p.cov.unavailable || 0) + ' سطر غير متاح' + (p.cov.suspicious ? (' · مشكوك فيها: ' + p.cov.suspicious) : '') + '</div>' : '') +
         '<div class="ledger-row"><span>مجمل الربح' + (p && p.tier === 'low' ? ' (غير مكتمل)' : (p && p.tier === 'est' ? ' (تقديري)' : '')) + '</span><b class="c-ok">' + num(p ? p.gross : null) + '</b></div>' +
         '<div class="item-sub" style="white-space:normal">التكلفة بتكلفة كتالوج الأصناف الحالية — مش تكلفة وقت الفاتورة.</div>' +
+        (function () {
+          /* كل رقم هنا مقروء من تقرير القراءة نفسه — مفيش رقم مثبّت في الكود. */
+          var rep = (s.meta && s.meta.report) || null;
+          if (!rep) return '';
+          var byName = Number(rep.lines_cost_by_name || 0);
+          var unread = Number(rep.lines_unreadable || 0);
+          var rot = Number(rep.lines_rotation_fixed || 0);
+          var parts = [];
+          if (byName) parts.push('سطور اتطابقت بالاسم: ' + byName);
+          if (rot) parts.push('سطور اتصحّح دورانها: ' + rot);
+          if (unread) parts.push('سطور غير مقروءة: ' + unread);
+          if (!parts.length) return '';
+          return '<div class="item-sub" style="white-space:normal;color:#b45309">' + parts.join(' · ') + '</div>';
+        })() +
         (p && p.sanity ? '<div class="note warn"><b>التكلفة غير مكتملة — محتاج مراجعة.</b> التكلفة المحسوبة أكبر من المبيعات، فمش بنعرض رقم ربح.</div>' : '') +
         '<div class="ledger-row"><span>التحصيلات</span><b>' + num(s.receiptsTotal) + '</b></div>' +
         '<div class="ledger-row"><span>المرتجعات</span><b class="c-ret">' + num(s.returnsTotal) + '</b></div>' +
