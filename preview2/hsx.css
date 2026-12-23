@@ -113,3 +113,5 @@ table.hsx-rtbl { width: 100%; border-collapse: collapse; font-size: 12.5px; min-
 #drawerTitle { overflow-wrap: anywhere; line-height: 1.4; }
 #drawerSub { overflow-wrap: anywhere; }
 #drawerClose { flex: 0 0 auto; }
+/* عنوان الدرج كان بلون غامق على خلفية غامقة (باين إنه مقطوع) */
+#drawerTitle { color: var(--text, #e2e8f0) !important; font-weight: 800; }
