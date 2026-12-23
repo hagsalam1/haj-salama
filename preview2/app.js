@@ -806,27 +806,40 @@
       if (q && !matchQ(q, [p.name, p.code])) return false;
       return true;
     });
-    var withBoth = rows.filter(function (p) { return p.sale != null && p.buy != null; }).length;
-    var noSale = rows.filter(function (p) { return p.sale == null; }).length;
-    var noBuy = rows.filter(function (p) { return p.buy == null; }).length;
+    var info = (window.HSBI_PRICES && window.HSBI_PRICES.info) ? window.HSBI_PRICES.info : function (p) { return { sale: p.sale, buy: p.buy }; };
+    var withBoth = rows.filter(function (p) { var i = info(p); return i.sale != null && i.buy != null; }).length;
+    var noSale = rows.filter(function (p) { return info(p).saleMissing; }).length;
+    var noBuy = rows.filter(function (p) { return info(p).buyMissing; }).length;
+    var zeroSale = rows.filter(function (p) { return info(p).saleZero; }).length;
+    var zeroBuy = rows.filter(function (p) { return info(p).buyZero; }).length;
+    var under = rows.filter(function (p) { return info(p).underCost; });
+    if (mode === 'under') rows = under;
     el.innerHTML =
       '<div class="segmented">' +
         '<button type="button" class="seg-btn' + (mode === 'sale' ? ' active' : '') + '" data-pm="sale">قائمة أسعار البيع</button>' +
         '<button type="button" class="seg-btn' + (mode === 'buy' ? ' active' : '') + '" data-pm="buy">قائمة أسعار الشراء</button>' +
+        '<button type="button" class="seg-btn' + (mode === 'under' ? ' active' : '') + '" data-pm="under">تحت التكلفة (' + under.length + ')</button>' +
       '</div>' +
       '<div class="item-sub" style="white-space:normal;margin:0 0 8px">' + num(rows.length, 'count') + ' صنف · عندهم سعر بيع وشراء: ' + num(withBoth, 'count') +
+        ' · <b style="color:#c0392b">تحت التكلفة: ' + num(under.length, 'count') + '</b> · سعر بيع صفر: ' + num(zeroSale, 'count') + ' · سعر شراء صفر: ' + num(zeroBuy, 'count') +
         ' · بدون سعر بيع: ' + num(noSale, 'count') + ' · بدون سعر شراء: ' + num(noBuy, 'count') + '</div>' +
       '<div class="chips" style="margin-bottom:8px"><button type="button" class="chip" id="priceCsv">تصدير CSV</button></div>' +
       '<div class="search">' + ICONS.search + '<input type="search" id="priceQ" value="' + esc(state.priceQ) + '" placeholder="ابحث باسم الصنف أو الكود..."></div>' +
       (rows.length ? '<div class="list">' + rows.slice(0, 200).map(function (p) {
-        var val = mode === 'sale' ? p.sale : p.buy;
-        var diff = (p.sale != null && p.buy != null) ? Math.round((p.sale - p.buy) * 100) / 100 : null;
-        var margin = (diff != null && p.sale) ? Math.round((diff / p.sale) * 1000) / 10 : null;
-        return '<div class="item-row">' +
-          '<div class="item-main"><div class="item-title">' + esc(p.name) + '</div>' +
-          '<div class="item-sub">كود ' + esc(p.code) + ' · ' + esc(p.unit) + ' · بيع ' + (p.sale == null ? 'غير متاح' : money(p.sale)) + ' · شراء ' + (p.buy == null ? 'غير متاح' : money(p.buy)) +
-          (diff == null ? '' : (' · الفرق ' + money(diff) + (margin != null ? (' (' + margin + '%)') : ''))) + '</div></div>' +
-          '<div class="item-val ' + (mode === 'sale' ? 'c-info' : 'c-warn') + '">' + num(val) + '<small>' + (mode === 'sale' ? 'سعر البيع' : 'سعر الشراء') + '</small></div>' +
+        var i = info(p);
+        var val = mode === 'buy' ? i.buy : i.sale;
+        var saleTxt = i.saleMissing ? 'غير متاح' : money(i.sale);
+        var buyTxt = i.buyMissing ? 'غير متاح' : money(i.buy);
+        var flags = [];
+        if (i.saleZero) flags.push('سعر بيع صفر — محتاج مراجعة');
+        if (i.buyZero) flags.push('سعر شراء صفر — محتاج مراجعة');
+        if (i.underCost) flags.push('سعر البيع أقل من الشراء');
+        return '<div class="item-row"' + (i.underCost ? ' style="border-inline-start:3px solid #dc2626"' : '') + '>' +
+          '<div class="item-main"><div class="item-title">' + esc(p.name) + (i.underCost ? ' <span class="tag tag-bad">تحت التكلفة</span>' : '') + '</div>' +
+          '<div class="item-sub">كود ' + esc(p.code) + ' · ' + esc(p.unit) + ' · بيع ' + saleTxt + ' · شراء ' + buyTxt +
+          (i.diff == null ? '' : (' · الفرق ' + money(i.diff) + (i.onCost != null ? (' · ربح على التكلفة ' + i.onCost + '%') : '') + (i.onSale != null ? (' · هامش على البيع ' + i.onSale + '%') : ''))) +
+          (flags.length ? ('<br><span style="color:#b45309">' + flags.join(' · ') + '</span>') : '') + '</div></div>' +
+          '<div class="item-val ' + (i.underCost ? 'c-bad' : (mode === 'sale' ? 'c-info' : 'c-warn')) + '">' + num(val) + '<small>' + (mode === 'buy' ? 'سعر الشراء' : 'سعر البيع') + '</small></div>' +
         '</div>';
       }).join('') + '</div>' : '<div class="empty">' + (s.has ? 'لا توجد أصناف مطابقة للبحث.' : 'بانتظار تحميل النسخة النشطة لعرض أسعار الشراء والبيع.') + '</div>');
 
@@ -835,13 +848,12 @@
     Array.prototype.forEach.call(el.querySelectorAll('[data-pm]'), function (b) { b.onclick = function () { state.priceMode = b.dataset.pm; renderPrices(snap()); }; });
     var csv = $('priceCsv');
     if (csv) csv.onclick = function () {
-      var head = ['الكود', 'الصنف', 'الوحدة', 'سعر البيع', 'سعر الشراء', 'الفرق', 'نسبة الفرق %'];
+      var head = ['الكود', 'الصنف', 'الوحدة', 'سعر البيع', 'سعر الشراء', 'الفرق', 'ربح على التكلفة %', 'هامش على البيع %', 'تحت التكلفة'];
       var lines = [head.join(',')];
       rows.forEach(function (p) {
-        var diff = (p.sale != null && p.buy != null) ? Math.round((p.sale - p.buy) * 100) / 100 : '';
-        var mg = (diff !== '' && p.sale) ? Math.round((diff / p.sale) * 1000) / 10 : '';
+        var i = info(p);
         var cell = function (v) { var t = v == null ? '' : String(v); return '"' + t.replace(/"/g, '""') + '"'; };
-        lines.push([cell(p.code), cell(p.name), cell(p.unit), cell(p.sale), cell(p.buy), cell(diff), cell(mg)].join(','));
+        lines.push([cell(p.code), cell(p.name), cell(p.unit), cell(i.sale), cell(i.buy), cell(i.diff), cell(i.onCost), cell(i.onSale), cell(i.underCost ? 'نعم' : '')].join(','));
       });
       var blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
       var a = document.createElement('a');
