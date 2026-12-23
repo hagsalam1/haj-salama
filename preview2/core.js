@@ -2080,7 +2080,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
         if (!isFinite(v)) v = (Number(r.qty) || 0) * (Number(r.price) || 0);
         out.unmatched++; out.value = Math.round((out.value + v) * 100) / 100;
         bk.unmatched++; bk.value = Math.round((bk.value + v) * 100) / 100;
-        if (out.examples.length < 10) out.examples.push({ number: numv, kind: kind, date: dt, reason: 'مفيش رأس فاتورة مطابق', total: v });
+        if (out.examples.length < 10) out.examples.push({ number: numv, kind: kind, date: dt, reason: 'مفيش رأس للفاتورة (غالبًا محذوفة)', total: v });
       });
     }
     attach(L.sale, 'sale');
