@@ -1,0 +1,13 @@
+# Firebase web API keys are public client identifiers (they ship in every browser bundle).
+# The secret to protect is the service account / admin key, never this one.
+# Still: the key must be restricted by HTTP referrer + API allowlist in Google Cloud.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Firebase web apiKey in the legacy preview bundle"
+paths = [
+  '''preview/app\.min\.js''',
+  '''preview2/app\.js''',
+  '''preview2/core\.js''',
+]
