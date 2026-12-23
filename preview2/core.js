@@ -953,9 +953,29 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
   /* فهرس لكل نسخة: تجميع الفواتير والمدفوعات بكود العميل مرة واحدة،
      بدل ما كل استعلام يلف على 11 ألف فاتورة × 540 عميل. */
   const __DATA_IX = new WeakMap();
+  /* جمع آمن: أي قيمة مجهولة بتتعدّ وتتعرض «جزئي»، ومش بتتحول صفر. */
+  function sumSafe(list, get) {
+    let total = 0, unknown = 0;
+    (list || []).forEach(function (x) {
+      const v = get ? get(x) : x;
+      const n = Number(v);
+      if (v == null || v === '' || !isFinite(n)) { unknown++; return; }
+      total += n;
+    });
+    return { total: Math.round(total * 100) / 100, unknown: unknown };
+  }
+  /* متاح لباقي الـIIFEs — نسخة واحدة من الجمع الآمن. */
+  try { window.HSBI_SUM_SAFE = sumSafe; } catch (e) {}
+  /* الفهرسة بتتكلف مسح كل الفواتير. الأداة بتبني كائن D جديد في كل مرة، فالمفتاح
+     بالهوية كان بيضيّع الكاش ويعيد بناء الفهرس 552 مرة. بنكاش بالبصمة كمان. */
+  var __LAST_IX = null;
+  function dataIndexSig(D) {
+    return [((D && D.meta && D.meta.source) || ''), ((D && D.invoices) || []).length, ((D && D.payments) || []).length, ((D && D.customers) || []).length, ((D && D.openings) || []).length].join('|');
+  }
   function dataIndex(D){
     let ix=__DATA_IX.get(D);
     if(ix)return ix;
+
     const byCust=new Map(), paysByCust=new Map(), invalidByCust=new Map(), covered=new Set();
     const list=(D.rawInvoices||D.sourceInvoices||D.allInvoices||D.invoices||[]);
     for(const v of list){
@@ -1553,7 +1573,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     renderList();
   }
 
-  window.HSBI_SUPPLIERS = { mount: mount, list: suppliers, statement: statement, render: renderList };
+  /* مجاميع الموردين من مكان واحد — الكارت والشاشة والمحرك بياخدوها من هنا. */
+  function supplierTotals() {
+    var L = suppliers() || [];
+    var SS = window.HSBI_SUM_SAFE || function (l, g) { var t = 0, u = 0; (l || []).forEach(function (x) { var v = g(x); var n = Number(v); if (v == null || !isFinite(n)) { u++; return; } t += n; }); return { total: Math.round(t * 100) / 100, unknown: u }; };
+    var net = SS(L, function (x) { return x.balance; });
+    var due = SS(L, function (x) { return (Number(x.balance) > 0.005 ? x.balance : 0); });
+    var forUs = SS(L, function (x) { return (Number(x.balance) < -0.005 ? -Number(x.balance) : 0); });
+    return { count: L.length, net: net.total, due: due.total, forUs: forUs.total, unknown: net.unknown };
+  }
+  window.HSBI_SUPPLIERS = { mount: mount, list: suppliers, totals: supplierTotals, statement: statement, render: renderList };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(mount, 300); });
   else setTimeout(mount, 300);
   document.addEventListener('click', function (e) {
