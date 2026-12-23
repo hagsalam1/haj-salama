@@ -817,6 +817,22 @@
       return true;
     }
     function median(a) { if (!a.length) return null; var b = a.slice().sort(function (x, y) { return x - y; }); return b[Math.floor(b.length / 2)]; }
+    var usedFallback = false;
+    /* النسخة الخفيفة مابتحملش invoice_lines في ext — بنبنيها من سطور الفواتير نفسها
+       عشان تقرير حركة الأصناف يبقى ليه صفوف. القائمة نفسها بتفضل على سعر البطاقة. */
+    if (!(L.sale || []).length && !(L.buy || []).length) {
+      var built = { sale: [], buy: [] };
+      invoices().forEach(function (v) {
+        if (!v || !Array.isArray(v.lines) || !v.lines.length) return;
+        var kd = String(v.kind || 'sale');
+        if (kd !== 'sale' && kd !== 'saleback') return;
+        v.lines.forEach(function (l) {
+          if (!l) return;
+          built.sale.push({ item_code: l.item_code, price: l.price, qty: l.qty, unit: l.unit, number: v.number, date: v.date });
+        });
+      });
+      if (built.sale.length) { L = built; usedFallback = true; }
+    }
     var out = {};
     ['sale', 'buy'].forEach(function (g) {
       var lines = (L[g] || []);
@@ -865,7 +881,7 @@
       });
       out[g] = { clean: clean, suspect: suspect, avg: avg };
     });
-    return { card: card, sale: out.sale, buy: out.buy };
+    return { card: card, sale: out.sale, buy: out.buy, fromFallback: usedFallback };
   }
   /* ===================== قائمة الأسعار — تصميم المالك المرجعي =====================
      الرأس الكحلي بالشعار والاسم والوصف، شريحة الشهر بالأحمر، خط أحمر رفيع،
@@ -929,7 +945,7 @@
     Object.keys(a.card).forEach(function (k) {
       var c = a.card[k];
       if (!plIsProduct(c.name)) { plExcluded++; return; }
-      var avg = a.sale.avg[k];
+      var avg = a.fromFallback ? null : a.sale.avg[k];
       var unitPrice = (avg && avg.value) ? Math.round(avg.value * 100) / 100 : (c.sell != null ? Math.round(c.sell * 100) / 100 : null);
       var pk = packInfo(k);
       var packQty = (pk && pk.pack) ? pk.pack : (c.pack || null);
