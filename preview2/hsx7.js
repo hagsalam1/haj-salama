@@ -3064,15 +3064,18 @@
     var tot = rows.reduce(function (a, r) { return a + (r.balance === null ? 0 : r.balance); }, 0);
     var unknown = rows.filter(function (r) { return r.balance === null; }).length;
     var owing = rows.filter(function (r) { return r.balance !== null && r.balance > 0; }).length;
+    var sumPos = Math.round(rows.reduce(function (a, r) { return a + (r.balance !== null && r.balance > 0 ? r.balance : 0); }, 0) * 100) / 100;
+    var sumNeg = Math.round(rows.reduce(function (a, r) { return a + (r.balance !== null && r.balance < 0 ? r.balance : 0); }, 0) * 100) / 100;
+    var negCount = rows.filter(function (r) { return r.balance !== null && r.balance < 0; }).length;
     v.innerHTML = periodBar(PERIOD.to
       ? ('الأرصدة «رصيد حتى ' + esc(PERIOD.to) + '» محسوبة من الحركة: رصيد أول المدة + كل حركة قبله.')
       : ('الأرصدة الحالية حتى آخر يوم في النسخة (' + esc(refDay()) + ').')) +
       '<div class="hint" style="margin-top:4px;font-size:11.5px;opacity:.8">الفلتر بيأثر على الحركات والفواتير — الرصيد محسوب حتى آخر يوم في النسخة (' + esc(refDay()) + ').</div>' +
       kpiRow([
-        { label: PERIOD.to ? ('مديونية العملاء حتى ' + PERIOD.to) : 'إجمالي مديونية العملاء', value: money(tot) + (unknown ? ' · جزئي' : ''), cls: 'kpi-v-big' },
-        { label: 'عملاء', value: String(rows.length) },
-        { label: 'عليهم رصيد', value: String(owing) },
-        { label: 'متوسط المديونية', value: rows.length ? money(Math.round((tot / rows.length) * 100) / 100) : NA }
+        { label: 'مديونية (أرصدة مدينة)', value: money(sumPos) + (unknown ? ' · جزئي' : ''), cls: 'kpi-v-big', sub: 'مجموع الأرصدة الموجبة بس' },
+        { label: 'أرصدة دائنة', value: money(sumNeg), cls: 'c-ok', sub: negCount + ' عميل رصيده سالب' },
+        { label: 'الصافي', value: money(tot), cls: 'kpi-v-big', sub: 'المجموع الجبري (مدين + دائن)' },
+        { label: 'عملاء', value: String(rows.length), sub: owing + ' عليهم رصيد' }
       ]) +
       '<div class="hint" style="white-space:normal;margin:6px 0">الرصيد = رصيد أول المدة + المبيعات − المدفوعات − المرتجعات. اضغط أي عميل يفتح كشف الحساب كامل.</div>' +
       '<div class="search"><input type="search" id="hsxCustQ" value="' + esc(custQ) + '" placeholder="ابحث بالاسم أو الكود أو الموبايل..." autocomplete="off"><\/div>' +
@@ -3302,8 +3305,16 @@
     }).join('');
     v.innerHTML = toolbar('تحليل المندوبين', 'كل مندوب في الملف: مبيعات وتحصيل وفواتير وعملاء ومتوسط ونسبة · ' + periodTitle()) +
       periodBar('المبيعات والتحصيل والفواتير محسوبة على حركات الفترة المختارة (' + esc(periodTitle()) + ').') +
+      (function () {
+        var retSum = 0;
+        try {
+          (invoices() || []).forEach(function (v) { if (String(v.kind || '') === 'saleback') retSum += Math.abs(num(v.total) || 0); });
+        } catch (e) { retSum = 0; }
+        retSum = Math.round(retSum * 100) / 100;
+        return '<div class="hint" style="white-space:normal;margin:4px 0">«إجمالي المبيعات» = إجمالي الفاتورة − الخصم، <b>قبل خصم المرتجعات</b>. المرتجعات في الفترة: ' + money(retSum) + ' · صافي المبيعات بعد المرتجعات: ' + money(Math.round((kpiSales - retSum) * 100) / 100) + '.</div>';
+      })() +
       kpiRow([
-        { label: 'إجمالي المبيعات', value: money(kpiSales), cls: 'kpi-v-big', sub: esc(periodTitle()) },
+        { label: 'إجمالي المبيعات', value: money(kpiSales), cls: 'kpi-v-big', sub: esc(periodTitle()) + ' · قبل المرتجعات' },
         { label: 'محصّل', value: money(kpiPaid), cls: 'c-ok', sub: kpiSales ? (Math.round((kpiPaid / kpiSales) * 1000) / 10 + '% نسبة التحصيل') : 'مفيش مبيعات' },
         { label: 'متبقي', value: money(kpiRem), cls: 'c-bad' },
         { label: 'مندوبين', value: String(named.length), sub: withInv + ' لهم فواتير · ' + zero + ' من غير فواتير' },
@@ -4120,5 +4131,63 @@
   }
   function showReports() { renderReports(); }
 
-  root.HSX = { printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _icons: { paint: paintIcons, ensure: ensureLucide }, _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { repId = id; renderReports(); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: renderReps, late: renderLate, debts: renderDebts, aging: showAging, customers: showCustomers, _focus: function () { applyFocus(); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice };
+  /* ===================== فحص النسخة: أي مسار اشتغل · صفوف كل جدول · تحذير للفاضي ===================== */
+  function checkCounts() {
+    var d = D() || {};
+    var lines = 0;
+    (d.invoices || []).concat(d.futureInvoices || []).forEach(function (v) { if (v && Array.isArray(v.lines)) lines += v.lines.length; });
+    var sale = 0, buy = 0;
+    var allInv = (d.sourceInvoices && d.sourceInvoices.length) ? d.sourceInvoices : (d.invoices || []).concat(d.futureInvoices || []);
+    allInv.forEach(function (v) { var k = String(v.kind || 'sale'); if (k === 'purchase') buy++; else sale++; });
+    var ex = d.ext || {};
+    return [
+      { key: 'customers', name: 'العملاء', rows: (d.customers || []).length, zeroOk: false },
+      { key: 'suppliers', name: 'الموردين', rows: (d.suppliers || []).length, zeroOk: false },
+      { key: 'items', name: 'الأصناف', rows: (d.items || []).length, zeroOk: false },
+      { key: 'sale', name: 'فواتير البيع', rows: sale, zeroOk: false },
+      { key: 'buy', name: 'فواتير الشراء', rows: buy, zeroOk: false },
+      { key: 'lines', name: 'سطور الفواتير', rows: lines, zeroOk: false },
+      { key: 'payments', name: 'الدفعات', rows: (d.allPayments || d.payments || []).length, zeroOk: false },
+      { key: 'employees', name: 'المناديب', rows: (d.employees || []).length, zeroOk: false },
+      { key: 'expenses', name: 'المصروفات', rows: (d.expenses || []).length, zeroOk: true },
+      { key: 'item_prices', name: 'أسعار الأصناف (ext)', rows: Array.isArray(ex.item_prices) ? ex.item_prices.length : 0, zeroOk: true }
+    ];
+  }
+  function checkPath(d) {
+    d = d || D() || {};
+    var src = String((d.meta && (d.meta.source || d.meta.fileName)) || d._source || '');
+    var isBak = !!(d.ext && (d.ext.totalTables || d.ext.sale_invoices || d.ext.buy_invoices));
+    return { name: src || 'غير معروف', kind: isBak ? '.bak (مستخرج جداول)' : 'JSON', isBak: isBak };
+  }
+  function showCheck() {
+    var d = D() || {};
+    var path = checkPath(d);
+    var rows = checkCounts();
+    var bad = rows.filter(function (r) { return !r.zeroOk && r.rows === 0; });
+    var warn = rows.filter(function (r) { return r.zeroOk && r.rows === 0; });
+    var body = rows.map(function (r) {
+      var state = r.rows > 0 ? '<span class="tag tag-ok">سليم</span>' : (r.zeroOk ? '<span class="tag tag-mute">فاضي (طبيعي)</span>' : '<span class="tag tag-bad">فاضي — تحذير</span>');
+      return '<tr><td>' + esc(r.name) + '</td><td class="num">' + r.rows.toLocaleString('en-US') + '</td><td>' + state + '</td></tr>';
+    }).join('');
+    var verdict = bad.length
+      ? '<div class="hsx-warn" style="padding:10px;border-radius:10px;background:var(--bad-bg,#fee2e2);color:var(--bad,#991b1b);font-weight:800">النسخة ناقصة: ' + bad.map(function (r) { return r.name; }).join(' · ') + ' — الجداول دي فاضية وفيه مشكلة في القراءة.</div>'
+      : '<div style="padding:10px;border-radius:10px;background:var(--ok-bg,#dcfce7);color:var(--ok,#166534);font-weight:800">النسخة سليمة — كل الجداول الأساسية فيها صفوف.</div>';
+    var v = ensureView('view-check-x');
+    v.innerHTML = toolbar('فحص النسخة', 'أي مسار اشتغل · عدد صفوف كل جدول · تحذير لأي جدول فاضي') +
+      '<div class="hsx-card" style="padding:12px;margin-bottom:10px">' +
+        '<div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:8px">' +
+          '<span class="tag tag-info">الملف: ' + esc(path.name) + '</span>' +
+          '<span class="tag ' + (path.isBak ? 'tag-ok' : 'tag-mute') + '">المسار: ' + esc(path.kind) + '</span>' +
+          '<span class="tag tag-mute">آخر يوم: ' + esc(String((d.meta && (d.meta.day || d.meta.period_to)) || '—').slice(0, 10)) + '</span>' +
+        '</div>' + verdict +
+      '</div>' +
+      '<table class="hsx-tbl"><thead><tr><th>الجدول</th><th>عدد الصفوف</th><th>الحالة</th></tr></thead><tbody>' + body + '</tbody></table>' +
+      (warn.length ? '<div class="hint">' + warn.map(function (r) { return r.name; }).join(' · ') + ' فاضية — طبيعي لو مش مستخدمة في حساباتي.</div>' : '');
+    current = 'check';
+    activate('view-check-x', 'فحص النسخة', 'المسار · الجداول · التحذيرات');
+    reapply();
+    return { path: path, rows: rows, bad: bad.map(function (r) { return r.key; }) };
+  }
+
+  root.HSX = { printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _icons: { paint: paintIcons, ensure: ensureLucide }, _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { repId = id; renderReports(); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: renderReps, late: renderLate, debts: renderDebts, aging: showAging, customers: showCustomers, _focus: function () { applyFocus(); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice, check: showCheck, _checkCounts: checkCounts };
 })(window);
