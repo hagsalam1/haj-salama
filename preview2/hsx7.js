@@ -45,7 +45,13 @@
   var __hsxTimers = {};
   function deb(fn, ms) { return function () { var k = 'q'; clearTimeout(__hsxTimers[k]); __hsxTimers[k] = setTimeout(fn, ms || 250); }; }
   function normDate(d) { return String(d || '').replace(/\//g, '-').slice(0, 10); }
-  function invoices() { var d = D(); return (d && (d.allInvoices || d.invoices)) || []; }
+  /* كل صفوف الفواتير: مفيش cutoff خفي — الفواتير المستقبلية داخلة (قرار المستخدم).
+     الفلاتر الزمنية بس هي اللي تقص. */
+  function invoices() {
+    var d = D();
+    if (!d) return [];
+    return ((d.allInvoices || d.invoices) || []).concat(d.futureInvoices || []);
+  }
   /* مبيعات الفاتورة = صافي المدين (بعد الخصم) — نفس أساس حساباتي. */
   /* التعريف النهائي (قرار المستخدم): إجمالي المبيعات = Σ(total − discount) لكل صفوف البيع،
      كل الفواتير في النسخة، من غير أي استبعاد. لو الخصم مش موجود بنستخدم الإجمالي. */
@@ -4167,13 +4173,15 @@
     var d = D() || {};
     var lines = 0;
     (d.invoices || []).concat(d.futureInvoices || []).forEach(function (v) { if (v && Array.isArray(v.lines)) lines += v.lines.length; });
-    var sale = 0, buy = 0;
+    var sale = 0, buy = 0, rets = 0;
     var allInv = (d.sourceInvoices && d.sourceInvoices.length) ? d.sourceInvoices : (d.invoices || []).concat(d.futureInvoices || []);
     var garbageSale = 0, garbageBuy = 0;
     allInv.forEach(function (v) {
       var k = String(v.kind || 'sale');
       var garbage = (Number(v.total) || 0) === 0 && !(v.lines && v.lines.length) && !/سداد/.test(String(v.statement || '')) && !v.is_opening_row;
-      if (k === 'purchase') { buy++; if (garbage) garbageBuy++; } else { sale++; if (garbage) garbageSale++; }
+      if (k === 'purchase') { buy++; if (garbage) garbageBuy++; }
+      else if (k === 'saleback') { rets++; }
+      else { sale++; if (garbage) garbageSale++; }
     });
     var ex = d.ext || {};
     return [
@@ -4183,6 +4191,7 @@
       { key: 'sale', name: 'فواتير البيع (بدون الزبالة)', rows: sale - garbageSale, zeroOk: false },
       { key: 'garbage', name: 'فواتير بإجمالي صفر (مستبعدة من العدّ)', rows: garbageSale + garbageBuy, zeroOk: true },
       { key: 'buy', name: 'فواتير الشراء', rows: buy, zeroOk: false },
+      { key: 'returns', name: 'فواتير المرتجعات', rows: rets, zeroOk: true },
       { key: 'lines', name: 'سطور الفواتير', rows: lines, zeroOk: false },
       { key: 'payments', name: 'الدفعات', rows: (d.allPayments || d.payments || []).length, zeroOk: false },
       /* جدول المناديب بييجي من .bak بس — على مسار JSON غيابه طبيعي، مش تحذير */
