@@ -336,7 +336,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       meta.report=rep0;
     }
     const source=String(meta.source||summary.source||opts.filename||'');
-    const cutoff=iso(meta.day)||iso((source.match(/^\d{4}-\d{2}-\d{2}(?=--|[._ ]|$)/)||[])[0]);
+    /* تاريخ النسخة هو تاريخ **اسم الملف** (2026-12-09--07_17.bak). قبل كده كان
+       meta.day (آخر تاريخ فاتورة) بيغلب، فأي فاتورة بتاريخ مستقبلي كانت تدخل
+       الإجماليات بدل ما تتعزل وتتعدّ. */
+    const __fileDay=(source.match(/^(\d{4}-\d{2}-\d{2})/)||[])[1];
+    const cutoff=iso(__fileDay)||iso(meta.day);
     /* استرجاع الرؤوس اللي المستندات ما وصلتش: المستخرج بيقرا رؤوس البيع والشراء كلها
        (sale_invoices / buy_invoices)، فأي رأس مش موجود في المستندات بنضيفه بدل ما يختفي،
        وبنعدّ اللي اتضاف واللي اتدمج برقم مكرر — عشان الفرق يبقى مفسّر. */
