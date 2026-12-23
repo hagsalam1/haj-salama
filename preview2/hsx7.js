@@ -267,6 +267,7 @@
     v.innerHTML = periodBar(PERIOD.to
       ? ('أرصدة الموردين «رصيد حتى ' + esc(PERIOD.to) + '» = رصيد أول المدة + المشتريات − المدفوع − المرتجعات حتى التاريخ ده.')
       : ('الأرصدة الحالية حتى آخر يوم في النسخة (' + esc(refDay()) + ').')) +
+      '<div class="hint" style="margin-top:4px;font-size:11.5px;opacity:.8">الفلتر بيأثر على الحركات والفواتير — الرصيد محسوب حتى آخر يوم في النسخة (' + esc(refDay()) + ').</div>' +
       kpiRow([
         { label: PERIOD.to ? ('مستحق للموردين حتى ' + PERIOD.to) : 'إجمالي مستحق للموردين', value: money(due) + (unknown ? ' · جزئي' : ''), cls: 'kpi-v-big' },
         { label: 'موردين', value: String(rows.length) },
@@ -408,7 +409,15 @@
 
     var label = isSup ? 'مورد' : 'عميل';
     var invRows = rows.filter(function (r) { return r.type === 'invoice'; });
-    var payRows = rows.filter(function (r) { return r.type === 'payment'; });
+    /* الدفعة عندنا مش صف نوعه «دفعة» بس: هي كمان صف «سداد نقدي» جوه الفواتير،
+       وأي فاتورة اتدفع منها جزء. التبويب لازم يطابق اللي الكارت بيقوله. */
+    var isCashSettle = function (r) {
+      if (!r || r.type !== 'invoice') return false;
+      return /سداد/.test(String(r.number || '')) || /سداد/.test(String(r.statement || ''));
+    };
+    var payRows = rows.filter(function (r) {
+      return r.type === 'payment' || isCashSettle(r) || (r.type === 'invoice' && Number(r.paid) > 0);
+    });
     var retRows = rows.filter(function (r) { return r.type === 'return'; });
     var last = rows.length ? rows[rows.length - 1] : null;
     var wordBuy = isSup ? 'مشتريات' : 'مبيعات';
@@ -2330,6 +2339,27 @@
     });
     markShown(id);
   }
+  /* بعد أي رفع/تبديل بيانات: الشاشة المفتوحة لازم تترسم من جديد.
+     الشاشات دي بترسم بنفسها (مش app.js)، فكانت بتفضل على أرقام وتاريخ النسخة القديمة. */
+  function rerenderCurrent() {
+    try {
+      var map = {
+        home: function () { try { root.HSAI_ASSIST && root.HSAI_ASSIST.mountHome && root.HSAI_ASSIST.mountHome(ensureView('view-home-x')); } catch (e) {} reapply(); },
+        customers: showCustomers,
+        suppliers: showSuppliers,
+        prices: showPrices,
+        reports: function () { try { showReports(); } catch (e) { reapply(); } },
+        followup: function () { try { root.HSX_FOLLOWUP && root.HSX_FOLLOWUP.render(); } catch (e) {} reapply(); },
+        late: function () { try { renderLate(); } catch (e) { reapply(); } },
+        debts: function () { try { renderDebts(); } catch (e) { reapply(); } },
+        reps: function () { try { renderReps(); } catch (e) { reapply(); } },
+        aging: function () { try { showAging(); } catch (e) { reapply(); } }
+      };
+      var fn = map[current];
+      if (fn) fn(); else reapply();
+    } catch (e) { try { console.error('rerender', e); } catch (x) {} }
+  }
+  try { root.addEventListener('hsbi-local-data', function () { setTimeout(rerenderCurrent, 60); }); } catch (e) {}
   function showSuppliers() { current = 'suppliers'; activate('view-suppliers', 'الموردين', 'كل الموردين وأرصدتهم وكشوفهم'); renderSuppliers(); reapply(); }
   function showPrices() { current = 'prices'; activate('view-prices-x', 'قائمة الأسعار', 'أسعار من فواتير البيع والشراء'); renderPrices(); reapply(); }
   function showUpload() { current = 'upload'; renderUpload(); reapply(); }
@@ -3005,6 +3035,7 @@
     v.innerHTML = periodBar(PERIOD.to
       ? ('الأرصدة «رصيد حتى ' + esc(PERIOD.to) + '» محسوبة من الحركة: رصيد أول المدة + كل حركة قبله.')
       : ('الأرصدة الحالية حتى آخر يوم في النسخة (' + esc(refDay()) + ').')) +
+      '<div class="hint" style="margin-top:4px;font-size:11.5px;opacity:.8">الفلتر بيأثر على الحركات والفواتير — الرصيد محسوب حتى آخر يوم في النسخة (' + esc(refDay()) + ').</div>' +
       kpiRow([
         { label: PERIOD.to ? ('مديونية العملاء حتى ' + PERIOD.to) : 'إجمالي مديونية العملاء', value: money(tot) + (unknown ? ' · جزئي' : ''), cls: 'kpi-v-big' },
         { label: 'عملاء', value: String(rows.length) },
@@ -3268,6 +3299,9 @@
       if (b === null || b <= 0.009) return;
       var k = normCode(c.code), lp = PERIOD.to ? (custLastPay(c.code) || '') : (last[k] || '');
       var days = lp ? daysSince(lp, ref) : null;
+      /* «متأخر» = عنده دفعة فعلية ومضى عليها المدة. اللي مادفعش ولا قرش مش «متأخر»،
+         ده تقرير تاني («اشتروا ومادفعوش») — نفس تعريف تبويب التقارير. */
+      if (!lp) return;
       if (minDays != null && (days === null || days < minDays)) return;
       out.push({ code: String(c.code), name: String(c.name || '').trim() || ('كود ' + c.code), balance: b, last: lp, days: days, delegate: String(c.delegate || '') });
     });
@@ -3818,11 +3852,19 @@
     } else if (id === 'late') {
       title = 'تقرير العملاء المتأخرين';
       cols = ['العميل', 'الكود', 'الرصيد', 'آخر دفعة', 'أيام'];
-      rows = lateRows(null).map(function (r) {
+      /* نفس تعريف تبويب «التقارير» بالحرف: آخر دفعة فعلية ومضى عليها 30 يوم. */
+      /* مصدر واحد للرقم: نفس حساب تبويب «التقارير» — عشان ميبقاش عندنا
+         رقمين لنفس السؤال (كان 416 هنا و213 هناك). */
+      var fu = root.HSX_FOLLOWUP && root.HSX_FOLLOWUP._build ? root.HSX_FOLLOWUP._build() : null;
+      var lateSrc = fu && fu.rows && fu.rows.length
+        ? fu.rows.filter(function (r) { return r.payCount > 0 && r.daysPay != null && r.daysPay > 30; })
+            .map(function (r) { return { name: r.name, code: r.code, balance: r.bal, last: r.lastPay, days: r.daysPay }; })
+        : lateRows(30);
+      rows = lateSrc.map(function (r) {
         return [C(r.name), C(r.code), C(r.balance, 'money'), C(r.last || 'مفيش'), C(r.days == null ? '—' : r.days, 'num')];
       });
       total = [C('الإجمالي'), C(''), C(moneySum(rows, 2), 'money'), C(''), C('')];
-      note = 'الأيام محسوبة من آخر دفعة لحد يوم البيانات (' + refDay() + '). فلتر التاريخ مش بيأثر.';
+      note = 'متأخر = عنده دفعة مسجّلة ومضى عليها أكتر من 30 يوم · الأيام محسوبة من آخر دفعة لحد يوم البيانات (' + refDay() + '). اللي مادفعش ولا قرش في تقرير «اشتروا ومادفعوش».';
     } else if (id === 'sup-bal') {
       title = 'تقرير أرصدة الموردين';
       cols = ['كود', 'المورد', 'الرصيد'];
