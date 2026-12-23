@@ -91,11 +91,26 @@
     } catch (e) { D.__snapKey = 'x'; }
     return D.__snapKey;
   }
+  /* بناء الفهرس بره دورة رندر app.js كمان: الشاشات في hsx7 بترسم لوحدها،
+     فمن غير كده snap() ممكن مايتنفذش خالص والفهرس يفضل فاضي. */
+  function buildSearchIndex() { try { snap(); return true; } catch (e) { return false; } }
+  window.HSX_BUILD_INDEX = buildSearchIndex;
   function snap() {
     var D0 = getData();
     var key = snapKey(D0);
     if (__snapCache.key === key && __snapCache.val) return __snapCache.val;
     var out = snapBuild();
+    /* فهرس البحث بيتني مرة واحدة لكل نسخة بيانات (مش جوه كل رندر). */
+    try {
+      var Q = window.HSXQ;
+      if (Q && Q.set) {
+        Q.set('customers', out.customers, { id: function (c) { return c.code; }, fields: ['name', 'code', 'notes', 'mobile', 'phone'], stamp: key });
+        Q.set('invoices', out.invoices, { id: function (v) { return v.number; }, fields: ['customer_name', 'customer_code', 'number', 'statement'], stamp: key });
+        Q.set('suppliers', out.suppliers, { id: function (x) { return x.code; }, fields: ['name', 'code'], stamp: key });
+        Q.set('prices', out.prices, { id: function (p) { return p.code; }, fields: ['name', 'code'], stamp: key });
+        Q.set('items', (out.wh ? [].concat(out.wh.neg || [], out.wh.missing || [], out.wh.rest || []) : []), { id: function (r) { return r.code; }, fields: ['name', 'code'], stamp: key });
+      }
+    } catch (e) {}
     __snapCache.key = key; __snapCache.val = out;
     return out;
   }
@@ -317,6 +332,18 @@
       else { i++; j++; }
     }
     return true;
+  }
+  /* بحث مفهرس (MiniSearch) لو متاح، وإلا matchQ القديم. الفلترة بس — مفيش أي أثر على الأرقام. */
+  function qHit(setName, q, id, values) {
+    if (!q) return true;
+    var Q = window.HSXQ;
+    if (Q && Q.ids) {
+      try {
+        var ids = Q.ids(setName, q);
+        if (ids) return ids.has(String(id));
+      } catch (e) {}
+    }
+    return matchQ(q, values);
   }
   function matchQ(q, values) {
     var needle = normSearch(q);
@@ -634,7 +661,7 @@
     var q = normSearch(state.salesQ);
     var flt = state.salesFilter;
     var custRows = s.customers.filter(function (c) {
-      if (q && !matchQ(q, [c.name, c.code, c.notes || '', c.mobile || '', c.phone || ''])) return false;
+      if (q && !qHit('customers', q, c.code, [c.name, c.code, c.notes || '', c.mobile || '', c.phone || ''])) return false;
       if (flt === 'due') return c.balance != null && c.balance > 0.01;
       if (flt === 'paid') return c.balance != null && Math.abs(c.balance) <= 0.01;
       if (flt === 'credit') return c.balance != null && c.balance < -0.01;
@@ -703,7 +730,7 @@
     }).length;
     var invRows = saleInv.filter(function (v) {
       if (!v) return false;
-      if (q && !matchQ(q, [v.customer_name, v.customer_code, v.number, v.statement])) return false;
+      if (q && !qHit('invoices', q, v.number, [v.customer_name, v.customer_code, v.number, v.statement])) return false;
       if (flt === 'return') return v.kind === 'saleback';
       return true;
     });
@@ -801,7 +828,7 @@
     totNet = Math.round(totNet * 100) / 100;
     totForUs = Math.round(totForUs * 100) / 100;
     var rows = s.suppliers.filter(function (x) {
-      if (q && !matchQ(q, [x.name, x.code])) return false;
+      if (q && !qHit('suppliers', q, x.code, [x.name, x.code])) return false;
       if (flt === 'due') return x.balance > 0.01;
       if (flt === 'paid') return Math.abs(x.balance) <= 0.01;
       return true;
@@ -842,7 +869,7 @@
     var mode = state.priceMode;
     var q = state.priceQ.trim();
     var rows = s.prices.filter(function (p) {
-      if (q && !matchQ(q, [p.name, p.code])) return false;
+      if (q && !qHit('prices', q, p.code, [p.name, p.code])) return false;
       return true;
     });
     var info = (window.HSBI_PRICES && window.HSBI_PRICES.info) ? window.HSBI_PRICES.info : function (p) { return { sale: p.sale, buy: p.buy }; };
@@ -964,7 +991,7 @@
     var flt = state.invFilter;
     var q = normSearch(state.invQ);
     var src = flt === 'missing' ? wh.missing : (flt === 'neg' ? wh.neg : (flt === 'stale' ? wh.stale : [].concat(wh.neg, wh.missing, wh.rest)));
-    var rows = (src || []).filter(function (r) { return !q || matchQ(q, [r.name, r.code]); });
+    var rows = (src || []).filter(function (r) { return !q || qHit('items', q, r.code, [r.name, r.code]); });
 
     if (flt === 'ana') {
       el.innerHTML = renderItemsAnalytics(s);
