@@ -925,27 +925,47 @@
         '<div class="ledger-row"><span>النسخة الأساسية الدائمة</span><b>' + (pol.main ? esc(pol.main.fileName) : 'غير مثبتة') + '</b></div>' +
         '<div class="ledger-row"><span>النسخة اليومية النشطة</span><b>' + (pol.daily ? esc(pol.daily.fileName) : (s.meta.source || 'غير محمّلة')) + '</b></div>' +
         (function () {
-          /* الأرقام دي بتتحسب وقت قراءة .bak. لو النسخة محمّلة من JSON بنحسب
-             المربوط من الفواتير نفسها، وبنقول صريح إن غير المطابق مش محسوب — بدل
-             ما كل خانة تقول «غير متاح» من غير سبب. */
+          /* بناخد الأرقام من meta لو موجودة، وإلا بنشتق المربوط من الفواتير نفسها
+             وبنقول «التقرير مش اتحسب» — من غير أي تخمين لنوع النسخة. */
           var attached = s.meta.lines_attached;
-          var derived = null;
-          if (attached == null) {
-            derived = (s.invoices || []).reduce(function (a, v) { return a + ((v && v.lines) ? v.lines.length : 0); }, 0);
-          }
-          var att = attached != null ? attached : derived;
+          if (attached == null) attached = (s.invoices || []).reduce(function (a, v) { return a + ((v && v.lines) ? v.lines.length : 0); }, 0);
           var un = s.meta.lines_unmatched;
           var unv = s.meta.lines_unmatched_value;
-          var out = '<div class="ledger-row"><span>سطور فواتير مربوطة برأسها</span><b>' + num(att, 'count') + '</b></div>';
+          var src = String((s.meta && s.meta.source) || '');
+          var isBak = /\.bak$/i.test(src);
+          var out = '<div class="ledger-row"><span>سطور فواتير مربوطة برأسها</span><b>' + num(attached, 'count') + '</b></div>';
           if (un != null) {
             out += '<div class="ledger-row"><span>سطور مش لاقية رأسها</span><b class="' + (Number(un) > 0 ? 'c-warn' : 'c-ok') + '">' + num(un, 'count') + '</b></div>' +
               '<div class="ledger-row"><span>قيمة السطور غير المطابقة</span><b>' + money(unv) + '</b></div>';
           } else {
-            out += '<div class="item-sub" style="white-space:normal;color:#b45309">السطور غير المطابقة بتتحسب وقت قراءة ملف .bak — النسخة الحالية محمّلة كـJSON، فالعدد مش محسوب.</div>';
+            out += '<div class="item-sub" style="white-space:normal;color:#b45309">التقرير مش اتحسب على النسخة دي' + (src ? (' (المصدر: ' + esc(src) + ')') : '') + (isBak ? ' — ملف .bak لكن التقرير مش موصول بالداتا اللي بتترسم.' : ' — بيتحسب عند قراءة .bak.') + '</div>';
           }
           return out;
         })() +
-        '<div class="ledger-row"><span>بصمة شكل النسخة</span><b>' + (s.meta.schema_fingerprint ? esc(s.meta.schema_fingerprint) : 'بتتحسب عند قراءة .bak') + '</b></div>' +
+        (function () {
+          /* بصمة الشكل وقايمة الجداول: من meta لو موجودة، وإلا من الداتا المرسومة. */
+          var tf = s.meta.tables_found || null;
+          if (!tf) {
+            tf = {};
+            var d = s.D || {};
+            Object.keys(d).forEach(function (k) {
+              var v = d[k];
+              tf[k] = Array.isArray(v) ? v.length : (v && typeof v === 'object' ? Object.keys(v).length : 0);
+            });
+          }
+          var fp = s.meta.schema_fingerprint || (function () {
+            var str = Object.keys(tf).sort().map(function (k) { return k + ':' + tf[k]; }).join('|');
+            var h = 0x811c9dc5;
+            for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = (h * 0x01000193) >>> 0; }
+            return ('00000000' + h.toString(16)).slice(-8);
+          })();
+          var keys = Object.keys(tf).sort();
+          var extra = keys.filter(function (k) { return /cash|shift|ward|transfer|خزنة|وردي/i.test(k); });
+          return '<div class="ledger-row"><span>بصمة شكل النسخة</span><b>' + esc(fp) + '</b></div>' +
+            '<div class="ledger-row"><span>جداول مقروءة</span><b>' + keys.length + '</b></div>' +
+            '<div class="item-sub" style="white-space:normal">' + keys.map(function (k) { return esc(k) + ' (' + tf[k] + ')'; }).join(' · ') + '</div>' +
+            '<div class="item-sub" style="white-space:normal;color:' + (extra.length ? '#0e7490' : '#64748b') + '">' + (extra.length ? ('جداول خزنة/ورديات: ' + extra.map(function (k) { return esc(k) + ' (' + tf[k] + ')'; }).join(' · ')) : 'مفيش جداول خزنة/ورديات في النسخة دي') + '</div>';
+        })() +
         (function () {
           var bk = s.meta.lines_by_kind || null;
           if (!bk) return '';
