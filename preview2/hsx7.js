@@ -687,6 +687,8 @@
       '<div class="tot"><div><span>إجمالي الفاتورة</span><b>' + money(total) + '</b></div>' +
       '<div><span>المدفوع</span><b>' + money(paid) + '</b></div>' +
       '<div class="big"><span>المتبقي</span><b>' + money(total != null && paid != null ? total - paid : null) + '</b></div></div>' +
+      /* المبلغ كتابة: سطر واحد بس، وبيختفي خالص لو الإجمالي صفر أو مش رقم. */
+      (total != null && total > 0 && root.HSX_TFQ ? root.HSX_TFQ.line(total) : '') +
       (String(v.notes || '').trim() ? '<div class="f"><b>ملاحظة:</b> ' + esc(v.notes) + '</div>' : '') +
       '<div class="f">طُبعت من منصة الحاج سلامة · ' + esc(new Date().toLocaleString('ar-EG')) + '</div>' +
       '</body></html>';
@@ -2568,6 +2570,7 @@
   }
 
   function init() {
+    if (root.HSX_TFQ) root.HSX_TFQ.load();
     /* كل خطوة معزولة: لو واحدة فشلت (ودي كانت بتوقف التنقل كله) الباقي بيكمل. */
     [themeInit, periodLoad, installThemeBtn, installActions, ensurePapa, installEnvBadge, pullShared, installErrorLog, ensureBack, watchMore, headerUploadButton, installDrill].forEach(function (fn) {
       try { fn(); } catch (e) { try { logStep('init: ' + ((fn && fn.name) || 'step') + ' فشل — ' + (e && e.message || e), false); } catch (x) {} }
@@ -3141,7 +3144,11 @@
     if (pb) pb.onclick = function () {
       var body = host.cloneNode(true);
       var btns = body.querySelector('[data-hsx-print]'); if (btns && btns.parentNode) btns.parentNode.style.display = 'none';
-      /* نطبع الجدول بس — التابات والفلاتر وأزرار الشاشة مكانها الشاشة، مش الورق. */
+      /* نطبع المحتوى بس: نشيل التابات والفلاتر وأزرار الشاشة وحقول الفترة،
+         وبعدها لو فيه جدول نطبعه لوحده — مكانها الشاشة مش الورق. */
+      ['.hsx-bar', '.chips', '.hint', '.hsx-period', '.period-bar', 'button', 'input', 'select'].forEach(function (sel) {
+        Array.prototype.forEach.call(body.querySelectorAll(sel), function (n) { if (n.parentNode) n.parentNode.removeChild(n); });
+      });
       var tbl = body.querySelector('table');
       var inner = tbl ? tbl.outerHTML : body.innerHTML;
       printVia('<div dir="rtl"><h2>' + esc(title) + '</h2>' + inner + '</div>').then(function (used) { if (used) toast('اتفتح مربع الطباعة'); });
@@ -3774,7 +3781,7 @@
   function moneySum(rows, i) { return Math.round(rows.reduce(function (a, r) { var v = r[i] && r[i].v; return a + (isFinite(v) ? Number(v) : 0); }, 0) * 100) / 100; }
 
   function reportData(id) {
-    var d = D() || {}, rows = [], cols = [], total = null, note = '', filter = 'bal', title = '';
+    var d = D() || {}, rows = [], cols = [], total = null, note = '', filter = 'bal', title = '', wordsAmount = null;
     if (id === 'cust-debts') {
       title = 'تقرير مديونيات العملاء';
       cols = ['كود', 'العميل', 'المندوب', 'الرصيد'];
@@ -3825,6 +3832,8 @@
           return [C(m.date), C(m.number), C(m.label || ''), C(m.amount, 'money'), C(m.paid, 'money'), C(m.rem, 'money')];
         });
         var bal = custBal(cust);
+        /* المبلغ كتابة لكشف الحساب — بيظهر بس لما الرصيد رقم فعلي. */
+        wordsAmount = (bal != null && isFinite(bal)) ? bal : null;
         total = [C('الإجمالي'), C(cust.name), C((PERIOD.to ? 'الرصيد حتى ' + PERIOD.to + ' ' : 'الرصيد الحالي ') + money(bal)), C(moneySum(rows, 3), 'money'), C(moneySum(rows, 4), 'money'), C(moneySum(rows, 5), 'money')];
         note = (PERIOD.to ? ('الرصيد حتى ' + PERIOD.to + ': ' + money(bal) + ' — محسوب من الحركة.') : ('الرصيد الحالي من بطاقة العميل: ' + money(bal) + '.')) + ' الحركات مفلترة بالفترة المختارة.';
       } else {
@@ -3894,7 +3903,7 @@
       total = [C('الإجمالي'), C(rows.length + ' صنف'), C(''), C(''), C(''), C(moneySum(rows, 5), 'money')];
       note = 'السطور اللي وحدتها أو سعرها غير سليم مستبعدة من المتوسط (زي شاشة الأسعار).';
     }
-    return { id: id, title: title, cols: cols, rows: rows, total: total, note: note, filter: filter };
+    return { id: id, title: title, cols: cols, rows: rows, total: total, note: note, filter: filter, wordsAmount: wordsAmount };
   }
 
   function repTableHtml(rep) {
@@ -3914,6 +3923,7 @@
       rep.rows.map(function (r) { return '<tr>' + r.map(function (c) { return '<td style="border:1px solid #cbd5e1;padding:5px;text-align:right">' + cellText(c) + '</td>'; }).join('') + '</tr>'; }).join('') +
       '</tbody>' + (rep.total ? '<tfoot><tr>' + rep.total.map(function (c) { return '<td style="border:1px solid #cbd5e1;padding:5px;text-align:right;font-weight:800;background:#f8fafc">' + cellText(c) + '</td>'; }).join('') + '</tr></tfoot>' : '') + '</table>';
     printVia('<div dir="rtl" style="font-family:Cairo,Arial,sans-serif;color:#111">' + head + tbl +
+      (rep.wordsAmount != null && root.HSX_TFQ ? root.HSX_TFQ.line(rep.wordsAmount) : '') +
       '<div style="margin-top:10px;font-size:11px;color:#475569">' + esc(rep.rows.length + ' صف · ' + (rep.note || '')) + '</div></div>');
   }
   function repCsv(rep) {
