@@ -868,8 +868,10 @@
           if (root.HSX) root.HSX._stage = 'تحويل';
           var raw = out.raw, rep = out.report;
           if (root.HSX) root.HSX._stage = 'شكل البيانات';
-          var nd = root.HSBI_DATASET.shape(raw, { filename: file.name });
+          var nd = root.HSBI_DATASET.shape(raw, { filename: file.name, report: rep });
           nd._raw = raw;
+          nd.report = rep || null;
+          try { if (nd.meta) nd.meta.report = rep || null; } catch (e) {}
           if (root.HSX) root.HSX._stage = 'تحميل';
           root.HSBI_USE_DATA(nd, 'bak-file');
           if (root.HSX) root.HSX._stage = 'خلص';
