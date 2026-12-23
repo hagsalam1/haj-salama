@@ -2347,11 +2347,21 @@
        وكمان مرتجعات البيع والشراء كانوا في نفس القائمة وبيتربطوا كلهم بـsaleback. */
     var byKey = new Map();      // kind|number|date  (المفتاح الدقيق)
     var byNum = new Map();      // kind|number       (احتياطي لو التاريخ مختلف)
+    /* نفس المفتاح للنوعين: الفاتورة purchase والسطر buy — غير كده سطور الشراء
+       كلها بتطلع «غير مطابقة». */
+    function kindsOf2(k) {
+      var ks = [k];
+      if (k === 'purchase') ks.push('buy');
+      if (k === 'buy') ks.push('purchase');
+      return ks;
+    }
     invs.forEach(function (v) {
-      byKey.set(v.kind + '|' + v.number + '|' + String(v.date || ''), v);
-      var bk = v.kind + '|' + v.number;
-      if (!byNum.has(bk)) byNum.set(bk, []);
-      byNum.get(bk).push(v);
+      kindsOf2(String(v.kind)).forEach(function (k) {
+        byKey.set(k + '|' + v.number + '|' + String(v.date || ''), v);
+        var bk = k + '|' + v.number;
+        if (!byNum.has(bk)) byNum.set(bk, []);
+        if (byNum.get(bk).indexOf(v) < 0) byNum.get(bk).push(v);
+      });
     });
     var L = ex.invoice_lines || {};
     report.lines_unmatched = 0;
