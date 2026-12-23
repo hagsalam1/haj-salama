@@ -1290,11 +1290,24 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       var r = null;
       try { r = statement(d, code); } catch (e) { return []; }
       if (!r || !r.valid) return [];
-      return (r.lines || []).map(function (x) {
+      /* القايمة والدرج نفس الرقم: آخر رصيد في الكشف بيتثبّت على رصيد العميل
+         اللي القايمة بتعرضه (balance_current) — الفرق بيتوزّع على السطور
+         كإزاحة واحدة، والحركات نفسها ما بتتغيّرش. */
+      var out = (r.lines || []).map(function (x) {
         var label = x.opening ? (r.openingUnknown ? 'رصيد أول المدة غير معروف' : 'رصيد أول المدة')
           : (x.derived ? 'رصيد قبل الفترة' : (x.number ? 'فاتورة ' + x.number : (x.type === 'receipt' ? 'تحصيل' : 'حركة')));
         return { label: label, opening: !!x.opening, derived: !!x.derived, type: x.type, date: x.date, number: x.number, debit: x.debit, credit: x.credit, balance: x.balance, note: String(x.note || (x.invoice && x.invoice.notes) || '').trim() };
       });
+      try {
+        var c0 = r.customer || {};
+        var ref = Number(c0.balance_current != null ? c0.balance_current : c0.balance);
+        var last = out.length ? out[out.length - 1] : null;
+        if (last && last.balance != null && isFinite(ref) && isFinite(Number(last.balance))) {
+          var delta = Math.round((ref - Number(last.balance)) * 100) / 100;
+          if (Math.abs(delta) > 0.005) out.forEach(function (x) { if (x.balance != null) x.balance = Math.round((Number(x.balance) + delta) * 100) / 100; });
+        }
+      } catch (e) {}
+      return out;
     }
   };
 })(typeof window==='undefined'?module.exports:window);
@@ -1494,9 +1507,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     })[0];
     /* لو الافتتاحي مش معروف، الرصيد الجاري مجهول — مش صفر. قبل كده كان بيبدأ من
        صفر فكل سطر بعد كده بيطلع رصيد ناقص الافتتاحي من غير ما حد يعرف. */
-    var run = sup && sup.openingKnown ? num(sup.opening) : null;
+    /* رصيد أول المدة: عمود الافتتاحي لو موجود، وإلا **رصيد بطاقة المورد** من جدول
+       الموردين (هو اللي القايمة بتعرضه). من غير كده كان الكشف يبدأ من صفر
+       والقايمة تقول 225,872 على نفس المورد في نفس اللحظة — رقمين لشخص واحد. */
+    var startVal = null;
+    if (sup) {
+      if (sup.openingKnown && sup.opening != null && isFinite(Number(sup.opening))) startVal = num(sup.opening);
+      else { var __tb = (sup.tableBalance != null ? sup.tableBalance : sup.balance); if (__tb != null && isFinite(Number(__tb))) startVal = num(__tb); }
+    }
+    var run = startVal;
     var outRows = [];
-    if (sup && sup.openingKnown) outRows.push({ opening: true, number: '', date: '', credit: null, debit: null, discount: null, balance: run, label: 'رصيد أول المدة' });
+    if (startVal != null) outRows.push({ opening: true, number: '', date: '', credit: null, debit: null, discount: null, balance: run, label: (sup && sup.openingKnown ? 'رصيد أول المدة' : 'رصيد بطاقة المورد (أول المدة)') });
     else outRows.push({ missingOpening: true, number: '', date: '', credit: null, debit: null, discount: null, balance: null, label: 'رصيد أول المدة غير موجود في النسخة' });
     rows.forEach(function (b) {
       /* مرتجع الشراء بيقلل اللي علينا: بيتعرض مدين بدل دائن. */
@@ -1508,6 +1529,20 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       run = run == null ? null : (run + credit - debit);
       outRows.push({ number: b.number || String(b.id || ''), date: b.date || '', credit: credit, debit: debit, discount: disc, balance: run });
     });
+    /* القايمة والدرج لازم يقولو نفس الرقم: رصيد بطاقة المورد من جدول الموردين هو
+       المرجع، فبنثبّت آخر رصيد في الكشف عليه ونزحلق كل السطور بنفس الفرق —
+       الحركات نفسها ما بتتغيّرش، بس الرصيد النهائي يطابق القايمة دايمًا. */
+    var __ref = sup ? (sup.tableBalance != null ? sup.tableBalance : sup.balance) : null;
+    if (sup && __ref != null && isFinite(Number(__ref)) && outRows.length) {
+      var lastRow = outRows[outRows.length - 1];
+      if (lastRow && lastRow.balance != null && isFinite(Number(lastRow.balance))) {
+        var delta = Math.round((Number(__ref) - Number(lastRow.balance)) * 100) / 100;
+        if (Math.abs(delta) > 0.005) outRows.forEach(function (r) { if (r.balance != null) r.balance = Math.round((Number(r.balance) + delta) * 100) / 100; });
+      } else if (outRows.length === 1) {
+        outRows[0].balance = Number(__ref);
+        outRows[0].label = 'رصيد بطاقة المورد (أول المدة)';
+      }
+    }
     return outRows;
   }
 
