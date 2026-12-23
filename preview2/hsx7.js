@@ -3222,10 +3222,10 @@
           try {
             var dd = D();
             try { if (dd && dd.meta && !normDate(dd.meta.day || '')) ensureDay(); } catch (e) {}
-            /* شاشات التشخيص (فحص النسخة/فحص الشاشات/فحص البيانات) ممنوع الشريط يخطفها —
-               دي كانت بتتحول للعملاء بعد 600ms فالمستخدم يشوف عنوان جديد وشاشة فاضية. */
-            var AUX_SCREENS = ['check', 'selfcheck', 'anomaly', 'vault', 'users', 'messages'];
-            if (!root.__hsxDefaultDone && dd && (dd.customers || []).length && FOCUS_KEYS.indexOf(current) < 0 && AUX_SCREENS.indexOf(current) < 0) {
+            /* الشريط يفتح «العملاء» تلقائيًا مرة واحدة بس — لما التطبيق يكون لسه على
+               شاشة الرفع/الدخول. قبل كده كان بيخطف أي شاشة مش من الستة (المندوبين،
+               المتأخرين، المديونيات، الأعمار، التقارير، فحص النسخة…) بعد 600ms. */
+            if (!root.__hsxDefaultDone && dd && (dd.customers || []).length && (!current || current === 'login')) {
               root.__hsxDefaultDone = 1; showCustomers();
             }
           } catch (e) {}
