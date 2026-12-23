@@ -41,7 +41,7 @@
       var a = null;
       try { a = acc ? acc.account(d, code) : null; } catch (e) { a = null; }
       var rows = (a && a.rows) || [];
-      var lastPay = '', lastInv = '', payCount = 0;
+      var lastPay = '', lastInv = '', payCount = 0, invCount = 0;
       rows.forEach(function (r) {
         var dt = String(r.date || '').slice(0, 10);
         if (!/^\d{4}-\d{2}-\d{2}$/.test(dt)) return;
@@ -52,13 +52,14 @@
         var isCash = /سداد/.test(st);
         var paidIn = (r.type === 'sale' && Number(r.credit) > 0);
         if (r.type === 'receipt' || isCash || paidIn) { payCount++; if (dt > lastPay) lastPay = dt; }
+        if (r.type === 'sale' && !isCash) invCount++;
         if ((r.type === 'sale' && !isCash) || r.type === 'saleback') { if (dt > lastInv) lastInv = dt; }
       });
       var bal = a ? a.closing : null;
       return {
         code: code, name: String(c.name || '').trim() || ('عميل ' + code),
         delegate: String(c.delegate == null ? '' : c.delegate).trim(),
-        bal: bal, lastPay: lastPay, lastInv: lastInv, payCount: payCount,
+        bal: bal, lastPay: lastPay, lastInv: lastInv, payCount: payCount, invCount: invCount,
         daysPay: lastPay ? daysBetween(lastPay, day) : null,
         daysInv: lastInv ? daysBetween(lastInv, day) : null
       };
@@ -74,7 +75,10 @@
     var rows = b.rows.slice();
     if (TAB === 'late') rows = rows.filter(function (r) { return r.payCount > 0 && r.daysPay != null && r.daysPay > LATE_DAYS; });
     else if (TAB === 'stopped') rows = rows.filter(function (r) { return r.lastInv && r.daysInv != null && r.daysInv > STOP_DAYS; });
-    else if (TAB === 'never') rows = rows.filter(function (r) { return r.payCount === 0; });
+    /* «ما اشتغلوش خالص» = رصيد ومفيش أي فاتورة بيع ومفيش أي دفعة (رصيد افتتاحي بس).
+       «اشتروا ومادفعوش» = عنده فاتورة بيع واحدة على الأقل ومفيش أي دفعة. */
+    else if (TAB === 'never') rows = rows.filter(function (r) { return r.invCount === 0 && r.payCount === 0; });
+    else if (TAB === 'unpaid') rows = rows.filter(function (r) { return r.invCount > 0 && r.payCount === 0; });
     else if (TAB === 'top20') rows = rows.sort(function (a, b2) { return b2.bal - a.bal; }).slice(0, 20);
     if (Q) { var q = Q.toLowerCase(); rows = rows.filter(function (r) { return (r.name + ' ' + r.code).toLowerCase().indexOf(q) >= 0; }); }
     if (TAB !== 'top20') rows.sort(function (a, b2) { return (b2.daysPay || 0) - (a.daysPay || 0); });
@@ -85,7 +89,7 @@
     return '<div class="fu-card' + (cls ? ' ' + cls : '') + '"><span>' + esc(label) + '</span><b>' + esc(val) + '</b></div>';
   }
   function chipsHtml() {
-    var t = [['late', 'متأخرين في الدفع'], ['stopped', 'وقفوا الشراء'], ['never', 'ما اشتغلوش خالص'], ['top20', 'أعلى 20 مديونية']];
+    var t = [['late', 'متأخرين في الدفع'], ['stopped', 'وقفوا الشراء'], ['never', 'ما اشتغلوش خالص'], ['unpaid', 'اشتروا ومادفعوش'], ['top20', 'أعلى 20 مديونية']];
     return '<div class="fu-chips">' + t.map(function (x) {
       return '<button type="button" class="fu-chip' + (TAB === x[0] ? ' on' : '') + '" data-fu-tab="' + x[0] + '">' + x[1] + '</button>';
     }).join('') + '</div>';
@@ -100,7 +104,7 @@
       }).join('') + '</tbody></table></div>';
   }
   function titleOf() {
-    return { late: 'متأخرين في الدفع (' + LATE_DAYS + ' يوم+)', stopped: 'وقفوا الشراء (' + STOP_DAYS + ' يوم+)', never: 'ما اشتغلوش خالص', top20: 'أعلى 20 مديونية' }[TAB];
+    return { late: 'متأخرين في الدفع (' + LATE_DAYS + ' يوم+)', stopped: 'وقفوا الشراء (' + STOP_DAYS + ' يوم+)', never: 'ما اشتغلوش خالص', unpaid: 'اشتروا ومادفعوش ولا قرش', top20: 'أعلى 20 مديونية' }[TAB];
   }
 
   /* ---------- تحليل المندوبين ---------- */
@@ -146,7 +150,19 @@
   }
   function repHtml() {
     var d = D() || {}, an = repAnalysis();
-    var keys = Object.keys(an.byRep).sort(function (a, b) { return an.byRep[b].sales - an.byRep[a].sales; });
+    /* الأكواد اللي مش في بطاقات العملاء وملهاش فواتير بتتجمع في سطر واحد
+       بدل ما تتفرج عليها كأنها مناديب. */
+    var knownCodes = {};
+    build().rows.forEach(function (r) { if (r.delegate) knownCodes[r.delegate] = 1; });
+    var unknownCodes = [];
+    var keys = Object.keys(an.byRep).sort(function (a, b) { return an.byRep[b].sales - an.byRep[a].sales; })
+      .filter(function (k) {
+        var b = an.byRep[k];
+        var code = String(b.code || '');
+        var unknown = code && code !== '__none__' && !knownCodes[code] && !b.invoices;
+        if (unknown) { unknownCodes.push(code); return false; }
+        return true;
+      });
     var rows = keys.map(function (k) {
       var b = an.byRep[k], c = an.byCustRep[k] || { customers: 0, bal: 0, stopped: 0 };
       var avg = b.invoices ? b.sales / b.invoices : 0;
@@ -168,7 +184,10 @@
     var biggest = keys.slice().sort(function (a, b) { return an.byRep[b].invoices - an.byRep[a].invoices; })[0];
     var share = biggest && an.byRep[biggest].invoices && sum ? Math.round(an.byRep[biggest].sales / sum * 100) : 0;
     var warn = share >= 80 ? '<div class="fu-warn">' + share + '٪ من المبيعات مسجلة على «' + esc(repLabel(biggest, d)) + '» — راجع إعداد المندوب الافتراضي في حساباتي. الأرقام دي مبيعات الفواتير؛ مبيعات العملاء (بند «customers.delegate») متوزعة طبيعي.</div>' : '';
-    return warn + '<div class="fu-reps">' + rows + '</div>' +
+    var unknownLine = unknownCodes.length
+      ? '<div class="fu-check" style="opacity:.8">أكواد مش معروفة في بطاقات العملاء وملهاش فواتير: ' + unknownCodes.map(esc).join(' · ') + '</div>'
+      : '';
+    return warn + '<div class="fu-reps">' + rows + '</div>' + unknownLine +
       '<div class="fu-check">مجموع مبيعات المندوبين: <b>' + money(sum) + '</b> · إجمالي المبيعات: <b>' + money(an.total) + '</b> · ' + (Math.abs(sum - an.total) < 0.01 ? 'مطابق ✓' : 'فرق ' + money(sum - an.total)) + '</div>';
   }
 
@@ -178,14 +197,16 @@
     var b = build();
     if (!b.ready) { v.innerHTML = '<div class="empty">ارفع نسخة البيانات الأول.</div>'; return; }
     var f = filtered();
-    var neverCount = b.rows.filter(function (r) { return r.payCount === 0; }).length;
+    var neverCount = b.rows.filter(function (r) { return r.invCount === 0 && r.payCount === 0; }).length;
+    var unpaidCount = b.rows.filter(function (r) { return r.invCount > 0 && r.payCount === 0; }).length;
     var lateCount = b.rows.filter(function (r) { return r.payCount > 0 && r.daysPay != null && r.daysPay > LATE_DAYS; }).length;
     v.innerHTML =
       '<div class="fu">' +
       chipsHtml() +
       '<div class="fu-search"><input id="fuQ" type="search" placeholder="بحث بالاسم" value="' + esc(Q) + '"></div>' +
       '<div class="fu-btns"><button type="button" class="chip" id="fuPrint">طباعة</button><button type="button" class="chip" id="fuXls">تصدير Excel</button><button type="button" class="chip" id="fuRefresh">تحديث البيانات</button></div>' +
-      '<div class="fu-cards">' + card(titleOf(), f.rows.length) + card('بدون أي دفعات مسجلة', neverCount) + '</div>' +
+      '<div class="fu-cards">' + (TAB === 'never' || TAB === 'unpaid' ? '' : card(titleOf(), f.rows.length)) +
+        card('ما اشتغلوش خالص', neverCount) + card('اشتروا ومادفعوش', unpaidCount) + '</div>' +
       '<div class="fu-h">' + esc(titleOf()) + ' — يوم البيانات ' + esc(f.day) + '</div>' +
       tableHtml(f.rows) +
       '<div class="fu-h">تحليل المندوبين</div>' + repHtml() +
