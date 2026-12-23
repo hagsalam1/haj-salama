@@ -1282,7 +1282,7 @@
     /* مصدر واحد للجلسة: الشريط يقرأ نفس الكائن اللي كل الشاشات بتقرأ منه. */
     var live = null;
     try { live = window.HSBI_GET_DATA ? window.HSBI_GET_DATA() : null; } catch (e) { live = null; }
-    if (live && live.meta) s = { meta: live.meta, customers: live.customers, invoices: (live.allInvoices || live.invoices || []) };
+    if (live && live.meta) s = { meta: live.meta, customers: live.customers, invoices: (live.allInvoices || live.invoices || []).concat(live.futureInvoices || []) };
     var src = String((s.meta && s.meta.source) || 'نسخة نشطة');
     var day = String((s.meta && (s.meta.day || s.meta.period_to)) || '').slice(0, 10);
     if (!day) { var m = src.match(/(\d{4}-\d{2}-\d{2})/); if (m) day = m[1]; }
