@@ -332,7 +332,7 @@
       var insights = [];
       var cs = rep.value.customers;
       if (cs) {
-        insights.push('إجمالي العملاء: ' + cs.totalCustomers + ' (عليهم: ' + cs.positiveCount + ' · لهم: ' + cs.negativeCount + ' · صفري: ' + cs.zeroCount + ').');
+        insights.push('إجمالي العملاء: ' + (cs.totalCustomers != null ? cs.totalCustomers : '—') + ' (عليهم: ' + (cs.positiveCount != null ? cs.positiveCount : '—') + ' · لهم: ' + (cs.negativeCount != null ? cs.negativeCount : '—') + ' · صفري: ' + (cs.zeroCount != null ? cs.zeroCount : '—') + ').');
         if (cs.unknownCount > 0) insights.push('تحذير: ' + cs.unknownCount + ' عميل رصيدهم غير متاح لعدم اكتمال بياناتهم.');
       }
       var ss = rep.value.suppliers;
