@@ -8,7 +8,9 @@
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
   function D() { return (root.HSBI_GET_DATA && root.HSBI_GET_DATA()) || null; }
-  function ext() { var d = D(); return (d && d.ext) || {}; }
+  /* الجداول الإضافية (بطاقة الأصناف/التعبئة/سطور الفواتير) بتيجي من ext؛ لو النسخة
+     متحمّلة من غيرها بنقراها من الخام نفسه بدل ما الشاشة تفضل فاضية. */
+  function ext() { var d = D(); return (d && (d.ext || (d._raw && d._raw.ext))) || (root.HSBI_LAST_RAW && root.HSBI_LAST_RAW.ext) || {}; }
   function num(v) { if (v === null || v === undefined || v === '') return null; var n = Number(v); return isFinite(n) ? n : null; }
   /* نفس منسّق المنصة (HSBI_FMT_MONEY) — كان فيه تعريف محلي بيعرض 3,196,045.5
      بدل 3,196,045.50، فكان الرقم الواحد بيظهر بشكلين على شاشتين. */
@@ -233,12 +235,21 @@
     var rows = supplierRows();
     var q = supQ.trim();
     var shown = rows.filter(function (s) { return !q || matchQ(q, [s.name, s.code]); }).slice(0, 60);
-    var due = rows.reduce(function (a, s) { var b = num(s.balance); return a + (b === null ? 0 : b); }, 0);
+    var due = rows.reduce(function (a, s) { var b = supBal(s); return a + (b === null ? 0 : b); }, 0);
     var unknown = rows.filter(function (s) { return num(s.balance) === null; }).length;
     var noOpen = rows.filter(function (s) { return s.noOpening; }).length;
-    v.innerHTML =
-      '<div class="hero-stat"><div class="hero-label">إجمالي مستحق للموردين</div>' +
-      '<div class="hero-value">' + money(due) + (unknown ? ' · جزئي' : '') + '</div>' +
+    var supPurch = rows.reduce(function (a, x) { return a + (num(x.purchases) || 0); }, 0);
+    v.innerHTML = periodBar(PERIOD.to
+      ? ('أرصدة الموردين «رصيد حتى ' + esc(PERIOD.to) + '» = رصيد أول المدة + المشتريات − المدفوع − المرتجعات حتى التاريخ ده.')
+      : ('الأرصدة الحالية حتى آخر يوم في النسخة (' + esc(refDay()) + ').')) +
+      kpiRow([
+        { label: PERIOD.to ? ('مستحق للموردين حتى ' + PERIOD.to) : 'إجمالي مستحق للموردين', value: money(due) + (unknown ? ' · جزئي' : ''), cls: 'kpi-v-big' },
+        { label: 'موردين', value: String(rows.length) },
+        { label: 'عليهم رصيد', value: String(rows.filter(function (x) { return num(supBal(x)) > 0; }).length) },
+        { label: 'بدون رصيد أول المدة', value: String(noOpen) }
+      ]) +
+      '<div class="hero-stat" style="display:none">' +
+      '<div class="hero-value">' + money(due) + '</div>' +
       ((function(){
         var fromCard = rows.filter(function (x) { return x.assumedFromCard; }).length;
         var zero = rows.filter(function (x) { return x.noOpening && !x.assumedFromCard; }).length;
@@ -251,19 +262,15 @@
         return bits.length ? '<div class="hero-sub"><span>' + bits.join(' · ') + '</span></div>' : '';
       })()) +
       (function () {
-        var tot = rows.reduce(function (a, x) { return a + (num(x.purchases) || 0); }, 0);
+        var tot = supPurch;
         return tot > 0 ? ('<div class="hero-sub"><span>إجمالي المشتريات (كل الموردين)</span><b>' + money(tot) +
           ' <span class="tag tag-warn">قيد المراجعة</span></b></div>' +
           '<div class="hint" style="white-space:normal;margin:4px 0 8px">رقم إجمالي المشتريات مش متحقق (المشتريات 92.29 مليون مقابل مبيعات 35.18 مليون). الرصيد لكل مورد تحت زي ما هو — الوسم على الإجمالي بس.</div>') : '';
       })() +
-      '<div class="hero-row">' +
-        '<div class="hero-sub"><span>موردين</span><b>' + rows.length + '</b></div>' +
-        '<div class="hero-sub"><span>عليهم رصيد</span><b>' + rows.filter(function (s) { return num(s.balance) > 0; }).length + '</b></div>' +
-        '<div class="hero-sub"><span>بدون رصيد أول المدة</span><b>' + noOpen + '</b></div>' +
-      '</div></div>' +
+      '</div>' +
       '<div class="search"><input type="search" id="hsxSupQ" value="' + esc(supQ) + '" placeholder="ابحث باسم المورد أو الكود..." autocomplete="off"><\/div>' +
       (shown.length ? '<div class="list">' + shown.map(function (s) {
-        var b = num(s.balance);
+        var b = supBal(s);
         var tag = s.noOpening ? '<span class="tag tag-warn">بدون أول المدة</span>' : (b > 0 ? '<span class="tag tag-bad">عليه</span>' : (b < 0 ? '<span class="tag tag-ok">ليه</span>' : '<span class="tag tag-mute">مسدد</span>'));
         return '<button type="button" class="item-row" data-hsx-sup="' + esc(s.code) + '">' +
           '<div class="item-main"><div class="item-title">' + esc(s.name) + ' ' + tag + '</div>' +
@@ -272,6 +279,7 @@
         '</button>';
       }).join('') + '</div>' : '<div class="empty">' + (rows.length ? 'لا يوجد مورد مطابق للبحث.' : 'لا توجد بيانات موردين في النسخة النشطة.') + '</div>');
 
+    wirePeriod(v, renderSuppliers);
     var qi = $('hsxSupQ');
     if (qi) qi.oninput = deb(function () { supQ = qi.value; writeState({ supQ: supQ }); renderSuppliers(); var n = $('hsxSupQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250);
     Array.prototype.forEach.call(v.querySelectorAll('[data-hsx-sup]'), function (b) {
@@ -734,8 +742,214 @@
     });
     return { card: card, sale: out.sale, buy: out.buy };
   }
-  var priceQ2 = '';
+  /* ===================== قائمة الأسعار — تصميم المالك المرجعي =====================
+     الرأس الكحلي بالشعار والاسم والوصف، شريحة الشهر بالأحمر، خط أحمر رفيع،
+     جدول بأقسام (أجبان · لحوم ودواجن · زبدة · بطاطس وخضروات · صلصات · مخبوزات · أخرى)،
+     الأسعار بالأحمر العريض، صفوف مخططة، والذيل الكحلي. ونفس التخطيط في الطباعة A4. */
+  var PRICE_SECTIONS = [
+    { id: 'butter', name: 'زبدة', kw: ['زبدة', 'زبده', 'سمن', 'سمنه'] },
+    { id: 'cheese', name: 'أجبان', kw: ['جبن', 'جبنه', 'جبنة', 'فيروز', 'موتزاريلا', 'موزاريلا', 'موزريلا', 'شيدر', 'رومي', 'رومى', 'قريش', 'براميلي', 'دمياطي', 'كيري', 'بري', 'مثلثات', 'كاسات', 'جودة', 'فيتا', 'حلوم', 'هاي تشيز', 'هاى تشيز', 'شيز', 'تشيز', 'بارميزان'] },
+    { id: 'meat', name: 'لحوم ودواجن ومصنعاتها', kw: ['لحم', 'لحوم', 'كفتة', 'كفته', 'برجر', 'سجق', 'بانية', 'بانيه', 'لانشون', 'لنشو', 'بسطرمة', 'بسطرمه', 'حواوشي', 'حواوشى', 'فراخ', 'دجاج', 'كبدة', 'كبده', 'كبد', 'مفروم', 'استربس', 'ستربس', 'ستريبس', 'شيش', 'كباب', 'نقانق', 'سوسيس', 'هوت دوج', 'تركي', 'تركى', 'بيف', 'روستو', 'سلامي', 'فخدة', 'فخده', 'فليه', 'فيليه', 'فيلية', 'كلاوى', 'ورك', 'فرانك', 'فرنك', 'كولاطة', 'ديك رومي', 'سمان', 'حمام', 'جناح', 'دبوس', 'قلب', 'مصنع'] },
+    { id: 'veg', name: 'بطاطس وخضروات', kw: ['بطاطس', 'بطاطا', 'بسلة', 'بسله', 'بازلاء', 'بامية', 'باميه', 'خضار', 'خضروات', 'ملوخية', 'ملوخيه', 'فاصوليا', 'سبانخ', 'ذرة', 'ذره', 'كوسة', 'كوسه', 'جزر', 'بصل', 'ثوم', 'فلفل', 'شبت', 'بقدونس', 'قرنبيط', 'بروكلي', 'طماطم', 'عصير', 'ليمون', 'ورق عنب', 'محشي'] },
+    { id: 'sauce', name: 'صلصات', kw: ['كاتشب', 'مايونيز', 'صوص', 'صلصة', 'صلصه', 'مستردة', 'مسترده', 'مسطردا', 'ماسترد', 'باربكيو', 'صويا', 'خل', 'طحينة', 'طحينه', 'شطة', 'شطه', 'دريسنج', 'مخلل', 'حار'] },
+    { id: 'bakery', name: 'مخبوزات', kw: ['جلاش', 'سمبوسة', 'سمبوسه', 'عجينة', 'عجينه', 'فطير', 'كنافة', 'كنافه', 'بقلاوة', 'رقاق', 'خبز', 'توست', 'بيتزا', 'بتزه', 'ميلفيه', 'كرواسون', 'بسكويت', 'كيك', 'قطايف', 'عيش', 'كريب', 'بوري', 'بورى', 'بسبوسة'] }
+  ];
+  /* صفوف مش أصناف: أسماء كلها أرقام/رموز، أو صفوف محاسبية داخل جدول الأصناف
+     (فرق حساب · تسوية · رسوم تحويل). بتتستبعد من قائمة تُعرض على العملاء وبتتعدّ. */
+  var PL_NOT_ITEM = ['فرق حساب', 'تسوية فرق', 'رسوم تحويل', 'قديم', 'بضاعة', 'مصاريف', 'خصم', 'رصيد'];
+  function plIsProduct(name) {
+    var t = String(name == null ? '' : name);
+    if (!/[\u0621-\u064A]/.test(t)) return false;
+    var n = arNorm(t);
+    for (var i = 0; i < PL_NOT_ITEM.length; i++) if (n.indexOf(arNorm(PL_NOT_ITEM[i])) !== -1) return false;
+    return true;
+  }
+  var AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+  function monthLabel(iso) {
+    var s = normDate(iso || '');
+    var m = s.match(/^(\d{4})-(\d{2})/);
+    if (!m) return AR_MONTHS[new Date().getMonth()] + ' ' + new Date().getFullYear();
+    return AR_MONTHS[Number(m[2]) - 1] + ' ' + m[1];
+  }
+  function arNorm(t) {
+    return String(t == null ? '' : t).replace(/[\u064B-\u065F\u0670]/g, '').replace(/\u0640/g, '')
+      .replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim().toLowerCase();
+  }
+  function priceSectionOf(name) {
+    var n = arNorm(name);
+    for (var i = 0; i < PRICE_SECTIONS.length; i++) {
+      var sec = PRICE_SECTIONS[i];
+      for (var j = 0; j < sec.kw.length; j++) {
+        if (n.indexOf(arNorm(sec.kw[j])) !== -1) return sec;
+      }
+    }
+    return { id: 'other', name: 'أخرى', kw: [] };
+  }
+  function packInfo(code) {
+    var e = ext(), arr = Array.isArray(e.item_packing) ? e.item_packing : [];
+    for (var i = 0; i < arr.length; i++) {
+      if (arr[i] && String(arr[i].code) === String(code)) {
+        return { pack: Number(arr[i].pack_factor) > 0 ? Number(arr[i].pack_factor) : null, unit1: String(arr[i].unit1 || '').trim(), unit2: String(arr[i].unit2 || '').trim() };
+      }
+    }
+    return null;
+  }
+  /* صفوف القائمة: سعر الوحدة = متوسط سعر البيع من السطور السليمة، وإلا سعر البطاقة.
+     سعر الكرتونة = سعر الوحدة × عدد الوحدات في الكرتونة. أي رقم ناقص «—». */
+  var plExcluded = 0;
+  function priceListRows() {
+    var a = priceAudit();
+    var out = [];
+    plExcluded = 0;
+    Object.keys(a.card).forEach(function (k) {
+      var c = a.card[k];
+      if (!plIsProduct(c.name)) { plExcluded++; return; }
+      var avg = a.sale.avg[k];
+      var unitPrice = (avg && avg.value) ? Math.round(avg.value * 100) / 100 : (c.sell != null ? Math.round(c.sell * 100) / 100 : null);
+      var pk = packInfo(k);
+      var packQty = (pk && pk.pack) ? pk.pack : (c.pack || null);
+      var cartonUnit = (pk && pk.unit2) ? pk.unit2 : 'كرتونة';
+      var cartonPrice = (unitPrice != null && packQty) ? Math.round(unitPrice * packQty * 100) / 100 : ((c.sellCarton != null && c.sellCarton > 0) ? Math.round(c.sellCarton * 100) / 100 : null);
+      var sec = priceSectionOf(c.name);
+      out.push({
+        code: c.code, name: c.name, unit: c.unit1 || (pk && pk.unit1) || '', unitPrice: unitPrice,
+        packQty: packQty, cartonUnit: cartonUnit, cartonPrice: cartonPrice, section: sec,
+        fromLines: !!(avg && avg.value), lines: avg ? avg.lines : 0
+      });
+    });
+    out.sort(function (x, y) { return String(x.name).localeCompare(String(y.name), 'ar'); });
+    return out;
+  }
+  function plMoney(v) { return (v == null || !isFinite(v)) ? '—' : (Math.round(v * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 }); }
+  function priceListHtml(opts) {
+    opts = opts || {};
+    var rows = opts.rows || priceListRows();
+    var month = monthLabel(opts.monthIso || PERIOD.to || refDay());
+    var order = PRICE_SECTIONS.concat([{ id: 'other', name: 'أخرى' }]);
+    var groups = {};
+    rows.forEach(function (r) { (groups[r.section.id] || (groups[r.section.id] = [])).push(r); });
+    var body = '';
+    order.forEach(function (sec) {
+      var list = groups[sec.id];
+      if (!list || !list.length) return;
+      body += '<tr class="pl-sec"><td colspan="5">' + esc(sec.name) + '</td></tr>';
+      list.forEach(function (r) {
+        var carton = r.packQty ? (r.packQty + ' ' + (r.cartonUnit || '')) : '—';
+        body += '<tr>' +
+          '<td class="pl-name">' + esc(r.name) + '</td>' +
+          '<td class="pl-unit">' + esc(r.unit || '—') + '</td>' +
+          '<td class="pl-price">' + plMoney(r.unitPrice) + '</td>' +
+          '<td class="pl-unit">' + esc(carton) + '</td>' +
+          '<td class="pl-price">' + plMoney(r.cartonPrice) + '</td>' +
+          '</tr>';
+      });
+    });
+    if (!body) body = '<tr><td colspan="5" class="pl-empty">مفيش أصناف بأسعار في النسخة الحالية.</td></tr>';
+    return '<div class="pl-sheet">' +
+      '<div class="pl-head">' +
+        '<div class="pl-brand"><span class="pl-logo"><img src="' + logoUrl() + '" alt=""></span>' +
+          '<div class="pl-brand-t"><b>الحاج سلامة</b><span>للمجمدات</span><i>جودة .. ثقة .. أسعار مناسبة</i></div></div>' +
+        '<div class="pl-title"><h2>قائمة أسعار العملاء</h2><span class="pl-pill">' + esc(month) + '</span></div>' +
+      '</div>' +
+      '<div class="pl-redline"></div>' +
+      '<table class="pl-tbl"><thead><tr><th>الصنف</th><th>الوحدة</th><th>سعر الوحدة</th><th>الكرتونة</th><th>سعر الكرتونة</th></tr></thead>' +
+      '<tbody>' + body + '</tbody></table>' +
+      '<div class="pl-foot"><span>الحاج سلامة للمجمدات</span><span>الأسعار بالجنيه المصري — ' + esc(month) + ' · الأسعار قابلة للتغيير حسب السوق</span></div>' +
+      '</div>';
+  }
+  function priceListPrint() {
+    var html = priceListHtml({});
+    var w = window.open('', '_blank');
+    if (!w) { alert('المتصفح منع فتح نافذة الطباعة. اسمح بالنوافذ المنبثقة وجرب تاني.'); return; }
+    var css = '<style>' +
+      '@page{size:A4;margin:10mm}' +
+      'body{margin:0;font-family:Cairo,"Segoe UI",Tahoma,Arial,sans-serif;background:#fff;color:#111}' +
+      '.pl-sheet{border:1px solid #d7dee8;border-radius:6px;overflow:hidden}' +
+      '.pl-head{background:#16324f;color:#fff;display:flex;justify-content:space-between;align-items:center;padding:10px 14px;gap:12px}' +
+      '.pl-brand{display:flex;align-items:center;gap:10px}.pl-logo{background:#fff;border-radius:6px;padding:3px;display:inline-flex}' +
+      '.pl-logo img{width:54px;height:auto;display:block}' +
+      '.pl-brand-t b{display:block;font-size:22px;line-height:1.1}.pl-brand-t span{display:block;font-size:12px;opacity:.9}.pl-brand-t i{display:block;font-size:9.5px;font-style:normal;opacity:.75;margin-top:2px}' +
+      '.pl-title{text-align:left}.pl-title h2{margin:0 0 6px;font-size:16px;font-weight:800}' +
+      '.pl-pill{display:inline-block;background:#c62828;color:#fff;border-radius:999px;padding:3px 12px;font-size:11px;font-weight:700}' +
+      '.pl-redline{height:4px;background:#c62828}' +
+      'table{width:100%;border-collapse:collapse;font-size:10.5px}' +
+      'thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}' +
+      'thead th{background:#16324f;color:#fff;padding:6px 8px;text-align:right;font-weight:800;font-size:11px}' +
+      'tbody td{padding:4px 8px;border-bottom:1px solid #e3e9f1;text-align:right}' +
+      'tbody tr:nth-child(even) td{background:#f4f8fd}' +
+      'tr.pl-sec td{background:#dce9f7 !important;color:#16324f;font-weight:800;font-size:11.5px;border-bottom:1px solid #b9cde4}' +
+      'td.pl-price{color:#c62828;font-weight:800}td.pl-unit{color:#334155}' +
+      '.pl-foot{background:#16324f;color:#fff;display:flex;justify-content:space-between;padding:8px 14px;font-size:9.5px;margin-top:6px}' +
+      '.pl-empty{text-align:center;padding:16px;color:#64748b}' +
+      '</style>';
+    w.document.open();
+    w.document.write('<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>قائمة أسعار العملاء</title>' + css + '</head><body>' + html + '</body></html>');
+    w.document.close();
+    setTimeout(function () { try { w.focus(); w.print(); } catch (e) { } }, 400);
+  }
+  var plSection = 'all', plQ = '';
   function renderPrices() {
+    var v = ensureView('view-prices-x');
+    var rows = priceListRows();
+    var withPrice = rows.filter(function (r) { return r.unitPrice != null; }).length;
+    var q = arNorm(plQ);
+    var shown = rows.filter(function (r) {
+      if (plSection !== 'all' && r.section.id !== plSection) return false;
+      return !q || arNorm(r.name).indexOf(q) !== -1 || String(r.code) === String(plQ).trim();
+    });
+    var counts = {};
+    rows.forEach(function (r) { counts[r.section.id] = (counts[r.section.id] || 0) + 1; });
+    var chips = '<button type="button" class="chip' + (plSection === 'all' ? ' active' : '') + '" data-pl-sec="all">الكل (' + rows.length + ')</button>' +
+      PRICE_SECTIONS.concat([{ id: 'other', name: 'أخرى' }]).filter(function (s) { return counts[s.id]; }).map(function (s) {
+        return '<button type="button" class="chip' + (plSection === s.id ? ' active' : '') + '" data-pl-sec="' + s.id + '">' + esc(s.name) + ' (' + counts[s.id] + ')</button>';
+      }).join('');
+    v.innerHTML = toolbar('قائمة الأسعار', 'قائمة أسعار العملاء · ' + monthLabel(PERIOD.to || refDay()) + ' · ' + periodTitle()) +
+      kpiRow([
+        { label: 'أصناف في القائمة', value: String(rows.length), cls: 'kpi-v-big' },
+        { label: 'ليها سعر بيع', value: String(withPrice), sub: rows.length ? (Math.round((withPrice / rows.length) * 100) + '% من الأصناف') : '' },
+        { label: 'أقسام', value: String(Object.keys(counts).length) },
+        { label: 'الشهر', value: esc(monthLabel(PERIOD.to || refDay())) }
+      ]) +
+      '<div class="chips" style="margin-bottom:8px">' +
+        '<button type="button" class="chip" id="plPrint">طباعة / PDF</button>' +
+        '<button type="button" class="chip" id="plAudit">تدقيق الأسعار</button>' +
+        '<button type="button" class="chip" id="plCsv">تصدير CSV</button>' +
+      '</div>' +
+      '<div class="search"><input type="search" id="plQ" value="' + esc(plQ) + '" placeholder="ابحث باسم الصنف..." autocomplete="off"><\/div>' +
+      '<div class="chips" style="margin:8px 0">' + chips + '</div>' +
+      priceListHtml({ rows: shown }) +
+      '<div class="hint" style="white-space:normal;margin-top:8px">سعر الوحدة = متوسط سعر البيع من سطور الفواتير السليمة، وإلا سعر بطاقة الصنف · سعر الكرتونة = سعر الوحدة × عدد الوحدات في الكرتونة · «—» معناها إن الرقم مش موجود في النسخة، مش صفر.' +
+      (plExcluded ? (' · ' + plExcluded + ' صف مستبعد من القائمة لأنه مش صنف (أسماء أرقام أو صفوف حسابية زي «تسوية فرق»).') : '') + '</div>';
+    var qi = $('plQ');
+    if (qi) qi.oninput = deb(function () { plQ = qi.value; renderPrices(); var n = $('plQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250);
+    Array.prototype.forEach.call(v.querySelectorAll('[data-pl-sec]'), function (b) {
+      b.onclick = function () { plSection = b.dataset.plSec; renderPrices(); };
+    });
+    var pb = v.querySelector('#plPrint'); if (pb) pb.onclick = priceListPrint;
+    var ab = v.querySelector('#plAudit'); if (ab) ab.onclick = function () { showPricesAudit(); };
+    var cb = v.querySelector('#plCsv'); if (cb) cb.onclick = function () {
+      var lines = [['الصنف', 'الوحدة', 'سعر الوحدة', 'الكرتونة', 'سعر الكرتونة', 'القسم'].join(',')];
+      shown.forEach(function (r) {
+        lines.push([r.name, r.unit, r.unitPrice == null ? '' : r.unitPrice, r.packQty ? (r.packQty + ' ' + r.cartonUnit) : '', r.cartonPrice == null ? '' : r.cartonPrice, r.section.name]
+          .map(function (x) { return '"' + String(x == null ? '' : x).replace(/"/g, '""') + '"'; }).join(','));
+      });
+      var blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+      var a2 = document.createElement('a');
+      a2.href = URL.createObjectURL(blob);
+      a2.download = 'قائمة-الأسعار-' + (PERIOD.to || refDay()) + '.csv';
+      document.body.appendChild(a2); a2.click();
+      setTimeout(function () { try { URL.revokeObjectURL(a2.href); a2.remove(); } catch (e) { } }, 800);
+      toast('اتنزّل ملف CSV');
+    };
+    wirePeriod(v, renderPrices);
+    wireToolbar(v, 'قائمة الأسعار', 'قائمة أسعار العملاء · ' + monthLabel(PERIOD.to || refDay()) + ' · ' + rows.length + ' صنف');
+    current = 'prices';
+    activate('view-prices-x', 'قائمة الأسعار', 'قائمة أسعار العملاء · ' + monthLabel(PERIOD.to || refDay()));
+    reapply();
+  }
+  function showPricesAudit() { priceAuditView(); }
+  var priceQ2 = '';
+  function priceAuditView() {
     var v = ensureView('view-prices-x');
     var a = priceAudit();
     var codes = Object.keys(a.card).sort(function (x, y) { return x.localeCompare(y, 'en', { numeric: true }); });
@@ -755,6 +969,7 @@
     var noSale = rows.filter(function (r) { return !r.avgSale; }).length;
     var suspTotal = rows.reduce(function (n, r) { return n + r.suspect; }, 0);
     v.innerHTML =
+      '<div class="chips" style="margin-bottom:8px"><button type="button" class="chip" id="plBack">رجوع لقائمة الأسعار</button></div>' +
       '<div class="strip">' +
         '<div class="strip-item"><span>أصناف</span><b>' + rows.length + '</b></div>' +
         '<div class="strip-item"><span>ليها متوسط بيع</span><b>' + withSale + '</b></div>' +
@@ -786,10 +1001,11 @@
             (r.buy ? ('آخر شراء: ' + money(r.buy.price) + ' · ' + esc(r.buy.date || NA) + ' · ' + esc(r.buy.party || NA) + ' · فاتورة ' + esc(r.buy.number || NA) + ' · ' + esc(r.buy.unit || '')) : 'مفيش سطر شراء سليم لهذا الصنف') +
           '</div></div>';
       }).join('') + '</div>' : '<div class="empty">' + (rows.length ? 'لا يوجد صنف مطابق للبحث.' : 'بطاقة الأصناف غير موجودة في النسخة النشطة.') + '</div>');
+    var bk = v.querySelector('#plBack'); if (bk) bk.onclick = function () { renderPrices(); };
     var qi = $('hsxPriceQ');
-    if (qi) qi.oninput = deb(function () { priceQ2 = qi.value; renderPrices(); var n = $('hsxPriceQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250);
+    if (qi) qi.oninput = deb(function () { priceQ2 = qi.value; priceAuditView(); var n = $('hsxPriceQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250);
     current = 'prices';
-    activate('view-prices-x', 'قوائم الأسعار', 'بطاقة الصنف + آخر سعر بيع وشراء فعلي');
+    activate('view-prices-x', 'تدقيق الأسعار', 'بطاقة الصنف + آخر سعر بيع وشراء فعلي');
     reapply();
   }
   function renderPricesLegacy() {
@@ -1864,7 +2080,7 @@
       '@page{size:A4;margin:12mm}' +
       '</style></head><body>' +
       '<div class="hs-print-head"><div><h1>' + esc(companyName()) + '</h1><div class="m">' + esc(title) + '</div></div>' +
-      '<div class="m">' + esc(new Date().toLocaleString('ar-EG')) + '</div></div>' +
+      '<div class="m">الفترة: ' + esc(periodTitle()) + '<br>' + esc(new Date().toLocaleString('ar-EG')) + '</div></div>' +
       '<pre>' + esc(body) + '</pre>' +
       '</body></html>');
     w.document.close();
@@ -1873,7 +2089,7 @@
   function shareWhatsApp() {
     var body = currentViewText();
     if (!body) return;
-    var head = companyName() + '\n' + (document.title || '') + '\n\n';
+    var head = companyName() + '\n' + (document.title || '') + '\nالفترة: ' + periodTitle() + '\n\n';
     var text = (head + body).slice(0, 3500);
     var url = 'https://wa.me/?text=' + encodeURIComponent(text);
     window.open(url, '_blank');
@@ -1909,7 +2125,7 @@
 
   function init() {
     /* كل خطوة معزولة: لو واحدة فشلت (ودي كانت بتوقف التنقل كله) الباقي بيكمل. */
-    [installActions, installEnvBadge, pullShared, installErrorLog, ensureBack, watchMore, headerUploadButton, installDrill].forEach(function (fn) {
+    [periodLoad, installActions, installEnvBadge, pullShared, installErrorLog, ensureBack, watchMore, headerUploadButton, installDrill].forEach(function (fn) {
       try { fn(); } catch (e) { try { logStep('init: ' + ((fn && fn.name) || 'step') + ' فشل — ' + (e && e.message || e), false); } catch (x) {} }
     });
     window.addEventListener('scroll', function () { if (current) saveScroll(); }, { passive: true });
@@ -2238,7 +2454,7 @@
     var v = ensureView('view-customers-x');
     var d = D() || {}, cs = (d && d.customers) || [];
     var rows = cs.map(function (c) {
-      var b = num(c.balance_current != null ? c.balance_current : c.balance);
+      var b = custBal(c);
       return { code: String(c.code == null ? '' : c.code), name: String(c.name || '').trim() || ('كود ' + c.code), balance: b, delegate: String(c.delegate || '').trim(), mobile: String(c.mobile || c.phone || '').trim() };
     });
     var q = custQ.trim();
@@ -2246,15 +2462,16 @@
     var tot = rows.reduce(function (a, r) { return a + (r.balance === null ? 0 : r.balance); }, 0);
     var unknown = rows.filter(function (r) { return r.balance === null; }).length;
     var owing = rows.filter(function (r) { return r.balance !== null && r.balance > 0; }).length;
-    v.innerHTML =
-      '<div class="hero-stat"><div class="hero-label">إجمالي مديونية العملاء</div>' +
-      '<div class="hero-value">' + money(tot) + (unknown ? ' · جزئي' : '') + '</div>' +
-      '<div class="hero-row">' +
-        '<div class="hero-sub"><span>عملاء</span><b>' + rows.length + '</b></div>' +
-        '<div class="hero-sub"><span>عليهم رصيد</span><b>' + owing + '</b></div>' +
-        (unknown ? '<div class="hero-sub"><span>رصيد غير متاح</span><b>' + unknown + '</b></div>' : '') +
-      '</div>' +
-      '<div class="hint" style="white-space:normal;margin-top:6px">الرصيد = رصيد أول المدة + المبيعات − المدفوعات − المرتجعات. اضغط أي عميل يفتح كشف الحساب كامل.</div></div>' +
+    v.innerHTML = periodBar(PERIOD.to
+      ? ('الأرصدة «رصيد حتى ' + esc(PERIOD.to) + '» محسوبة من الحركة: رصيد أول المدة + كل حركة قبله.')
+      : ('الأرصدة الحالية حتى آخر يوم في النسخة (' + esc(refDay()) + ').')) +
+      kpiRow([
+        { label: PERIOD.to ? ('مديونية العملاء حتى ' + PERIOD.to) : 'إجمالي مديونية العملاء', value: money(tot) + (unknown ? ' · جزئي' : ''), cls: 'kpi-v-big' },
+        { label: 'عملاء', value: String(rows.length) },
+        { label: 'عليهم رصيد', value: String(owing) },
+        { label: 'متوسط المديونية', value: rows.length ? money(Math.round((tot / rows.length) * 100) / 100) : NA }
+      ]) +
+      '<div class="hint" style="white-space:normal;margin:6px 0">الرصيد = رصيد أول المدة + المبيعات − المدفوعات − المرتجعات. اضغط أي عميل يفتح كشف الحساب كامل.</div>' +
       '<div class="search"><input type="search" id="hsxCustQ" value="' + esc(custQ) + '" placeholder="ابحث بالاسم أو الكود أو الموبايل..." autocomplete="off"><\/div>' +
       (shown.length ? '<div class="list">' + shown.map(function (r) {
         return '<button type="button" class="item-row" data-hsx-cust="' + esc(r.code) + '">' +
@@ -2262,13 +2479,14 @@
           '<div class="item-sub">كود ' + esc(r.code) + (r.mobile ? (' · ' + esc(r.mobile)) : '') + '</div></div>' +
           '<div class="item-val ' + (r.balance > 0 ? 'c-bad' : '') + '">' + money(r.balance) + '<small>الرصيد</small></div></div>';
       }).join('') + '</div>' : '<div class="empty">' + (rows.length ? 'لا يوجد عميل مطابق للبحث.' : 'ارفع نسخة .bak الأول عشان تظهر العملاء.') + '</div>');
+    wirePeriod(v, renderCustomers);
     var qi = $('hsxCustQ');
     if (qi) qi.oninput = deb(function () { custQ = qi.value; renderCustomers(); var n = $('hsxCustQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250);
     Array.prototype.forEach.call(v.querySelectorAll('[data-hsx-cust]'), function (b) {
       b.onclick = function () { openParty('customer', b.dataset.hsxCust); };
     });
     current = 'customers';
-    activate('view-customers-x', 'العملاء', 'الرصيد الحالي وكشف الحساب');
+    activate('view-customers-x', 'العملاء', (PERIOD.to ? ('رصيد حتى ' + PERIOD.to) : 'الرصيد الحالي') + ' وكشف الحساب');
     reapply();
   }
   function showCustomers() { renderCustomers(); }
@@ -2419,11 +2637,12 @@
   }
   function renderReps() {
     var v = ensureView('view-reps-x');
-    var rows = repTable();
+    var rows = repTable(PERIOD.from, PERIOD.to);
     var named = rows.filter(function (o) { return o.name !== 'بدون مندوب'; });
     var withInv = named.filter(function (o) { return o.invoices > 0; }).length;
     var zero = named.filter(function (o) { return o.invoices === 0; }).length;
     var tot = rows.reduce(function (a, o) { a.sales += o.sales; a.paid += o.paid; a.customers += o.customers; a.invoices += o.invoices; a.balance += o.balance; return a; }, { sales: 0, paid: 0, customers: 0, invoices: 0, balance: 0 });
+    var kpiSales = Math.round(tot.sales * 100) / 100, kpiPaid = Math.round(tot.paid * 100) / 100, kpiRem = Math.round((tot.sales - tot.paid) * 100) / 100;
     /* مطابقة: مجموع مبيعات المناديب لازم يساوي إجمالي مبيعات البيع في الملف */
     var saleAll = invoices().filter(function (x) { return x && x.kind === 'sale'; }).reduce(function (a, x) { return a + (Number(x.total) || 0); }, 0);
     var diff = Math.round((tot.sales - saleAll) * 100) / 100;
@@ -2442,15 +2661,14 @@
           '<div><span>نسبة التحصيل</span><b>' + (noSales ? 'مفيش مبيعات' : (o.rate == null ? NA : Math.round(o.rate * 10) / 10 + '%')) + '</b></div>' +
         '</div></div>';
     }).join('');
-    v.innerHTML = toolbar('تحليل المندوبين', 'كل مندوب في الملف: مبيعات وتحصيل وفواتير وعملاء ومتوسط ونسبة') +
-      '<div class="hsx-kpi-grid">' +
-        '<div class="hsx-kpi"><span>مندوبين في الملف</span><b>' + named.length + '</b></div>' +
-        '<div class="hsx-kpi"><span>لهم فواتير</span><b>' + withInv + '</b></div>' +
-        '<div class="hsx-kpi"><span>من غير فواتير</span><b>' + zero + '</b></div>' +
-        '<div class="hsx-kpi"><span>إجمالي المبيعات</span><b>' + money(tot.sales) + '</b></div>' +
-        '<div class="hsx-kpi"><span>محصّل</span><b class="c-ok">' + money(tot.paid) + '</b></div>' +
-        '<div class="hsx-kpi"><span>متبقي</span><b class="c-bad">' + money(Math.round((tot.sales - tot.paid) * 100) / 100) + '</b></div>' +
-      '</div>' +
+    v.innerHTML = toolbar('تحليل المندوبين', 'كل مندوب في الملف: مبيعات وتحصيل وفواتير وعملاء ومتوسط ونسبة · ' + periodTitle()) +
+      periodBar('المبيعات والتحصيل والفواتير محسوبة على حركات الفترة المختارة (' + esc(periodTitle()) + ').') +
+      kpiRow([
+        { label: 'إجمالي المبيعات', value: money(kpiSales), cls: 'kpi-v-big', sub: esc(periodTitle()) },
+        { label: 'محصّل', value: money(kpiPaid), cls: 'c-ok', sub: kpiSales ? (Math.round((kpiPaid / kpiSales) * 1000) / 10 + '% نسبة التحصيل') : 'مفيش مبيعات' },
+        { label: 'متبقي', value: money(kpiRem), cls: 'c-bad' },
+        { label: 'مندوبين', value: String(named.length), sub: withInv + ' لهم فواتير · ' + zero + ' من غير فواتير' }
+      ]) +
       '<div class="hsx-card"><div class="hsx-card-h"><span>مطابقة الإجمالي</span>' +
         '<b class="hsx-num">' + (Math.abs(diff) < 0.005 ? 'مطابق' : 'فرق ' + money(diff)) + '</b></div>' +
         '<div class="hsx-kpis"><div><span>إجمالي مبيعات البيع في الملف</span><b>' + money(saleAll) + '</b></div>' +
@@ -2467,18 +2685,19 @@
       ] },
       options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: '#94a3b8' } } }, scales: { x: { ticks: { color: '#94a3b8' } }, y: { ticks: { color: '#94a3b8' } } } }
     });
+    wirePeriod(v, renderReps);
     wireToolbar(v, 'تحليل المندوبين', named.length + ' مندوب · إجمالي المبيعات ' + money(tot.sales) + ' · محصّل ' + money(tot.paid) + ' · متبقي ' + money(Math.round((tot.sales - tot.paid) * 100) / 100));
     current = 'reps';
     activate('view-reps-x', 'تحليل المندوبين', 'كل مندوب: مبيعات وتحصيل وفواتير وعملاء');
     reapply();
   }
   function lateRows(minDays) {
-    var d = D() || {}, last = partyLastPay(), ref = refDay();
+    var d = D() || {}, last = partyLastPay(), ref = PERIOD.to || refDay();
     var out = [];
     (d.customers || []).forEach(function (c) {
-      var b = num(c.balance_current != null ? c.balance_current : c.balance);
+      var b = custBal(c);
       if (b === null || b <= 0.009) return;
-      var k = normCode(c.code), lp = last[k] || '';
+      var k = normCode(c.code), lp = PERIOD.to ? (custLastPay(c.code) || '') : (last[k] || '');
       var days = lp ? daysSince(lp, ref) : null;
       if (minDays != null && (days === null || days < minDays)) return;
       out.push({ code: String(c.code), name: String(c.name || '').trim() || ('كود ' + c.code), balance: b, last: lp, days: days, delegate: String(c.delegate || '') });
@@ -2497,11 +2716,19 @@
         '<div class="hsx-row-s">كود ' + esc(r.code) + ' · ' + (r.last ? ('آخر دفعة ' + esc(r.last) + (r.days != null ? (' · فات ' + r.days + ' يوم') : '')) : 'مفيش دفعة مسجّلة') + '</div></div>' +
         '<div class="hsx-row-v">' + money(r.balance) + '</div></button>';
     }).join('');
-    v.innerHTML = toolbar('العملاء المتأخرين', 'عليهم رصيد وآخر دفعة عدّت ' + lateMin + ' يوم') +
+    var over90 = rows.filter(function (r) { return r.days === null || r.days >= 90; });
+    var sum90 = over90.reduce(function (a, r) { return a + r.balance; }, 0);
+    v.innerHTML = toolbar('العملاء المتأخرين', 'عليهم رصيد وآخر دفعة عدّت ' + lateMin + ' يوم · ' + periodTitle()) +
+      periodBar(PERIOD.to ? ('الرصيد «حتى ' + esc(PERIOD.to) + '» والأيام محسوبة من آخر دفعة لحد التاريخ ده.') : 'الأرصدة الحالية، والأيام من آخر دفعة لحد يوم البيانات.') +
       '<div class="chips">' + [30, 60, 90, 120].map(function (d) { return '<button type="button" class="chip' + (lateMin === d ? ' active' : '') + '" data-late="' + d + '">أكثر من ' + d + ' يوم</button>'; }).join('') + '</div>' +
-      '<div class="hsx-kpi-grid"><div class="hsx-kpi"><span>عملاء متأخرين</span><b>' + rows.length + '</b></div>' +
-      '<div class="hsx-kpi"><span>إجمالي المستحق عليهم</span><b class="c-bad">' + money(sum) + '</b></div></div>' +
+      kpiRow([
+        { label: 'عملاء متأخرين', value: String(rows.length), sub: 'أكثر من ' + lateMin + ' يوم' },
+        { label: 'إجمالي المستحق عليهم', value: money(sum), cls: 'c-bad' },
+        { label: 'أكثر من 90 يوم', value: String(over90.length), sub: money(sum90) },
+        { label: 'متوسط التأخر', value: (function () { var v2 = rows.filter(function (r) { return r.days != null; }); return v2.length ? Math.round(v2.reduce(function (a, r) { return a + r.days; }, 0) / v2.length) + ' يوم' : NA; })() }
+      ]) +
       (body ? '<div class="hsx-list">' + body + '</div>' : '<div class="empty">مفيش عملاء متأخرين بالحد ده.</div>');
+    wirePeriod(v, renderLate);
     Array.prototype.forEach.call(v.querySelectorAll('[data-late]'), function (b) { b.onclick = function () { lateMin = Number(b.dataset.late); renderLate(); }; });
     Array.prototype.forEach.call(v.querySelectorAll('[data-hsx-cust]'), function (b) { b.onclick = function () { openParty('customer', b.dataset.hsxCust); }; });
     wireToolbar(v, 'العملاء المتأخرين', rows.length + ' عميل متأخر بإجمالي ' + money(sum));
@@ -2521,12 +2748,14 @@
         '<div class="hsx-row-s">كود ' + esc(r.code) + (r.last ? (' · آخر دفعة ' + esc(r.last)) : '') + '</div></div>' +
         '<div class="hsx-row-v">' + money(r.balance) + '</div></button>';
     }).join('');
-    v.innerHTML = toolbar('أكبر المديونيات', 'ترتيب العملاء بالرصيد المستحق') +
-      '<div class="hsx-kpi-grid">' +
-        '<div class="hsx-kpi"><span>إجمالي المديونية</span><b>' + money(tot) + '</b></div>' +
-        '<div class="hsx-kpi"><span>أكبر 10 عملاء</span><b>' + money(top10) + '</b></div>' +
-        '<div class="hsx-kpi"><span>نسبتهم</span><b>' + (tot ? Math.round((top10 / tot) * 1000) / 10 + '%' : NA) + '</b></div>' +
-      '</div><div class="hsx-card"><canvas id="hsxDebtChart" height="180"></canvas></div>' +
+    v.innerHTML = toolbar('أكبر المديونيات', 'ترتيب العملاء بالرصيد المستحق · ' + periodTitle()) +
+      periodBar(PERIOD.to ? ('الرصيد «حتى ' + esc(PERIOD.to) + '» محسوب من الحركة.') : 'الأرصدة الحالية حتى آخر يوم في النسخة.') +
+      kpiRow([
+        { label: 'إجمالي المديونية', value: money(tot), cls: 'kpi-v-big', sub: esc(periodTitle()) },
+        { label: 'أكبر 10 عملاء', value: money(top10) },
+        { label: 'نسبتهم', value: (tot ? Math.round((top10 / tot) * 1000) / 10 + '%' : NA) },
+        { label: 'عملاء عليهم رصيد', value: String(rows.length) }
+      ]) + '<div class="hsx-card"><canvas id="hsxDebtChart" height="180"></canvas></div>' +
       (body ? '<div class="hsx-list">' + body + '</div>' : '<div class="empty">مفيش مديونيات.</div>');
     Array.prototype.forEach.call(v.querySelectorAll('[data-hsx-cust]'), function (b) { b.onclick = function () { openParty('customer', b.dataset.hsxCust); }; });
     chartInto(v.querySelector('#hsxDebtChart'), {
@@ -2534,12 +2763,156 @@
       data: { labels: rows.slice(0, 10).map(function (r) { return r.name.slice(0, 14); }), datasets: [{ label: 'الرصيد', data: rows.slice(0, 10).map(function (r) { return Math.round(r.balance * 100) / 100; }), backgroundColor: '#0ea5e9' }] },
       options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { color: '#94a3b8' } }, y: { ticks: { color: '#94a3b8' } } } }
     });
-    wireToolbar(v, 'أكبر المديونيات', 'إجمالي ' + money(tot));
+    wirePeriod(v, renderDebts);
+    wireToolbar(v, 'أكبر المديونيات', 'إجمالي ' + money(tot) + ' · ' + periodTitle());
     current = 'debts';
     activate('view-debts-x', 'أكبر المديونيات', 'ترتيب العملاء بالرصيد');
     reapply();
   }
 
+
+  /* ===================== فلتر الفترة الموحّد =====================
+     فترة واحدة لكل الشاشات والتقارير: بتتغيّر من أي شاشة، بتفضل مع التنقل وبعد
+     إعادة التحميل (محفوظة على الجهاز). الأرقام كلها بتتحسب منها، والأرصدة
+     بتتحسب «رصيد حتى تاريخ» من الحركة نفسها (مدين − دائن) مش من رقم ثابت. */
+  var PERIOD_KEY = 'hsx-period-v1';
+  var PERIOD = { from: '', to: '', preset: 'all' };
+  function pad2(n) { return ('0' + n).slice(-2); }
+  function ymd(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+  function periodLoad() {
+    try {
+      var o = JSON.parse(root.localStorage.getItem(PERIOD_KEY) || 'null');
+      if (o && typeof o === 'object') {
+        PERIOD.from = normDate(o.from || '');
+        PERIOD.to = normDate(o.to || '');
+        PERIOD.preset = String(o.preset || ((PERIOD.from || PERIOD.to) ? 'custom' : 'all'));
+      }
+    } catch (e) { }
+    repFrom = PERIOD.from; repTo = PERIOD.to;
+  }
+  function periodSave() { try { root.localStorage.setItem(PERIOD_KEY, JSON.stringify(PERIOD)); } catch (e) { } }
+  function periodIsAll() { return !PERIOD.from && !PERIOD.to; }
+  function periodLabel() { return periodIsAll() ? 'كل الفترة' : ('من ' + (PERIOD.from || 'البداية') + ' إلى ' + (PERIOD.to || 'النهاردة')); }
+  /* اسم الفترة زي ما هيظهر في العنوان والطباعة والواتساب */
+  function periodTitle() { return periodIsAll() ? 'كل الفترة' : periodLabel(); }
+  var PRESETS = [['month', 'الشهر ده'], ['prev', 'الشهر اللي فات'], ['q3', 'آخر 3 شهور'], ['year', 'السنة'], ['all', 'كل الفترة']];
+  function presetRange(id) {
+    var ref = refDay();
+    var m = String(ref || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return null;
+    var y = Number(m[1]), mo = Number(m[2]);
+    if (id === 'month') return { from: y + '-' + pad2(mo) + '-01', to: ref };
+    if (id === 'prev') {
+      var py = mo === 1 ? y - 1 : y, pm = mo === 1 ? 12 : mo - 1;
+      var last = new Date(py, pm, 0).getDate();
+      return { from: py + '-' + pad2(pm) + '-01', to: py + '-' + pad2(pm) + '-' + pad2(last) };
+    }
+    if (id === 'q3') { var d3 = new Date(y, mo - 1, 1); d3.setMonth(d3.getMonth() - 2); return { from: ymd(d3), to: ref }; }
+    if (id === 'year') return { from: y + '-01-01', to: ref };
+    return null;
+  }
+  function periodChips() {
+    return PRESETS.map(function (p) {
+      return '<button type="button" class="chip' + (PERIOD.preset === p[0] ? ' active' : '') + '" data-hsx-preset="' + p[0] + '">' + esc(p[1]) + '</button>';
+    }).join('');
+  }
+  function periodBar(extra) {
+    return '<div class="hsx-period">' +
+      '<div class="hsx-period-chips">' + periodChips() + '</div>' +
+      '<div class="hsx-period-dates">' +
+      '<label>من <input type="date" id="hsxPerFrom" value="' + esc(PERIOD.from) + '" max="' + esc(refDay()) + '"></label>' +
+      '<label>إلى <input type="date" id="hsxPerTo" value="' + esc(PERIOD.to) + '" max="' + esc(refDay()) + '"></label>' +
+      '<span class="hsx-period-lbl">' + esc(periodTitle()) + '</span>' +
+      '</div>' + (extra ? '<div class="hsx-period-note">' + extra + '</div>' : '') + '</div>';
+  }
+  function wirePeriod(host, rerender) {
+    if (!host) return;
+    Array.prototype.forEach.call(host.querySelectorAll('[data-hsx-preset]'), function (b) {
+      b.onclick = function () {
+        var id = b.dataset.hsxPreset;
+        if (id === 'all') { PERIOD.from = ''; PERIOD.to = ''; PERIOD.preset = 'all'; }
+        else { var r = presetRange(id); if (!r) return; PERIOD.from = r.from; PERIOD.to = r.to; PERIOD.preset = id; }
+        repFrom = PERIOD.from; repTo = PERIOD.to; periodSave(); rerender();
+      };
+    });
+    var f = host.querySelector('#hsxPerFrom'), t = host.querySelector('#hsxPerTo');
+    if (f) f.onchange = function () { PERIOD.from = normDate(f.value); PERIOD.preset = 'custom'; repFrom = PERIOD.from; periodSave(); rerender(); };
+    if (t) t.onchange = function () { PERIOD.to = normDate(t.value); PERIOD.preset = 'custom'; repTo = PERIOD.to; periodSave(); rerender(); };
+  }
+
+  /* ---------- الأرصدة حتى تاريخ: من الحركة، مرة واحدة لكل تاريخ ---------- */
+  var __asOf = {};
+  function balancesAsOf(to) {
+    to = normDate(to);
+    if (!to) return null;
+    if (__asOf[to]) return __asOf[to];
+    var cust = Object.create(null), sup = Object.create(null);
+    invoices().forEach(function (v) {
+      if (!v) return;
+      var dt = normDate(v.date);
+      if (dt && dt > to) return;
+      var st = String(v.statement || '').trim();
+      if (!(v.kind === 'sale' || v.kind === 'saleback' || st === 'رصيد سابق' || st === 'سداد نقدي')) return;
+      var k = normCode(v.customer_code);
+      if (!k) return;
+      var o = cust[k] || (cust[k] = { bal: 0, pay: '' });
+      var dr = num(v.debtor), cr = num(v.creditor), tt = num(v.total);
+      if (v.kind === 'saleback') { if (dr !== null) o.bal -= dr; }
+      else if (dr !== null) o.bal += dr;
+      if (cr !== null) { o.bal -= cr; if (cr > 0.009 && dt && dt > o.pay) o.pay = dt; }
+      if (tt !== null) { /* الرقم مقروء ومتحقق — مفيش تغيير في الرصيد من total */ }
+      cust[k] = o;
+    });
+    /* الموردين: نفس القاعدة من صفوف الشراء في نفس النسخة (دائن − مدين)،
+       وصفوف «رصيد سابق» بتتحسب زي ما هي. */
+    invoices().forEach(function (b) {
+      if (!b) return;
+      var kd = String(b.kind || '');
+      var stb = String(b.statement || '').trim();
+      if (!(kd === 'purchase' || kd === 'purchaseback' || kd === 'buy' || kd === 'payment' || stb === 'رصيد سابق' || stb === 'سداد نقدي')) return;
+      var dtb = normDate(b.date);
+      if (dtb && dtb > to) return;
+      var kb = normCode(b.supplier_code);
+      if (!kb) return;
+      var ob = sup[kb] || (sup[kb] = { bal: 0 });
+      var crb = num(b.creditor), drb = num(b.debtor);
+      if (crb !== null) ob.bal += crb;
+      if (drb !== null) ob.bal -= drb;
+      sup[kb] = ob;
+    });
+    var out = { cust: cust, sup: sup, to: to };
+    __asOf[to] = out;
+    return out;
+  }
+  /* رصيد العميل: الحالي لو «كل الفترة»، وإلا رصيد حتى آخر يوم في الفترة */
+  function custBal(c) {
+    var cur = num(c.balance_current != null ? c.balance_current : c.balance);
+    if (!PERIOD.to) return cur;
+    var m = balancesAsOf(PERIOD.to).cust[normCode(c.code)];
+    return Math.round(((m ? m.bal : 0)) * 100) / 100;
+  }
+  function supBal(x) {
+    var cur = num(x.balance);
+    if (!PERIOD.to) return cur;
+    var m = balancesAsOf(PERIOD.to).sup[normCode(x.code)];
+    return Math.round(((m ? m.bal : 0)) * 100) / 100;
+  }
+  function custLastPay(code) {
+    if (!PERIOD.to) return '';
+    var m = balancesAsOf(PERIOD.to).cust[normCode(code)];
+    return (m && m.pay) || '';
+  }
+
+  /* ---------- كروت KPI الكبيرة (٣–٤ في أعلى كل شاشة) ---------- */
+  function kpiRow(cards) {
+    return '<div class="kpi-big">' + cards.map(function (c) {
+      return '<div class="kpi-big-c">' +
+        '<span class="kpi-l">' + esc(c.label) + '</span>' +
+        '<b class="kpi-v ' + (c.cls || '') + '">' + c.value + '</b>' +
+        (c.sub ? '<span class="kpi-s">' + c.sub + '</span>' : '') +
+        '</div>';
+    }).join('') + '</div>';
+  }
 
   /* ===== مكتبات مفتوحة المصدر (vendored جوه الريبو — مش CDN) =====
      بتتحمّل عند الحاجة، ولو أي واحدة فشلت المنصة بتكمل بالعرض القديم. */
@@ -2639,12 +3012,12 @@
       title = 'تقرير مديونيات العملاء';
       cols = ['كود', 'العميل', 'المندوب', 'الرصيد'];
       rows = (d.customers || []).map(function (c) {
-        var b = num(c.balance_current != null ? c.balance_current : c.balance);
+        var b = custBal(c);
         return [C(String(c.code == null ? '' : c.code)), C(String(c.name || '').trim() || ('كود ' + c.code)), C(String(c.delegate || '').trim() || 'بدون مندوب'), C(b, 'money')];
       }).filter(function (r) { return r[3].v !== null; });
       rows.sort(function (a, b) { return (b[3].v || 0) - (a[3].v || 0); });
       total = [C('الإجمالي', 'text'), C(''), C(rows.length + ' عميل'), C(moneySum(rows, 3), 'money')];
-      note = 'أرصدة حالية — فلتر التاريخ مش بيأثر على التقرير ده.';
+      note = PERIOD.to ? ('أرصدة «حتى ' + PERIOD.to + '» محسوبة من الحركة.') : ('أرصدة حالية حتى ' + refDay() + '.');
     } else if (id === 'late') {
       title = 'تقرير العملاء المتأخرين';
       cols = ['العميل', 'الكود', 'الرصيد', 'آخر دفعة', 'أيام'];
@@ -2656,11 +3029,11 @@
     } else if (id === 'sup-bal') {
       title = 'تقرير أرصدة الموردين';
       cols = ['كود', 'المورد', 'الرصيد'];
-      rows = supplierRows().map(function (x) { return [C(String(x.code == null ? '' : x.code)), C(String(x.name || '')), C(num(x.balance), 'money')]; })
+      rows = supplierRows().map(function (x) { return [C(String(x.code == null ? '' : x.code)), C(String(x.name || '')), C(supBal(x), 'money')]; })
         .filter(function (r) { return r[2].v !== null; })
         .sort(function (a, b) { return (b[2].v || 0) - (a[2].v || 0); });
       total = [C('الإجمالي'), C(rows.length + ' مورد'), C(moneySum(rows, 2), 'money')];
-      note = 'أرصدة حالية — فلتر التاريخ مش بيأثر على التقرير ده.';
+      note = PERIOD.to ? ('أرصدة «حتى ' + PERIOD.to + '» محسوبة من الحركة.') : ('أرصدة حالية حتى ' + refDay() + '.');
     } else if (id === 'cust-st') {
       title = 'كشف حساب عميل';
       filter = 'pick';
@@ -2682,9 +3055,9 @@
         rows = moves.map(function (m) {
           return [C(m.date), C(m.number), C(m.kind === 'saleback' ? 'مرتجع بيع' : (m.number === 'سداد نقدي' ? 'سداد نقدي' : 'فاتورة بيع')), C(m.amount, 'money'), C(m.paid, 'money'), C(m.rem, 'money')];
         });
-        var bal = num(cust.balance_current != null ? cust.balance_current : cust.balance);
-        total = [C('الإجمالي'), C(cust.name), C('الرصيد الحالي ' + money(bal)), C(moneySum(rows, 3), 'money'), C(moneySum(rows, 4), 'money'), C(moneySum(rows, 5), 'money')];
-        note = 'الرصيد الحالي من بطاقة العميل: ' + money(bal) + '. الحركات مفلترة بالفترة المختارة.';
+        var bal = custBal(cust);
+        total = [C('الإجمالي'), C(cust.name), C((PERIOD.to ? 'الرصيد حتى ' + PERIOD.to + ' ' : 'الرصيد الحالي ') + money(bal)), C(moneySum(rows, 3), 'money'), C(moneySum(rows, 4), 'money'), C(moneySum(rows, 5), 'money')];
+        note = (PERIOD.to ? ('الرصيد حتى ' + PERIOD.to + ': ' + money(bal) + ' — محسوب من الحركة.') : ('الرصيد الحالي من بطاقة العميل: ' + money(bal) + '.')) + ' الحركات مفلترة بالفترة المختارة.';
       } else {
         note = who ? 'مفيش عميل مطابق لـ«' + who + '».' : 'اكتب اسم العميل أو كوده فوق.';
       }
@@ -2705,9 +3078,9 @@
           .map(function (b) { var c = num(b.creditor), p = num(b.debtor); return { date: normDate(b.date), number: String(b.number || ''), amount: c, paid: p, rem: (c !== null && p !== null) ? c - p : null }; })
           .sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
         rows = bm.map(function (m) { return [C(m.date), C(m.number), C(m.amount, 'money'), C(m.paid, 'money'), C(m.rem, 'money')]; });
-        var sbal = num(sup.balance);
+        var sbal = supBal(sup);
         total = [C('الإجمالي'), C(sup.name), C(moneySum(rows, 2), 'money'), C(moneySum(rows, 3), 'money'), C(moneySum(rows, 4), 'money')];
-        note = 'الرصيد الحالي من بطاقة المورد: ' + money(sbal) + '. الحركات مفلترة بالفترة المختارة.';
+        note = (PERIOD.to ? ('الرصيد حتى ' + PERIOD.to + ': ' + money(sbal) + ' — محسوب من الحركة.') : ('الرصيد الحالي من بطاقة المورد: ' + money(sbal) + '.')) + ' الحركات مفلترة بالفترة المختارة.';
       } else {
         note = who2 ? 'مفيش مورد مطابق لـ«' + who2 + '».' : 'اكتب اسم المورد أو كوده فوق.';
       }
@@ -2761,7 +3134,7 @@
     var head = '<div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #111;padding-bottom:8px;margin-bottom:12px">' +
       '<div><img src="' + logoUrl() + '" alt="" style="width:72px;height:auto;display:block;margin-bottom:6px"><h1 style="font-size:18px;margin:0">' + esc(companyName()) + '</h1>' +
       '<div style="font-size:12px;color:#444">' + esc(rep.title) + '</div></div>' +
-      '<div style="font-size:12px;color:#444">' + esc((repFrom || 'البداية') + ' — ' + (repTo || 'النهاردة')) + '<br>' + esc(refDay()) + '</div></div>';
+      '<div style="font-size:12px;color:#444">الفترة: ' + esc(periodTitle()) + '<br>' + esc(refDay()) + '</div></div>';
     var tbl = '<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr>' +
       rep.cols.map(function (c) { return '<th style="border:1px solid #cbd5e1;background:#f1f5f9;padding:5px;text-align:right">' + esc(c) + '</th>'; }).join('') + '</tr></thead><tbody>' +
       rep.rows.map(function (r) { return '<tr>' + r.map(function (c) { return '<td style="border:1px solid #cbd5e1;padding:5px;text-align:right">' + cellText(c) + '</td>'; }).join('') + '</tr>'; }).join('') +
@@ -2782,7 +3155,7 @@
     toast('اتنزّل ملف CSV');
   }
   function repWhats(rep) {
-    var head = companyName() + '\n' + rep.title + '\n' + ((repFrom || 'البداية') + ' — ' + (repTo || 'النهاردة')) + '\n\n';
+    var head = companyName() + '\n' + rep.title + '\nالفترة: ' + periodTitle() + '\n\n';
     var lines = rep.rows.slice(0, 40).map(function (r) {
       return r.map(function (c) { return cellText(c).replace(/<[^>]+>/g, ''); }).filter(Boolean).join(' · ');
     }).join('\n');
@@ -2806,19 +3179,11 @@
       }).join('') + '</div>';
     } else {
       rep = reportData(repId);
-      var filterRow = '';
-      if (rep.filter === 'date') {
-        filterRow = '<div class="hsx-repfilter"><label>من <input type="date" id="hsxRepFrom" value="' + esc(repFrom) + '"></label>' +
-          '<label>إلى <input type="date" id="hsxRepTo" value="' + esc(repTo) + '"></label>' +
-          '<button type="button" class="chip" id="hsxRepClear">كل الفترة</button></div>';
-      } else if (rep.filter === 'pick') {
-        filterRow = '<div class="hsx-repfilter"><label>الاسم أو الكود <input type="search" id="hsxRepPick" value="' + esc(repPick) + '" placeholder="اكتب واختار"></label>' +
-          '<button type="button" class="chip" id="hsxRepPickGo">اعرض</button>' +
-          '<label>من <input type="date" id="hsxRepFrom" value="' + esc(repFrom) + '"></label>' +
-          '<label>إلى <input type="date" id="hsxRepTo" value="' + esc(repTo) + '"></label></div>';
-      } else {
-        filterRow = '<div class="hsx-repfilter"><span class="hint">' + esc(rep.note) + '</span></div>';
-      }
+      var filterRow = periodBar(rep.filter === 'bal'
+        ? (PERIOD.to ? ('الرصيد «حتى ' + esc(PERIOD.to) + '» محسوب من الحركة — فلتر «من» مش بيأثر على الرصيد.') : 'الأرصدة الحالية حتى آخر يوم في النسخة.')
+        : ('التقرير محسوب على حركات ' + esc(periodTitle()) + '.')) +
+        (rep.filter === 'pick' ? '<div class="hsx-repfilter"><label>الاسم أو الكود <input type="search" id="hsxRepPick" value="' + esc(repPick) + '" placeholder="اكتب واختار"></label>' +
+          '<button type="button" class="chip" id="hsxRepPickGo">اعرض</button></div>' : '');
       body = filterRow +
         '<div class="chips" style="margin:8px 0">' +
           '<button type="button" class="chip" id="hsxRepPrint">طباعة / PDF</button>' +
@@ -2829,16 +3194,12 @@
         (rep.filter === 'bal' ? '' : '<div class="hint">' + esc(rep.note) + '</div>') +
         repTableHtml(rep);
     }
-    v.innerHTML = toolbar('التقارير', 'سبعة تقارير من البيانات المتحققة — فلتر وطباعة وتصدير') +
+    v.innerHTML = toolbar('التقارير', 'سبعة تقارير من البيانات المتحققة — ' + periodTitle() + ' · فلتر وطباعة وتصدير') +
       '<div class="chips" style="margin-bottom:10px">' + chips + '</div>' + body;
     Array.prototype.forEach.call(v.querySelectorAll('[data-rep]'), function (b) {
       b.onclick = function () { repId = (repId === b.dataset.rep) ? '' : b.dataset.rep; repPick = repId === 'cust-st' || repId === 'sup-st' ? repPick : ''; renderReports(); };
     });
-    var fromEl = v.querySelector('#hsxRepFrom'), toEl = v.querySelector('#hsxRepTo');
-    if (fromEl) fromEl.onchange = function () { repFrom = fromEl.value; renderReports(); };
-    if (toEl) toEl.onchange = function () { repTo = toEl.value; renderReports(); };
-    var clr = v.querySelector('#hsxRepClear');
-    if (clr) clr.onclick = function () { repFrom = ''; repTo = ''; renderReports(); };
+    wirePeriod(v, renderReports);
     var pickEl = v.querySelector('#hsxRepPick');
     if (pickEl) {
       pickEl.onchange = function () { repPick = pickEl.value; renderReports(); };

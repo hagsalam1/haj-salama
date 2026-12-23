@@ -895,6 +895,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     const openings=Array.from(_opMap.values());
     const DS = {meta,days,invoices:rows,allInvoices:eligible,sourceInvoices:invoices,futureInvoices,invalidDateInvoices,
       employees:(raw.employees||[]),
+      ext:(raw.ext||null),
       allPayments:payAll,sourcePayments,invalidDatePayments,futurePayments,customers,items:raw.items||[],movements,inventory:inv,payments,openings,ledgers:ledger,rawInvoices:(raw.invoices||[]),openingsAvailable:raw.openings_available!==false,unknownCodes:raw.unknown_codes||[],expenses:(raw.expenses||[]),expensesTotal:(raw.expenses||[]).reduce(function(a,x){return a+(Number(x.amount)||0);},0),inventoryOpening:raw.inventory_opening||[],inventory_opening:raw.inventory_opening||[],
       suppliers:raw.suppliers||[],
       payments_after_cutoff:(function(){
