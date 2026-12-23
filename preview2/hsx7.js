@@ -2316,6 +2316,8 @@
     if (cl) cl.onclick = function () {
       if (!root.confirm || root.confirm('تمسح سجل الدخول من الجهاز؟')) { loginLogWrite([]); showLogin(); toast('اتمسح سجل الدخول'); }
     };
+    current = 'login';
+    reapply();
     activate('view-login-x', 'سجل الدخول', 'مين دخل · امتى · من أنهي جهاز');
   }
   root.HSX_LOGIN = { record: loginRecord, list: loginLogRead, summary: loginSummary, clear: function () { return loginLogWrite([]); } };
@@ -3202,6 +3204,15 @@
     if (key === 'late') return renderLate();
     if (key === 'debts') return renderDebts();
     if (key === 'reports') return showReports();
+    if (key === 'aging') return showAging();
+    if (key === 'vault') return showVault();
+    if (key === 'users') return showUsers();
+    if (key === 'messages') return showMessages();
+    if (key === 'backup') return showBackup();
+    if (key === 'upload') return showUpload();
+    if (key === 'check') return showCheck();
+    if (key === 'anomaly') return showAnomaly();
+    if (key === 'selfcheck') { current = 'selfcheck'; return runSelfCheck(); }
     return showCustomers();
   }
   function applyFocusWatch() {
@@ -3225,7 +3236,7 @@
             /* الشريط يفتح «العملاء» تلقائيًا مرة واحدة بس — لما التطبيق يكون لسه على
                شاشة الرفع/الدخول. قبل كده كان بيخطف أي شاشة مش من الستة (المندوبين،
                المتأخرين، المديونيات، الأعمار، التقارير، فحص النسخة…) بعد 600ms. */
-            if (!root.__hsxDefaultDone && dd && (dd.customers || []).length && (!current || current === 'login')) {
+            if (!root.__hsxDefaultDone && dd && (dd.customers || []).length && !current) {
               root.__hsxDefaultDone = 1; showCustomers();
             }
           } catch (e) {}
@@ -3285,8 +3296,35 @@
         if (/الموردين|قوائم|الأسعار/.test(t)) return;
         b.style.display = 'none';
       });
+      /* كل شاشة في المنصة لازم يكون ليها مدخل — الشاشات اللي ملهاش زرار كانت
+         موجودة ومخفية ومحدش يقدر يوصلها. */
+      if (!g.querySelector('[data-hsx-extra]')) {
+        EXTRA_VIEWS.forEach(function (v) {
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'mnav-btn';
+          b.dataset.hsxExtra = '1';
+          b.textContent = v.label;
+          b.onclick = function () { try { focusGo(v.key); } catch (e) { console.error('nav', v.key, e); } };
+          g.appendChild(b);
+        });
+      }
     }
   }
+  var EXTRA_VIEWS = [
+    { key: 'reps', label: 'المندوبين' },
+    { key: 'late', label: 'المتأخرين' },
+    { key: 'debts', label: 'أكبر المديونيات' },
+    { key: 'aging', label: 'أعمار الديون' },
+    { key: 'check', label: 'فحص النسخة' },
+    { key: 'anomaly', label: 'فحص البيانات' },
+    { key: 'selfcheck', label: 'فحص الشاشات' },
+    { key: 'backup', label: 'النسخ الاحتياطي' },
+    { key: 'vault', label: 'الخزنة' },
+    { key: 'users', label: 'المستخدمين' },
+    { key: 'messages', label: 'الرسائل' },
+    { key: 'upload', label: 'رفع نسخة' }
+  ];
 
 
   /* ===================== تحليل المندوبين · المتأخرين · أكبر المديونيات ===================== */
@@ -3369,6 +3407,12 @@
       (REP_NOTES.unmatched ? '<div class="hint" style="margin-top:8px">فيه ' + REP_NOTES.unmatched + ' فاتورة كود مندوبها مش في جدول الموظفين أو فاضي — محتاجة مراجعة.</div>' : '') +
       '</div>';
   }
+  /* مجموع المرتجعات في الفترة — رقم واحد يستخدمه سطر المبيعات وكارت الصافي. */
+  function repRetSum() {
+    var ret = 0;
+    try { (invoices() || []).forEach(function (v) { if (String(v.kind || '') === 'saleback') ret += Math.abs(num(v.total) || 0); }); } catch (e) { ret = 0; }
+    return Math.round(ret * 100) / 100;
+  }
   function renderReps() {
     var v = ensureView('view-reps-x');
     var rows = repTable(PERIOD.from, PERIOD.to);
@@ -3398,15 +3442,12 @@
     v.innerHTML = toolbar('تحليل المندوبين', 'كل مندوب في الملف: مبيعات وتحصيل وفواتير وعملاء ومتوسط ونسبة · ' + periodTitle()) +
       periodBar('المبيعات والتحصيل والفواتير محسوبة على حركات الفترة المختارة (' + esc(periodTitle()) + ').') +
       (function () {
-        var retSum = 0;
-        try {
-          (invoices() || []).forEach(function (v) { if (String(v.kind || '') === 'saleback') retSum += Math.abs(num(v.total) || 0); });
-        } catch (e) { retSum = 0; }
-        retSum = Math.round(retSum * 100) / 100;
-        return '<div class="hint" style="white-space:normal;margin:4px 0">«إجمالي المبيعات» = إجمالي الفاتورة − الخصم، <b>قبل خصم المرتجعات</b>. المرتجعات في الفترة: ' + money(retSum) + ' · صافي المبيعات بعد المرتجعات: ' + money(Math.round((kpiSales - retSum) * 100) / 100) + '.</div>';
+        var retSum = repRetSum();
+        return '<div class="hint" style="white-space:normal;margin:4px 0">«إجمالي المبيعات» = إجمالي الفاتورة − الخصم، <b>قبل خصم المرتجعات</b>. المرتجعات في الفترة: ' + money(retSum) + ' · <b>صافي المبيعات بعد المرتجعات: ' + money(Math.round((kpiSales - retSum) * 100) / 100) + '</b>.</div>';
       })() +
       kpiRow([
         { label: 'إجمالي المبيعات', value: money(kpiSales), cls: 'kpi-v-big', sub: 'إجمالي الفاتورة − الخصم · قبل المرتجعات · كل الفواتير' },
+        { label: 'صافي المبيعات بعد المرتجعات', value: money(Math.round((kpiSales - repRetSum()) * 100) / 100), sub: 'مبيعات ' + money(kpiSales) + ' − مرتجعات ' + money(repRetSum()) },
         { label: 'محصّل', value: money(kpiPaid), cls: 'c-ok', sub: (kpiSales ? (Math.round((kpiPaid / kpiSales) * 1000) / 10 + '% نسبة التحصيل') : 'مفيش مبيعات') + ' · سداد على فواتير البيع (مش المرتجعات)' },
         { label: 'متبقي', value: money(kpiRem), cls: 'c-bad' },
         { label: 'مندوبين', value: String(named.length), sub: withInv + ' لهم فواتير · ' + zero + ' من غير فواتير' },
@@ -3483,9 +3524,23 @@
     activate('view-late-x', 'العملاء المتأخرين', 'آخر دفعة والرصيد لكل عميل');
     reapply();
   }
+  /* كل عميل عليه رصيد — مش بس اللي عنده دفعة مسجلة. قبل كده 34 عميل بقيمة
+     119,900 كانوا بيختفوا من الشاشة فالإجمالي كان 3,104,602.50 بدل 3,224,502.50. */
+  function debtRows() {
+    var d = D() || {}, last = partyLastPay(), ref = PERIOD.to || refDay(), out = [];
+    (d.customers || []).forEach(function (c) {
+      var b = custBal(c);
+      if (b === null || b <= 0.009) return;
+      var k = normCode(c.code);
+      var lp = PERIOD.to ? (custLastPay(c.code) || '') : (last[k] || '');
+      out.push({ code: String(c.code), name: String(c.name || '').trim() || ('كود ' + c.code), balance: b, last: lp, days: lp ? daysSince(lp, ref) : null, delegate: String(c.delegate || '') });
+    });
+    return out.sort(function (a, b) { return b.balance - a.balance; });
+  }
   function renderDebts() {
     var v = ensureView('view-debts-x');
-    var rows = lateRows(null);
+    var rows = debtRows();
+    var noPay = rows.filter(function (r) { return !r.last; });
     var tot = rows.reduce(function (a, r) { return a + r.balance; }, 0);
     var top10 = rows.slice(0, 10).reduce(function (a, r) { return a + r.balance; }, 0);
     var body = rows.slice(0, 100).map(function (r, i) {
@@ -3501,8 +3556,10 @@
         { label: 'إجمالي المديونية', value: money(tot), cls: 'kpi-v-big', sub: esc(periodTitle()) },
         { label: 'أكبر 10 عملاء', value: money(top10) },
         { label: 'نسبتهم', value: (tot ? Math.round((top10 / tot) * 1000) / 10 + '%' : NA) },
-        { label: 'عملاء عليهم رصيد', value: String(rows.length) }
-      ]) + '<div class="hsx-card"><canvas id="hsxDebtChart" height="180"></canvas></div>' +
+        { label: 'عملاء عليهم رصيد', value: String(rows.length), sub: noPay.length + ' منهم مادفعوش ولا قرش (' + money(Math.round(noPay.reduce(function (a, r) { return a + r.balance; }, 0) * 100) / 100) + ')' }
+      ]) +
+      '<div class="hint" style="white-space:normal;margin:4px 0">إجمالي المديونية هنا = مجموع أرصدة كل العملاء الموجبة، نفس رقم شاشة العملاء بالقرش' + (PERIOD.to ? (' — مفلتر حتى ' + esc(PERIOD.to)) : ' — كل الفترة، مفيش فلتر') + '.</div>' +
+      '<div class="hsx-card"><canvas id="hsxDebtChart" height="180"></canvas></div>' +
       (body ? '<div class="hsx-list">' + body + '</div>' : '<div class="empty">مفيش مديونيات.</div>');
     Array.prototype.forEach.call(v.querySelectorAll('[data-hsx-cust]'), function (b) { b.onclick = function () { openParty('customer', b.dataset.hsxCust); }; });
     chartInto(v.querySelector('#hsxDebtChart'), {
