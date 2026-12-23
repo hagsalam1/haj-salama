@@ -1,0 +1,13 @@
+node_modules/
+*.log
+.DS_Store
+# ملفات يتم نسخها من preview2/ أثناء بوابة الجودة (scripts) — لا تُرفع
+/app.js
+/core.js
+/bak-engine.js
+/hsx.js
+/hsx.css
+/sw.js
+/index.html
+/styles.css
+/manifest.webmanifest
