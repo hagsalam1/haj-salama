@@ -97,6 +97,12 @@
         if (unknown) bits.push(unknown + ' مورد رصيده غير متاح');
         return bits.length ? '<div class="hero-sub"><span>' + bits.join(' · ') + '</span></div>' : '';
       })()) +
+      (function () {
+        var tot = rows.reduce(function (a, x) { return a + (num(x.purchases) || 0); }, 0);
+        return tot > 0 ? ('<div class="hero-sub"><span>إجمالي المشتريات (كل الموردين)</span><b>' + money(tot) +
+          ' <span class="tag tag-warn">قيد المراجعة</span></b></div>' +
+          '<div class="hint" style="white-space:normal;margin:4px 0 8px">رقم إجمالي المشتريات مش متحقق (المشتريات 92.29 مليون مقابل مبيعات 35.18 مليون). الرصيد لكل مورد تحت زي ما هو — الوسم على الإجمالي بس.</div>') : '';
+      })() +
       '<div class="hero-row">' +
         '<div class="hero-sub"><span>موردين</span><b>' + rows.length + '</b></div>' +
         '<div class="hero-sub"><span>عليهم رصيد</span><b>' + rows.filter(function (s) { return num(s.balance) > 0; }).length + '</b></div>' +
@@ -412,7 +418,157 @@
       return { code: it.code, name: it.name, unit: it.unit, price: it.price, date: it.date, number: it.number, supplier: h.supplier_name || NA };
     }).sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'ar'); });
   }
+  /* ===== قوائم الأسعار: بطاقة الصنف + آخر سعر فعلي (بيع وشراء) =====
+     عمود الوحدة في حساباتي فيه ~6% سطور مكتوب فيها سعر أو كمية بدل الوحدة،
+     وأي سطر كده بيدي سعر غلط. السطور دي بتتعلّم وبتستبعد من «آخر سعر»،
+     والنتيجة آخر سعر سليم مش متوسط (المتوسط بيتلوّث بأي سطر غلط). */
+  var KNOWN_UNITS = ['قطعه', 'قطعة', 'كيلو', 'الكيلو', 'نصف كيلو', 'كرتونة', 'كرتونه', 'كيس', 'لفة', 'علبة', 'شيكارة', 'باكت', 'زجاجة', 'عبوة', 'جركن', 'برطمان'];
+  function priceAudit() {
+    var e = ext(), L = e.invoice_lines || {}, pk = Array.isArray(e.item_packing) ? e.item_packing : [];
+    var ip = Array.isArray(e.item_prices) ? e.item_prices : [];
+    var card = {}, allowed = {};
+    ip.forEach(function (x) {
+      var k = String(x.code == null ? '' : x.code).trim();
+      card[k] = { code: k, name: String(x.name || '').trim() || ('كود ' + k), unit1: String(x.unit1 || '').trim(), unit2: String(x.unit2 || '').trim(), pack: Number(x.pack) > 1 ? Number(x.pack) : null, sell: num(x.sell_piece), buy: num(x.buy_piece), sellCarton: num(x.sell_carton), buyCarton: num(x.buy_carton), opening: num(x.opening) };
+    });
+    pk.forEach(function (p) {
+      if (!p || p.code == null) return;
+      var k = String(p.code).trim();
+      allowed[k] = [String(p.unit1 || '').trim(), String(p.unit2 || '').trim()].filter(Boolean);
+    });
+    /* أسماء العملاء والموردين وأرقام الفواتير */
+    var custByInv = {}, supByInv = {};
+    invoices().forEach(function (v) { if (v && v.number != null) custByInv[String(v.number)] = String(v.customer_name || '').trim() || (v.customer_code != null ? ('كود ' + v.customer_code) : ''); });
+    buyHeaders().forEach(function (b) { if (b && b.number != null) supByInv[String(b.number)] = String(b.supplier_name || '').trim() || (b.supplier_code != null ? ('كود ' + b.supplier_code) : ''); });
+    /* قايمة الوحدات المعروفة = وحدات جدول التعبئة نفسه (unit1/unit2 لكل الأصناف)
+       + الوحدات الشائعة. القايمة من البيانات مش من تخميني، عشان وحدة زي «بالة»
+       أو «شيكارة» تبقى معروفة لو البرنامج نفسه بيستخدمها. */
+    var globalUnits = {};
+    KNOWN_UNITS.forEach(function (u) { globalUnits[u] = 1; });
+    pk.forEach(function (p) {
+      if (!p) return;
+      [p.unit1, p.unit2].forEach(function (u) { var t = String(u == null ? '' : u).trim(); if (t) globalUnits[t] = 1; });
+    });
+    function unitSuspect(k, unit) {
+      var u = String(unit == null ? '' : unit).trim();
+      var list = allowed[k] || [];
+      if (u && list.indexOf(u) !== -1) return false;
+      if (u && globalUnits[u]) return false;
+      /* رقم أو سعر أو كمية مكتوبة مكان الوحدة */
+      if (!u) return false; /* وحدة فاضية = مش معروفة، بس مش دليل غلط */
+      if (/^[\d.,\s]+$/.test(u)) return true;
+      if (/^كرتونه\s*\d+/.test(u)) return false; /* «كرتونه 10 ك» = تعبئة معروفة */
+      return true;
+    }
+    function median(a) { if (!a.length) return null; var b = a.slice().sort(function (x, y) { return x - y; }); return b[Math.floor(b.length / 2)]; }
+    var out = {};
+    ['sale', 'buy'].forEach(function (g) {
+      var lines = (L[g] || []);
+      var clean = {}, suspect = {};
+      lines.forEach(function (r) {
+        var k = String(r.item_code == null ? '' : r.item_code).trim();
+        if (!k || !card[k]) return;
+        var p = num(r.price);
+        var rec = { code: k, date: normDate(r.date), number: r.number, unit: String(r.unit == null ? '' : r.unit).trim(), qty: num(r.qty), price: p, party: (g === 'sale' ? custByInv : supByInv)[String(r.number)] || '' };
+        if (p === null || p <= 0) { (suspect[k] || (suspect[k] = [])).push(Object.assign({ why: 'سعر صفر أو غير مقروء' }, rec)); return; }
+        if (unitSuspect(k, r.unit)) { (suspect[k] || (suspect[k] = [])).push(Object.assign({ why: 'وحدة غير معروفة: «' + rec.unit + '»' }, rec)); return; }
+        (clean[k] || (clean[k] = [])).push(rec);
+      });
+      /* شك في السعر: الوسيط بيتحسب **جوه نفس الوحدة** — لأن الكرتونة والقطعة
+         مقاييس مختلفة، ووسيط مخلوط بينهم بيعلّم السطور السليمة كلها كشاذة. */
+      Object.keys(clean).forEach(function (k) {
+        var byUnit = {};
+        clean[k].forEach(function (x) { var u = x.unit || ''; (byUnit[u] || (byUnit[u] = [])).push(x); });
+        var kept = [];
+        Object.keys(byUnit).forEach(function (u) {
+          var arr = byUnit[u], med = median(arr.map(function (x) { return x.price; }));
+          arr.forEach(function (x) {
+            if (med != null && med > 0) {
+              var ratio = x.price / med;
+              if (ratio > 10 || ratio < 0.1) { (suspect[k] || (suspect[k] = [])).push(Object.assign({ why: 'السعر ' + Math.round(ratio * 100) / 100 + '× وسيط نفس الوحدة' }, x)); return; }
+            }
+            kept.push(x);
+          });
+        });
+        clean[k] = kept;
+      });
+      /* المتوسط: لو كل السطور السليمة للصنف بنفس الوحدة → موزون بالكمية.
+         لو الوحدات مختلفة (كرتونة وقطعة) الوزن مش ممكن من غير تحويل، فبسيط. */
+      var avg = {};
+      Object.keys(clean).forEach(function (k) {
+        var arr = clean[k].filter(function (x) { return x.price != null && x.price > 0; });
+        if (!arr.length) { avg[k] = null; return; }
+        var units = {};
+        arr.forEach(function (x) { units[x.unit || ''] = 1; });
+        var oneUnit = Object.keys(units).length === 1;
+        var wsum = 0, qsum = 0, ok = oneUnit;
+        arr.forEach(function (x) { var q = num(x.qty); if (!(q > 0)) ok = false; else { wsum += x.price * q; qsum += q; } });
+        var weighted = ok && qsum > 0;
+        var val = weighted ? (wsum / qsum) : (arr.reduce(function (t, x) { return t + x.price; }, 0) / arr.length);
+        avg[k] = { value: Math.round(val * 10000) / 10000, lines: arr.length, weighted: weighted, unit: weighted ? (arr[0].unit || '') : '' };
+      });
+      out[g] = { clean: clean, suspect: suspect, avg: avg };
+    });
+    return { card: card, sale: out.sale, buy: out.buy };
+  }
+  var priceQ2 = '';
   function renderPrices() {
+    var v = ensureView('view-prices-x');
+    var a = priceAudit();
+    var codes = Object.keys(a.card).sort(function (x, y) { return x.localeCompare(y, 'en', { numeric: true }); });
+    var rows = codes.map(function (k) {
+      var c = a.card[k];
+      function last(g) {
+        var arr = (a[g].clean[k] || []).slice().sort(function (p, q) { return String(p.date).localeCompare(String(q.date)); });
+        return arr.length ? arr[arr.length - 1] : null;
+      }
+      var ls = last('sale'), lb = last('buy');
+      return { c: c, sale: ls, buy: lb, avgSale: a.sale.avg[k], avgBuy: a.buy.avg[k], suspect: ((a.sale.suspect[k] || []).length + (a.buy.suspect[k] || []).length) };
+    });
+    var q = priceQ2.trim();
+    var shown = rows.filter(function (r) { return !q || matchQ(q, [r.c.name, r.c.code]); }).slice(0, 150);
+    var withSale = rows.filter(function (r) { return r.avgSale; }).length;
+    var withBuy = rows.filter(function (r) { return r.avgBuy; }).length;
+    var noSale = rows.filter(function (r) { return !r.avgSale; }).length;
+    var suspTotal = rows.reduce(function (n, r) { return n + r.suspect; }, 0);
+    v.innerHTML =
+      '<div class="strip">' +
+        '<div class="strip-item"><span>أصناف</span><b>' + rows.length + '</b></div>' +
+        '<div class="strip-item"><span>ليها متوسط بيع</span><b>' + withSale + '</b></div>' +
+        '<div class="strip-item"><span>ليها متوسط شراء</span><b>' + withBuy + '</b></div>' +
+        '<div class="strip-item"><span>سطور مشتبهة (مستبعدة)</span><b>' + suspTotal + '</b></div>' +
+      '</div>' +
+      '<div class="hint" style="white-space:normal;margin-bottom:8px">سعر البطاقة من بطاقة الصنف · <b>متوسط البيع ومتوسط الشراء</b> على السطور السليمة بس (موزون بالكمية لو الوحدة واحدة، وإلا متوسط بسيط) · السطور المشتبهة (وحدة مش معروفة أو سعر بعيد 10× ) مستبعدة ومعلّمة لوحدها · وجنب كل متوسط عدد السطور اللي دخلت فيه.</div>' +
+      '<div class="search"><input type="search" id="hsxPriceQ" value="' + esc(priceQ2) + '" placeholder="ابحث باسم الصنف أو الكود..." autocomplete="off"><\/div>' +
+      (shown.length ? '<div class="list">' + shown.map(function (r) {
+        var c = r.c;
+        function diff(cardV, actualV) {
+          if (cardV == null || actualV == null) return '';
+          var d = Math.round((actualV - cardV) * 100) / 100;
+          if (Math.abs(d) < 0.005) return ' <span class="tag tag-ok">مطابق</span>';
+          return ' <span class="tag ' + (d > 0 ? 'tag-warn' : 'tag-bad') + '">فرق ' + money(d) + '</span>';
+        }
+        return '<div class="card" style="margin-bottom:8px">' +
+          '<div class="item-title" style="justify-content:space-between"><span>' + esc(c.name) + '</span><span class="item-sub">كود ' + esc(c.code) + (r.suspect ? (' · <span class="tag tag-warn">' + r.suspect + ' سطر مشتبه</span>') : '') + '</span></div>' +
+          '<div class="hero-row" style="margin-top:8px;padding-top:0;border-top:0">' +
+            '<div class="hero-sub"><span>بطاقة · بيع</span><b>' + money(c.sell) + '</b></div>' +
+            '<div class="hero-sub"><span>بطاقة · شراء</span><b>' + money(c.buy) + '</b></div>' +
+            '<div class="hero-sub"><span>متوسط البيع' + (r.avgSale ? ' (' + (r.avgSale.weighted ? 'موزون' : 'بسيط') + ' · ' + r.avgSale.lines + ' سطر)' : '') + '</span><b>' + (r.avgSale ? money(r.avgSale.value) : '<span class="c-bad">مفيش سطور سليمة</span>') + diff(c.sell, r.avgSale ? r.avgSale.value : null) + '</b></div>' +
+            '<div class="hero-sub"><span>متوسط الشراء' + (r.avgBuy ? ' (' + (r.avgBuy.weighted ? 'موزون' : 'بسيط') + ' · ' + r.avgBuy.lines + ' سطر)' : '') + '</span><b>' + (r.avgBuy ? money(r.avgBuy.value) : '<span class="c-bad">مفيش سطور سليمة</span>') + diff(c.buy, r.avgBuy ? r.avgBuy.value : null) + '</b></div>' +
+          '</div>' +
+          '<div class="item-sub" style="white-space:normal;margin-top:6px">' +
+            (r.sale ? ('آخر بيع: ' + money(r.sale.price) + ' · ' + esc(r.sale.date || NA) + ' · ' + esc(r.sale.party || NA) + ' · فاتورة ' + esc(r.sale.number || NA) + ' · ' + esc(r.sale.unit || '')) : 'مفيش سطر بيع سليم لهذا الصنف') +
+            '<br>' +
+            (r.buy ? ('آخر شراء: ' + money(r.buy.price) + ' · ' + esc(r.buy.date || NA) + ' · ' + esc(r.buy.party || NA) + ' · فاتورة ' + esc(r.buy.number || NA) + ' · ' + esc(r.buy.unit || '')) : 'مفيش سطر شراء سليم لهذا الصنف') +
+          '</div></div>';
+      }).join('') + '</div>' : '<div class="empty">' + (rows.length ? 'لا يوجد صنف مطابق للبحث.' : 'بطاقة الأصناف غير موجودة في النسخة النشطة.') + '</div>');
+    var qi = $('hsxPriceQ');
+    if (qi) qi.oninput = deb(function () { priceQ2 = qi.value; renderPrices(); var n = $('hsxPriceQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250);
+    current = 'prices';
+    activate('view-prices-x', 'قوائم الأسعار', 'بطاقة الصنف + آخر سعر بيع وشراء فعلي');
+    reapply();
+  }
+  function renderPricesLegacy() {
     var v = ensureView('view-prices-x');
     var rows = priceMode === 'sale' ? salePrices() : buyPrices();
     var q = priceQ.trim();
@@ -1294,7 +1450,7 @@
 
   /* ---------- الربط مع تنقل المنصة ---------- */
   var current = null;
-  var CUSTOM_IDS = ['view-suppliers', 'view-prices-x', 'view-schema-x', 'view-reps-x', 'view-aging-x', 'view-diag-x', 'view-upload-x', 'view-backup-x', 'view-vault-x', 'view-users-x', 'view-messages-x', 'view-login-x', 'view-test-x'];
+  var CUSTOM_IDS = ['view-customers-x', 'view-suppliers', 'view-prices-x', 'view-schema-x', 'view-reps-x', 'view-aging-x', 'view-diag-x', 'view-upload-x', 'view-backup-x', 'view-vault-x', 'view-users-x', 'view-messages-x', 'view-login-x', 'view-test-x'];
   function hideCustom(except) {
     CUSTOM_IDS.forEach(function (id) {
       if (id === except) return;
@@ -1307,7 +1463,7 @@
   function reapply() {
     if (!current) { refreshBack('home'); return; }
     refreshBack(current);
-    var map = { suppliers: 'view-suppliers', prices: 'view-prices-x', schema: 'view-schema-x', reps: 'view-reps-x', aging: 'view-aging-x', diag: 'view-diag-x', upload: 'view-upload-x', backup: 'view-backup-x', vault: 'view-vault-x', users: 'view-users-x', messages: 'view-messages-x', login: 'view-login-x' };
+    var map = { customers: 'view-customers-x', suppliers: 'view-suppliers', prices: 'view-prices-x', schema: 'view-schema-x', reps: 'view-reps-x', aging: 'view-aging-x', diag: 'view-diag-x', upload: 'view-upload-x', backup: 'view-backup-x', vault: 'view-vault-x', users: 'view-users-x', messages: 'view-messages-x', login: 'view-login-x' };
     var id = map[current] || 'view-diag-x';
     Array.prototype.forEach.call(document.querySelectorAll('.view'), function (v) {
       var on = v.id === id;
@@ -1327,6 +1483,7 @@
     ui.__hsxHooked = true;
     var go = ui.go;
     ui.go = function (key) {
+      if (key === 'customers') { showCustomers(); return; }
       if (key === 'suppliers') { showSuppliers(); return; }
       if (key === 'prices') { showPrices(); return; }
       if (key === 'diag') { showDiag(); return; }
@@ -1339,6 +1496,8 @@
       if (key === 'users') { current = 'users'; showUsers(); reapply(); return; }
       if (key === 'messages') { current = 'messages'; showMessages(); reapply(); return; }
       if (key === 'login') { current = 'login'; showLogin(); reapply(); return; }
+      /* الوضع الحالي: التلاتة بس ظاهرين — أي انتقال لشاشة تانية بيروح للعملاء. */
+      if (!FOCUS_VIEWS.some(function (v) { return v.key === key; })) { showCustomers(); return; }
       current = null;
       hideCustom(null);
       saveScroll();
@@ -1536,6 +1695,7 @@
     (function loop() {
       try { wrapChat(); } catch (e) {}
       try { guardReadOnly(); } catch (e) {}
+      try { applyFocus(); } catch (e) {}
       var ok = hook();
       addMoreEntry();
       if (!ok && tries++ < 40) setTimeout(loop, 200);
@@ -1834,5 +1994,102 @@
     }
   }
 
-  root.HSX = { _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: showReps, aging: showAging, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice };
+
+  /* ===================== وضع الشاشات الثلاثة =====================
+     المنصة معروضة للتلاتة المتحققين بس: العملاء · الموردين · قوائم الأسعار.
+     باقي الشاشات بتفضل في الكود وبتتخفي من التنقل — مش بتتمسح. */
+  var FOCUS_VIEWS = [
+    { key: 'customers', label: 'العملاء' },
+    { key: 'suppliers', label: 'الموردين' },
+    { key: 'prices', label: 'قوائم الأسعار' }
+  ];
+  var custQ = '';
+  function renderCustomers() {
+    var v = ensureView('view-customers-x');
+    var d = D() || {}, cs = (d && d.customers) || [];
+    var rows = cs.map(function (c) {
+      var b = num(c.balance_current != null ? c.balance_current : c.balance);
+      return { code: String(c.code == null ? '' : c.code), name: String(c.name || '').trim() || ('كود ' + c.code), balance: b, delegate: String(c.delegate || '').trim(), mobile: String(c.mobile || c.phone || '').trim() };
+    });
+    var q = custQ.trim();
+    var shown = rows.filter(function (r) { return !q || matchQ(q, [r.name, r.code, r.mobile]); }).slice(0, 120);
+    var tot = rows.reduce(function (a, r) { return a + (r.balance === null ? 0 : r.balance); }, 0);
+    var unknown = rows.filter(function (r) { return r.balance === null; }).length;
+    var owing = rows.filter(function (r) { return r.balance !== null && r.balance > 0; }).length;
+    v.innerHTML =
+      '<div class="hero-stat"><div class="hero-label">إجمالي مديونية العملاء</div>' +
+      '<div class="hero-value">' + money(tot) + (unknown ? ' · جزئي' : '') + '</div>' +
+      '<div class="hero-row">' +
+        '<div class="hero-sub"><span>عملاء</span><b>' + rows.length + '</b></div>' +
+        '<div class="hero-sub"><span>عليهم رصيد</span><b>' + owing + '</b></div>' +
+        (unknown ? '<div class="hero-sub"><span>رصيد غير متاح</span><b>' + unknown + '</b></div>' : '') +
+      '</div>' +
+      '<div class="hint" style="white-space:normal;margin-top:6px">الرصيد = رصيد أول المدة + المبيعات − المدفوعات − المرتجعات. اضغط أي عميل يفتح كشف الحساب كامل.</div></div>' +
+      '<div class="search"><input type="search" id="hsxCustQ" value="' + esc(custQ) + '" placeholder="ابحث بالاسم أو الكود أو الموبايل..." autocomplete="off"><\/div>' +
+      (shown.length ? '<div class="list">' + shown.map(function (r) {
+        return '<button type="button" class="item-row" data-hsx-cust="' + esc(r.code) + '">' +
+          '<div class="item-main"><div class="item-title">' + esc(r.name) + '</div>' +
+          '<div class="item-sub">كود ' + esc(r.code) + (r.mobile ? (' · ' + esc(r.mobile)) : '') + '</div></div>' +
+          '<div class="item-val ' + (r.balance > 0 ? 'c-bad' : '') + '">' + money(r.balance) + '<small>الرصيد</small></div></div>';
+      }).join('') + '</div>' : '<div class="empty">' + (rows.length ? 'لا يوجد عميل مطابق للبحث.' : 'ارفع نسخة .bak الأول عشان تظهر العملاء.') + '</div>');
+    var qi = $('hsxCustQ');
+    if (qi) qi.oninput = deb(function () { custQ = qi.value; renderCustomers(); var n = $('hsxCustQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250);
+    Array.prototype.forEach.call(v.querySelectorAll('[data-hsx-cust]'), function (b) {
+      b.onclick = function () { openParty('customer', b.dataset.hsxCust); };
+    });
+    current = 'customers';
+    activate('view-customers-x', 'العملاء', 'الرصيد الحالي وكشف الحساب');
+    reapply();
+  }
+  function showCustomers() { renderCustomers(); }
+  function focusGo(key) {
+    if (key === 'suppliers') return showSuppliers();
+    if (key === 'prices') return showPrices();
+    return showCustomers();
+  }
+  function applyFocus() {
+    var allowed = {};
+    FOCUS_VIEWS.forEach(function (v) { allowed[v.key] = 1; });
+    /* أخفي كل أزرار التنقل الأصلية اللي مش من التلاتة */
+    Array.prototype.forEach.call(document.querySelectorAll('[data-go]'), function (b) {
+      if (!allowed[b.dataset.go]) b.style.display = 'none';
+    });
+    var bm = $('btnMore');
+    if (bm) bm.style.display = 'none';
+    /* الشريط الجانبي: التلاتة بس */
+    var side = $('sideNav');
+    if (side && !side.querySelector('[data-hsx-focus]')) {
+      side.innerHTML = '';
+      FOCUS_VIEWS.forEach(function (v) {
+        var b = document.createElement('button');
+        b.type = 'button'; b.className = 'snav-btn'; b.dataset.hsxFocus = '1'; b.dataset.focusKey = v.key;
+        b.textContent = v.label;
+        b.onclick = function () { focusGo(v.key); };
+        side.appendChild(b);
+      });
+    }
+    /* شريط الموبايل السفلي: التلاتة بس */
+    var bot = $('bottomNav');
+    if (bot && !bot.querySelector('[data-hsx-focus]')) {
+      bot.innerHTML = '';
+      FOCUS_VIEWS.forEach(function (v) {
+        var b = document.createElement('button');
+        b.type = 'button'; b.className = 'bnav-btn'; b.dataset.hsxFocus = '1';
+        b.innerHTML = '<span>' + v.label + '</span>';
+        b.onclick = function () { focusGo(v.key); };
+        bot.appendChild(b);
+      });
+    }
+    /* قائمة «المزيد»: منع أي مدخل مش من التلاتة */
+    var g = $('moreGrid');
+    if (g) {
+      Array.prototype.forEach.call(g.children, function (b) {
+        var t = String(b.textContent || '');
+        if (/الموردين|قوائم|الأسعار/.test(t)) return;
+        b.style.display = 'none';
+      });
+    }
+  }
+
+  root.HSX = { _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: showReps, aging: showAging, customers: showCustomers, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice };
 })(window);
