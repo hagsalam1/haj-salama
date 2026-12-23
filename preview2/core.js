@@ -1215,11 +1215,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     }
     /* مصدر واحد للأرقام: بنجمع نفس أرصدة العملاء اللي الكروت بتعرضها (customers[].balance)،
        وإلا الرئيسية والكروت يطلعوا رقمين مختلفين لنفس الحاجة. */
-    let listPos=0, listNet=0, listDebtors=0, listKnown=0;
-    (customers||[]).forEach(function(c){ const b=Number(c&&c.balance); if(!Number.isFinite(b))return; listKnown++; listNet+=b; if(b>0){listPos+=b;listDebtors++;} });
-    const useList=listKnown>0;
-    /* «مديونية العملاء» = مجموع الأرصدة الموجبة، و«صافي» = بعد خصم الدائنين. */
-    const out={opening:round(opening),closing:round(useList?listPos:positive),net:round(useList?listNet:closing),positive:round(useList?listPos:positive),debtors:useList?listDebtors:debtors,known,unknown,count:customers.length,byCode,cash:round(cash),cashCodes,assumedZero,assumedCard,cardWithMoves};
+    /* مصدر موحّد للأرصدة الجارية: نعتمد balance_current لو اتحسبت، وإلا نتيجة account() المحسوبة أعلاه.
+       ممنوع استخدام c.balance الخام كرصيد جاري لأنها قد تمثل رصيد أول المدة فقط، ونستبعد عميل نقدي والأكواد المكررة. */
+    const out={opening:round(opening),closing:round(positive),net:round(closing),positive:round(positive),debtors,known,unknown,count:customers.length,byCode,cash:round(cash),cashCodes,assumedZero,assumedCard,cardWithMoves};
     try { if (D) __TOTALS.set(D, out); } catch (e) {}
     return out;
   }
@@ -1526,7 +1524,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     var startVal = null, startFrom = '';
     if (sup) {
       var __tb0 = (sup.tableBalance != null ? sup.tableBalance : sup.balance);
-      if (sup.openingKnown && sup.opening != null && isFinite(Number(sup.opening)) && Number(sup.opening) !== 0) { startVal = num(sup.opening); startFrom = 'عمود الافتتاحي'; }
+      if (sup.openingKnown && sup.opening != null && isFinite(Number(sup.opening))) { startVal = num(sup.opening); startFrom = 'عمود الافتتاحي'; }
       else if (__tb0 != null && isFinite(Number(__tb0))) { startVal = num(__tb0); startFrom = 'بطاقة المورد'; }
     }
     var run = startVal;
@@ -1538,7 +1536,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       var isRet = b.kind === 'purchaseback' || b.kind === 'buyback' || /مرتجع|back|return/i.test(String(b.type_label || b.type || b.statement || ''));
       var credit = num(b.creditor != null ? b.creditor : b.total);
       var debit = num(b.debit != null ? b.debit : (b.debtor != null ? b.debtor : b.paid));
-      if (isRet) { var tmp = credit; credit = debit; debit = tmp; }
+      if (isRet && credit > 0 && debit === 0) { var tmp = credit; credit = debit; debit = tmp; }
       var disc = num(b.discount);
       run = run == null ? null : (run + credit - debit);
       outRows.push({ number: b.number || String(b.id || ''), date: b.date || '', credit: credit, debit: debit, discount: disc, balance: run });
@@ -2206,10 +2204,23 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
   function priceFromExt(ip) {
     var num = function (v) { if (v == null || v === '') return null; var n = Number(String(v).replace(',', '.')); return isFinite(n) ? n : null; };
     return (Array.isArray(ip) ? ip : []).filter(function (x) { return x && x.code != null && String(x.code).trim() !== ''; }).map(function (x) {
-      var buy = num(x.buy_piece); if (buy == null) buy = num(x.buy_carton);
-      if (buy == null) buy = num(x.price_buy); if (buy == null) buy = num(x.cost);
-      var sale = num(x.sell_piece); if (sale == null) sale = num(x.sell_carton);
-      if (sale == null) sale = num(x.price_sale); if (sale == null) sale = num(x.price);
+      var pack = num(x.pack);
+      var bp = num(x.buy_piece), bc = num(x.buy_carton);
+      var sp = num(x.sell_piece), sc = num(x.sell_carton);
+      var buyUnit = 'piece', saleUnit = 'piece';
+      var buy = bp;
+      if (buy == null && bc != null) {
+        if (pack != null && pack > 0) { buy = Math.round((bc / pack) * 10000) / 10000; buyUnit = 'piece_from_carton'; }
+        else { buy = bc; buyUnit = 'carton'; }
+      }
+      if (buy == null) { buy = num(x.price_buy); if (buy == null) buy = num(x.cost); }
+      var sale = sp;
+      if (sale == null && sc != null) {
+        if (pack != null && pack > 0) { sale = Math.round((sc / pack) * 10000) / 10000; saleUnit = 'piece_from_carton'; }
+        else { sale = sc; saleUnit = 'carton'; }
+      }
+      if (sale == null) { sale = num(x.price_sale); if (sale == null) sale = num(x.price); }
+      var unitMismatch = (buy != null && sale != null && buyUnit !== saleUnit && (buyUnit === 'carton' || saleUnit === 'carton'));
       return {
         code: String(x.code).trim(),
         name: x.name || String(x.code).trim(),
@@ -2217,8 +2228,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
         unit2: x.unit2 || '',
         buy: buy,
         sale: sale,
+        buyUnit: buyUnit,
+        saleUnit: saleUnit,
+        unitMismatch: unitMismatch,
         qty: num(x.opening != null ? x.opening : x.qty),
-        carton_buy: num(x.buy_carton), carton_sell: num(x.sell_carton), pack: num(x.pack)
+        carton_buy: bc, carton_sell: sc, pack: pack
       };
     });
   }
