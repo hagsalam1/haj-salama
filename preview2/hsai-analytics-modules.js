@@ -25,8 +25,9 @@
       var d = String(v.date || '');
       if (d && (!refDate || d > refDate)) refDate = d;
       if (v.kind === 'sale') {
-        /* نفس تعريف الشاشة (signedSale): مبيعات = total. */
-        var amt = num(v.total);
+        /* تعريف المستخدم النهائي: المبيعات = إجمالي الفاتورة − الخصم، قبل المرتجعات،
+           وكل الفواتير بلا استبعاد (كانت بتجمع total من غير خصم = زيادة 2,281.19). */
+        var amt = r2((num(v.total) || 0) - (num(v.discount) || 0));
         /* تعريف واحد للتحصيل زي شاشة المبيعات: الدائن بدون صفوف «سداد نقدي»
            (دي بتتحسب في رصيد العميل بس، مش في التحصيل). */
         var isCashSettle = String(v.statement || '').trim() === 'سداد نقدي';
@@ -35,8 +36,10 @@
            عدّاد الفواتير (كانت بتضخّمه 1,566 فاتورة وهمية). */
         /* صفوف «سداد نقدي» فلوس محصّلة فعلًا — بتتضاف للتحصيل، ومش بتزوّد عدّاد
            الفواتير ولا المبيعات. */
-        if (isCashSettle) { invoicePaid += num(v.creditor); cashReceipts += num(v.creditor); return; }
-        salesTotal += amt;
+        /* صفوف «سداد نقدي» إجماليها صفر بس عليها خصم 361.82 — الخصم بيدخل في
+           المبيعات زي أي صف بيع عشان المجموع يطابق Σ(total − discount). */
+        if (isCashSettle) { salesTotal = r2(salesTotal + amt); invoicePaid += num(v.creditor); cashReceipts += num(v.creditor); return; }
+        salesTotal = r2(salesTotal + amt);
         invoicePaid += paid;
         saleCount++;
         if (d) {
