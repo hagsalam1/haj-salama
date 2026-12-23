@@ -115,7 +115,7 @@
         return Math.abs(b - v) < 0.01;
       });
       var total = rows.reduce(function (s, x) { return s + (Number(x.balance) || 0); }, 0);
-      return { ok: true, tool: 'getCustomers', value: { rows: rows.slice(0, lim), count: rows.length, total: money(total), summary: { totalPositive: money(total), count: rows.length } }, source: (r.source || 'النسخة المحمّلة'), asOf: r.asOf, period: null, note: 'الشرط: الرصيد ' + op + ' ' + v + ' · النتائج: ' + rows.length + ' · الإجمالي: ' + money(total) };
+      return { ok: true, tool: 'getCustomers', value: { rows: rows.slice(0, lim), count: rows.length, total: money(total), filterValue: v, filterOp: op, summary: { totalPositive: money(total), count: rows.length } }, source: (r.source || 'النسخة المحمّلة'), asOf: r.asOf, period: null, note: 'الشرط: الرصيد ' + op + ' ' + v + ' · النتائج: ' + rows.length + ' · الإجمالي: ' + money(total) };
     },
     list_late_customers: function (a) { return call('getLateCustomers', 'getLateCustomers', Number(a.days) || 60); },
     search_invoices: function (a) { return searchInvoices(a); },
@@ -234,6 +234,40 @@
     }, function () { return localEngine(question); });
   }
 
+  /* صياغة الرد: الموديل يكتب جملة، والحارس يرفض أي رقم مش موجود في النتيجة.
+     الأسماء مش بتتبعت — الأرقام والحقول بس. لو الحارس رفض → القالب المحلي. */
+  function factsOf(res) {
+    var v = (res && res.value) || {}, f = { tool: String((res && res.tool) || '') };
+    ['count', 'total', 'closing', 'balance', 'opening', 'filterValue'].forEach(function (k) { if (v[k] != null && isFinite(Number(v[k]))) f[k] = Number(v[k]); });
+    if (Array.isArray(v.rows)) f.rows = v.rows.length;
+    if (v.summary) {
+      ['totalPositive', 'totalNegative', 'totalNet', 'zeroCount'].forEach(function (k) { if (v.summary[k] != null && isFinite(Number(v.summary[k]))) f[k] = Number(v.summary[k]); });
+    }
+    return f;
+  }
+  function phrase(res) {
+    var SAY = root.HSXPROMPT && root.HSXPROMPT.SAY, G = root.HSXSAY;
+    if (!SAY || !G || !res || res.ok !== true) return Promise.resolve(res);
+    var key = getKey();
+    if (!key) return Promise.resolve(res);
+    var facts = factsOf(res);
+    if (!Object.keys(facts).length) return Promise.resolve(res);
+    var body = { contents: [{ role: 'user', parts: [{ text: String(SAY) + '\n' + JSON.stringify(facts) }] }], generationConfig: { temperature: 0.2, maxOutputTokens: 200 } };
+    return fetch(API + '/models/' + encodeURIComponent(getModel()) + ':generateContent?key=' + encodeURIComponent(key), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    }).then(function (r) { return r.json(); }).then(function (j) {
+      var AG = root.HSXAGENT, read = AG && AG.readResponse ? AG.readResponse(j) : null;
+      if (!read || read.type !== 'text' || !read.text) return res;
+      /* الحارس بيقرأ ctx.result/ctx.args — فبنمرر الحقائق كـresult وكمان أرقامها جاهزة */
+      var allowedNums = [];
+      Object.keys(facts).forEach(function (k) { if (typeof facts[k] === 'number') allowedNums.push(facts[k]); });
+      var ctx = { result: facts, args: null, templateNumbers: allowedNums };
+      var out = G.renderWithModel(read.text, ctx);
+      if (out && out.source === 'model' && out.text) res.aiAnswer = out.text;
+      return res;
+    }, function () { return res; });
+  }
+
   function askAgent(q) {
     var AG = root.HSXAGENT, TK = root.HSXTOK;
     if (!AG || !TK) return Promise.resolve(localEngine(q));
@@ -294,7 +328,11 @@
     });
 
     function settle(r, retried) {
-      if (r.status === 'ok') { var res = r.result; if (res && typeof res === 'object') { res.prompt = question; return res; } return localEngine(q); }
+      if (r.status === 'ok') {
+        var res = r.result;
+        if (res && typeof res === 'object') { res.prompt = question; return phrase(res); }
+        return localEngine(q);
+      }
       if (r.status === 'bad_call') {
         return { ok: false, kind: 'clarify', text: 'الأمر اللي رجع من الموديل مش مطابق' + (retried ? ' بعد إعادة المحاولة' : '') + ' — اترفض من غير تنفيذ. اكتب الطلب بصيغة أوضح (مثال: كشف حساب محمد جعفر).' };
       }
