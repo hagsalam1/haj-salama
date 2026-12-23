@@ -869,6 +869,9 @@
       '<div class="ledger-box">' +
         '<div class="ledger-row"><span>النسخة الأساسية الدائمة</span><b>' + (pol.main ? esc(pol.main.fileName) : 'غير مثبتة') + '</b></div>' +
         '<div class="ledger-row"><span>النسخة اليومية النشطة</span><b>' + (pol.daily ? esc(pol.daily.fileName) : (s.meta.source || 'غير محمّلة')) + '</b></div>' +
+        '<div class="ledger-row"><span>سطور فواتير مربوطة برأسها</span><b>' + (s.meta.lines_attached != null ? num(s.meta.lines_attached, 'count') : 'غير متاح') + '</b></div>' +
+        '<div class="ledger-row"><span>سطور مش لاقية رأسها</span><b class="' + ((Number(s.meta.lines_unmatched) || 0) > 0 ? 'c-warn' : 'c-ok') + '">' + (s.meta.lines_unmatched != null ? num(s.meta.lines_unmatched, 'count') : 'غير متاح') + '</b></div>' +
+        '<div class="ledger-row"><span>قيمة السطور غير المطابقة</span><b>' + (s.meta.lines_unmatched_value != null ? money(s.meta.lines_unmatched_value) : 'غير متاح') + '</b></div>' +
       '</div>' +
       '<div class="upload-box" style="margin-bottom:14px">' +
         '<strong>رفع نسخة احتياطية (.bak / .zip)</strong>' +
