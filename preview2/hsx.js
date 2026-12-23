@@ -304,11 +304,22 @@
         if (!nt) return '';
         return '<div class="note" style="margin-top:10px;white-space:normal"><b>ملاحظة الفاتورة:</b> ' + esc(nt) + '</div>';
       })() +
-      (lines.length ? '<div class="list" style="margin-top:12px">' + lines.map(function (l) {
-        return '<div class="item-row"><div class="item-main"><div class="item-title">' + esc(l.item_name || l.item_code) + '</div>' +
-          '<div class="item-sub">' + money(l.qty) + ' × ' + money(l.price) + (l.unit ? ' · ' + esc(l.unit) : '') + '</div></div>' +
-          '<div class="item-val">' + money(num(l.qty) !== null && num(l.price) !== null ? num(l.qty) * num(l.price) : null) + '</div></div>';
-      }).join('') + '</div>' : '<div class="empty">سطور الأصناف غير متاحة في هذه النسخة لهذه الفاتورة' + (function () {
+      (lines.length ? '<div class="hsx-tbl-wrap" style="margin-top:12px"><table class="hsx-tbl' + (__isRet ? ' hsx-tbl-ret' : '') + '">' +
+        '<thead><tr><th>#</th><th>الصنف</th><th>الكمية</th><th>الوحدة</th><th>عدد</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>' +
+        lines.map(function (l, i) {
+          var q = num(l.qty), pr = num(l.price);
+          var qb = num(l.qty_base);
+          var cnt = (qb !== null && q !== null && q > 0 && qb > q) ? (Math.round((qb / q) * 1000) / 1000) : null;
+          var tot = num(l.total);
+          if (tot === null && q !== null && pr !== null) tot = q * pr;
+          return '<tr><td class="hsx-td-n">' + (i + 1) + '</td>' +
+            '<td>' + esc(l.item_name || l.item_code || '') + '</td>' +
+            '<td class="hsx-td-n">' + (q === null ? '—' : money(q)) + '</td>' +
+            '<td>' + esc(l.unit || '—') + '</td>' +
+            '<td class="hsx-td-n">' + (cnt === null ? '—' : money(cnt)) + '</td>' +
+            '<td class="hsx-td-n">' + (pr === null ? '—' : money(pr)) + '</td>' +
+            '<td class="hsx-td-n">' + (tot === null ? '—' : money(tot)) + '</td></tr>';
+        }).join('') + '</tbody></table></div>' : '<div class="empty">سطور الأصناف غير متاحة في هذه النسخة لهذه الفاتورة' + (function () {
         var cv = null;
         try { cv = (D() && D().meta && D().meta.line_coverage) || null; } catch (e) {}
         return cv && cv.pct != null ? (' — تغطية السطور في الملف ' + cv.pct + '% (' + cv.with_lines + ' من ' + cv.invoices + ' فاتورة)') : '';
@@ -325,10 +336,13 @@
     var title = (isBuy ? 'فاتورة توريد رقم ' : (v.kind === 'saleback' ? 'مرتجع بيع رقم ' : 'فاتورة بيع رقم ')) + String(v.number || '');
     var party = isBuy ? (v.supplier_name || v.supplier_code || '') : (v.customer_name || v.customer_code || '');
     var rows = lines.map(function (l, i) {
-      var q = num(l.qty), p = num(l.price);
-      return '<tr><td>' + (i + 1) + '</td><td>' + esc(l.item_name || l.item_code || '') + '</td><td>' + esc(l.unit || '') + '</td>' +
-        '<td>' + (q == null ? '—' : money(q)) + '</td><td>' + (p == null ? '—' : money(p)) + '</td>' +
-        '<td>' + (q != null && p != null ? money(q * p) : '—') + '</td></tr>';
+      var q = num(l.qty), p = num(l.price), qb = num(l.qty_base);
+      var cnt = (qb !== null && q !== null && q > 0 && qb > q) ? (Math.round((qb / q) * 1000) / 1000) : null;
+      var tot = num(l.total); if (tot === null && q !== null && p !== null) tot = q * p;
+      return '<tr><td>' + (i + 1) + '</td><td>' + esc(l.item_name || l.item_code || '') + '</td>' +
+        '<td>' + (q == null ? '—' : money(q)) + '</td><td>' + esc(l.unit || '—') + '</td>' +
+        '<td>' + (cnt == null ? '—' : money(cnt)) + '</td><td>' + (p == null ? '—' : money(p)) + '</td>' +
+        '<td>' + (tot == null ? '—' : money(tot)) + '</td></tr>';
     }).join('');
     var total = isBuy ? num(v.creditor != null ? v.creditor : v.total) : num(v.total);
     var paid = isBuy ? num(v.debtor) : num(v.creditor);
@@ -350,7 +364,7 @@
       '<div class="meta"><span><b>الطرف:</b> ' + esc(party || '—') + '</span>' +
       '<span><b>الكود:</b> ' + esc(String(isBuy ? (v.supplier_code || '—') : (v.customer_code || '—'))) + '</span>' +
       '<span><b>عدد السطور:</b> ' + lines.length + '</span></div>' +
-      (rows ? '<table><thead><tr><th>#</th><th>الصنف</th><th>الوحدة</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>' + rows + '</tbody></table>'
+      (rows ? '<table><thead><tr><th>#</th><th>الصنف</th><th>الكمية</th><th>الوحدة</th><th>عدد</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>' + rows + '</tbody></table>'
         : '<div>سطور الأصناف غير متاحة في هذه النسخة لهذه الفاتورة.</div>') +
       '<div class="tot"><div><span>إجمالي الفاتورة</span><b>' + money(total) + '</b></div>' +
       '<div><span>المدفوع</span><b>' + money(paid) + '</b></div>' +
