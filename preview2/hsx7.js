@@ -2296,7 +2296,7 @@
   function reapply() {
     if (!current) { refreshBack('home'); return; }
     refreshBack(current);
-    var map = { home: 'view-home-x', customers: 'view-customers-x', late: 'view-late-x', debts: 'view-debts-x', suppliers: 'view-suppliers', prices: 'view-prices-x', schema: 'view-schema-x', reps: 'view-reps-x', aging: 'view-aging-x', diag: 'view-diag-x', upload: 'view-upload-x', backup: 'view-backup-x', vault: 'view-vault-x', users: 'view-users-x', messages: 'view-messages-x', login: 'view-login-x', reports: 'view-reports-x' };
+    var map = { home: 'view-home-x', customers: 'view-customers-x', late: 'view-late-x', debts: 'view-debts-x', suppliers: 'view-suppliers', prices: 'view-prices-x', schema: 'view-schema-x', reps: 'view-reps-x', aging: 'view-aging-x', diag: 'view-diag-x', upload: 'view-upload-x', backup: 'view-backup-x', vault: 'view-vault-x', users: 'view-users-x', messages: 'view-messages-x', login: 'view-login-x', reports: 'view-reports-x', followup: 'view-followup-x' };
     var id = map[current] || 'view-diag-x';
     Array.prototype.forEach.call(document.querySelectorAll('.view'), function (v) {
       var on = v.id === id;
@@ -2319,6 +2319,7 @@
     ui.go = function (key) {
       if (key === 'home') { current = 'home'; var vh = ensureView('view-home-x'); activate('view-home-x', 'المدير الذكي', 'اسأل وحلل واطلب أي تقرير أو كشف حساب'); if (root.HSAI_ASSIST && root.HSAI_ASSIST.mountHome) root.HSAI_ASSIST.mountHome(vh); reapply(); return; }
       if (key === 'reports') { current = 'reports'; if (typeof showReports === 'function') showReports(); else activate('view-reports-x', 'التقارير', 'التقارير المجمّعة'); reapply(); return; }
+      if (key === 'followup') { current = 'followup'; var vf = ensureView('view-followup-x'); activate('view-followup-x', 'التقارير', 'متأخرين · وقفوا الشراء · ما اشتغلوش خالص · أعلى المديونيات · تحليل المندوبين'); try { root.HSX_FOLLOWUP && root.HSX_FOLLOWUP.render(); } catch (e) { console.error('followup', e); } reapply(); return; }
       if (key === 'customers') { showCustomers(); return; }
       if (key === 'suppliers') { showSuppliers(); return; }
       if (key === 'prices') { showPrices(); return; }
@@ -2480,6 +2481,34 @@
       '</body></html>');
     w.document.close();
     setTimeout(function () { try { w.focus(); w.print(); } catch (e) {} }, 250);
+  }
+  function cssHref(name) { try { return new URL(name, location.href).href; } catch (e) { return name; } }
+  /* طباعة أي HTML في نافذة مستقلة. بترجع Promise<boolean>: true = اتفتح مربع الطباعة. */
+  function printVia(html) {
+    return new Promise(function (resolve) {
+      var title = document.title || 'تقرير';
+      var w = null;
+      try { w = window.open('', '_blank'); } catch (e) { w = null; }
+      if (!w || !w.document) { toast('المتصفح منع فتح نافذة الطباعة — اسمح بالنوافذ المنبثقة وجرب تاني', 'warn'); resolve(false); return; }
+      try {
+        w.document.open();
+        w.document.write('<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>' + esc(title) + '</title>' +
+          '<link rel="stylesheet" href="' + cssHref('styles.css') + '">' +
+          '<link rel="stylesheet" href="' + cssHref('hsx.css') + '">' +
+          '<style>' +
+          'body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;padding:14mm 12mm;color:#111;background:#fff}' +
+          'h2{font-size:17px;margin:0 0 10px}img{max-width:100%}' +
+          'table{border-collapse:collapse;width:100%}' +
+          'pre{white-space:pre-wrap;font-family:inherit;font-size:12px;line-height:1.7;margin:0}' +
+          '@page{size:A4;margin:10mm}' +
+          '</style></head><body>' + (html || '') + '</body></html>');
+        w.document.close();
+      } catch (e) { resolve(false); return; }
+      setTimeout(function () {
+        try { w.focus(); w.print(); resolve(true); }
+        catch (e) { resolve(false); }
+      }, 350);
+    });
   }
   function shareWhatsApp() {
     var body = currentViewText();
@@ -2921,7 +2950,8 @@
     { key: 'home', label: 'المدير الذكي' },
     { key: 'customers', label: 'العملاء' },
     { key: 'suppliers', label: 'الموردين' },
-    { key: 'prices', label: 'الأسعار' }
+    { key: 'prices', label: 'الأسعار' },
+    { key: 'followup', label: 'التقارير' }
   ];
   var FOCUS_KEYS = FOCUS_VIEWS.map(function (v) { return v.key; });
   function syncFocusActive() {
@@ -2975,6 +3005,7 @@
   }
   function showCustomers() { renderCustomers(); }
   function focusGo(key) {
+    if (key === 'followup') { current = 'followup'; var vf = ensureView('view-followup-x'); activate('view-followup-x', 'التقارير', 'متأخرين · وقفوا الشراء · ما اشتغلوش خالص · أعلى المديونيات · تحليل المندوبين'); try { root.HSX_FOLLOWUP && root.HSX_FOLLOWUP.render(); } catch (e) { console.error('followup', e); } reapply(); return; }
     if (key === 'suppliers') return showSuppliers();
     if (key === 'prices') return showPrices();
     if (key === 'reps') return renderReps();
@@ -3110,7 +3141,10 @@
     if (pb) pb.onclick = function () {
       var body = host.cloneNode(true);
       var btns = body.querySelector('[data-hsx-print]'); if (btns && btns.parentNode) btns.parentNode.style.display = 'none';
-      printVia('<div dir="rtl"><h2>' + esc(title) + '</h2>' + body.innerHTML + '</div>').then(function (used) { if (used) toast('اتفتح مربع الطباعة'); });
+      /* نطبع الجدول بس — التابات والفلاتر وأزرار الشاشة مكانها الشاشة، مش الورق. */
+      var tbl = body.querySelector('table');
+      var inner = tbl ? tbl.outerHTML : body.innerHTML;
+      printVia('<div dir="rtl"><h2>' + esc(title) + '</h2>' + inner + '</div>').then(function (used) { if (used) toast('اتفتح مربع الطباعة'); });
     };
     var sb = host.querySelector('[data-hsx-share]');
     if (sb) sb.onclick = function () {
@@ -3970,5 +4004,5 @@
   }
   function showReports() { renderReports(); }
 
-  root.HSX = { _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _icons: { paint: paintIcons, ensure: ensureLucide }, _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { repId = id; renderReports(); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: renderReps, late: renderLate, debts: renderDebts, aging: showAging, customers: showCustomers, _focus: function () { applyFocus(); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice };
+  root.HSX = { printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _icons: { paint: paintIcons, ensure: ensureLucide }, _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { repId = id; renderReports(); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: renderReps, late: renderLate, debts: renderDebts, aging: showAging, customers: showCustomers, _focus: function () { applyFocus(); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice };
 })(window);
