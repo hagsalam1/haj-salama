@@ -57,6 +57,10 @@
      كل الفواتير في النسخة، من غير أي استبعاد. لو الخصم مش موجود بنستخدم الإجمالي. */
   function saleAmt(v) {
     if (!v) return 0;
+    /* تعريف المستخدم النهائي: صفوف «سداد نقدي» دفعات مش مبيعات، و«رصيد سابق» افتتاحي —
+       الاتنين ميتحسبوش في المبيعات. */
+    if (v.is_opening_row) return 0;
+    if (String(v.statement || '').trim() === 'سداد نقدي') return 0;
     var t = num(v.total);
     if (t !== null) {
       var dis = num(v.discount);
@@ -4293,7 +4297,7 @@
     var d = D() || {};
     var lines = 0;
     (d.invoices || []).concat(d.futureInvoices || []).forEach(function (v) { if (v && Array.isArray(v.lines)) lines += v.lines.length; });
-    var sale = 0, buy = 0, rets = 0;
+    var sale = 0, buy = 0, rets = 0, cashRows = 0, openRows = 0;
     var allInv = (d.sourceInvoices && d.sourceInvoices.length) ? d.sourceInvoices : (d.invoices || []).concat(d.futureInvoices || []);
     var garbageSale = 0, garbageBuy = 0;
     allInv.forEach(function (v) {
@@ -4301,14 +4305,21 @@
       var garbage = (Number(v.total) || 0) === 0 && !(v.lines && v.lines.length) && !/سداد/.test(String(v.statement || '')) && !v.is_opening_row;
       if (k === 'purchase') { buy++; if (garbage) garbageBuy++; }
       else if (k === 'saleback') { rets++; }
-      else { sale++; if (garbage) garbageSale++; }
+      else {
+        sale++; if (garbage) garbageSale++;
+        if (String(v.statement || '').trim() === 'سداد نقدي') cashRows++;
+        if (v.is_opening_row) openRows++;
+      }
     });
     var ex = d.ext || {};
     return [
       { key: 'customers', name: 'العملاء', rows: (d.customers || []).length, zeroOk: false },
       { key: 'suppliers', name: 'الموردين', rows: (d.suppliers || []).length, zeroOk: false },
       { key: 'items', name: 'الأصناف', rows: (d.items || []).length, zeroOk: false },
-      { key: 'sale', name: 'فواتير البيع (بدون الزبالة)', rows: sale - garbageSale, zeroOk: false },
+      { key: 'sale', name: 'فواتير البيع الحقيقية (بدون «سداد نقدي» و«رصيد سابق»)', rows: sale - garbageSale - cashRows - openRows, zeroOk: false },
+      { key: 'sale_cash', name: 'سطور سداد نقدي (دفعات مش فواتير)', rows: cashRows, zeroOk: true },
+      { key: 'sale_open', name: 'أرصدة افتتاحية («رصيد سابق»)', rows: openRows, zeroOk: true },
+      { key: 'sale_all', name: 'إجمالي صفوف البيع', rows: sale - garbageSale, zeroOk: false },
       { key: 'garbage', name: 'فواتير بإجمالي صفر (مستبعدة من العدّ)', rows: garbageSale + garbageBuy, zeroOk: true },
       { key: 'buy', name: 'فواتير الشراء', rows: buy, zeroOk: false },
       { key: 'returns', name: 'فواتير المرتجعات', rows: rets, zeroOk: true },
