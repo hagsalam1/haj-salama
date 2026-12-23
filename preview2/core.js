@@ -321,6 +321,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
   function finite(x){return (typeof x==='number'||(typeof x==='string'&&x.trim()))&&Number.isFinite(Number(x));}
   function shape(raw,opts){
     opts=opts||{};
+    /* shape() كانت بترمي لو اتنادت من غير داتا (المسار الحيّ بينده قبل التحميل). */
+    if(!raw||typeof raw!=='object')raw={};
     const meta=Object.assign({},raw.meta||{}), summary=raw.summary||{};
     const source=String(meta.source||summary.source||opts.filename||'');
     const cutoff=iso(meta.day)||iso((source.match(/^\d{4}-\d{2}-\d{2}(?=--|[._ ]|$)/)||[])[0]);
@@ -1299,27 +1301,31 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     var d = D();
     var e = (d && d.ext) || (window.HSBI_LAST_RAW && window.HSBI_LAST_RAW.ext) || {};
     var il = e.invoice_lines;
-    if (!il || !((il.sale || []).length || (il.buy || []).length)) {
-      if (!window.__hsLinesFromInv) {
-        var cache = new WeakMap();
-        window.__hsLinesFromInv = function (dd) {
-          if (!dd) return null;
-          if (cache.has(dd)) return cache.get(dd);
-          var out = { sale: [], buy: [], returns: [] };
-          (dd.invoices || []).forEach(function (v) {
-            if (!v || !Array.isArray(v.lines) || !v.lines.length) return;
-            var g = v.kind === 'sale' ? 'sale' : (v.kind === 'purchase' ? 'buy' : 'returns');
-            v.lines.forEach(function (r) {
-              if (!r) return;
-              out[g].push({ number: String(v.number), date: v.date, item_code: r.item_code, item_name: r.item_name, unit: r.unit, qty: r.qty, price: r.price, total: r.total, qty_base: r.qty_base != null ? r.qty_base : null, supplier_code: v.supplier_code, customer_code: v.customer_code, statement: v.statement || '' });
-            });
+    if (!window.__hsLinesFromInv) {
+      var cache = new WeakMap();
+      window.__hsLinesFromInv = function (dd) {
+        if (!dd) return null;
+        if (cache.has(dd)) return cache.get(dd);
+        var out = { sale: [], buy: [], returns: [] };
+        (dd.invoices || []).forEach(function (v) {
+          if (!v || !Array.isArray(v.lines) || !v.lines.length) return;
+          var g = v.kind === 'sale' ? 'sale' : (v.kind === 'purchase' ? 'buy' : 'returns');
+          v.lines.forEach(function (r) {
+            if (!r) return;
+            out[g].push({ number: String(v.number), date: v.date, item_code: r.item_code, item_name: r.item_name, unit: r.unit, qty: r.qty, price: r.price, total: r.total, qty_base: r.qty_base != null ? r.qty_base : null, supplier_code: v.supplier_code, customer_code: v.customer_code, statement: v.statement || '' });
           });
-          cache.set(dd, out);
-          return out;
-        };
-      }
-      var built = window.__hsLinesFromInv(d);
-      if (built && (built.sale.length || built.buy.length)) e = Object.assign({}, e, { invoice_lines: built });
+        });
+        cache.set(dd, out);
+        return out;
+      };
+    }
+    /* مصدر واحد حتمي: الأكمل بين جدول السطور والسطور اللي على الفواتير. بدون كده
+       رقم الربح بيتغيّر حسب مين نادى الأول (الكارت قبل/بعد تحميل HSBI_LAST_RAW). */
+    var built = window.__hsLinesFromInv(d);
+    if (built) {
+      var nTab = il ? ((il.sale || []).length + (il.buy || []).length) : 0;
+      var nInv = built.sale.length + built.buy.length;
+      if (nInv > nTab) e = Object.assign({}, e, { invoice_lines: built });
     }
     return e;
   }
