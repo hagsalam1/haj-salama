@@ -2271,18 +2271,35 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     var e = ext(), d = D(), m = {};
     try { if (__catByExt.has(e)) return __catByExt.get(e); } catch (err) {}
     var ip = Array.isArray(e.item_prices) ? e.item_prices : [];
+    /* التكلفة بتتخزن **بكل وحدة**: سعر القطعة وسعر الكرتونة وعدد القطع في الكرتونة.
+       السطر بيتكلّف بوحدته هو — قبل كده كان كل سطر بيتحسب بسعر القطعة حتى لو
+       الكمية بالكرتونة، فتكلفة 31% من السطور كانت أقل 40 مرة من حقيقتها. */
+    var packDerived = false;
+    var put = function (code, piece, carton, pack) {
+      packDerived = false;
+      var k = String(code == null ? '' : code).trim();
+      if (!k) return;
+      var p = isFinite(piece) && piece > 0 ? piece : null;
+      var c = isFinite(carton) && carton > 0 ? carton : null;
+      var pk = isFinite(pack) && pack > 1 ? pack : null;
+      /* مفيش عمود «عدد القطع في الكرتونة» مقروء في النسخة (0 صنف)، فبنستنتج
+         المعامل من نسبة سعر الكرتونة لسعر القطعة — إثبات حسابي من نفس بطاقة
+         الصنف، وبيتسجل إنه مستنتج مش مقروء. */
+      if (pk == null && p && c && c > p) {
+        var r = c / p;
+        if (Math.abs(r - Math.round(r)) < 0.02 && Math.round(r) > 1) { pk = Math.round(r); packDerived = true; }
+      }
+      if (p == null && c == null) return;
+      m[k] = { piece: p, carton: c, pack: pk, packDerived: !!packDerived };
+    };
     if (ip.length) {
       ip.forEach(function (x) {
-        var c = x.buy_piece != null ? Number(x.buy_piece)
-          : (x.buy_carton != null ? Number(x.buy_carton)
-            : (x.price_buy != null ? Number(x.price_buy) : (x.cost != null ? Number(x.cost) : NaN)));
-        if (isFinite(c) && c > 0) m[String(x.code == null ? '' : x.code).trim()] = c;
+        put(x.code, Number(x.buy_piece), Number(x.buy_carton), Number(x.pack));
       });
     }
     if (!Object.keys(m).length) {
       (d.items || []).forEach(function (x) {
-        var c = x.cost != null ? Number(x.cost) : (x.price_buy != null ? Number(x.price_buy) : NaN);
-        if (isFinite(c) && c > 0) m[String(x.code == null ? '' : x.code).trim()] = c;
+        put(x.code, Number(x.cost), null, null);
       });
     }
     try { __catByExt.set(e, m); } catch (err) {}
@@ -2361,24 +2378,39 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
        ومش بيتحسب صفر ومش بيتحسب تقديري. */
     var cc = catalogCost();
     var cost = 0, noCost = 0, covered = 0;
-    var cov = { lines: 0, purchase: 0, estimated: 0, catalog: 0, noCost: 0, unitMismatch: 0, baseUnit: 0, suspicious: 0 };
-    /* الكمية = qty السطر زي ما هي. تكلفة الكتالوج على نفس أساس وحدة البيع،
-       فاستخدام qty_base (وحدة أساس مختلفة) بيضاعف التكلفة 10-12 مرة. */
+    var cov = { lines: 0, purchase: 0, estimated: 0, catalog: 0, noCost: 0, unitMismatch: 0, baseUnit: 0, suspicious: 0, cartonLines: 0, pieceLines: 0, unknownUnit: 0 };
+    /* تكلفة السطر = الكمية **بوحدة السطر** × سعر الشراء لنفس الوحدة.
+       الكرتونة بسعر الكرتونة (أو pack × سعر القطعة)، والقطعة/الكيلو بسعر القطعة.
+       وحدة مجهولة (أرقام أو فاضي) = السطر بلا تكلفة ومعدود — ممنوع التخمين. */
+    function unitIsCarton(u) { return /كرتون|كرتونه|شنطة|شنطه|بوكس|carton|box/i.test(String(u || '')); }
+    function unitCost(c, unit) {
+      if (!c) return null;
+      if (unitIsCarton(unit)) {
+        if (c.carton != null) return { v: c.carton, via: 'carton' };
+        if (c.pack != null && c.piece != null) return { v: c.pack * c.piece, via: 'pack' };
+        return null;
+      }
+      if (c.piece != null) return { v: c.piece, via: 'piece' };
+      return null;
+    }
     saleLines.forEach(function (r) {
       cov.lines++;
       var q = num(r.qty);
       var c = cc[String((r.cost_code != null && r.cost_code !== '') ? r.cost_code : (r.item_code == null ? '' : r.item_code)).trim()];
-      if (c == null) { cov.noCost++; noCost += q; return; }
-      var lineCost = q * c;
+      var uc = unitCost(c, r.unit);
+      if (!uc) { cov.noCost++; if (c) cov.unknownUnit++; noCost += q; return; }
+      var lineCost = q * uc.v;
       var revenue = num(r.total) || (num(r.qty) * num(r.price));
-      /* بوابة عقل: تكلفة سطر أكبر من إيراده × 2.5 = سطر مشكوك فيه (وحدة أو سعر غلط). */
+      /* بوابة عقل: تكلفة سطر أكبر من إيراده × 2.5 = سطر مشكوك فيه. */
       if (revenue > 0 && lineCost > revenue * 2.5) { cov.suspicious++; noCost += q; return; }
       cost += lineCost; cov.catalog++; covered += q;
+      if (uc.via === 'carton' || uc.via === 'pack') cov.cartonLines++; else cov.pieceLines++;
     });
     retLines.forEach(function (r) {
       var q = num(r.qty);
       var c = cc[String(r.item_code == null ? '' : r.item_code).trim()];
-      if (c != null) cost -= q * c;
+      var uc = unitCost(c, r.unit);
+      if (uc) cost -= q * uc.v;
     });
     cost = Math.round(cost * 100) / 100;
     var coveredLines = cov.catalog + cov.purchase + cov.estimated + cov.baseUnit;
