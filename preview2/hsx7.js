@@ -1910,7 +1910,7 @@
             (e && (e.name || 'Error')) + ' — ' + (e && e.message || e) +
             (e && e.mem ? ' · ذاكرة ' + Math.round(e.mem.used / 1048576) + '/' + Math.round(e.mem.limit / 1048576) + ' ميجا' : '') +
             (e && e.fileSize ? ' · ملف ' + Math.round(e.fileSize / 1048576) + ' ميجا' : ''));
-          say('فشل في مرحلة «' + ((root.HSX && root.HSX._stage) || 'القراءة') + '»: ' + (e && (e.arabic || ((e.name || 'Error') + ' — ' + (e.message || ''))) || e) +
+          say('فشل في مرحلة «' + ((root.HSX && root.HSX._stage) || 'القراءة') + '»: ' + (e && (e.arabic || ((e.name || 'Error') + ' — ' + (e.message || ''))) || e) + ' — النسخة القديمة لسه شغالة زي ما هي، مفيش أي رقم اتغير.' +
             (e && e.mem ? ' · ذاكرة مستخدمة ' + Math.round(e.mem.used / 1048576) + ' ميجا' : '') +
             (e && e.fileSize ? ' · الملف ' + Math.round(e.fileSize / 1048576) + ' ميجا' : ''), 'warn');
           retryButton(file);
