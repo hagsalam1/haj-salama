@@ -2641,6 +2641,22 @@
     raw.meta.lines_attached = report.lines || 0;
     raw.meta.lines_unmatched = report.lines_unmatched || 0;
     raw.meta.lines_unmatched_value = report.lines_unmatched_value || 0;
+    /* بصمة شكل النسخة: أسماء الجداول وأحجامها. لو المستخدم شغّل الخزنة وظهرت
+       جداول جديدة، البصمة بتتغيّر وبننبّه — من غير ما أي رقم موجود يتغيّر. */
+    var __tf = {};
+    Object.keys(raw).forEach(function (k) {
+      var v = raw[k];
+      __tf[k] = Array.isArray(v) ? v.length : (v && typeof v === 'object' ? Object.keys(v).length : 0);
+    });
+    raw.meta.tables_found = __tf;
+    raw.meta.schema_fingerprint = (function () {
+      var str = Object.keys(__tf).sort().map(function (k) { return k + ':' + __tf[k]; }).join('|');
+      var h = 0x811c9dc5;
+      for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = (h * 0x01000193) >>> 0; }
+      return ('00000000' + h.toString(16)).slice(-8);
+    })();
+    report.tables_found = __tf;
+    report.schema_fingerprint = raw.meta.schema_fingerprint;
     return { raw: raw, report: report };
   }
 
