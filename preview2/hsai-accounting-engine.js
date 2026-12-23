@@ -125,6 +125,16 @@
         /* عرض فقط — الرصيد الجاري لا يُحسب هنا، مصدره HSBI_ACCOUNTS فقط */
         opening = round2(openByCode.get(code));
       }
+      /* الفواتير المستقبلية بتدخل الرصيد زي شاشة العملاء بالظبط (مفيش cutoff خفي). */
+      if (complete && closing != null) {
+        var futDelta = 0;
+        (ctx.futureInvoices || []).forEach(function (fv) {
+          if (!fv || normCode(fv.customer_code) !== code) return;
+          var fdr = num(fv.debtor) || 0, fcr = num(fv.creditor) || 0;
+          futDelta += (String(fv.kind) === 'saleback' ? -(num(fv.total) || 0) : fdr) - fcr;
+        });
+        if (futDelta) closing = round2(closing + futDelta);
+      }
       if (m.incomplete) complete = false;
 
       if (!isCash) {
