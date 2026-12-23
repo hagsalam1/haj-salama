@@ -209,6 +209,31 @@
     });
   }
 
+  /* سؤال عام (مش بيانات): يروح للموديل مباشرة زي جيميناي — من غير أدوات ولا قوالب.
+     الأسماء بتتحول توكن قبل الإرسال زي أي سؤال تاني. */
+  var DATA_HINT = /(رصيد|ارصده|أرصدة|فاتور|كشف|حساب|مبيعات|مبيعات|عميل|عملاء|مورد|مندوب|مناديب|صنف|اصناف|أصناف|سعر|اسعار|أسعار|مديون|متأخر|تحصيل|داخل|تقرير|تقارير|خزنه|خزنة|دفع|سداد|باقي|متبقي|اكتر من|أكتر من|اقل من|أقل من)/;
+  function isDataQuestion(text, tok) {
+    if (tok && (tok.tokens > 0 || (tok.ambiguous && tok.ambiguous.length))) return true;
+    return DATA_HINT.test(String(text || ''));
+  }
+  function chatOnce(question) {
+    var key = getKey();
+    if (!key) return localEngine(question);
+    var model = getModel();
+    var body = { contents: [{ role: 'user', parts: [{ text: String(question || '') }] }], generationConfig: { temperature: 0.7, maxOutputTokens: 800 } };
+    return fetch(API + '/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(key), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    }).then(function (r) {
+      return r.json().then(function (j) {
+        if (r.status >= 400 || !j) return localEngine(question);
+        var AG = root.HSXAGENT;
+        var read = AG && AG.readResponse ? AG.readResponse(j) : null;
+        if (read && read.type === 'text' && read.text) return { ok: true, kind: 'ai_text', text: read.text, model: model };
+        return localEngine(question);
+      });
+    }, function () { return localEngine(question); });
+  }
+
   function askAgent(q) {
     var AG = root.HSXAGENT, TK = root.HSXTOK;
     if (!AG || !TK) return Promise.resolve(localEngine(q));
@@ -220,6 +245,7 @@
       return Promise.resolve({ ok: false, kind: 'clarify', text: 'الاسم «' + tok.ambiguous[0].window + '» ينطبق على أكتر من عميل — حدد:', candidates: cands.map(function (c) { return { code: String(c.code), name: String(c.name || '') }; }) });
     }
     var question = tok.text;
+    if (!isDataQuestion(question, tok)) return chatOnce(question);
     if (tok.suspects && tok.suspects.length) {
       var w = tok.suspects[0].word;
       var fr = null;
@@ -242,11 +268,17 @@
     var handlers = {};
     Object.keys(HANDLERS).forEach(function (k) { handlers[k] = function (a) { return HANDLERS[k](a || {}); }; });
     var opt = { model: getModel(), map: tok.map };
-    return AG.turnWithFallback(question, handlers, transport, function () { return localEngine(q); }, opt).then(function (r) {
+    function runOnce() { return AG.turnWithFallback(question, handlers, transport, function () { return localEngine(q); }, opt); }
+    return runOnce().then(function (r) {
+      if (r.status !== 'bad_call') return settle(r);
+      /* أمر مش مطابق للـschema: رفض + إعادة محاولة واحدة بس */
+      return runOnce().then(function (r2) { return settle(r2, true); });
+    });
+
+    function settle(r, retried) {
       if (r.status === 'ok') { var res = r.result; if (res && typeof res === 'object') { res.prompt = question; return res; } return localEngine(q); }
       if (r.status === 'bad_call') {
-        var again = { ok: false, kind: 'warn', text: 'الأمر اللي رجع من الموديل مش مطابق — تم رفضه من غير تنفيذ. جرب صيغة أوضح.' };
-        return again;
+        return { ok: false, kind: 'clarify', text: 'الأمر اللي رجع من الموديل مش مطابق' + (retried ? ' بعد إعادة المحاولة' : '') + ' — اترفض من غير تنفيذ. اكتب الطلب بصيغة أوضح (مثال: كشف حساب محمد جعفر).' };
       }
       if (r.status === 'fallback') {
         return Promise.resolve(r.result && typeof r.result.then === 'function' ? r.result : (r.result || localEngine(q))).then(function (l) {
@@ -255,7 +287,7 @@
         });
       }
       return localEngine(q);
-    });
+    }
   }
 
   /* ===== وصل الأسلاك: HSAI_ASSIST.ask بيستخدم الوكيل، والمحلي هو الاحتياطي ===== */
