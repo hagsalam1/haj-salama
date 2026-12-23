@@ -110,7 +110,9 @@
   /* ---------- تحليل المندوبين ---------- */
   function repAnalysis() {
     var d = D() || {}, day = refDay();
-    var inv = (d.invoices || []).slice();
+    /* كل صفوف البيع اللي في النسخة — بما فيها أي فاتورة بتاريخ بعد آخر يوم
+       (قاعدة المستخدم: مفيش cutoff مخفي في المعادلة؛ الفلاتر الزمنية بس هي اللي تقص). */
+    var inv = (d.invoices || []).concat(d.futureInvoices || []);
     var byRep = {}, byCustRep = {};
     var total = 0;
     inv.forEach(function (v) {
