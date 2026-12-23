@@ -333,6 +333,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       if(meta.lines_by_kind==null&&rep0.lines_by_kind)meta.lines_by_kind=rep0.lines_by_kind;
       if(meta.tables_found==null&&rep0.tables_found)meta.tables_found=rep0.tables_found;
       if(meta.schema_fingerprint==null&&rep0.schema_fingerprint)meta.schema_fingerprint=rep0.schema_fingerprint;
+      meta.report=rep0;
     }
     const source=String(meta.source||summary.source||opts.filename||'');
     const cutoff=iso(meta.day)||iso((source.match(/^\d{4}-\d{2}-\d{2}(?=--|[._ ]|$)/)||[])[0]);
