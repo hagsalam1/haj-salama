@@ -109,6 +109,17 @@
       .trim();
   }
 
+  /* أرقام عربية → إنجليزية (٥٠ ألف = 50000) */
+  function toEnDigits(s) {
+    return String(s || '').replace(/[٠-٩]/g, function (d) { return String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)); })
+      .replace(/[۰-۹]/g, function (d) { return String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)); });
+  }
+  function money2(v) {
+    var n = Number(v);
+    if (!isFinite(n)) return '—';
+    return (Math.round(n * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
   /* ---------- الراوتر المحلي (يدعم العربية واللهجة المصرية + ذاكرة السياق) ---------- */
   function route(q) {
     var t = String(q || '').trim();
@@ -121,6 +132,34 @@
 
     /* 2. أوامر مساعدة */
     if (/^(مساعدة|مساعده|بتعرف تعمل ايه|الأوامر|الاوامر|help)$/i.test(t)) return { help: true };
+
+    /* 2.1 تحية وسؤال عن الحال — رد ودّي مش رسالة خطأ */
+    if (/^(ازيك|إزيك|ازايك|إزايك|عامل\s*ايه|عاملة\s*ايه|اخبارك|أخبارك|السلام\s*عليكم|سلام\s*عليكم|صباح\s*الخير|مساء\s*الخير|مرحبا|مرحبًا|أهلا|اهلا|هاي|hello|hi|thanks|شكرا|شكرًا)[\s!،.,]*$/i.test(t)) {
+      return { action: 'greet' };
+    }
+
+    /* 2.2 سؤال حد بمبلغ: «مين عليه أكتر من ٥٠ ألف» */
+    var thrTxt = toEnDigits(t);
+    var thrM = thrTxt.match(/(?:أكتر|اكثر|أكبر|اكبر|فوق|أعلى|اعلى|يزيد|زيد)\s*(?:من|عن)?\s*([\d][\d.,]*)\s*(ألف|الف|آلاف|الاف|مليون)?/);
+    if (thrM && /(عليه|عليهم|مديون|عميل|عملاء|رصيد|فلوس|حساب)/.test(t)) {
+      var amt = Number(String(thrM[1]).replace(/,/g, '')) || 0;
+      var unit = String(thrM[2] || '');
+      if (/مليون/.test(unit)) amt *= 1000000;
+      else if (/ألف|الف|آلاف|الاف/.test(unit)) amt *= 1000;
+      /* «مين أكتر 3 عملاء» = ترتيب، مش حد مبلغ — الحد لازم يكون مبلغ حقيقي */
+      if (amt > 0 && (unit || amt >= 1000)) return { action: 'overThreshold', amount: amt };
+    }
+
+    /* 2.25 اسم لوحده: «جعفر» — بنجرّبه على العملاء فعليًا، ولو مش اسم بنسيب الراوتر يكمل */
+    var bare = stripFillers(t);
+    if (/^[\u0600-\u06FF\s]{3,40}$/.test(bare) && bare.split(/\s+/).length <= 3) {
+      var tst = T();
+      var probe = null;
+      try { probe = (tst && typeof tst.getCustomerStatement === 'function') ? tst.getCustomerStatement(bare) : null; } catch (e) { probe = null; }
+      if (probe && (probe.ok === true || (probe.candidates && probe.candidates.length))) {
+        return { tool: 'getCustomerStatement', args: [bare], period: null };
+      }
+    }
 
     /* 2.5 أوامر طبيعية مرنة بالعامية المصرية */
     if (/(?:الأصناف|الاصناف|أصناف|اصناف|منتجات|حاجات).*(?:بتخسر|خسارة|خساره|أقل\s*من\s*التكلفة|اقل\s*من\s*التكلفة|هامش.*(?:قليل|ضعيف|منخفض))|(?:بتخسر|خسرانة|خسرانه)/.test(t)) {
@@ -252,6 +291,10 @@
     if (/تقرير/.test(t)) return { tool: 'getReports', args: ['summary', { period: period }], period: period };
     if (/(?:تدقيق|النسخة|النسخه|الملف)/.test(t)) return { tool: 'getAuditHistory', args: [], period: null };
 
+    /* سؤال عام/شرح: مفيش بيانات ترد عليه — بنقول للمستخدم بصراحة إنه محتاج مفتاح */
+    if (/(اشرح|اشرحلي|فسرلي|يعني\s*ايه|يعني\s*إيه|الفرق\s*بين|ايه\s*الفرق|إيه\s*الفرق|(?:^|\s)ليه(?:\s|$)|لماذا|إزاي\s*بيشتغل|ازاي\s*بيشتغل|ايه\s*معنى)/.test(t)) {
+      return { action: 'needKey' };
+    }
     return { unknown: true };
   }
 
@@ -260,6 +303,23 @@
     var t = T();
     if (!t) return { ok: false, kind: 'error', text: 'طبقة الأدوات مش محمّلة.' };
 
+    if (r.action === 'greet') {
+      return { ok: true, kind: 'help', text: 'أهلًا بيك 👋 أنا مساعد الحاج سلامة. بشتغل دلوقتي بالمحرك المحلي على بياناتك الحقيقية (مفيش مفتاح Gemini متسجل).\nاسألني مثلًا: «مين عليه أكتر من ٥٠ ألف» · «كشف حساب محمد جعفر» · «إجمالي الأرصدة» · «مبيعات الشهر ده».' };
+    }
+    if (r.action === 'needKey') {
+      return { ok: true, kind: 'help', text: 'السؤال ده عام ومش من بياناتك، وأنا دلوقتي بشتغل بالمحرك المحلي اللي بيرد على أسئلة البيانات بس.\nعشان أجاوبك على أي سؤال عام زي جيميناي: افتح ⚙ (إعداد المساعد) → الصق مفتاح Gemini → «حفظ المفتاح». خطوة واحدة وبعدها كل حاجة بتشتغل.' };
+    }
+    if (r.action === 'overThreshold') {
+      var res = t.getCustomers({ filter: 'positive', sort: 'balance_desc', limit: 500 });
+      if (!res || res.ok !== true) return { ok: false, kind: 'toolFail', text: (res && res.reason) || 'مفيش نتيجة' };
+      var rows = (res.value.rows || []).filter(function (x) { return Number(x.balance) > r.amount; });
+      var total = rows.reduce(function (a, x) { return a + (Number(x.balance) || 0); }, 0);
+      var top = rows.slice(0, 10).map(function (x, i) { return (i + 1) + '. ' + x.name + ' (كود ' + x.code + ') — ' + money2(x.balance); }).join('\n');
+      var wrapped = { ok: true, kind: 'result', tool: 'getCustomers', data: res, period: res.period };
+      updateContextFromResult(wrapped);
+      return { ok: true, kind: 'result', tool: 'getCustomers', data: res, period: res.period,
+        text: 'عملاء عليهم أكتر من ' + money2(r.amount) + ': ' + rows.length + ' عميل · إجمالي ' + money2(total) + '.' + (top ? '\n' + top : '') };
+    }
     if (r.action === 'exportPDF' || r.action === 'exportExcel') {
       if (!CTX.lastResult || !CTX.lastResult.ok) {
         return { ok: false, kind: 'error', text: 'مفيش تقرير أو كشف حساب سابق لتصديره. اطلب كشف حساب أو قائمة أسعار الأول وبعدين قول «اعمله PDF» أو «صدّره Excel».' };
@@ -531,6 +591,7 @@
     return Promise.resolve(local);
   }
 
+  root.HSAI_ROUTE = route;
   root.HSAI_ASSIST = {
     route: route,
     run: run,
@@ -785,7 +846,17 @@
     if (!container) return;
     if (container.dataset && container.dataset.hsaiHome === '1') return;
     if (container.dataset) container.dataset.hsaiHome = '1';
-    container.innerHTML =
+    /* سطر واحد مرة واحدة: المساعد شغال محلي — إزاي يوصّله لجيميناي. */
+    var localNote = '';
+    try {
+      var hasKey = false;
+      try { hasKey = !!root.localStorage.getItem('hsbi_gemini_key'); } catch (e) { hasKey = false; }
+      if (!hasKey && root.localStorage.getItem('hsbi_local_note_seen') !== '1') {
+        localNote = '<div class="hsai-msg" style="margin:8px 0;background:#fef3c7;color:#92400e;font-weight:700;border-radius:10px;padding:8px 10px">المساعد شغال بالمحرك المحلي — حط مفتاح Gemini من ⚙ عشان يبقى زي جيميناي.</div>';
+        root.localStorage.setItem('hsbi_local_note_seen', '1');
+      }
+    } catch (e) {}
+    container.innerHTML = localNote +
       '<div class="hsai-home" dir="rtl">' +
       '  <div class="hsai-home-hero">' +
       '    <div><h2>المدير الذكي — الحاج سلامة</h2>' +
