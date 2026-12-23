@@ -2392,7 +2392,10 @@
         };
         if (head) {
           head.lines.push(line); report.lines++; bk.ok++;
-          if (kind === 'buy' && !report.lines_buy_sample) report.lines_buy_sample = { number: num, date: dt, total: n(r.total) || 0 };
+          /* toRaw بينادي attach(L.buy, 'purchase') — لازم نقبل النوعين. */
+          if ((kind === 'buy' || kind === 'purchase') && !report.lines_buy_sample) {
+            report.lines_buy_sample = { number: num, date: dt, total: n(r.total) || 0, item: String(r.item_code || '') };
+          }
         }
         else {
           report.lines_unmatched++;
