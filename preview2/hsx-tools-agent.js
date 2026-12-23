@@ -141,6 +141,23 @@
         });
       }
     } catch (e) {}
+    /* أرقام فواتير غير طبيعية (زي 5,225,552) — تحذير بيانات بس، مبنشيلهاش ومبنعدّلش تاريخها. */
+    try {
+      var weird = inv.filter(function (v) {
+        var numv = Number(String(v.number == null ? '' : v.number).replace(/[^0-9]/g, ''));
+        return isFinite(numv) && numv > 100000;
+      });
+      if (weird.length) {
+        issues.push({
+          code: 'odd_invoice_number',
+          message: 'فواتير بأرقام غير طبيعية (أكبر من 100,000) — غالبًا خطأ إدخال في حساباتي، مش هنغيّرها',
+          count: weird.length,
+          amount: money(weird.reduce(function (s3, v) { return s3 + (Number(v.total) || 0); }, 0)),
+          paid: money(weird.reduce(function (s4, v) { return s4 + (Number(v.creditor) || 0); }, 0)),
+          rows: weird.slice(0, 10).map(function (v) { return { number: String(v.number), date: String(v.date).slice(0, 10), total: money(Number(v.total) || 0), paid: money(Number(v.creditor) || 0) }; })
+        });
+      }
+    } catch (e) {}
     return { status: 'ok', issues: issues, checked: { invoices: inv.length, customers: (d.customers || []).length } };
   }
 
