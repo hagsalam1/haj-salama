@@ -1903,6 +1903,197 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     render();
   }
 
+  /* ===== تحليل الأصناف: أكثر مبيعًا/ربحًا · الخاسر · الراكد · الناقص =====
+     كله من سطور الفواتير: مرتجع البيع بيتخصم (مش بيتجمع)، والتكلفة من كتالوج
+     الأصناف (cost) على نفس وحدة البيع. الوحدة بتتعرض جنب كل كمية. */
+  function itemsAnalytics(opts) {
+    opts = opts || {};
+    var staleDays = Number(opts.staleDays) > 0 ? Number(opts.staleDays) : 180;
+    /* دوال محلية: الدالة دي في IIFE مختلف عن باقي الحسابات. */
+    function __extLocal() {
+      var d = D();
+      var ex = (d && d.ext) || (window.HSBI_LAST_RAW && window.HSBI_LAST_RAW.ext) || {};
+      if (!ex.invoice_lines || !((ex.invoice_lines.sale || []).length || (ex.invoice_lines.buy || []).length)) {
+        var b = (window.__hsBuildLines || window.__hsLinesFromInv) ? (window.__hsBuildLines || window.__hsLinesFromInv)(d) : null;
+        if (b && (b.sale.length || b.buy.length)) ex = Object.assign({}, ex, { invoice_lines: b });
+      }
+      return ex;
+    }
+    function __pad(t) { var m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(String(t || '')); if (!m) return ''; return m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2); }
+    function __lineDate(r) { var t = String((r && r.date) || '').trim().replace(/\//g, '-'); return /^\d{4}-\d{1,2}-\d{1,2}/.test(t) ? t : ''; }
+    var e = __extLocal();
+    var L = e.invoice_lines || {};
+    var cat = {}, catList = D().items || [];
+    catList.forEach(function (i) { if (i && i.code != null) cat[String(i.code).trim()] = i; });
+
+    var by = {}, salesValue = 0, costValue = 0, noCostLines = 0, lines = 0;
+    var refDate = '';
+    function put(r, sign) {
+      if (!r) return;
+      var code = String(r.item_code == null ? '' : r.item_code).trim();
+      var q = num(r.qty);
+      if (!code || !q) return;
+      lines++;
+      var price = num(r.price);
+      var total = (r.total != null && isFinite(Number(r.total))) ? num(r.total) : q * price;
+      var c = cat[code];
+      var uc = (c && c.cost != null && isFinite(Number(c.cost))) ? Number(c.cost) : null;
+      var o = by[code] || (by[code] = {
+        code: code, name: r.item_name || (c && c.name) || code, unit: String(r.unit || (c && c.unit) || '').trim() || 'بدون وحدة',
+        qty: 0, value: 0, cost: 0, profit: 0, hasCost: true, lastSale: '', soldQty: 0, inCatalog: !!c
+      });
+      o.qty += sign * q;
+      o.value += sign * total;
+      if (uc == null) { o.hasCost = false; if (sign > 0) noCostLines++; }
+      else o.cost += sign * q * uc;
+      if (sign > 0) {
+        o.soldQty += q;
+        var dd = __pad(__lineDate(r));
+        if (dd && dd > o.lastSale) o.lastSale = dd;
+        if (dd && dd > refDate) refDate = dd;
+      }
+      salesValue += sign * total;
+      if (uc != null) costValue += sign * q * uc;
+    }
+    (L.sale || []).forEach(function (r) { put(r, 1); });
+    (L.returns || []).forEach(function (r) { put(r, -1); });
+
+    var all = Object.keys(by).map(function (k) {
+      var o = by[k];
+      o.value = Math.round(o.value * 100) / 100;
+      o.cost = Math.round(o.cost * 100) / 100;
+      o.profit = o.hasCost ? Math.round((o.value - o.cost) * 100) / 100 : null;
+      o.qty = Math.round(o.qty * 1000) / 1000;
+      o.soldQty = Math.round(o.soldQty * 1000) / 1000;
+      return o;
+    });
+
+    /* الأرصدة الحالية للأصناف (للراكد والناقص). */
+    var bal = {}, balOk = false;
+    try {
+      var b = balances();
+      if (b && b.ok) { balOk = true; (b.rows || []).forEach(function (r) { bal[String(r.code == null ? '' : r.code).trim()] = num(r.qty); }); }
+    } catch (err) {}
+    if (!balOk) {
+      (D().inventory_opening || []).forEach(function (r) { bal[String(r.item_code == null ? '' : r.item_code).trim()] = num(r.qty); });
+      (L.buy || []).forEach(function (r) { var k = String(r.item_code == null ? '' : r.item_code).trim(); if (k in bal) bal[k] += num(r.qty); });
+      (L.sale || []).forEach(function (r) { var k = String(r.item_code == null ? '' : r.item_code).trim(); if (k in bal) bal[k] -= num(r.qty); });
+      (L.returns || []).forEach(function (r) { var k = String(r.item_code == null ? '' : r.item_code).trim(); if (k in bal) bal[k] += num(r.qty); });
+    }
+
+    var sold = all.filter(function (o) { return o.soldQty > 0; });
+    var neverSold = catList.filter(function (i) { return i && i.code != null && !by[String(i.code).trim()]; }).length;
+    var notInCatalog = all.filter(function (o) { return !o.inCatalog; }).length;
+
+    var topQty = sold.slice().sort(function (a, b2) { return b2.qty - a.qty; }).slice(0, 20);
+    var topValue = sold.slice().sort(function (a, b2) { return b2.value - a.value; }).slice(0, 20);
+    var topProfit = all.filter(function (o) { return o.profit != null; }).sort(function (a, b2) { return b2.profit - a.profit; }).slice(0, 20);
+    var losers = all.filter(function (o) { return o.profit != null && o.profit < 0; }).sort(function (a, b2) { return a.profit - b2.profit; }).slice(0, 20);
+
+    function daysSince(d) {
+      if (!d || !refDate) return null;
+      var a = Date.parse(d + 'T00:00:00Z'), b2 = Date.parse(refDate + 'T00:00:00Z');
+      if (!isFinite(a) || !isFinite(b2)) return null;
+      return Math.round((b2 - a) / 86400000);
+    }
+    var stockRows = catList.map(function (i) {
+      var k = String(i.code == null ? '' : i.code).trim();
+      var q = (k in bal) ? bal[k] : (i.qty != null ? num(i.qty) : null);
+      var o = by[k] || null;
+      return { code: k, name: i.name || k, unit: String(i.unit || '').trim() || 'بدون وحدة', qty: q, lastSale: o ? o.lastSale : '', soldQty: o ? o.soldQty : 0, days: o ? daysSince(o.lastSale) : null };
+    });
+    var stagnant = stockRows.filter(function (r) {
+      if (!(r.qty > 0)) return false;
+      if (r.days == null) return true;          /* مفيش بيع خالص */
+      return r.days >= staleDays;
+    }).sort(function (a, b2) { return b2.qty - a.qty; });
+    var zeroStock = stockRows.filter(function (r) { return r.qty != null && Math.abs(r.qty) < 0.0001; });
+    var zeroSoldBefore = zeroStock.filter(function (r) { return r.soldQty > 0; });
+    var negative = stockRows.filter(function (r) { return r.qty != null && r.qty < -0.0001; });
+
+    var profitSum = all.reduce(function (a, o) { return a + (o.profit == null ? 0 : o.profit); }, 0);
+    return {
+      lines: lines, items: catList.length, soldCount: sold.length, neverSold: neverSold, notInCatalog: notInCatalog,
+      salesValue: Math.round(salesValue * 100) / 100, cost: Math.round(costValue * 100) / 100,
+      profit: Math.round((salesValue - costValue) * 100) / 100,
+      margin: salesValue ? Math.round(((salesValue - costValue) / salesValue) * 10000) / 100 : null,
+      noCostLines: noCostLines, refDate: refDate, staleDays: staleDays,
+      topQty: topQty, topValue: topValue, topProfit: topProfit, losers: losers,
+      stagnant: stagnant, stagnantCount: stagnant.length, zeroStock: zeroStock, zeroSoldBefore: zeroSoldBefore,
+      negative: negative, profitSum: Math.round(profitSum * 100) / 100, balOk: balOk
+    };
+  }
+  /* تدقيق ربط السطور: نفس قاعدة الديكودر (نوع+رقم+تاريخ، وإلا نوع+رقم لو رأس واحد).
+     بيشتغل على أي داتا محمّلة، فالشاشة بتعرض رقم مش رسالة لو التقرير مش متخزن. */
+  function linesAudit() {
+    var d = D() || {};
+    var ex = (d.ext) || (window.HSBI_LAST_RAW && window.HSBI_LAST_RAW.ext) || {};
+    if (!ex.invoice_lines || !((ex.invoice_lines.sale || []).length)) {
+      var b = (window.__hsBuildLines || window.__hsLinesFromInv) ? (window.__hsBuildLines || window.__hsLinesFromInv)(d) : null;
+      if (b) ex = Object.assign({}, ex, { invoice_lines: b });
+    }
+    var L = (ex && ex.invoice_lines) || {};
+    var invs = d.invoices || [];
+    var byKey = new Map(), byNum = new Map();
+    /* الفواتير نوعها purchase والسطور بتيجي بنوع buy — لازم نفس المفتاح، وإلا كل
+       سطور الشراء بتتحسب «غير مطابقة» غلط. */
+    function kindsOf(k) {
+      var ks = [k];
+      if (k === 'purchase') ks.push('buy');
+      if (k === 'buy') ks.push('purchase');
+      return ks;
+    }
+    invs.forEach(function (v) {
+      if (!v) return;
+      kindsOf(String(v.kind)).forEach(function (k) {
+        byKey.set(k + '|' + v.number + '|' + String(v.date || ''), v);
+        var bk = k + '|' + v.number;
+        if (!byNum.has(bk)) byNum.set(bk, []);
+        if (byNum.get(bk).indexOf(v) < 0) byNum.get(bk).push(v);
+      });
+    });
+    var out = { attached: 0, unmatched: 0, value: 0, byKind: {} };
+    function attach(list, kind) {
+      var bk = out.byKind[kind] || (out.byKind[kind] = { ok: 0, unmatched: 0, value: 0 });
+      (list || []).forEach(function (r) {
+        if (!r) return;
+        var numv = String(r.num != null ? r.num : r.number == null ? '' : r.number).trim();
+        var dt = String(r.date || '');
+        var head = byKey.get(kind + '|' + numv + '|' + dt);
+        if (!head) {
+          var cands = byNum.get(kind + '|' + numv) || [];
+          if (cands.length === 1) head = cands[0];
+        }
+        if (head) { out.attached++; bk.ok++; return; }
+        var v = Number(r.total);
+        if (!isFinite(v)) v = (Number(r.qty) || 0) * (Number(r.price) || 0);
+        out.unmatched++; out.value = Math.round((out.value + v) * 100) / 100;
+        bk.unmatched++; bk.value = Math.round((bk.value + v) * 100) / 100;
+      });
+    }
+    attach(L.sale, 'sale');
+    attach(L.buy, 'buy');
+    attach((L.returns || []).filter(function (r) { return !/buy|شراء/i.test(String((r && (r.type_raw || r.statement || r.type)) || '')); }), 'saleback');
+    attach((L.returns || []).filter(function (r) { return /buy|شراء/i.test(String((r && (r.type_raw || r.statement || r.type)) || '')); }), 'purchaseback');
+    return out;
+  }
+  /* باني سطور من الفواتير نفسها — متاح عالميًا عشان كل المسارات تشوف نفس السطور. */
+  function __buildLines(dd) {
+    if (!dd) return null;
+    var out = { sale: [], buy: [], returns: [] };
+    (dd.invoices || []).forEach(function (v) {
+      if (!v || !Array.isArray(v.lines) || !v.lines.length) return;
+      var g = v.kind === 'sale' ? 'sale' : (v.kind === 'purchase' ? 'buy' : 'returns');
+      v.lines.forEach(function (r) {
+        if (!r) return;
+        out[g].push({ number: String(v.number), date: v.date, item_code: r.item_code, item_name: r.item_name, unit: r.unit, qty: r.qty, price: r.price, total: r.total, qty_base: r.qty_base != null ? r.qty_base : null, supplier_code: v.supplier_code, customer_code: v.customer_code, statement: v.statement || '' });
+      });
+    });
+    return out;
+  }
+  try { window.__hsBuildLines = __buildLines; if (!window.__hsLinesFromInv) window.__hsLinesFromInv = __buildLines; } catch (e) {}
+  window.HSBI_ITEMS = { analyze: itemsAnalytics };
+  window.HSBI_LINES_AUDIT = { count: linesAudit };
   window.HSBI_WAREHOUSE = { mount: mount, buckets: buckets, balances: balances };
   document.addEventListener('click', function (e) {
     var t = e.target && e.target.closest ? e.target.closest('.ntab[data-t="inventory"]') : null;
@@ -2490,7 +2681,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     try { json = JSON.stringify(raw); } catch (e) { return { ok: false, reason: 'الحفظ فشل: ' + (e && e.name || 'Error') + ' — ' + (e && e.message || '') }; }
     const withLines = (raw.invoices || []).filter(v => v && Array.isArray(v.lines) && v.lines.length).length;
     if (!withLines) return { ok: false, reason: 'النسخة من غير سطور فواتير، مش هتتحفظ' };
-    const payload = { at: new Date().toISOString(), schema: 2, meta: meta || {}, json };
+    /* schema 3: التقرير (سطور غير مطابقة · جداول · بصمة) بقى محفوظ مع النسخة.
+       أي نسخة محفوظة بـschema أقدم بترفض وتتعاد قراءتها من الـ.bak. */
+    const rep = (D && (D.report || (D.meta && D.meta.report))) || null;
+    const payload = { at: new Date().toISOString(), schema: 3, meta: meta || {}, report: rep, json };
     try {
       await new Promise((ok, no) => { const s = tx(db, 'readwrite'); const q = s.put(payload, KEY); q.onsuccess = ok; q.onerror = () => no(q.error); });
       return { ok: true, at: payload.at };
@@ -2511,13 +2705,18 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       if (!payload || !payload.json) return null;
       /* النسخة القديمة اللي اتحفظت قبل ما سطور الفواتير تتحفظ مش بنستخدمها:
          كانت بتخلي الفاتورة تفتح من غير أصناف. بنرجّع المستخدم لشاشة الرفع بدل كده. */
-      if (payload.schema !== 2) return null;
+      if (payload.schema !== 3) return null;
       let raw = null; try { raw = JSON.parse(payload.json); } catch (e) { return null; }
       if (!raw || !raw.meta) return null;
       const withLines = (raw.invoices || []).filter(v => v && Array.isArray(v.lines) && v.lines.length).length;
       if (!withLines) return null;
       let data = raw;
-      try { if (root.HSBI_DATASET && root.HSBI_DATASET.shape) data = root.HSBI_DATASET.shape(raw, { filename: (payload.meta && payload.meta.filename) || 'نسخة محفوظة' }); } catch (e) { return null; }
+      try {
+        if (root.HSBI_DATASET && root.HSBI_DATASET.shape) {
+          data = root.HSBI_DATASET.shape(raw, { filename: (payload.meta && payload.meta.filename) || 'نسخة محفوظة', report: payload.report || null });
+          if (data && payload.report) { data.report = payload.report; if (data.meta) data.meta.report = payload.report; }
+        }
+      } catch (e) { return null; }
       if (!data || !data.meta || data.meta.ok !== true) return null;
       return { at: payload.at, meta: payload.meta, data };
     } catch (e) { return null; }
