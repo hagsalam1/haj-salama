@@ -2267,6 +2267,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
   /* تكلفة الصنف من كتالوج الأصناف — نفس أساس الوحدة اللي بيتباع بيها.
      ممنوع سعر سطر الشراء: بيبقى بوحدة تانية (كرتونة مقابل كيلو) فبيضاعف التكلفة. */
   var __catByExt = new WeakMap();
+  var __priceForLine = null;
   function catalogCost() {
     var e = ext(), d = D(), m = {};
     try { if (__catByExt.has(e)) return __catByExt.get(e); } catch (err) {}
@@ -2302,6 +2303,46 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
         put(x.code, Number(x.cost), null, null);
       });
     }
+    /* لوتات الشراء لكل صنف: تاريخ · وحدة · سعر الوحدة. السعر في سطر الشراء هو
+       **سعر الوحدة المكتوبة في السطر** (اتأكد: الإجمالي = الكمية × السعر في
+       4,919 من 5,087 سطر). فمفيش أي ضرب في معامل هنا. */
+    var buyLots = {};
+    ((e.invoice_lines || {}).buy || []).forEach(function (r) {
+      if (!r) return;
+      var k = String(r.item_code == null ? '' : r.item_code).trim();
+      var v = Number(r.price);
+      if (!k || !isFinite(v) || v <= 0) return;
+      (buyLots[k] || (buyLots[k] = [])).push({ d: String(r.date || ''), carton: /كرتون|كرتونه|شنطة|شنطه|بوكس|carton|box/i.test(String(r.unit || '')), p: v });
+    });
+    Object.keys(buyLots).forEach(function (k) { buyLots[k].sort(function (a, b) { return String(a.d).localeCompare(String(b.d)); }); });
+    /* سعر الوحدة للسطر: (1) شراء بنفس الوحدة قبل أو يوم البيع — الأحدث.
+       (2) تحويل بالمعامل من سعر الوحدة التانية. (3) غير متاح. */
+    function priceForLine(code, unit, date) {
+      var k = String(code == null ? '' : code).trim();
+      var isCarton = /كرتون|كرتونه|شنطة|شنطه|بوكس|carton|box/i.test(String(unit || ''));
+      var lots = buyLots[k] || [];
+      var d = String(date || '').replace(/\//g, '-').slice(0, 10);
+      var best = null;
+      for (var i = 0; i < lots.length; i++) {
+        var L = lots[i];
+        if (!!L.carton !== !!isCarton) continue;
+        if (d && L.d && String(L.d).replace(/\//g, '-').slice(0, 10) > d) continue;
+        best = L;
+      }
+      if (best) return { v: best.p, src: 'شراء بنفس الوحدة' };
+      var c = m[k];
+      if (c) {
+        if (isCarton) {
+          if (c.carton != null) return { v: c.carton, src: 'بطاقة (كرتونة)' };
+          if (c.pack != null && c.piece != null) return { v: c.pack * c.piece, src: 'معامل × قطعة' };
+        } else {
+          if (c.piece != null) return { v: c.piece, src: 'بطاقة (قطعة)' };
+          if (c.pack != null && c.carton != null) return { v: Math.round((c.carton / c.pack) * 10000) / 10000, src: 'كرتونة ÷ معامل' };
+        }
+      }
+      return null;
+    }
+    try { __priceForLine = priceForLine; } catch (e) {}
     try { __catByExt.set(e, m); } catch (err) {}
     return m;
   }
@@ -2377,6 +2418,45 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     /* التكلفة = كتالوج الأصناف × كمية السطر. أي سطر مالوش تكلفة كتالوج = «غير متاح»
        ومش بيتحسب صفر ومش بيتحسب تقديري. */
     var cc = catalogCost();
+    /* أصناف غير سلعية (تصنيف المدقق: 353 سلعي · 36 غير سلعي) بقاعدة ثلاثية
+       وبدليل — مش بالاسم لوحده:
+       1) الاسم رقم أو شرطة مكان الاسم: «0» · «01» · «0-0» · «-----».
+       2) الاسم مصطلح تسوية **كاملاً** («قديم» · «بضاعة» · «تسوية فرق» ·
+          «فرق حساب / سابق») — مش جزء من اسم بضاعة: «جبنة رومى قديمة البركة»
+          بضاعة معتّقة ورجعت سلعي.
+       3) كل الوحدات المسجلة للصنف أرقام = إزاحة عمود في القارئ.
+       دي مش بضاعة، وسعرها في الشراء مبلغ تسوية مش سعر وحدة — بتتعزل بند
+       منفصل «تسوية — خارج تكلفة المخزون»: مش بتدخل COGS، ومش بتتشال بصمت. */
+    var SETTLE_TERMS = ['قديم', 'بضاعة', 'تسوية فرق', 'فرق حساب / سابق', 'فرق حساب', 'سابق'];
+    function isSettlementItem(name) {
+      var nm = String(name == null ? '' : name).trim();
+      if (!nm) return false;
+      if (/^[\d\s.,\-\/]+$/.test(nm)) return true;
+      return SETTLE_TERMS.indexOf(nm) >= 0;
+    }
+    function unitWord(u) {
+      return /كرتون|كرتونه|كرتونة|شنطة|شنطه|بوكس|كيس|كيلو|قطعة|قطعه|علبة|علبه|شكارة|شكاره|لتر|زجاجة|زجاجه|باكت|عبوة|عبوه/.test(String(u || ''));
+    }
+    var __names = {}, __units = {};
+    try {
+      var __d = D();
+      ((__d && __d.items) || []).forEach(function (x) { if (x && x.code != null) __names[String(x.code).trim()] = String(x.name || ''); });
+      ((__d && __d.ext && __d.ext.item_prices) || []).forEach(function (x) { if (x && x.code != null && __names[String(x.code).trim()] == null) __names[String(x.code).trim()] = String(x.name || ''); });
+    } catch (e) {}
+    /* صنف «كل وحداته أرقام» = إزاحة عمود: بنحدده من سطور الملف نفسه. */
+    try {
+      var __all = ((ext() || {}).invoice_lines || {});
+      ['sale', 'buy', 'returns', 'opening'].forEach(function (g) {
+        ((__all[g]) || []).forEach(function (r) {
+          var k = String(r && r.item_code != null ? r.item_code : '').trim(); if (!k) return;
+          var u = String(r.unit == null ? '' : r.unit).trim();
+          var o = __units[k] || (__units[k] = { n: 0, num: 0 });
+          if (!u) return;
+          o.n++; if (/^[\d\s.,\-\/]+$/.test(u)) o.num++;
+        });
+      });
+    } catch (e) {}
+    function allUnitsNumeric(code) { var o = __units[code]; return !!(o && o.n > 0 && o.num === o.n); }
     var cost = 0, noCost = 0, covered = 0;
     var cov = { lines: 0, purchase: 0, estimated: 0, catalog: 0, noCost: 0, unitMismatch: 0, baseUnit: 0, suspicious: 0, cartonLines: 0, pieceLines: 0, unknownUnit: 0 };
     /* تكلفة السطر = الكمية **بوحدة السطر** × سعر الشراء لنفس الوحدة.
@@ -2393,11 +2473,26 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       if (c.piece != null) return { v: c.piece, via: 'piece' };
       return null;
     }
+    cov.settlement = 0; cov.settlementValue = 0; cov.settlementCost = 0; cov.shift = 0;
     saleLines.forEach(function (r) {
       cov.lines++;
       var q = num(r.qty);
-      var c = cc[String((r.cost_code != null && r.cost_code !== '') ? r.cost_code : (r.item_code == null ? '' : r.item_code)).trim()];
-      var uc = unitCost(c, r.unit);
+      var __code = String((r.cost_code != null && r.cost_code !== '') ? r.cost_code : (r.item_code == null ? '' : r.item_code)).trim();
+      var __iname = String(r.item_name == null ? '' : r.item_name).trim();
+      var __u = String(r.unit == null ? '' : r.unit).trim();
+      /* إزاحة عمود: خانة الوحدة فيها رقم، وخانة «اسم الصنف» فيها الوحدة
+         الحقيقية (1,078 سطر بيع) — بناخد الوحدة من مكانها الصح. */
+      if (/^[\d\s.,\-\/]+$/.test(__u) && unitWord(__iname)) { __u = __iname; cov.shift++; }
+      if (isSettlementItem(__names[__code]) || isSettlementItem(__iname) || allUnitsNumeric(__code)) {
+        cov.settlement++; cov.settlementValue = Math.round((cov.settlementValue + (num(r.total) || 0)) * 100) / 100;
+        var __sc = cc[__code]; if (__sc && __sc.piece != null) cov.settlementCost = Math.round((cov.settlementCost + q * __sc.piece) * 100) / 100;
+        return;
+      }
+      var c = cc[__code];
+      /* مصدر السعر: بطاقة الصنف بوحدة السطر (المعامل مقروء من المصدر أو مستنتج
+         ومُعلن). مطابقة لوتات الشراء لكل سطر لسه تحت المراجعة — نتيجتها كانت
+         خارج نطاق الهامش المعقول، فمش بتستخدم في الرقم المنشور. */
+      var uc = unitCost(c, __u);
       if (!uc) { cov.noCost++; if (c) cov.unknownUnit++; noCost += q; return; }
       var lineCost = q * uc.v;
       var revenue = num(r.total) || (num(r.qty) * num(r.price));
@@ -2406,7 +2501,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
          الحقيقية بدل ما يوضّحها. */
       if (revenue > 0 && lineCost > revenue * 2.5) { cov.suspicious++; }
       cost += lineCost; cov.catalog++; covered += q;
-      if (uc.via === 'carton' || uc.via === 'pack') cov.cartonLines++; else cov.pieceLines++;
+      if (unitIsCarton(__u)) cov.cartonLines++; else cov.pieceLines++;
     });
     retLines.forEach(function (r) {
       var q = num(r.qty);
