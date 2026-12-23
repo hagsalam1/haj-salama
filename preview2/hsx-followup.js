@@ -235,7 +235,7 @@
       else root.print();
     };
     var xl = document.getElementById('fuXls');
-    if (xl) xl.onclick = function () {
+    var fuCsv = function () {
       var rows = filtered().rows;
       var csv = '\ufeffالعميل,الكود,الرصيد,آخر دفعة,عدد الأيام\n' + rows.map(function (r) {
         var days = TAB === 'stopped' ? r.daysInv : r.daysPay;
@@ -247,7 +247,20 @@
       a.download = 'followup-' + TAB + '-' + f.day + '.csv';
       document.body.appendChild(a); a.click();
       setTimeout(function () { URL.revokeObjectURL(a.href); if (a.parentNode) a.parentNode.removeChild(a); }, 1500);
-      if (root.toast) root.toast('اتصدّر Excel/CSV');
+      if (root.toast) root.toast('مكتبة Excel ماتحمّلتش — اتصدّر CSV');
+    };
+    if (xl) xl.onclick = function () {
+      var rows = filtered().rows;
+      var headers = ['العميل', 'الكود', 'الرصيد', 'آخر دفعة', 'عدد الأيام'];
+      var data = rows.map(function (r) {
+        var days = TAB === 'stopped' ? r.daysInv : r.daysPay;
+        return [r.name, r.code, r.bal, (TAB === 'stopped' ? (r.lastInv || '') : (r.lastPay || 'مفيش')), days == null ? '—' : days];
+      });
+      var fn = root.HSX && root.HSX._xlsx;
+      if (!fn) { fuCsv(); return; }
+      fn({ title: titleOf(), headers: headers, rows: data, file: 'followup-' + TAB + '-' + f.day + '.xlsx' }).then(function (ok) {
+        if (ok) { if (root.toast) root.toast('اتنزّل ملف Excel (.xlsx)'); } else fuCsv();
+      });
     };
     /* الشاشة بتتفعّل بعد الرسم: التنقل بيعيد ضبط الأصناف، فبنثبّت الحالة هنا. */
     v.classList.add('active'); v.style.display = 'block';
