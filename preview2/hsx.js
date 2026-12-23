@@ -15,6 +15,8 @@
   function money(v) {
     var n = num(v);
     if (n === null) return NA;
+    /* السالب قبل الرقم («−13,055») مش في آخره («13,055-») — على كل شاشة وطباعة */
+    if (n < 0) return '−' + money(-n);
     if (root.HSBI_FMT_MONEY) { try { return root.HSBI_FMT_MONEY(n); } catch (e) {} }
     return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
@@ -394,7 +396,12 @@
     var __kind = String(v.kind || 'sale');
     var __isRet = (__kind === 'saleback' || __kind === 'purchaseback');
     var __badge = ({ sale: 'فاتورة بيع', purchase: 'فاتورة شراء', saleback: 'مرتجع بيع', purchaseback: 'مرتجع شراء' })[__kind] || 'فاتورة';
-    openDrawer(__badge + ' رقم ' + number, (normDate(v.date) || NA) + (v.customer_name ? ' · ' + v.customer_name : '') + (v.supplier_name ? ' · ' + v.supplier_name : ''),
+    var __party = String(v.customer_name || v.supplier_name || '').trim();
+    if (!__party) {
+      var __card = String(v.kind || '') === 'purchase' ? supplierRow(v.supplier_code) : customerRow(v.customer_code);
+      __party = __card && String(__card.name || '').trim() ? String(__card.name).trim() : '';
+    }
+    openDrawer(__badge + ' رقم ' + number, (normDate(v.date) || NA) + (__party ? (' · ' + __party) : ''),
       docHead(__badge + ' رقم ' + number, (normDate(v.date) || '') + ((v.customer_name || v.supplier_name) ? (' · ' + (v.customer_name || v.supplier_name)) : '')) +
       '<div class="chips" style="margin-bottom:8px"><span class="tag ' + (__isRet ? 'tag-ret' : '') + '" style="align-self:center">' + esc(__badge) + '</span>' +
       '<button type="button" class="chip" id="hsxInvPrint">طباعة ' + (__isRet ? 'المرتجع' : 'الفاتورة') + '</button></div>' +
@@ -448,7 +455,14 @@
     var isBuy = String(v.kind || '') === 'purchase';
     var lines = v.lines || [];
     var title = (isBuy ? 'فاتورة توريد رقم ' : (v.kind === 'saleback' ? 'مرتجع بيع رقم ' : 'فاتورة بيع رقم ')) + String(v.number || '');
-    var party = isBuy ? (v.supplier_name || v.supplier_code || '') : (v.customer_name || v.customer_code || '');
+    /* الاسم من بطاقة العميل/المورد لو الفاتورة مش شايلة اسم —
+       «الطرف: 1» رقم لوحده مش بيقول حاجة للمندوب ولا للعميل. */
+    var partyName = String((isBuy ? v.supplier_name : v.customer_name) || '').trim();
+    if (!partyName) {
+      var pcard = isBuy ? supplierRow(v.supplier_code) : customerRow(v.customer_code);
+      partyName = pcard && String(pcard.name || '').trim() ? String(pcard.name).trim() : '';
+    }
+    var party = partyName || (isBuy ? (v.supplier_code || '') : (v.customer_code || ''));
     var rows = lines.map(function (l, i) {
       var q = num(l.qty), p = num(l.price), qb = num(l.qty_base);
       var cnt = (qb !== null && q !== null && q > 0 && qb > q) ? (Math.round((qb / q) * 1000) / 1000) : null;
@@ -472,7 +486,14 @@
     var isBuy = String(v.kind || '') === 'purchase';
     var lines = v.lines || [];
     var title = (isBuy ? 'فاتورة توريد رقم ' : (v.kind === 'saleback' ? 'مرتجع بيع رقم ' : 'فاتورة بيع رقم ')) + String(v.number || '');
-    var party = isBuy ? (v.supplier_name || v.supplier_code || '') : (v.customer_name || v.customer_code || '');
+    /* الاسم من بطاقة العميل/المورد لو الفاتورة مش شايلة اسم —
+       «الطرف: 1» رقم لوحده مش بيقول حاجة للمندوب ولا للعميل. */
+    var partyName = String((isBuy ? v.supplier_name : v.customer_name) || '').trim();
+    if (!partyName) {
+      var pcard = isBuy ? supplierRow(v.supplier_code) : customerRow(v.customer_code);
+      partyName = pcard && String(pcard.name || '').trim() ? String(pcard.name).trim() : '';
+    }
+    var party = partyName || (isBuy ? (v.supplier_code || '') : (v.customer_code || ''));
     var rows = lines.map(function (l, i) {
       var q = num(l.qty), p = num(l.price), qb = num(l.qty_base);
       var cnt = (qb !== null && q !== null && q > 0 && qb > q) ? (Math.round((qb / q) * 1000) / 1000) : null;
@@ -500,6 +521,7 @@
       '<div class="m">' + esc(normDate(v.date) || '') + '</div></div>' +
       '<div class="meta"><span><b>الطرف:</b> ' + esc(party || '—') + '</span>' +
       '<span><b>الكود:</b> ' + esc(String(isBuy ? (v.supplier_code || '—') : (v.customer_code || '—'))) + '</span>' +
+      '<span><b>النوع:</b> ' + esc(isBuy ? 'فاتورة شراء' : (v.kind === 'saleback' ? 'مرتجع بيع' : 'فاتورة بيع')) + '</span>' +
       '<span><b>عدد السطور:</b> ' + lines.length + '</span></div>' +
       (rows ? '<table><thead><tr><th>#</th><th>الصنف</th><th>الكمية</th><th>الوحدة</th><th>عدد</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>' + rows + '</tbody></table>'
         : '<div>سطور الأصناف غير متاحة في هذه النسخة لهذه الفاتورة.</div>') +
@@ -2728,7 +2750,7 @@
       body = '<div class="hsx-list">' + REPORTS.map(function (r) {
         return '<button type="button" class="hsx-card hsx-row" data-rep="' + r.id + '"><div class="hsx-row-m"><div class="hsx-row-t">' + esc(r.name) + '</div>' +
           '<div class="hsx-row-s">' + (r.filter === 'bal' ? 'أرصدة حالية' : (r.filter === 'pick' ? 'كشف بحركات الفترة' : 'مفلتر بالتاريخ')) + '</div></div>' +
-          '<div class="hsx-row-v">›</div></button>';
+          '</button>';
       }).join('') + '</div>';
     } else {
       rep = reportData(repId);
