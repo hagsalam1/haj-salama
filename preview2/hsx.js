@@ -1492,7 +1492,7 @@
       var b = document.createElement('div');
       b.id = 'hsxEnvBadge';
       b.setAttribute('style', 'position:fixed;top:6px;right:6px;z-index:60;background:#b45309;color:#fff;font-size:10.5px;padding:3px 8px;border-radius:999px;opacity:.92');
-      b.textContent = 'نسخة الإنتاج · ' + (cfg.projectId || '');
+      b.textContent = 'بيئة اختبار · ' + (cfg.projectId || 'test');
       document.body.appendChild(b);
     } catch (e) {}
   }
