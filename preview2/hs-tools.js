@@ -119,7 +119,12 @@
     if (root.HSBI_ACCOUNTS && typeof root.HSBI_ACCOUNTS.account === 'function' && D()) {
       try {
         var acc = root.HSBI_ACCOUNTS.account(D(), k);
-        if (acc && acc.closing != null && isFinite(Number(acc.closing))) return r2(Number(acc.closing));
+        if (acc && acc.closing != null && isFinite(Number(acc.closing))) {
+          /* قرار المستخدم: مفيش cutoff خفي — الفواتير بتاريخ بعد آخر يوم في النسخة داخلة في الرصيد. */
+          var fut = (D().futureInvoices || []).filter(function (v) { return code(v.customer_code) === k; });
+          var delta = fut.reduce(function (a, v) { var dr = num(v.debtor) || 0, cr = num(v.creditor) || 0; return a + (String(v.kind) === 'saleback' ? -(num(v.total) || 0) : dr) - cr; }, 0);
+          return r2(Number(acc.closing) + Math.round(delta * 100) / 100);
+        }
       } catch (e) {}
     }
     if (c.balance_current != null && isFinite(Number(c.balance_current))) return r2(Number(c.balance_current));
