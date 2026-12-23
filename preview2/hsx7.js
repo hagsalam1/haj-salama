@@ -2844,7 +2844,7 @@
         var nmx = nm(dc);
         var o = noteAgg[nmx] || (noteAgg[nmx] = { name: nmx, sales: 0, invoices: 0, notes: {} });
         /* الفاتورة الزبالة (إجمالي صفر ومفيش سطور) مابتتحسبش في العدّ — المبلغ زي ما هو. */
-        var garbage0 = (Number(v.total) || 0) === 0 && !(v.lines && v.lines.length);
+        var garbage0 = (Number(v.total) || 0) === 0 && !(v.lines && v.lines.length) && !/سداد/.test(String(v.statement || '')) && !v.is_opening_row;
         o.sales += amt; if (!garbage0) o.invoices++;
       } else {
         noteUnmatched++;
@@ -2874,7 +2874,7 @@
       var repSlot = slot(known2 ? nm(dc2) : 'غير محدد');
       repSlot.sales += saleAmt(v);
       repSlot.paid += Number(v.creditor) || 0;
-      var garbageR = (Number(v.total) || 0) === 0 && !(v.lines && v.lines.length);
+      var garbageR = (Number(v.total) || 0) === 0 && !(v.lines && v.lines.length) && !/سداد/.test(String(v.statement || '')) && !v.is_opening_row;
       if (!garbageR) repSlot.invoices++;
       if (v.date && String(v.date) > repSlot.last) repSlot.last = String(v.date);
     });
@@ -4144,7 +4144,7 @@
     var garbageSale = 0, garbageBuy = 0;
     allInv.forEach(function (v) {
       var k = String(v.kind || 'sale');
-      var garbage = (Number(v.total) || 0) === 0 && !(v.lines && v.lines.length);
+      var garbage = (Number(v.total) || 0) === 0 && !(v.lines && v.lines.length) && !/سداد/.test(String(v.statement || '')) && !v.is_opening_row;
       if (k === 'purchase') { buy++; if (garbage) garbageBuy++; } else { sale++; if (garbage) garbageSale++; }
     });
     var ex = d.ext || {};
