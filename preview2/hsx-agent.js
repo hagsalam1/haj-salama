@@ -174,6 +174,9 @@
       if (opt.map && root.HSXTOK && root.HSXTOK.resolveArgs) {
         read = { type: 'call', name: read.name, args: root.HSXTOK.resolveArgs(read.args, opt.map) };
       }
+      /* توكن مش في الخريطة (الموديل اخترعه) = مرفوض، مش يتحوّل لاسم */
+      var tokLeft = JSON.stringify(read.args || {}).match(/⟦[^⟧]*⟧/);
+      if (tokLeft) return { status: 'bad_call', call: read, error: 'توكن غير معروف: ' + tokLeft[0] };
       var run = execute(read, handlers);
       if (!run.ok) return { status: 'bad_call', call: read, error: run.error, details: run.details };
       return { status: 'ok', call: read, result: run.result };
