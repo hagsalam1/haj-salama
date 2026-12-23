@@ -583,8 +583,15 @@
     }
     var aiLead = res.aiAnswer ? '<div class="hsai-ai-lead" style="margin-bottom:8px;white-space:pre-line;line-height:1.75">' + esc(res.aiAnswer) + '</div>' : '';
     var d = res.data || {}, v = d.value || {};
-    var metaHtml = '<div class="hsai-src">المصدر: ' + esc(d.source || '—') +
-      (d.asOf ? (' · بتاريخ ' + esc(d.asOf)) : '') +
+    /* تاريخ البلوك لازم يطابق يوم البيانات المحمّلة — ممنوع تاريخين في نفس الصفحة. */
+    var curDay = '';
+    try { curDay = (root.HSX && root.HSX._day) ? String(root.HSX._day() || '') : ''; } catch (e) { curDay = ''; }
+    var shownAsOf = (curDay || d.asOf || '');
+    var staleNote = (curDay && d.asOf && d.asOf !== curDay)
+      ? '<div class="hsai-src" style="color:#b45309;font-weight:700">النتيجة دي كانت محسوبة على نسخة يوم ' + esc(d.asOf) + ' — البيانات المحمّلة يوم ' + esc(curDay) + '. اضغط تحديث أو اسأل تاني.</div>'
+      : '';
+    var metaHtml = staleNote + '<div class="hsai-src">المصدر: ' + esc(d.source || '—') +
+      (shownAsOf ? (' · بتاريخ ' + esc(shownAsOf)) : '') +
       (d.period ? (' · الفترة ' + esc((d.period.from || 'البداية') + ' → ' + (d.period.to || 'النهاية'))) : '') +
       (d.formula ? ('<br>المعادلة: ' + esc(d.formula)) : '') +
       (d.note ? ('<br>' + esc(d.note)) : '') +
