@@ -2401,8 +2401,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       if (!uc) { cov.noCost++; if (c) cov.unknownUnit++; noCost += q; return; }
       var lineCost = q * uc.v;
       var revenue = num(r.total) || (num(r.qty) * num(r.price));
-      /* بوابة عقل: تكلفة سطر أكبر من إيراده × 2.5 = سطر مشكوك فيه. */
-      if (revenue > 0 && lineCost > revenue * 2.5) { cov.suspicious++; noCost += q; return; }
+      /* بوابة عقل: تكلفة سطر أكبر من إيراده × 2.5 = سطر **مشكوك فيه بيتعدّ
+         ويتعلم**، بس مش بيتشال من التكلفة — لأن الشيل كان بيخفّض التكلفة
+         الحقيقية بدل ما يوضّحها. */
+      if (revenue > 0 && lineCost > revenue * 2.5) { cov.suspicious++; }
       cost += lineCost; cov.catalog++; covered += q;
       if (uc.via === 'carton' || uc.via === 'pack') cov.cartonLines++; else cov.pieceLines++;
     });
@@ -2421,7 +2423,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     /* الربح ناقص لو فيه كمية اتكالها مش مسجّلة أو سطور من غير تاريخ — بنقولها
        بدل ما نعرض رقم كأنه نهائي. */
     /* رقم مستحيل ميتعرضش: تكلفة أكبر من 90% من المبيعات = محتاج مراجعة. */
-    var sanity = !!(saleLines.length && cost > 0 && Math.abs(net) > 0 && (cost > net * 0.9 || (net - cost) < 0));
+    /* «مستحيل» = التكلفة أكبر من صافي المبيعات (خسارة فعلية). هامش ضيق رقم
+       حقيقي مش مستحيل — بيتعرض موسوم «تقديري». */
+    var sanity = !!(saleLines.length && cost > 0 && Math.abs(net) > 0 && (net - cost) < 0);
     /* التوسيم متدرّج حسب التغطية: ≥95% رقم عادي، 80–95% «تقديري»، أقل من 80%
        «(غير مكتمل)» + «مبالغ فيه». تحذير واحد للكل بيكسر الثقة زي الرقم الغلط. */
     var tier = cov.pct == null ? 'unknown' : (cov.pct >= 95 ? 'ok' : (cov.pct >= 80 ? 'est' : 'low'));
