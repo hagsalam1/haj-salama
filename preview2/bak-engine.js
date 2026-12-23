@@ -2367,6 +2367,8 @@
     report.lines_unmatched = 0;
     report.lines_unmatched_value = 0;
     report.lines_by_kind = {};
+    report.lines_examples = [];
+    report.lines_buy_sample = null;
     function attach(list, kind, kindAlt) {
       var bk = report.lines_by_kind[kind] || (report.lines_by_kind[kind] = { ok: 0, unmatched: 0, value: 0 });
       (list || []).forEach(function (r) {
@@ -2388,12 +2390,16 @@
           item_code: code(r.item_code), item_name: r.item_name || '', unit: r.unit || '',
           qty: n(r.qty), price: n(r.price), total: n(r.total)
         };
-        if (head) { head.lines.push(line); report.lines++; bk.ok++; }
+        if (head) {
+          head.lines.push(line); report.lines++; bk.ok++;
+          if (kind === 'buy' && !report.lines_buy_sample) report.lines_buy_sample = { number: num, date: dt, total: n(r.total) || 0 };
+        }
         else {
           report.lines_unmatched++;
           var __v = (n(r.total) || (n(r.qty) || 0) * (n(r.price) || 0));
           report.lines_unmatched_value = Math.round((report.lines_unmatched_value + __v) * 100) / 100;
           bk.unmatched++; bk.value = Math.round((bk.value + __v) * 100) / 100;
+          if (report.lines_examples.length < 10) report.lines_examples.push({ number: num, kind: kind, date: dt, total: __v, reason: 'مفيش رأس للفاتورة (غالبًا محذوفة)' });
         }
       });
     }
