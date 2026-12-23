@@ -6,6 +6,24 @@
   var NA = 'غير متاح';
 
   function $(id) { return document.getElementById(id); }
+  /* toast — رسالة قصيرة. النسخة اللي وصلت كانت بتنادي toast بدون تعريف،
+     فأي إجراء بيستخدمها كان بيرمي. Notyf لو محمّلة، وإلا رسالة بسيطة. */
+  function toast(msg, kind) {
+    try {
+      var host = document.getElementById('hsxToastHost');
+      if (!host) {
+        host = document.createElement('div');
+        host.id = 'hsxToastHost';
+        host.setAttribute('style', 'position:fixed;bottom:76px;left:50%;transform:translateX(-50%);z-index:99999;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none');
+        document.body.appendChild(host);
+      }
+      var d = document.createElement('div');
+      d.textContent = String(msg == null ? '' : msg);
+      d.setAttribute('style', 'background:' + (kind === 'error' ? '#b91c1c' : (kind === 'warn' ? '#b45309' : '#16324f')) + ';color:#fff;padding:9px 16px;border-radius:10px;font-size:13px;font-family:Cairo,Arial,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.3);max-width:80vw;text-align:center');
+      host.appendChild(d);
+      setTimeout(function () { try { if (d.parentNode) d.parentNode.removeChild(d); } catch (e) { } }, kind === 'error' ? 5000 : 2800);
+    } catch (e) { }
+  }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
   function D() { return (root.HSBI_GET_DATA && root.HSBI_GET_DATA()) || null; }
   /* الجداول الإضافية (بطاقة الأصناف/التعبئة/سطور الفواتير) بتيجي من ext؛ لو النسخة
@@ -2193,7 +2211,7 @@
   function reapply() {
     if (!current) { refreshBack('home'); return; }
     refreshBack(current);
-    var map = { customers: 'view-customers-x', late: 'view-late-x', debts: 'view-debts-x', suppliers: 'view-suppliers', prices: 'view-prices-x', schema: 'view-schema-x', reps: 'view-reps-x', aging: 'view-aging-x', diag: 'view-diag-x', upload: 'view-upload-x', backup: 'view-backup-x', vault: 'view-vault-x', users: 'view-users-x', messages: 'view-messages-x', login: 'view-login-x', reports: 'view-reports-x' };
+    var map = { home: 'view-home-x', customers: 'view-customers-x', late: 'view-late-x', debts: 'view-debts-x', suppliers: 'view-suppliers', prices: 'view-prices-x', schema: 'view-schema-x', reps: 'view-reps-x', aging: 'view-aging-x', diag: 'view-diag-x', upload: 'view-upload-x', backup: 'view-backup-x', vault: 'view-vault-x', users: 'view-users-x', messages: 'view-messages-x', login: 'view-login-x', reports: 'view-reports-x' };
     var id = map[current] || 'view-diag-x';
     Array.prototype.forEach.call(document.querySelectorAll('.view'), function (v) {
       var on = v.id === id;
@@ -2214,6 +2232,8 @@
     ui.__hsxHooked = true;
     var go = ui.go;
     ui.go = function (key) {
+      if (key === 'home') { current = 'home'; var vh = ensureView('view-home-x'); activate('view-home-x', 'المدير الذكي', 'اسأل وحلل واطلب أي تقرير أو كشف حساب'); if (root.HSAI_ASSIST && root.HSAI_ASSIST.mountHome) root.HSAI_ASSIST.mountHome(vh); reapply(); return; }
+      if (key === 'reports') { current = 'reports'; if (typeof showReports === 'function') showReports(); else activate('view-reports-x', 'التقارير', 'التقارير المجمّعة'); reapply(); return; }
       if (key === 'customers') { showCustomers(); return; }
       if (key === 'suppliers') { showSuppliers(); return; }
       if (key === 'prices') { showPrices(); return; }
@@ -2813,13 +2833,10 @@
      المنصة معروضة للتلاتة المتحققين بس: العملاء · الموردين · قوائم الأسعار.
      باقي الشاشات بتفضل في الكود وبتتخفي من التنقل — مش بتتمسح. */
   var FOCUS_VIEWS = [
+    { key: 'home', label: 'المدير الذكي' },
     { key: 'customers', label: 'العملاء' },
     { key: 'suppliers', label: 'الموردين' },
-    { key: 'prices', label: 'الأسعار' },
-    { key: 'reps', label: 'المندوبين' },
-    { key: 'late', label: 'المتأخرين' },
-    { key: 'debts', label: 'المديونيات' },
-    { key: 'reports', label: 'التقارير' }
+    { key: 'prices', label: 'الأسعار' }
   ];
   var FOCUS_KEYS = FOCUS_VIEWS.map(function (v) { return v.key; });
   function syncFocusActive() {
@@ -3259,7 +3276,7 @@
     to = normDate(to);
     if (!to) return null;
     if (__asOf[to]) return __asOf[to];
-    var cust = Object.create(null), sup = Object.create(null);
+    var cust = Object.create(null), sup = Object.create(null), hasOpenRow = Object.create(null);
     invoices().forEach(function (v) {
       if (!v) return;
       var dt = normDate(v.date);
@@ -3268,6 +3285,7 @@
       if (!(v.kind === 'sale' || v.kind === 'saleback' || st === 'رصيد سابق' || st === 'سداد نقدي')) return;
       var k = normCode(v.customer_code);
       if (!k) return;
+      if (v.is_opening_row || st === 'رصيد سابق') hasOpenRow[k] = 1;
       var o = cust[k] || (cust[k] = { bal: 0, pay: '' });
       var dr = num(v.debtor), cr = num(v.creditor), tt = num(v.total);
       if (v.kind === 'saleback') { if (dr !== null) o.bal -= dr; }
@@ -3276,6 +3294,19 @@
       if (tt !== null) { /* الرقم مقروء ومتحقق — مفيش تغيير في الرصيد من total */ }
       cust[k] = o;
     });
+    if (root.HSBI_ACCOUNTS && typeof root.HSBI_ACCOUNTS.openingOf === 'function' && D()) {
+      ((D() && D().customers) || []).forEach(function (c) {
+        var kc = normCode(c && c.code);
+        if (!kc || hasOpenRow[kc]) return;
+        try {
+          var op = root.HSBI_ACCOUNTS.openingOf(D(), kc);
+          if (op && op.available) {
+            var o0 = cust[kc] || (cust[kc] = { bal: 0, pay: '' });
+            o0.bal += num(op.amount) || 0;
+          }
+        } catch (e) {}
+      });
+    }
     /* الموردين: نفس القاعدة من صفوف الشراء في نفس النسخة (دائن − مدين)،
        وصفوف «رصيد سابق» بتتحسب زي ما هي. */
     invoices().forEach(function (b) {
@@ -3308,13 +3339,26 @@
   }
   function custBalAsOf(c, to) {
     var lim = to || PERIOD.to || '';
-    var deb = 0, cre = 0;
+    var deb = 0, cre = 0, openRows = 0;
     custMoves(c.code).forEach(function (v) {
       var d = normDate(v.date);
       if (lim && d && d > lim) return;
-      deb += num(v.debtor) || 0;
-      cre += num(v.creditor) || 0;
+      var dr = num(v.debtor) || 0;
+      var cr = num(v.creditor) || 0;
+      if (v.is_opening_row || String(v.statement || '').trim() === 'رصيد سابق') openRows++;
+      if (v.kind === 'saleback') deb -= dr; else deb += dr;
+      cre += cr;
     });
+    if (!openRows) {
+      var op = null;
+      try {
+        if (root.HSBI_ACCOUNTS && typeof root.HSBI_ACCOUNTS.openingOf === 'function' && D()) {
+          var o = root.HSBI_ACCOUNTS.openingOf(D(), normCode(c.code));
+          if (o && o.available) op = num(o.amount);
+        }
+      } catch (e) {}
+      if (op != null) deb += op;
+    }
     return Math.round((deb - cre) * 100) / 100;
   }
   function custBal(c) { return custBalAsOf(c, PERIOD.to || ''); }
@@ -3548,85 +3592,16 @@
       }
     });
   }
-  /* Apache ECharts بدل Chart.js (Apache-2.0 · vendored). Chart.js بيفضل كاحتياط
-     لو ECharts ماتحمّلتش، والاتنين بيرسموا نفس الأرقام. */
-  function ensureECharts() {
-    return loadJs(vendorBase() + 'echarts.min.js').then(function (okLib) {
-      if (okLib && root.echarts) return true;
-      return loadJs('ec.min.js').then(function (ok2) { return !!(ok2 && root.echarts); });
-    });
-  }
+  /* الرسوم على Chart.js (MIT · vendored) — ECharts اتشالت لأن ملفها ١ ميجا
+     ومش بتترفع على GitHub. */
   function ensureCharts() {
     return loadJs(vendorBase() + 'chart.umd.min.js').then(function (okLib) { return okLib && root.Chart ? true : false; });
   }
-  /* تحويل إعداد Chart.js لنفس الرسم في ECharts — نفس البيانات بالحرف. */
-  function toEChartsOption(cfg) {
-    var ds = (cfg && cfg.data && cfg.data.datasets) || [];
-    var labels = (cfg && cfg.data && cfg.data.labels) || [];
-    var type = (cfg && cfg.type) || 'bar';
-    var series = ds.map(function (d) {
-      var t = (d.type || type) === 'doughnut' ? 'pie' : (d.type || type);
-      var col = d.backgroundColor;
-      return {
-        name: d.label || '', type: t, data: (d.data || []).slice(),
-        itemStyle: col ? { color: Array.isArray(col) ? col : col } : undefined,
-        radius: t === 'pie' ? ['45%', '70%'] : undefined
-      };
-    });
-    return {
-      animation: false,
-      textStyle: { fontFamily: 'Cairo, Tahoma, Arial, sans-serif' },
-      tooltip: { trigger: type === 'pie' ? 'item' : 'axis', valueFormatter: function (v) { return money(v); } },
-      legend: { show: ds.length > 1, textStyle: { color: '#94a3b8' } },
-      grid: { left: 8, right: 8, top: ds.length > 1 ? 30 : 12, bottom: 8, containLabel: true },
-      xAxis: type === 'pie' ? undefined : { type: 'category', data: labels, axisLabel: { color: '#94a3b8', fontSize: 10 }, axisLine: { lineStyle: { color: '#334155' } } },
-      yAxis: type === 'pie' ? undefined : { type: 'value', axisLabel: { color: '#94a3b8', fontSize: 10 }, splitLine: { lineStyle: { color: 'rgba(148,163,184,.15)' } } },
-      series: series
-    };
-  }
-  function ensureList() { return loadJs(vendorBase() + 'list.min.js').then(function (okLib) { return okLib && root.List ? true : false; }); }
-  function ensureNotyf() {
-    loadCss(vendorBase() + 'notyf.min.css');
-    return loadJs(vendorBase() + 'notyf.min.js').then(function (okLib) { return okLib && root.Notyf ? true : false; });
-  }
-  function ensureFlatpickr() {
-    loadCss(vendorBase() + 'flatpickr.min.css');
-    return loadJs(vendorBase() + 'flatpickr.min.js').then(function (okLib) {
-      if (!okLib || !root.flatpickr) return false;
-      return loadJs(vendorBase() + 'flatpickr.ar.js').then(function () { return true; });
-    });
-  }
-  function toast(msg, kind) {
-    ensureNotyf().then(function (okLib) {
-      if (!okLib) return;
-      if (!root.__notyf) root.__notyf = new root.Notyf({ duration: 2600, position: { x: 'left', y: 'bottom' } });
-      root.__notyf[kind === 'error' ? 'error' : 'success'](String(msg || ''));
-    });
-  }
-  function printVia(text) {
-    return loadJs(vendorBase() + 'print.min.js').then(function (okLib) {
-      if (okLib && root.printJS) { try { root.printJS({ printable: text, type: 'raw-html', style: 'body{font-family:Cairo,Arial;padding:16px}' }); return true; } catch (e) {} }
-      try { window.print(); } catch (e) {}
-      return false;
-    });
-  }
   function chartInto(el, cfg) {
     if (!el) return;
-    ensureECharts().then(function (ok) {
-      if (ok) {
-        try {
-          if (el.__echart) { try { el.__echart.dispose(); } catch (e) { } }
-          el.innerHTML = '';
-          el.style.height = el.style.height || '220px';
-          el.__echart = root.echarts.init(el, null, { renderer: 'canvas' });
-          el.__echart.setOption(toEChartsOption(cfg));
-          return;
-        } catch (e) { /* لو ECharts فشل، بنكمل على Chart.js */ }
-      }
-      ensureCharts().then(function (okLib) {
-        if (!okLib) { el.innerHTML = '<div class="hint">الرسم محتاج مكتبة رسوم — مش محمّلة.</div>'; return; }
-        try { if (el.__chart) el.__chart.destroy(); el.__chart = new root.Chart(el, cfg); } catch (e) { }
-      });
+    ensureCharts().then(function (okLib) {
+      if (!okLib) { el.innerHTML = '<div class="hint">الرسم محتاج مكتبة رسوم — مش محمّلة.</div>'; return; }
+      try { if (el.__chart) el.__chart.destroy(); el.__chart = new root.Chart(el, cfg); } catch (e) { }
     });
   }
 
