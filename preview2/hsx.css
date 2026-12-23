@@ -313,3 +313,16 @@ html[data-theme="light"] .hsai-msg, html[data-theme="light"] .hsai-in input, htm
 .hsai-bad-dot { color: #f59e0b; font-weight: 700; }
 .hsai-msg.hsai-good { border-inline-start: 3px solid #22c55e; }
 .hsai-msg.hsai-bad { border-inline-start: 3px solid #ef4444; }
+/* آخر صف في أي قايمة يبان كامل — مش متغطي بشريط التنقل أو أي زرار */
+@media (max-width: 899px) {
+  .container, .view, .hsx-list, main { padding-bottom: 92px; }
+}
+.hsai-btn.hsai-top { position: static; width: 34px; height: 34px; border-radius: 10px; box-shadow: none; background: transparent; color: inherit; font-size: 16px; display: inline-flex; align-items: center; justify-content: center; }
+.hsai-btn.hsai-top .ico { width: 18px; height: 18px; }
+/* شريط علوي مرتب على الموبايل: أيقونات أصغر ومسافات أضيق */
+@media (max-width: 560px) {
+  .topbar-end { gap: 4px !important; }
+  .topbar-end .icon-btn { width: 32px; height: 32px; }
+  .topbar-end .icon-btn .ico { width: 16px; height: 16px; }
+  .topbar-end .chip { padding: 5px 8px; font-size: 11px; }
+}
