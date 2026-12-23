@@ -777,6 +777,21 @@
       var k = String(p.code).trim();
       allowed[k] = [String(p.unit1 || '').trim(), String(p.unit2 || '').trim()].filter(Boolean);
     });
+    /* النسخة الخفيفة (JSON) مابتحملش جدول item_prices، بتحمل items[] بس.
+       من غير السطر ده قائمة الأسعار بتطلع فاضية على أي نسخة خفيفة. */
+    if (!Object.keys(card).length) {
+      var dd = D() || {};
+      (dd.items || []).forEach(function (it) {
+        if (!it) return;
+        var kk = String(it.code == null ? '' : it.code).trim();
+        if (!kk) return;
+        card[kk] = {
+          code: kk, name: String(it.name || '').trim() || ('كود ' + kk),
+          unit1: String(it.unit || '').trim(), unit2: '', pack: null,
+          sell: num(it.price), buy: num(it.cost), sellCarton: null, buyCarton: null, opening: num(it.qty)
+        };
+      });
+    }
     /* أسماء العملاء والموردين وأرقام الفواتير */
     var custByInv = {}, supByInv = {};
     invoices().forEach(function (v) { if (v && v.number != null) custByInv[String(v.number)] = String(v.customer_name || '').trim() || (v.customer_code != null ? ('كود ' + v.customer_code) : ''); });
