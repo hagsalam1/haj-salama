@@ -128,7 +128,8 @@
       var isCashRow = /سداد/.test(String(v.statement || ''));
       if (kind === 'sale' && isCashRow) { b.collected += cred; return; }
       if (kind === 'sale') {
-        b.invoices++;
+        var garbageF = tot === 0 && !(v.lines && v.lines.length);
+        if (!garbageF) b.invoices++;
         b.sales += debtor;
         b.collected += cred;
         total += debtor;
