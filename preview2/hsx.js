@@ -912,8 +912,8 @@
       ]) +
       '<div class="chips" style="margin-bottom:8px">' +
         '<button type="button" class="chip" id="plPrint">طباعة / PDF</button>' +
-        '<button type="button" class="chip" id="plAudit">تدقيق الأسعار</button>' +
         '<button type="button" class="chip" id="plCsv">تصدير CSV</button>' +
+        '<button type="button" class="chip chip-quiet" id="plAudit">مراجعة الأسعار (سطور الفواتير)</button>' +
       '</div>' +
       '<div class="search"><input type="search" id="plQ" value="' + esc(plQ) + '" placeholder="ابحث باسم الصنف..." autocomplete="off"><\/div>' +
       '<div class="chips" style="margin:8px 0">' + chips + '</div>' +
@@ -2125,7 +2125,7 @@
 
   function init() {
     /* كل خطوة معزولة: لو واحدة فشلت (ودي كانت بتوقف التنقل كله) الباقي بيكمل. */
-    [periodLoad, installActions, installEnvBadge, pullShared, installErrorLog, ensureBack, watchMore, headerUploadButton, installDrill].forEach(function (fn) {
+    [themeInit, periodLoad, installThemeBtn, installActions, installEnvBadge, pullShared, installErrorLog, ensureBack, watchMore, headerUploadButton, installDrill].forEach(function (fn) {
       try { fn(); } catch (e) { try { logStep('init: ' + ((fn && fn.name) || 'step') + ' فشل — ' + (e && e.message || e), false); } catch (x) {} }
     });
     window.addEventListener('scroll', function () { if (current) saveScroll(); }, { passive: true });
@@ -2792,7 +2792,7 @@
   }
   function periodSave() { try { root.localStorage.setItem(PERIOD_KEY, JSON.stringify(PERIOD)); } catch (e) { } }
   function periodIsAll() { return !PERIOD.from && !PERIOD.to; }
-  function periodLabel() { return periodIsAll() ? 'كل الفترة' : ('من ' + (PERIOD.from || 'البداية') + ' إلى ' + (PERIOD.to || 'النهاردة')); }
+  function periodLabel() { return periodIsAll() ? 'كل الفترة' : ('من ' + (isoToDmy(PERIOD.from) || 'البداية') + ' إلى ' + (isoToDmy(PERIOD.to) || 'النهاردة')); }
   /* اسم الفترة زي ما هيظهر في العنوان والطباعة والواتساب */
   function periodTitle() { return periodIsAll() ? 'كل الفترة' : periodLabel(); }
   var PRESETS = [['month', 'الشهر ده'], ['prev', 'الشهر اللي فات'], ['q3', 'آخر 3 شهور'], ['year', 'السنة'], ['all', 'كل الفترة']];
@@ -2816,12 +2816,22 @@
       return '<button type="button" class="chip' + (PERIOD.preset === p[0] ? ' active' : '') + '" data-hsx-preset="' + p[0] + '">' + esc(p[1]) + '</button>';
     }).join('');
   }
+  /* التواريخ بتتعرض وتتكتب يوم/شهر/سنة — مش تقويم أمريكي (mm/dd/yyyy) في واجهة عربية. */
+  function isoToDmy(iso) { var m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? (m[3] + '/' + m[2] + '/' + m[1]) : ''; }
+  function dmyToIso(v) {
+    var s = String(v || '').trim().replace(/[.\-]/g, '/');
+    var m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (m) return m[3] + '-' + pad2(m[2]) + '-' + pad2(m[1]);
+    var m2 = s.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/);
+    if (m2) return m2[1] + '-' + pad2(m2[2]) + '-' + pad2(m2[3]);
+    return '';
+  }
   function periodBar(extra) {
     return '<div class="hsx-period">' +
       '<div class="hsx-period-chips">' + periodChips() + '</div>' +
       '<div class="hsx-period-dates">' +
-      '<label>من <input type="date" id="hsxPerFrom" value="' + esc(PERIOD.from) + '" max="' + esc(refDay()) + '"></label>' +
-      '<label>إلى <input type="date" id="hsxPerTo" value="' + esc(PERIOD.to) + '" max="' + esc(refDay()) + '"></label>' +
+      '<label>من <input type="text" inputmode="numeric" autocomplete="off" dir="ltr" id="hsxPerFrom" placeholder="يوم/شهر/سنة" value="' + esc(isoToDmy(PERIOD.from)) + '"></label>' +
+      '<label>إلى <input type="text" inputmode="numeric" autocomplete="off" dir="ltr" id="hsxPerTo" placeholder="يوم/شهر/سنة" value="' + esc(isoToDmy(PERIOD.to)) + '"></label>' +
       '<span class="hsx-period-lbl">' + esc(periodTitle()) + '</span>' +
       '</div>' + (extra ? '<div class="hsx-period-note">' + extra + '</div>' : '') + '</div>';
   }
@@ -2836,8 +2846,8 @@
       };
     });
     var f = host.querySelector('#hsxPerFrom'), t = host.querySelector('#hsxPerTo');
-    if (f) f.onchange = function () { PERIOD.from = normDate(f.value); PERIOD.preset = 'custom'; repFrom = PERIOD.from; periodSave(); rerender(); };
-    if (t) t.onchange = function () { PERIOD.to = normDate(t.value); PERIOD.preset = 'custom'; repTo = PERIOD.to; periodSave(); rerender(); };
+    if (f) f.onchange = function () { var v = dmyToIso(f.value); if (!v && String(f.value).trim()) { f.value = isoToDmy(PERIOD.from); toast('اكتب التاريخ يوم/شهر/سنة — مثال 09/12/2026', 'error'); return; } PERIOD.from = v; PERIOD.preset = 'custom'; repFrom = PERIOD.from; periodSave(); rerender(); };
+    if (t) t.onchange = function () { var v = dmyToIso(t.value); if (!v && String(t.value).trim()) { t.value = isoToDmy(PERIOD.to); toast('اكتب التاريخ يوم/شهر/سنة — مثال 09/12/2026', 'error'); return; } PERIOD.to = v; PERIOD.preset = 'custom'; repTo = PERIOD.to; periodSave(); rerender(); };
   }
 
   /* ---------- الأرصدة حتى تاريخ: من الحركة، مرة واحدة لكل تاريخ ---------- */
@@ -2901,6 +2911,35 @@
     if (!PERIOD.to) return '';
     var m = balancesAsOf(PERIOD.to).cust[normCode(code)];
     return (m && m.pay) || '';
+  }
+
+  /* ---------- الوضع الفاتح بألوان قائمة الأسعار (كحلي · أحمر · أزرق فاتح) ---------- */
+  var THEME_KEY = 'hsx-theme-v1';
+  function themeInit() {
+    try {
+      var t = root.localStorage.getItem(THEME_KEY);
+      if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+    } catch (e) { }
+  }
+  function themeNow() { return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark'; }
+  function themeToggle() {
+    var next = themeNow() === 'light' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', next);
+    try { root.localStorage.setItem(THEME_KEY, next); } catch (e) { }
+    var b = $('hsxThemeBtn');
+    if (b) { b.textContent = next === 'light' ? '\u{1F319}' : '\u2600\uFE0F'; b.setAttribute('aria-label', next === 'light' ? 'الوضع الغامق' : 'الوضع الفاتح'); }
+  }
+  function installThemeBtn() {
+    if ($('hsxThemeBtn')) return;
+    var host = document.querySelector('.topbar-end');
+    if (!host) return;
+    var b = document.createElement('button');
+    b.type = 'button'; b.id = 'hsxThemeBtn'; b.className = 'icon-btn';
+    b.setAttribute('aria-label', themeNow() === 'light' ? 'الوضع الغامق' : 'الوضع الفاتح');
+    b.title = 'الوضع الفاتح / الغامق';
+    b.textContent = themeNow() === 'light' ? '\u{1F319}' : '\u2600\uFE0F';
+    b.onclick = themeToggle;
+    host.insertBefore(b, host.firstChild);
   }
 
   /* ---------- كروت KPI الكبيرة (٣–٤ في أعلى كل شاشة) ---------- */

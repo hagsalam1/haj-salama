@@ -178,3 +178,60 @@ table.hsx-rtbl { width: 100%; border-collapse: collapse; font-size: 12.5px; min-
   .pl-tbl thead th, .pl-tbl tbody td { padding: 4px 5px; }
   .pl-foot { flex-direction: column; gap: 3px; font-size: 9px; }
 }
+
+/* ===== الوضع الفاتح: ألوان قائمة الأسعار (كحلي · أحمر · أزرق فاتح) ===== */
+html[data-theme="light"] {
+  --navy: #16324f;
+  --navy-2: #1e4265;
+  --accent: #c62828;
+  --gold: #b45309;
+  --bg: #eef3f9;
+  --card: #ffffff;
+  --card-2: #f4f8fd;
+  --line: rgba(22, 50, 79, 0.16);
+  --text: #10233a;
+  --muted: #55677c;
+  --ok: #0f7a4f;
+  --ok-bg: #e3f6ec;
+  --warn: #9a5b00;
+  --warn-bg: #fdf1d9;
+  --bad: #c62828;
+  --bad-bg: #fdecec;
+  --info: #1e4265;
+  --info-bg: #e6eefa;
+  --ret: #6d28d9;
+  --ret-bg: #efe9fd;
+}
+html[data-theme="light"] body { background: var(--bg); color: var(--text); }
+html[data-theme="light"] .topbar,
+html[data-theme="light"] .sidebar,
+html[data-theme="light"] .bottom-nav { background: #fff; border-color: var(--line); }
+html[data-theme="light"] .topbar h1,
+html[data-theme="light"] .sec-head h2,
+html[data-theme="light"] .side-nav a,
+html[data-theme="light"] .hsx-bar-t,
+html[data-theme="light"] .kpi-v,
+html[data-theme="light"] .hsx-row-t,
+html[data-theme="light"] .item-title { color: var(--text); }
+html[data-theme="light"] .kpi-big-c,
+html[data-theme="light"] .hsx-card,
+html[data-theme="light"] .hsx-kpi,
+html[data-theme="light"] .hsx-period,
+html[data-theme="light"] .item-row,
+html[data-theme="light"] .card { background: #fff; border-color: var(--line); }
+html[data-theme="light"] .kpi-s,
+html[data-theme="light"] .kpi-l,
+html[data-theme="light"] .hsx-bar-s,
+html[data-theme="light"] .hsx-row-s,
+html[data-theme="light"] .item-sub,
+html[data-theme="light"] .hint,
+html[data-theme="light"] .hsx-period-note { color: var(--muted); }
+html[data-theme="light"] .hsx-period-dates input { background: #fff; color: var(--text); border-color: var(--line); }
+html[data-theme="light"] .hsx-period-lbl { color: #c62828; }
+html[data-theme="light"] .chip { background: #fff; color: var(--text); border-color: var(--line); }
+html[data-theme="light"] .chip.active { background: #16324f; color: #fff; border-color: #16324f; }
+html[data-theme="light"] .chip-quiet { background: #f4f8fd; color: var(--muted); }
+html[data-theme="light"] .search input { background: #fff; color: var(--text); border-color: var(--line); }
+html[data-theme="light"] .hsx-row-i { background: #16324f; color: #fff; }
+html[data-theme="light"] .hero-stat { background: #fff; border-color: var(--line); }
+html[data-theme="light"] .tag { border-color: var(--line); }
