@@ -209,12 +209,14 @@
       var credit = v.creditor != null && isFinite(Number(v.creditor))
         ? round2(v.creditor)
         : (v.kind === 'saleback' ? round2(v.total) : 0);
+      var isCashSettle = String(v.statement || '').trim() === 'سداد نقدي';
+      var rowType = isCashSettle ? 'سداد نقدي / دفعة' : (v.kind === 'sale' ? 'فاتورة بيع' : 'مرتجع بيع');
       entries.push({
         date: String(v.date || ''),
         seq: seq++,
-        type: v.kind === 'sale' ? 'فاتورة بيع' : 'مرتجع بيع',
+        type: rowType,
         ref: ref,
-        debit: debit,
+        debit: isCashSettle ? 0 : debit,
         credit: credit
       });
     });
@@ -294,7 +296,8 @@
     var seq = 0;
     var buyInvoices = Array.isArray(ctx.buyInvoices) ? ctx.buyInvoices : [];
     buyInvoices.forEach(function (b) {
-      if (!b) return;
+      if (!b || isOpeningRow(b)) return;
+      if (/رصيد\s*سابق/.test(String(b.statement || ''))) return;
       var bCode = normCode(b.supplier_code != null ? b.supplier_code : b.supplier_id);
       var bName = String(b.supplier_name || b.supplier || '').trim();
       var match = (bCode && bCode === key) || (supplier && bName && bName === String(supplier.name || '').trim()) || (bName && bName === String(supplierKey || '').trim());
@@ -319,7 +322,7 @@
         type: isReturn ? 'مرتجع شراء' : 'فاتورة شراء',
         ref: String(b.number || b.invoice_no || b.no || b.ref || b.id || ''),
         debit: isReturn ? 0 : value,
-        credit: isReturn ? value : paid
+        credit: isReturn ? (value > 0 ? value : paid) : paid
       });
     });
 
