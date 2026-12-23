@@ -254,7 +254,10 @@
     });
 
     return reply('getCustomers', {
-      totalCustomers: all.filter(function (x) { return !x.isCash; }).length,
+      /* القرار: كل العملاء بيتحسبوا (552) — حساب التسوية عميل موجود، حتى لو ملوش حركات.
+         لو محتاج تمييز النقدي، استخدم cashCount. */
+      totalCustomers: all.length,
+      cashCount: all.filter(function (x) { return x.isCash; }).length,
       filteredCount: filtered.length,
       summary: {
         totalOpening: r2(totalOpening),
