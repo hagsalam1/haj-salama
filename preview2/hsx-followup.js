@@ -130,7 +130,8 @@
       if (kind === 'sale') {
         var garbageF = tot === 0 && !(v.lines && v.lines.length) && !isCashRow && !v.is_opening_row;
         if (!garbageF) b.invoices++;
-        b.sales += debtor;
+        /* إجمالي المبيعات = الإجمالي − الخصم (قرار المستخدم) */
+        b.sales += Math.round((tot - (num(v.discount) || 0)) * 100) / 100;
         b.collected += cred;
         total += debtor;
         var mth = String(v.date || '').slice(0, 7);
