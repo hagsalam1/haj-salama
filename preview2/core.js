@@ -2052,23 +2052,35 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
         if (byNum.get(bk).indexOf(v) < 0) byNum.get(bk).push(v);
       });
     });
-    var out = { attached: 0, unmatched: 0, value: 0, byKind: {} };
+    var out = { total: 0, attached: 0, unmatched: 0, skipped: 0, value: 0, byKind: {}, examples: [], buySample: null };
     function attach(list, kind) {
-      var bk = out.byKind[kind] || (out.byKind[kind] = { ok: 0, unmatched: 0, value: 0 });
+      var bk = out.byKind[kind] || (out.byKind[kind] = { ok: 0, unmatched: 0, skipped: 0, value: 0, total: 0 });
       (list || []).forEach(function (r) {
-        if (!r) return;
+        out.total++; bk.total++;
+        if (!r) { out.skipped++; bk.skipped++; if (out.examples.length < 10) out.examples.push({ number: '', kind: kind, reason: 'سطر فاضي' }); return; }
         var numv = String(r.num != null ? r.num : r.number == null ? '' : r.number).trim();
+        if (!numv) {
+          /* سطر من غير رقم فاتورة: مستبعد بسبب واضح، مش «غير مطابق». */
+          out.skipped++; bk.skipped++;
+          if (out.examples.length < 10) out.examples.push({ number: '', kind: kind, reason: 'سطر من غير رقم فاتورة', item: String(r.item_code || ''), total: Number(r.total) || 0 });
+          return;
+        }
         var dt = String(r.date || '');
         var head = byKey.get(kind + '|' + numv + '|' + dt);
         if (!head) {
           var cands = byNum.get(kind + '|' + numv) || [];
           if (cands.length === 1) head = cands[0];
         }
-        if (head) { out.attached++; bk.ok++; return; }
+        if (head) {
+          out.attached++; bk.ok++;
+          if (kind === 'buy' && !out.buySample) out.buySample = { number: numv, date: dt, total: Number(r.total) || 0, item: String(r.item_code || '') };
+          return;
+        }
         var v = Number(r.total);
         if (!isFinite(v)) v = (Number(r.qty) || 0) * (Number(r.price) || 0);
         out.unmatched++; out.value = Math.round((out.value + v) * 100) / 100;
         bk.unmatched++; bk.value = Math.round((bk.value + v) * 100) / 100;
+        if (out.examples.length < 10) out.examples.push({ number: numv, kind: kind, date: dt, reason: 'مفيش رأس فاتورة مطابق', total: v });
       });
     }
     attach(L.sale, 'sale');
