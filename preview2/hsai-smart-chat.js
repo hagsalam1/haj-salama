@@ -153,6 +153,14 @@
     }
     /* 7. Top-selling items */
     else if (/(الاكثر مبيعا|الأكثر مبيعا|الأكثر مبيعًا|اكثر مبيعا|أفضل صنف|افضل صنف|اعلى صنف|أعلى صنف)/.test(q)) {
+      var IT = (root.HSBI_ITEMS && root.HSBI_ITEMS.analyze) ? root.HSBI_ITEMS.analyze({ staleDays: 180 }) : null;
+      if (IT) {
+        LAST_LIST = { kind: 'topItems', items: IT.topQty };
+        answer = 'أكثر الأصناف مبيعًا (الكمية بوحدتها — مفيش جمع بين وحدات):\n' +
+          IT.topQty.slice(0, 10).map(function (it, i) { return (i + 1) + '. ' + it.name + ' — ' + c(it.qty) + ' ' + (it.unit || '') + ' · قيمة: ' + m(it.value); }).join('\n') +
+          '\nوبالقيمة: ' + IT.topValue.slice(0, 3).map(function (it) { return it.name + ' (' + m(it.value) + ')'; }).join(' · ');
+        return answer;
+      }
       var topItems = (a.sales && Array.isArray(a.sales.topItems) && a.sales.topItems.length)
         ? a.sales.topItems
         : computeTopItemsFromInvoices(state.ctx.invoices);
@@ -213,12 +221,18 @@
       } else {
         var sups = (a.suppliers.rows || []).filter(function (x) { return x.balance > 0.01; }).sort(function (x, y) { return y.balance - x.balance; });
         LAST_LIST = { kind: 'suppliers', items: sups };
-        answer = 'إجمالي المشتريات: ' + m(a.suppliers.totalPurchases) + ' · المدفوع: ' + m(a.suppliers.totalPaid) + ' · المستحق علينا للموردين: ' + m(a.suppliers.totalDue) +
+        answer = 'إجمالي المشتريات: ' + m(a.suppliers.totalPurchases) + ' · المدفوع: ' + m(a.suppliers.totalPaid) + ' · صافي المستحق للموردين: ' + m(a.suppliers.totalNet != null ? a.suppliers.totalNet : a.suppliers.totalDue) + (a.suppliers.totalForUs ? (' (منهم ' + m(a.suppliers.totalForUs) + ' لصالحنا)') : '') +
           (sups.length ? ('\nالأكبر استحقاقًا: ' + sups.slice(0, 5).map(function (s, i) { return (i + 1) + '. ' + s.name + ': ' + m(s.balance); }).join('\n')) : '');
       }
     }
     /* 12. Inventory / Stale / Missing / Negative */
     else if (/(راكد)/.test(q)) {
+      var IT2 = (root.HSBI_ITEMS && root.HSBI_ITEMS.analyze) ? root.HSBI_ITEMS.analyze({ staleDays: 180 }) : null;
+      if (IT2) {
+        LAST_LIST = { kind: 'stale', items: IT2.stagnant };
+        return 'الراكد (مخزون > 0 ومفيش بيع في آخر ' + IT2.staleDays + ' يوم): ' + IT2.stagnantCount + ' صنف.' +
+          (IT2.stagnant.length ? ('\nأول 8:\n' + IT2.stagnant.slice(0, 8).map(function (x, i) { return (i + 1) + '. ' + x.name + ' — ' + c(x.qty) + ' ' + (x.unit || '') + (x.days != null ? (' · آخر بيع ' + x.days + ' يوم') : ' · مفيش بيع'); }).join('\n')) : '');
+      }
       var stale = a.inventory.stale || [];
       LAST_LIST = { kind: 'stale', items: stale };
       answer = stale.length
@@ -242,7 +256,14 @@
       } else if (!a.profit || a.profit.grossProfit == null) {
         answer = 'بيانات التكلفة غير مكتملة في النسخة، لذلك لا يمكن احتساب مجمل الربح بشكل موثوق.';
       } else {
-        answer = 'تحليل الربح (من التكلفة المسجلة فقط):\n• صافي المبيعات: ' + m(a.profit.netSales) + '\n• تكلفة البضاعة المباعة: ' + m(a.profit.costOfGoods) + '\n• مجمل الربح: ' + m(a.profit.grossProfit) + (a.profit.incompleteCost ? '\nتنبيه: الربح غير مكتمل لوجود أصناف بلا تكلفة شراء (' + m(a.profit.noCostQty) + ').' : '');
+        var pr0 = null;
+        try { pr0 = (root.HSBI_NET_PROFIT && root.HSBI_NET_PROFIT.calc) ? root.HSBI_NET_PROFIT.calc() : null; } catch (e) { pr0 = null; }
+        var pct0 = pr0 && pr0.cov ? pr0.cov.pct : null;
+        answer = 'تحليل الربح (بتكلفة كتالوج الأصناف الحالية):\n• صافي المبيعات: ' + m(pr0 ? pr0.net : a.profit.netSales) +
+          '\n• تكلفة البضاعة المباعة: ' + m(pr0 ? pr0.cost : a.profit.costOfGoods) +
+          '\n• مجمل الربح: ' + m(pr0 ? pr0.gross : a.profit.grossProfit) +
+          (pr0 && pr0.tier === 'low' ? '\nتنبيه: الربح غير مكتمل — الرقم مبالغ فيه لأن تكلفة سطور مش محسوبة.' : '') +
+          (pct0 != null ? ('\nتغطية التكلفة: ' + pct0 + '% · ' + ((pr0.cov.unavailable) || 0) + ' سطر غير متاح.') : '');
       }
     }
     /* 14. Month comparison */
