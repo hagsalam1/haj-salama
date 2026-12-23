@@ -967,6 +967,12 @@
     var rows = opts.rows || priceListRows();
     var month = monthLabel(opts.monthIso || PERIOD.to || refDay());
     var order = PRICE_SECTIONS.concat([{ id: 'other', name: 'أخرى' }]);
+    /* عمود سعر الكرتونة: لو أكتر من 30% من الصفوف «—» نشيله خالص ونقول السبب،
+       بدل ما المستخدم يشوف عمود كامل فاضي ويقول القايمة ناقصة. */
+    var withCarton = rows.filter(function (r) { return r.cartonPrice != null; }).length;
+    var cartonRatio = rows.length ? (withCarton / rows.length) : 0;
+    var showCarton = cartonRatio > 0.7;
+    var computedCarton = rows.filter(function (r) { return r.cartonPrice != null && r.packQty; }).length;
     var groups = {};
     rows.forEach(function (r) { (groups[r.section.id] || (groups[r.section.id] = [])).push(r); });
     var body = '';
@@ -975,17 +981,17 @@
       if (!list || !list.length) return;
       body += '<tr class="pl-sec"><td colspan="5">' + esc(sec.name) + '</td></tr>';
       list.forEach(function (r) {
-        var carton = r.packQty ? (r.packQty + ' ' + (r.cartonUnit || '')) : '—';
+        var carton = r.packQty ? (r.packQty + ' ' + (r.cartonUnit || '')) : 'غير مسجل';
         body += '<tr>' +
           '<td class="pl-name">' + esc(r.name) + '</td>' +
-          '<td class="pl-unit">' + esc(r.unit || '—') + '</td>' +
+          '<td class="pl-unit">' + esc(r.unit || 'غير مسجل') + '</td>' +
           '<td class="pl-price">' + plMoney(r.unitPrice) + '</td>' +
-          '<td class="pl-unit">' + esc(carton) + '</td>' +
-          '<td class="pl-price">' + plMoney(r.cartonPrice) + '</td>' +
+          (showCarton ? ('<td class="pl-unit">' + esc(carton) + '</td>' +
+          '<td class="pl-price">' + (r.cartonPrice != null ? plMoney(r.cartonPrice) + (r.packQty ? ' <span style="font-size:9px;opacity:.6">محسوب</span>' : '') : 'غير مسجل') + '</td>') : '') +
           '</tr>';
       });
     });
-    if (!body) body = '<tr><td colspan="5" class="pl-empty">مفيش أصناف بأسعار في النسخة الحالية.</td></tr>';
+    if (!body) body = '<tr><td colspan="' + (showCarton ? 5 : 3) + '" class="pl-empty">مفيش أصناف بأسعار في النسخة الحالية.</td></tr>';
     return '<div class="pl-sheet">' +
       '<div class="pl-head">' +
         '<div class="pl-brand"><span class="pl-logo"><img src="' + logoUrl() + '" alt=""></span>' +
@@ -993,7 +999,8 @@
         '<div class="pl-title"><h2>قائمة أسعار العملاء</h2><span class="pl-pill">' + esc(month) + '</span></div>' +
       '</div>' +
       '<div class="pl-redline"></div>' +
-      '<table class="pl-tbl"><thead><tr><th>الصنف</th><th>الوحدة</th><th>سعر الوحدة</th><th>الكرتونة</th><th>سعر الكرتونة</th></tr></thead>' +
+      (showCarton ? '' : '<div class="hint" style="margin:6px 0">سعر الكرتونة غير مسجل في هذه النسخة' + (computedCarton ? '' : ' (مفيش جدول تعبئة في الملف)') + ' — اتشال العمود عشان مايظهرش فاضي.</div>') +
+      '<table class="pl-tbl"><thead><tr><th>الصنف</th><th>الوحدة</th><th>سعر الوحدة</th>' + (showCarton ? '<th>الكرتونة</th><th>سعر الكرتونة</th>' : '') + '</tr></thead>' +
       '<tbody>' + body + '</tbody></table>' +
       '<div class="pl-foot"><span>الحاج سلامة للمجمدات</span><span>الأسعار بالجنيه المصري — ' + esc(month) + ' · الأسعار قابلة للتغيير حسب السوق</span></div>' +
       '</div>';
@@ -4228,8 +4235,8 @@
         try { df = lastDiff || vdiffCompare(); } catch (e) { df = null; }
         if (!df) return '';
         if (df.first) return '<div class="hsx-card" style="padding:10px;margin-top:12px"><b>سجل التغييرات بين النسخ</b><div class="hint">أول نسخة على الجهاز ده — سجّلنا بصمتها، ومن الرفعة الجاية أي فاتورة تختفي أو تظهر هتتبان بالرقم والعميل.</div></div>';
-        var g = df.gone.slice(0, 15).map(function (v) { return '<tr><td>' + esc(v.n) + '</td><td>' + esc(v.d) + '</td><td>' + esc(v.c) + '</td><td class="num">' + (v.t ? money(v.t) : '—') + '</td></tr>'; }).join('');
-        var a = df.added.slice(0, 15).map(function (v) { return '<tr><td>' + esc(v.n) + '</td><td>' + esc(v.d) + '</td><td>' + esc(v.c) + '</td><td class="num">' + (v.t ? money(v.t) : '—') + '</td></tr>'; }).join('');
+        var g = df.gone.slice(0, 15).map(function (v) { return '<tr><td>' + esc(v.n) + '</td><td>' + esc(v.d) + '</td><td>' + esc(v.c) + '</td><td class="num">' + (v.t ? money(v.t) : 'مش مبلغ') + '</td></tr>'; }).join('');
+        var a = df.added.slice(0, 15).map(function (v) { return '<tr><td>' + esc(v.n) + '</td><td>' + esc(v.d) + '</td><td>' + esc(v.c) + '</td><td class="num">' + (v.t ? money(v.t) : 'مش مبلغ') + '</td></tr>'; }).join('');
         var head = '<div class="hsx-card" style="padding:10px;margin-top:12px"><b>سجل التغييرات بين النسخ</b><div class="hint">مقارنة بالنسخة السابقة (' + esc(String(df.prevAt).slice(0, 16).replace('T', ' ')) + ' · ' + esc(df.prevFile || '—') + ')</div>' +
           '<div style="margin-top:6px">اختفى: <b>' + df.gone.length + '</b> فاتورة · ظهر: <b>' + df.added.length + '</b> فاتورة' + (df.gone.length ? ' · إجمالي اللي اختفى ' + money(df.gone.reduce(function (s2, v) { return s2 + (Number(v.t) || 0); }, 0)) : '') + '</div></div>';
         var t1 = df.gone.length ? '<h3 style="margin:10px 0 4px;font-size:13px">فاتورة كانت موجودة واختفت</h3><table class="hsx-tbl"><thead><tr><th>الرقم</th><th>التاريخ</th><th>العميل</th><th>المبلغ</th></tr></thead><tbody>' + g + '</tbody></table>' : '';
@@ -4262,11 +4269,11 @@
       return { code: k, name: ANOM_LABEL[k] || k, count: r.byCode[k], amount: Math.round(amt * 100) / 100 };
     }).sort(function (a, b) { return b.count - a.count; });
     var tbl = rows.map(function (x) {
-      return '<tr><td>' + esc(x.name) + '</td><td class="num">' + x.count.toLocaleString('en-US') + '</td><td class="num">' + (x.amount ? money(x.amount) : '—') + '</td></tr>';
+      return '<tr><td>' + esc(x.name) + '</td><td class="num">' + x.count.toLocaleString('en-US') + '</td><td class="num">' + (x.amount ? money(x.amount) : 'مش مبلغ') + '</td></tr>';
     }).join('');
     var top = (r.top || []).slice(0, 20).map(function (x) {
       var w = x.ref || {};
-      return '<tr><td>' + esc(ANOM_LABEL[x.code] || x.code) + '</td><td>' + esc(String(w.number || '')) + '</td><td>' + esc(String(w.name || w.customer || '')) + '</td><td>' + esc(String(w.date || '')) + '</td><td class="num">' + (x.amount ? money(x.amount) : '—') + '</td></tr>';
+      return '<tr><td>' + esc(ANOM_LABEL[x.code] || x.code) + '</td><td>' + esc(String(w.number || 'بدون رقم')) + '</td><td>' + esc(String(w.name || w.customer || 'مش مرتبط بعميل')) + '</td><td>' + esc(String(w.date || 'بدون تاريخ')) + '</td><td class="num">' + (x.amount ? money(x.amount) : 'مش مبلغ') + '</td></tr>';
     }).join('');
     v.innerHTML = toolbar('فحص البيانات', 'كاشف مشاكل البيانات — قراءة بس، مفيش أي تعديل') +
       '<div class="hsx-card" style="padding:12px;margin-bottom:10px">' +
