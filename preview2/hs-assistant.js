@@ -794,7 +794,7 @@
       '  </div>' +
       '  <div class="hsai-home-actions">' +
       '    <button type="button" class="chip" data-hsai-nav="upload">رفع نسخة باك</button>' +
-      '    <button type="button" class="chip" data-hsai-nav="login">تسجيل الدخول</button>' +
+      '    <button type="button" class="chip" data-hsai-nav="login">سجل الدخول</button>' +
       '    <button type="button" class="chip" data-hsai-nav="reports">التقارير</button>' +
       '    <button type="button" class="chip" data-hsai-nav="late">المتأخرين</button>' +
       '    <button type="button" class="chip" data-hsai-nav="debts">المديونيات</button>' +
