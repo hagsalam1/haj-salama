@@ -156,7 +156,7 @@
       try { policy = window.HSBI_POLICY.loadState(); } catch (e) {}
     }
 
-    var invoices = has ? (D.allInvoices || D.invoices || []) : [];
+    var invoices = has ? (D.allInvoices || D.invoices || []).concat(D.futureInvoices || []) : [];
     var salesTotal = null, returnsTotal = null, receiptsTotal = null;
     if (has && invoices.length) {
       var st = 0, rt = 0;
