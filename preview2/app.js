@@ -1066,7 +1066,9 @@
       (p && p.incompleteCost ? '<div class="note note-warn">توجد أصناف بكمية <b class="num">' + esc(p.noCostQty) + '</b> بدون تكلفة شراء — الربح غير مكتمل.</div>' : '') +
       '<div class="ledger-box">' +
         '<div class="ledger-row"><span>صافي المبيعات (قبل المصروفات)</span><b class="c-info">' + num(p ? p.net : s.salesTotal) + '</b></div>' +
-        '<div class="ledger-row"><span>تكلفة المبيعات (كتالوج الأصناف)</span><b class="c-warn">' + num(p ? p.cost : null) + '</b></div>' +
+        '<div class="ledger-row"><span>تكلفة المبيعات (كتالوج الأصناف — بوحدة كل سطر)</span><b class="c-warn">' + num(p ? p.cost : null) + '</b></div>' +
+        '<div class="item-sub" style="white-space:normal;color:#b45309"><b>تقديري</b> — التكلفة بأسعار كتالوج الأصناف موحّدة على وحدة السطر' +
+        (p && p.cov ? (' · سطور بالكرتونة: ' + (p.cov.cartonLines || 0) + ' · بالقطعة/الكيلو: ' + (p.cov.pieceLines || 0) + ' · وحدة غير معروفة (مستبعدة): ' + (p.cov.unknownUnit || 0)) : '') + '</div>' +
         ((p && p.cov && p.cov.pct != null) ? '<div class="item-sub" style="white-space:normal;color:' + (p.tier === 'ok' ? '#475569' : '#b45309') + '">تغطية التكلفة ' + p.cov.pct + '% · ' + (p.cov.unavailable || 0) + ' سطر غير متاح' + (p.cov.suspicious ? (' · مشكوك فيها: ' + p.cov.suspicious) : '') + '</div>' : '') +
         '<div class="ledger-row"><span>مجمل الربح' + (p && p.tier === 'low' ? ' (غير مكتمل)' : (p && p.tier === 'est' ? ' (تقديري)' : '')) + '</span><b class="c-ok">' + num(p ? p.gross : null) + '</b></div>' +
         '<div class="item-sub" style="white-space:normal">التكلفة بتكلفة كتالوج الأصناف الحالية — مش تكلفة وقت الفاتورة.</div>' +
