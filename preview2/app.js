@@ -806,19 +806,26 @@
       if (q && !matchQ(q, [p.name, p.code])) return false;
       return true;
     });
+    var withBoth = rows.filter(function (p) { return p.sale != null && p.buy != null; }).length;
+    var noSale = rows.filter(function (p) { return p.sale == null; }).length;
+    var noBuy = rows.filter(function (p) { return p.buy == null; }).length;
     el.innerHTML =
       '<div class="segmented">' +
         '<button type="button" class="seg-btn' + (mode === 'sale' ? ' active' : '') + '" data-pm="sale">قائمة أسعار البيع</button>' +
         '<button type="button" class="seg-btn' + (mode === 'buy' ? ' active' : '') + '" data-pm="buy">قائمة أسعار الشراء</button>' +
       '</div>' +
+      '<div class="item-sub" style="white-space:normal;margin:0 0 8px">' + num(rows.length, 'count') + ' صنف · عندهم سعر بيع وشراء: ' + num(withBoth, 'count') +
+        ' · بدون سعر بيع: ' + num(noSale, 'count') + ' · بدون سعر شراء: ' + num(noBuy, 'count') + '</div>' +
+      '<div class="chips" style="margin-bottom:8px"><button type="button" class="chip" id="priceCsv">تصدير CSV</button></div>' +
       '<div class="search">' + ICONS.search + '<input type="search" id="priceQ" value="' + esc(state.priceQ) + '" placeholder="ابحث باسم الصنف أو الكود..."></div>' +
       (rows.length ? '<div class="list">' + rows.slice(0, 200).map(function (p) {
         var val = mode === 'sale' ? p.sale : p.buy;
-        var other = mode === 'sale' ? p.buy : p.sale;
-        var otherLbl = mode === 'sale' ? 'شراء' : 'بيع';
+        var diff = (p.sale != null && p.buy != null) ? Math.round((p.sale - p.buy) * 100) / 100 : null;
+        var margin = (diff != null && p.sale) ? Math.round((diff / p.sale) * 1000) / 10 : null;
         return '<div class="item-row">' +
           '<div class="item-main"><div class="item-title">' + esc(p.name) + '</div>' +
-          '<div class="item-sub">كود ' + esc(p.code) + ' · الوحدة: ' + esc(p.unit) + (other != null ? (' · ' + otherLbl + ': ' + money(other)) : '') + '</div></div>' +
+          '<div class="item-sub">كود ' + esc(p.code) + ' · ' + esc(p.unit) + ' · بيع ' + (p.sale == null ? 'غير متاح' : money(p.sale)) + ' · شراء ' + (p.buy == null ? 'غير متاح' : money(p.buy)) +
+          (diff == null ? '' : (' · الفرق ' + money(diff) + (margin != null ? (' (' + margin + '%)') : ''))) + '</div></div>' +
           '<div class="item-val ' + (mode === 'sale' ? 'c-info' : 'c-warn') + '">' + num(val) + '<small>' + (mode === 'sale' ? 'سعر البيع' : 'سعر الشراء') + '</small></div>' +
         '</div>';
       }).join('') + '</div>' : '<div class="empty">' + (s.has ? 'لا توجد أصناف مطابقة للبحث.' : 'بانتظار تحميل النسخة النشطة لعرض أسعار الشراء والبيع.') + '</div>');
@@ -826,6 +833,23 @@
     var qEl = $('priceQ');
     if (qEl) qEl.oninput = debounced('price', function () { state.priceQ = qEl.value; renderPrices(snap()); var n = $('priceQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250);
     Array.prototype.forEach.call(el.querySelectorAll('[data-pm]'), function (b) { b.onclick = function () { state.priceMode = b.dataset.pm; renderPrices(snap()); }; });
+    var csv = $('priceCsv');
+    if (csv) csv.onclick = function () {
+      var head = ['الكود', 'الصنف', 'الوحدة', 'سعر البيع', 'سعر الشراء', 'الفرق', 'نسبة الفرق %'];
+      var lines = [head.join(',')];
+      rows.forEach(function (p) {
+        var diff = (p.sale != null && p.buy != null) ? Math.round((p.sale - p.buy) * 100) / 100 : '';
+        var mg = (diff !== '' && p.sale) ? Math.round((diff / p.sale) * 1000) / 10 : '';
+        var cell = function (v) { var t = v == null ? '' : String(v); return '"' + t.replace(/"/g, '""') + '"'; };
+        lines.push([cell(p.code), cell(p.name), cell(p.unit), cell(p.sale), cell(p.buy), cell(diff), cell(mg)].join(','));
+      });
+      var blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = (mode === 'sale' ? 'اسعار-البيع' : 'اسعار-الشراء') + '-' + new Date().toISOString().slice(0, 10) + '.csv';
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { try { URL.revokeObjectURL(a.href); a.remove(); } catch (e) {} }, 1500);
+    };
   }
 
   /* 5. المخازن */
