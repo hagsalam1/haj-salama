@@ -837,8 +837,9 @@
         return '<div class="item-row"' + (i.underCost ? ' style="border-inline-start:3px solid #dc2626"' : '') + '>' +
           '<div class="item-main"><div class="item-title">' + esc(p.name) + (i.underCost ? ' <span class="tag tag-bad">تحت التكلفة</span>' : '') + '</div>' +
           '<div class="item-sub">كود ' + esc(p.code) + ' · ' + esc(p.unit) + ' · بيع ' + saleTxt + ' · شراء ' + buyTxt +
-          (i.diff == null ? '' : (' · الفرق ' + money(i.diff) + (i.onCost != null ? (' · ربح على التكلفة ' + i.onCost + '%') : '') + (i.onSale != null ? (' · هامش على البيع ' + i.onSale + '%') : ''))) +
-          (flags.length ? ('<br><span style="color:#b45309">' + flags.join(' · ') + '</span>') : '') + '</div></div>' +
+          (i.diff == null ? '' : (' · الفرق ' + money(i.diff))) + '</div>' +
+          ((i.onCost == null && i.onSale == null) ? '' : ('<div class="item-sub" style="color:#94a3b8">' + (i.onCost != null ? ('ربح على التكلفة ' + i.onCost + '%') : 'ربح على التكلفة غير متاح') + ' · ' + (i.onSale != null ? ('هامش على البيع ' + i.onSale + '%') : 'هامش على البيع غير متاح') + '</div>')) +
+          (flags.length ? ('<div class="item-sub" style="white-space:normal;color:#b45309">' + flags.join(' · ') + '</div>') : '') + '</div>' +
           '<div class="item-val ' + (i.underCost ? 'c-bad' : (mode === 'sale' ? 'c-info' : 'c-warn')) + '">' + num(val) + '<small>' + (mode === 'buy' ? 'سعر الشراء' : 'سعر البيع') + '</small></div>' +
         '</div>';
       }).join('') + '</div>' : '<div class="empty">' + (s.has ? 'لا توجد أصناف مطابقة للبحث.' : 'بانتظار تحميل النسخة النشطة لعرض أسعار الشراء والبيع.') + '</div>');
