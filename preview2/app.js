@@ -159,8 +159,12 @@
       (D.invoices || []).forEach(function (v) {
         if (v && v.kind === 'sale' && String(v.statement || '').trim() === 'سداد نقدي') cashReceipts += Number(v.creditor) || 0;
       });
-      receiptsTotal = (D.allPayments || D.payments || []).reduce(function (a, p) { return a + (Number(p && p.amount) || 0); }, 0);
-      receiptsTotal = Math.round(receiptsTotal * 100) / 100;
+      /* جمع آمن: دفعة مبلغها مجهول بتتعدّ وتتعرض «جزئي»، مش صفر. */
+      var rc = (window.HSBI_SUM_SAFE)
+        ? window.HSBI_SUM_SAFE(D.allPayments || D.payments || [], function (p) { return p && p.amount; })
+        : { total: (D.allPayments || D.payments || []).reduce(function (a, p) { return a + (Number(p && p.amount) || 0); }, 0), unknown: 0 };
+      receiptsTotal = rc.total;
+      state.receiptsUnknown = rc.unknown;
       state.cashReceipts = Math.round(cashReceipts * 100) / 100;
     }
 
@@ -477,7 +481,9 @@
       el.innerHTML = '<div class="ai-hero"><div class="ai-hero-top"><div class="ai-avatar" aria-hidden="true">AI</div>' +
         '<div class="ai-hero-txt"><div class="ai-brand">HAJ SALAMA AI</div>' +
         '<p>جاري تجهيز لوحة المدير الذكي…</p></div></div></div>';
-      setTimeout(function () {
+      /* الهيكل بيترسم فورًا، وحساب اللوحة بعد أول رسم فعلي (double rAF) —
+         عشان فتح الرئيسية يبان في أقل من ثانية والكروت تتعبّى بعده. */
+      var runDash = function () {
         try {
           window.HSAI_DASHBOARD.render(el);
           window.__hsDashDone = true;
@@ -485,16 +491,19 @@
           window.__hsDashHtml = el.innerHTML;
         }
         catch (e) { el.innerHTML = '<div class="note note-warn">تعذر عرض لوحة المدير الذكي: ' + esc(String(e && e.message || e)) + '</div>'; }
-      }, 30);
+      };
+      if (window.requestAnimationFrame) requestAnimationFrame(function () { requestAnimationFrame(runDash); });
+      else setTimeout(runDash, 30);
       return;
     }
     var role = getRole();
     /* صافي الموردين = مجموع كل الأرصدة (الموجب والسالب). الموجب لوحده مش «علينا»،
        لأن فيه موردين ليهم عندنا — الفرق بيتعرض في سطر صغير تحته. */
-    var supDue = s.suppliers.length ? s.suppliers.reduce(function (a, x) { return a + (Number(x.balance) || 0); }, 0) : null;
-    var supForUs = s.suppliers.length ? s.suppliers.reduce(function (a, x) { return a + ((Number(x.balance) || 0) < 0 ? -(Number(x.balance) || 0) : 0); }, 0) : null;
-    supDue = supDue == null ? null : Math.round(supDue * 100) / 100;
-    supForUs = supForUs == null ? null : Math.round(supForUs * 100) / 100;
+    /* المجاميع من HSBI_SUPPLIERS.totals — مصدر واحد للكارت والشاشة والمحرك. */
+    var supT = (s.suppliers.length && window.HSBI_SUPPLIERS && window.HSBI_SUPPLIERS.totals) ? window.HSBI_SUPPLIERS.totals() : null;
+    var supDue = supT ? supT.net : null;
+    var supForUs = supT ? supT.forUs : null;
+    var supUnknown = supT ? supT.unknown : 0;
     var missCnt = s.wh && s.wh.ok ? (s.wh.missing || []).length : null;
     var negCnt = s.wh && s.wh.ok ? (s.wh.neg || []).length : null;
     var alertCnt = s.smart && s.smart.alerts ? (s.smart.alerts.counts.urgent + s.smart.alerts.counts.review) : null;
@@ -504,7 +513,7 @@
         '<div class="hero-label">إجمالي المبيعات (كل الملف)</div>' +
         '<div class="hero-value">' + num(s.salesTotal) + '</div>' +
         '<div class="hero-row">' +
-          '<div class="hero-sub"><span>التحصيل</span><b>' + num(s.receiptsTotal) + '</b></div>' +
+          '<div class="hero-sub"><span>التحصيل</span><b>' + num(s.receiptsTotal) + '</b>' + ((state.receiptsUnknown || 0) ? '<i style="font-style:normal;font-size:11px;color:#b45309">جزئي · ' + state.receiptsUnknown + ' دفعة مبلغها غير متاح</i>' : '') + '</div>' +
           '<div class="hero-sub"><span>مديونيات العملاء</span><b>' + ((s.custTotals && s.custTotals.known > 0) ? (money(s.custTotals.closing) + (s.custTotals.unknown > 0 ? ' · جزئي' : '')) : 'غير متاح') + '</b>' +
             (s.custTotals && s.custTotals.net != null ? ('<i style="font-style:normal;font-size:11px;opacity:.75">صافي مديونية العملاء: ' + money(s.custTotals.net) + '</i>') : '') + ((s.custTotals && s.custTotals.unknown > 0) ? ('<i style="font-style:normal;font-size:11px;opacity:.75">' + s.custTotals.unknown + ' عميل رصيده غير متاح</i>') : '') + '</div>' +
           '<div class="hero-sub"><span>المرتجعات</span><b>' + num(s.returnsTotal) + '</b></div>' +
@@ -533,6 +542,7 @@
       '<div class="ledger-box">' +
         '<div class="ledger-row"><span>مستحق للموردين (الصافي)</span><b class="c-bad">' + num(supDue) + '</b></div>' +
         (supForUs ? '<div class="item-sub" style="white-space:normal;padding:0 2px 6px">منهم ' + money(supForUs) + ' لصالحنا عند موردين</div>' : '') +
+        (supUnknown ? '<div class="item-sub" style="white-space:normal;padding:0 2px 6px;color:#b45309">جزئي · ' + supUnknown + ' مورد رصيده غير متاح</div>' : '') +
         ((s.custTotals && s.custTotals.net != null && supDue != null) ? '<div class="ledger-row"><span>الصافي العام (مديونية العملاء − مستحق الموردين)</span><b class="c-ok">' + money(Math.round((Number(s.custTotals.net) - Number(supDue)) * 100) / 100) + '</b></div>' +
           '<div class="item-sub" style="white-space:normal;padding:0 2px 6px">' + money(s.custTotals.net) + ' − ' + money(supDue) + ' = ' + money(Math.round((Number(s.custTotals.net) - Number(supDue)) * 100) / 100) + '</div>' : '') +
         (role !== 'rep' ? '<div class="ledger-row"><span>مجمل الربح (من التكلفة المسجلة)</span><b class="c-ok">' + num(s.profit ? s.profit.gross : null) + '</b></div>' : '') +
