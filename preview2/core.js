@@ -3126,30 +3126,32 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     } finally { try { db.close(); } catch (e) { } }
   };
 
+  /* أي فشل هنا بيرجع سبب بالعربي بدل null صامت: المستخدم لازم يعرف إن
+     النسخة اللي على الجهاز مش صالحة، مش يفتح المنصة على نسخة قديمة وهو مش واخد باله. */
   api.load = async function () {
-    if (!WORKING_COPY_ENABLED) return null;
+    if (!WORKING_COPY_ENABLED) return { error: 'النسخة المحفوظة على الجهاز متوقفة في هذا الوضع.' };
     try {
       const db = await open();
       const payload = await new Promise((ok, no) => { const q = tx(db, 'readonly').get(KEY); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
       try { db.close(); } catch (e) { }
-      if (!payload || !payload.json) return null;
+      if (!payload || !payload.json) return { error: '', empty: true };
       /* النسخة القديمة اللي اتحفظت قبل ما سطور الفواتير تتحفظ مش بنستخدمها:
          كانت بتخلي الفاتورة تفتح من غير أصناف. بنرجّع المستخدم لشاشة الرفع بدل كده. */
-      if (payload.schema !== 3) return null;
-      let raw = null; try { raw = JSON.parse(payload.json); } catch (e) { return null; }
-      if (!raw || !raw.meta) return null;
+      if (payload.schema !== 3) return { error: 'النسخة المحفوظة على الجهاز بنسخة قديمة من الشكل — ارفع الملف تاني.' };
+      let raw = null; try { raw = JSON.parse(payload.json); } catch (e) { return { error: 'النسخة المحفوظة على الجهاز تالفة ومش مقروءة — ارفع الملف تاني.' }; }
+      if (!raw || !raw.meta) return { error: 'النسخة المحفوظة على الجهاز مفيهاش بيانات ملف — ارفع الملف تاني.' };
       const withLines = (raw.invoices || []).filter(v => v && Array.isArray(v.lines) && v.lines.length).length;
-      if (!withLines) return null;
+      if (!withLines) return { error: 'النسخة المحفوظة على الجهاز مفيهاش سطور أصناف (' + ((raw.invoices || []).length) + ' فاتورة بدون سطور) — ارفع الملف تاني.' };
       let data = raw;
       try {
         if (root.HSBI_DATASET && root.HSBI_DATASET.shape) {
           data = root.HSBI_DATASET.shape(raw, { filename: (payload.meta && payload.meta.filename) || 'نسخة محفوظة', report: payload.report || null });
           if (data && payload.report) { data.report = payload.report; if (data.meta) data.meta.report = payload.report; }
         }
-      } catch (e) { return null; }
-      if (!data || !data.meta || data.meta.ok !== true) return null;
+      } catch (e) { return { error: 'شكل النسخة المحفوظة مش متوافق: ' + (e && e.message || e) }; }
+      if (!data || !data.meta || data.meta.ok !== true) return { error: 'النسخة المحفوظة على الجهاز ناقصة (meta.ok مش سليم) — ارفع الملف تاني.' };
       return { at: payload.at, meta: payload.meta, data };
-    } catch (e) { return null; }
+    } catch (e) { return { error: 'قراءة النسخة المحفوظة فشلت: ' + (e && e.message || e) }; }
   };
 
   api.clear = async function () {
@@ -3298,10 +3300,26 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       if (payload && payload.data) {
         try { root.HSBI_USE_DATA(payload.data, 'working-copy'); ok = true; } catch (e) { ok = false; }
       }
+      /* ممنوع الفشل الصامت: لو النسخة المحفوظة مش صالحة بنقوله السبب فوق الشاشة. */
+      if (!ok && payload && payload.error) {
+        root.HSBI_WC_ERROR = payload.error;
+        try {
+          var bar = document.createElement('div');
+          bar.id = 'hsxWcError';
+          bar.setAttribute('style', 'margin:10px;padding:10px 12px;border-radius:10px;background:#7f1d1d;color:#fff;font-size:13px;line-height:1.7');
+          bar.textContent = 'النسخة المحفوظة على الجهاز مش صالحة: ' + payload.error;
+          var host = document.querySelector('.container') || document.body;
+          host.insertBefore(bar, host.firstChild);
+        } catch (e) { }
+      }
       root.HSBI_CORE_READY = ok;
       refresh();
       root.dispatchEvent(new Event('hsbi-core-ready'));
-    }).catch(function () { root.HSBI_CORE_READY = false; refresh(); });
+    }).catch(function (e) {
+      root.HSBI_CORE_READY = false;
+      root.HSBI_WC_ERROR = 'قراءة النسخة المحفوظة فشلت: ' + (e && e.message || e);
+      refresh();
+    });
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
