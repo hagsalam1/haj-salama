@@ -380,6 +380,8 @@
     await k.fs.deleteDoc(k.fs.doc(db, 'users', uid));
   }
 
+  /* هوك للاختبار البصري بس: بيدّي الأداة تقرأ شاشة المستخدمين ببيانات تجريبية */
+  try { root.HSX_USERS = { seed: function (l) { usersCache = (l || []).slice(); renderUsers(); }, render: renderUsers, open: function () { showUsers(); } }; } catch (e) {}
   function renderUsers() {
     var v = document.getElementById('view-users-x');
     if (!v) return;
