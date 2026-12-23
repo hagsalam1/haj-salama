@@ -30,3 +30,4 @@
 رسم تفاعلي بيشتغل على موبايل وديسكتوب، بيقرا نفس أرقام Chart.js بالحرف، Apache-2.0 بتسمح بالاستخدام التجاري، وبيتعرض للطباعة من غير مشاكل. Chart.js اتساب كاحتياطي لحد ما ECharts تثبت على كل الشاشات.
 | Lucide | https://github.com/lucide-icons/lucide | ISC | أيقونات SVG بدل الإيموجي في الأزرار والشريط | `vendor/lucide.min.js` (358,106 بايت · v0.469.0) | نعم — الشاشات كلها اتعرضت والأيقونات ظاهرة | — |
 | PapaParse | https://github.com/mholt/PapaParse | MIT | تصدير CSV صح (اقتباسات وفواصل وأسطر) في التقارير | `vendor/papaparse.min.js` (19,025 بايت · v5.7.2) | نعم — التصدير اشتغل والملف بيفتح في Excel | — |
+| ExcelJS | https://github.com/exceljs/exceljs | MIT | تصدير Excel حقيقي (.xlsx) بدل CSV — أرقام كخلايا أرقام واتجاه RTL | `vendor/exceljs.min.js` (947,702 بايت · v4.4.0) | نعم — ملف اتفتح والأرقام طلعت numeric | — |
