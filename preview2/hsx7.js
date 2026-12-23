@@ -2843,7 +2843,9 @@
         noteMatched++;
         var nmx = nm(dc);
         var o = noteAgg[nmx] || (noteAgg[nmx] = { name: nmx, sales: 0, invoices: 0, notes: {} });
-        o.sales += amt; o.invoices++;
+        /* الفاتورة الزبالة (إجمالي صفر ومفيش سطور) مابتتحسبش في العدّ — المبلغ زي ما هو. */
+        var garbage0 = (Number(v.total) || 0) === 0 && !(v.lines && v.lines.length);
+        o.sales += amt; if (!garbage0) o.invoices++;
       } else {
         noteUnmatched++;
         if (dc) unknownCodes[dc] = (unknownCodes[dc] || 0) + 1;
@@ -2872,7 +2874,8 @@
       var repSlot = slot(known2 ? nm(dc2) : 'غير محدد');
       repSlot.sales += saleAmt(v);
       repSlot.paid += Number(v.creditor) || 0;
-      repSlot.invoices++;
+      var garbageR = (Number(v.total) || 0) === 0 && !(v.lines && v.lines.length);
+      if (!garbageR) repSlot.invoices++;
       if (v.date && String(v.date) > repSlot.last) repSlot.last = String(v.date);
     });
     cs.forEach(function (c) {
@@ -4138,13 +4141,19 @@
     (d.invoices || []).concat(d.futureInvoices || []).forEach(function (v) { if (v && Array.isArray(v.lines)) lines += v.lines.length; });
     var sale = 0, buy = 0;
     var allInv = (d.sourceInvoices && d.sourceInvoices.length) ? d.sourceInvoices : (d.invoices || []).concat(d.futureInvoices || []);
-    allInv.forEach(function (v) { var k = String(v.kind || 'sale'); if (k === 'purchase') buy++; else sale++; });
+    var garbageSale = 0, garbageBuy = 0;
+    allInv.forEach(function (v) {
+      var k = String(v.kind || 'sale');
+      var garbage = (Number(v.total) || 0) === 0 && !(v.lines && v.lines.length);
+      if (k === 'purchase') { buy++; if (garbage) garbageBuy++; } else { sale++; if (garbage) garbageSale++; }
+    });
     var ex = d.ext || {};
     return [
       { key: 'customers', name: 'العملاء', rows: (d.customers || []).length, zeroOk: false },
       { key: 'suppliers', name: 'الموردين', rows: (d.suppliers || []).length, zeroOk: false },
       { key: 'items', name: 'الأصناف', rows: (d.items || []).length, zeroOk: false },
-      { key: 'sale', name: 'فواتير البيع', rows: sale, zeroOk: false },
+      { key: 'sale', name: 'فواتير البيع (بدون الزبالة)', rows: sale - garbageSale, zeroOk: false },
+      { key: 'garbage', name: 'فواتير بإجمالي صفر (مستبعدة من العدّ)', rows: garbageSale + garbageBuy, zeroOk: true },
       { key: 'buy', name: 'فواتير الشراء', rows: buy, zeroOk: false },
       { key: 'lines', name: 'سطور الفواتير', rows: lines, zeroOk: false },
       { key: 'payments', name: 'الدفعات', rows: (d.allPayments || d.payments || []).length, zeroOk: false },
