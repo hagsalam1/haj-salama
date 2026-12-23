@@ -626,7 +626,9 @@
       });
       (s.D && s.D.customers || []).forEach(function (c) {
         var repRaw = String(c.delegate || '').trim();
-        var rep = !repRaw ? 'غير مسند' : (/^\d+$/.test(repRaw) ? ('مندوب ' + repRaw) : repRaw);
+        var rep = (window.HSBI_REPS && window.HSBI_REPS.name)
+          ? window.HSBI_REPS.name(repRaw, s.D && s.D.employees)
+          : (!repRaw ? 'بدون مندوب' : (/^\d+$/.test(repRaw) ? ('مندوب ' + repRaw) : repRaw));
         var o = by[rep] || (by[rep] = { name: rep, sales: 0, paid: 0, invoices: 0, customers: 0, balance: 0, unknown: 0, last: '' });
         var iv = invByCust[String(c.code == null ? '' : c.code)] || null;
         if (iv) { o.sales += iv.sales; o.paid += iv.paid; o.invoices += iv.count; if (iv.last > o.last) o.last = iv.last; }
