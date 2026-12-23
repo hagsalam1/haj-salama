@@ -2355,6 +2355,7 @@
         reps: function () { try { renderReps(); } catch (e) { reapply(); } },
         aging: function () { try { showAging(); } catch (e) { reapply(); } }
       };
+      try { root.HSX_BUILD_INDEX && root.HSX_BUILD_INDEX(); } catch (e) {}
       var fn = map[current];
       if (fn) fn(); else reapply();
     } catch (e) { try { console.error('rerender', e); } catch (x) {} }
@@ -3062,6 +3063,15 @@
   }
   function showCustomers() { renderCustomers(); }
   function focusGo(key) {
+    /* «المدير الذكي» (الرئيسية) كان بيقع على شاشة العملاء لأن مفيش فرع ليه هنا. */
+    if (key === 'home') {
+      current = 'home';
+      var vh = ensureView('view-home-x');
+      activate('view-home-x', 'المدير الذكي', 'اسأل وحلل واطلب أي تقرير أو كشف حساب');
+      try { root.HSAI_ASSIST && root.HSAI_ASSIST.mountHome && root.HSAI_ASSIST.mountHome(vh); } catch (e) {}
+      reapply();
+      return;
+    }
     if (key === 'followup') { current = 'followup'; var vf = ensureView('view-followup-x'); activate('view-followup-x', 'التقارير', 'متأخرين · وقفوا الشراء · ما اشتغلوش خالص · أعلى المديونيات · تحليل المندوبين'); try { root.HSX_FOLLOWUP && root.HSX_FOLLOWUP.render(); } catch (e) { console.error('followup', e); } reapply(); return; }
     if (key === 'suppliers') return showSuppliers();
     if (key === 'prices') return showPrices();
