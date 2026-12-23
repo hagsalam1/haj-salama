@@ -18,6 +18,7 @@
     inventory: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 16-9 5-9-5V8l9-5 9 5v8z"/><path d="M3.27 6.96 12 12.01l8.73-5.05"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>',
     profit: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>',
     control: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+    followup: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><rect x="7" y="11" width="3" height="6"/><rect x="12" y="7" width="3" height="10"/><rect x="17" y="13" width="3" height="4"/></svg>',
     more: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>',
     search: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>'
   };
@@ -29,7 +30,8 @@
     { id: 'prices',    label: 'قائمة الأسعار',     short: 'الأسعار',  sub: 'أسعار البيع وأسعار الشراء للأصناف' },
     { id: 'inventory', label: 'المخازن والأصناف',  short: 'المخازن',  sub: 'الرصيد من جدول الحركة · الناقص / السالب / الراكد' },
     { id: 'profit',    label: 'الأرباح والخزينة',  short: 'الأرباح',  sub: 'الربح من تكلفة كتالوج الأصناف والخزينة' },
-    { id: 'control',   label: 'الرقابة والنسخ',    short: 'الرقابة',  sub: 'التنبيهات · النسخة الأساسية واليومية' }
+    { id: 'control',   label: 'الرقابة والنسخ',    short: 'الرقابة',  sub: 'التنبيهات · النسخة الأساسية واليومية' },
+    { id: 'followup',  label: 'التقارير',           short: 'التقارير', sub: 'متأخرين في الدفع · وقفوا الشراء · ما اشتغلوش خالص · أعلى المديونيات · تحليل المندوبين' }
   ];
 
   var state = {
@@ -1259,6 +1261,7 @@
     else if (state.view === 'inventory') renderInventory(s);
     else if (state.view === 'profit') renderProfit(s);
     else if (state.view === 'control') renderControl(s);
+    else if (state.view === 'followup') { try { root.HSX_FOLLOWUP && root.HSX_FOLLOWUP.render(); } catch (e) { console.error('followup', e); } }
   }
 
   function init() {
