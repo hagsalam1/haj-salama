@@ -2121,7 +2121,29 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       underCost: (diff != null && diff < 0)
     };
   }
-  window.HSBI_PRICES = { info: priceInfo };
+  /* قائمة الأسعار: المصدر الأول هو المستخرج (item_prices) بأسماء أعمدته الحقيقية
+     buy_piece / sell_piece / buy_carton / sell_carton — مش price_buy/price_sale اللي
+     مابتخرجش من المستخرج. لو الأعمدة دي غايبة بنقع على الأسماء القديمة بعدين على D.items. */
+  function priceFromExt(ip) {
+    var num = function (v) { if (v == null || v === '') return null; var n = Number(String(v).replace(',', '.')); return isFinite(n) ? n : null; };
+    return (Array.isArray(ip) ? ip : []).filter(function (x) { return x && x.code != null && String(x.code).trim() !== ''; }).map(function (x) {
+      var buy = num(x.buy_piece); if (buy == null) buy = num(x.buy_carton);
+      if (buy == null) buy = num(x.price_buy); if (buy == null) buy = num(x.cost);
+      var sale = num(x.sell_piece); if (sale == null) sale = num(x.sell_carton);
+      if (sale == null) sale = num(x.price_sale); if (sale == null) sale = num(x.price);
+      return {
+        code: String(x.code).trim(),
+        name: x.name || String(x.code).trim(),
+        unit: x.unit1 || x.unit || '—',
+        unit2: x.unit2 || '',
+        buy: buy,
+        sale: sale,
+        qty: num(x.opening != null ? x.opening : x.qty),
+        carton_buy: num(x.buy_carton), carton_sell: num(x.sell_carton), pack: num(x.pack)
+      };
+    });
+  }
+  window.HSBI_PRICES = { info: priceInfo, fromExt: priceFromExt };
   window.HSBI_ITEMS = { analyze: itemsAnalytics };
   window.HSBI_LINES_AUDIT = { count: linesAudit };
   window.HSBI_WAREHOUSE = { mount: mount, buckets: buckets, balances: balances };
@@ -2188,7 +2210,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     var ip = Array.isArray(e.item_prices) ? e.item_prices : [];
     if (ip.length) {
       ip.forEach(function (x) {
-        var c = x.price_buy != null ? Number(x.price_buy) : (x.cost != null ? Number(x.cost) : NaN);
+        var c = x.buy_piece != null ? Number(x.buy_piece)
+          : (x.buy_carton != null ? Number(x.buy_carton)
+            : (x.price_buy != null ? Number(x.price_buy) : (x.cost != null ? Number(x.cost) : NaN)));
         if (isFinite(c) && c > 0) m[String(x.code == null ? '' : x.code).trim()] = c;
       });
     }
