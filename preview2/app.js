@@ -927,10 +927,11 @@
         (function () {
           /* بناخد الأرقام من meta لو موجودة، وإلا بنشتق المربوط من الفواتير نفسها
              وبنقول «التقرير مش اتحسب» — من غير أي تخمين لنوع النسخة. */
-          var attached = s.meta.lines_attached;
+          var rp = (s.meta && s.meta.report) || (s.D && s.D.report) || null;
+          var attached = s.meta.lines_attached != null ? s.meta.lines_attached : (rp ? rp.lines : null);
           if (attached == null) attached = (s.invoices || []).reduce(function (a, v) { return a + ((v && v.lines) ? v.lines.length : 0); }, 0);
-          var un = s.meta.lines_unmatched;
-          var unv = s.meta.lines_unmatched_value;
+          var un = s.meta.lines_unmatched != null ? s.meta.lines_unmatched : (rp ? rp.lines_unmatched : null);
+          var unv = s.meta.lines_unmatched_value != null ? s.meta.lines_unmatched_value : (rp ? rp.lines_unmatched_value : null);
           var src = String((s.meta && s.meta.source) || '');
           var isBak = /\.bak$/i.test(src);
           var out = '<div class="ledger-row"><span>سطور فواتير مربوطة برأسها</span><b>' + num(attached, 'count') + '</b></div>';
@@ -944,26 +945,32 @@
         })() +
         (function () {
           /* بصمة الشكل وقايمة الجداول: من meta لو موجودة، وإلا من الداتا المرسومة. */
-          var tf = s.meta.tables_found || null;
-          if (!tf) {
-            tf = {};
-            var d = s.D || {};
-            Object.keys(d).forEach(function (k) {
-              var v = d[k];
-              tf[k] = Array.isArray(v) ? v.length : (v && typeof v === 'object' ? Object.keys(v).length : 0);
-            });
-          }
+          /* جداول النسخة الحقيقية من tables_status (اسم الجدول + عدد صفوفه في الملف).
+             مفاتيح كائن الداتا مش جداول — ممنوع تتعرض كأنها جداول. */
+          var ts = (s.meta && s.meta.tables_status) || (s.D && s.D.tables_status) || null;
+          var tf = null, list = null;
+          if (Array.isArray(ts) && ts.length) {
+            list = ts.map(function (r) { return { name: String(r.table || r.name || ''), rows: (r.read != null ? r.read : r.file), file: r.file, status: r.status }; });
+            tf = {}; list.forEach(function (x) { tf[x.name] = x.rows; });
+          } else if (s.meta.tables_found) { tf = s.meta.tables_found; }
           var fp = s.meta.schema_fingerprint || (function () {
             var str = Object.keys(tf).sort().map(function (k) { return k + ':' + tf[k]; }).join('|');
             var h = 0x811c9dc5;
             for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = (h * 0x01000193) >>> 0; }
             return ('00000000' + h.toString(16)).slice(-8);
           })();
+          if (!tf) {
+            return '<div class="ledger-row"><span>بصمة شكل النسخة</span><b>غير متاح</b></div>' +
+              '<div class="item-sub" style="white-space:normal;color:#b45309">جداول النسخة مش متاحة — بتظهر لما النسخة تتحمّل من ملف .bak.</div>';
+          }
           var keys = Object.keys(tf).sort();
           var extra = keys.filter(function (k) { return /cash|shift|ward|transfer|خزنة|وردي/i.test(k); });
+          var line = list
+            ? list.map(function (x) { return esc(x.name) + ' (' + x.rows + ')' + (x.status && x.status !== 'read' ? ' · ' + esc(String(x.status)) : ''); }).join(' · ')
+            : keys.map(function (k) { return esc(k) + ' (' + tf[k] + ')'; }).join(' · ');
           return '<div class="ledger-row"><span>بصمة شكل النسخة</span><b>' + esc(fp) + '</b></div>' +
-            '<div class="ledger-row"><span>جداول مقروءة</span><b>' + keys.length + '</b></div>' +
-            '<div class="item-sub" style="white-space:normal">' + keys.map(function (k) { return esc(k) + ' (' + tf[k] + ')'; }).join(' · ') + '</div>' +
+            '<div class="ledger-row"><span>جداول النسخة المقروءة</span><b>' + keys.length + '</b></div>' +
+            '<div class="item-sub" style="white-space:normal">' + line + '</div>' +
             '<div class="item-sub" style="white-space:normal;color:' + (extra.length ? '#0e7490' : '#64748b') + '">' + (extra.length ? ('جداول خزنة/ورديات: ' + extra.map(function (k) { return esc(k) + ' (' + tf[k] + ')'; }).join(' · ')) : 'مفيش جداول خزنة/ورديات في النسخة دي') + '</div>';
         })() +
         (function () {
