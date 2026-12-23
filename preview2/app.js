@@ -1273,13 +1273,30 @@
     };
   }
 
+  /* شريط النسخة: الاسم لوحده مش دليل — بنقراه من البيانات المحمّلة نفسها
+     (يوم البيانات + عدد العملاء + عدد الفواتير)، ولو اسم الملف مش مطابق لليوم بنحذّر. */
+  function verLine(s) {
+    var src = String((s.meta && s.meta.source) || 'نسخة نشطة');
+    var day = String((s.meta && (s.meta.day || s.meta.period_to)) || '').slice(0, 10);
+    if (!day) { var m = src.match(/(\d{4}-\d{2}-\d{2})/); if (m) day = m[1]; }
+    var cust = (s.customers || []).length;
+    var inv = (s.invoices || []).length;
+    var bits = [src];
+    if (day) bits.push('يوم البيانات ' + day);
+    bits.push(cust.toLocaleString('en-US') + ' عميل');
+    bits.push(inv.toLocaleString('en-US') + ' فاتورة');
+    var line = bits.join(' · ');
+    var inName = (src.match(/(\d{4}-\d{2}-\d{2})/) || [])[1];
+    if (inName && day && inName !== day) line = '⚠️ اسم الملف (' + inName + ') مش مطابق ليوم البيانات (' + day + ') — ' + line;
+    return line;
+  }
   function render() {
     var s = snap();
     var r = getRole();
     var rp = $('rolePill');
     if (rp) rp.textContent = { owner: 'مالك', manager: 'مدير', rep: 'مندوب', local: 'عرض محلي' }[r] || r;
     var sm = $('sideMeta');
-    if (sm) sm.innerHTML = '<span class="dot ' + (s.has ? 'dot-ok' : 'dot-idle') + '"></span><span>' + (s.has ? esc(s.meta.source || 'نسخة نشطة') : 'بانتظار النسخة') + '</span>';
+    if (sm) sm.innerHTML = '<span class="dot ' + (s.has ? 'dot-ok' : 'dot-idle') + '"></span><span>' + (s.has ? esc(verLine(s)) : 'بانتظار النسخة') + '</span>';
 
     if (state.view === 'home') renderHome(s);
     else if (state.view === 'sales') renderSales(s);
