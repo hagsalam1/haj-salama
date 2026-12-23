@@ -31,3 +31,6 @@
 | Lucide | https://github.com/lucide-icons/lucide | ISC | أيقونات SVG بدل الإيموجي في الأزرار والشريط | `vendor/lucide.min.js` (358,106 بايت · v0.469.0) | نعم — الشاشات كلها اتعرضت والأيقونات ظاهرة | — |
 | PapaParse | https://github.com/mholt/PapaParse | MIT | تصدير CSV صح (اقتباسات وفواصل وأسطر) في التقارير | `vendor/papaparse.min.js` (19,025 بايت · v5.7.2) | نعم — التصدير اشتغل والملف بيفتح في Excel | — |
 | ExcelJS | https://github.com/exceljs/exceljs | MIT | تصدير Excel حقيقي (.xlsx) بدل CSV — أرقام كخلايا أرقام واتجاه RTL | `vendor/exceljs.min.js` (947,702 بايت · v4.4.0) | نعم — ملف اتفتح والأرقام طلعت numeric | — |
+| jsPDF | https://github.com/parallax/jsPDF | MIT | PDF حقيقي (مع html2canvas) — العربي متصل لأن التصوير من المتصفح | `vendor/jspdf.umd.min.js` (365,730 بايت · v2.5.2) | نعم — PDF اتفتح والعربي متصل | jsPDF لوحده بيكتب عربي مقطّع؛ لازم html2canvas |
+| html2canvas | https://github.com/niklasvh/html2canvas | MIT | تصوير HTML الطباعة عشان العربي يطلع زي الشاشة | `vendor/html2canvas.min.js` (198,689 بايت · v1.4.1) | نعم | — |
+| Zod | https://github.com/colinhacks/zod | MIT | تحقق من شكل الملف عند الاستيراد — ملف ناقص/تالف يترفض برسالة | `vendor/zod.umd.js` (176,626 بايت · v3.24.1) | نعم — فاضي/نوع غلط اترفض، سليم عدّى | — |
