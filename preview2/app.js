@@ -872,6 +872,14 @@
         '<div class="ledger-row"><span>سطور فواتير مربوطة برأسها</span><b>' + (s.meta.lines_attached != null ? num(s.meta.lines_attached, 'count') : 'غير متاح') + '</b></div>' +
         '<div class="ledger-row"><span>سطور مش لاقية رأسها</span><b class="' + ((Number(s.meta.lines_unmatched) || 0) > 0 ? 'c-warn' : 'c-ok') + '">' + (s.meta.lines_unmatched != null ? num(s.meta.lines_unmatched, 'count') : 'غير متاح') + '</b></div>' +
         '<div class="ledger-row"><span>قيمة السطور غير المطابقة</span><b>' + (s.meta.lines_unmatched_value != null ? money(s.meta.lines_unmatched_value) : 'غير متاح') + '</b></div>' +
+        '<div class="ledger-row"><span>بصمة شكل النسخة</span><b>' + (s.meta.schema_fingerprint ? esc(s.meta.schema_fingerprint) : 'غير متاح') + '</b></div>' +
+        (function () {
+          var tf = s.meta.tables_found || null;
+          if (!tf) return '';
+          var keys = Object.keys(tf);
+          var extra = keys.filter(function (k) { return /cash|shift|ward|transfer|خزنة|وردي/i.test(k); });
+          return '<div class="item-sub" style="white-space:normal">الجداول المقروءة: ' + keys.length + (extra.length ? (' · جداول خزنة/ورديات: ' + extra.map(function (k) { return esc(k) + ' (' + tf[k] + ')'; }).join(' · ')) : ' · مفيش جداول خزنة') + '</div>';
+        })() +
       '</div>' +
       '<div class="upload-box" style="margin-bottom:14px">' +
         '<strong>رفع نسخة احتياطية (.bak / .zip)</strong>' +
