@@ -27,6 +27,7 @@
     if (bar && !bar.querySelector('button')) bar.style.display = 'none';
     if (bar) bar.style.display = 'none';
     var ai = document.getElementById('hsaiBtn');
+    if (ai && !ai.querySelector('svg')) { ai.innerHTML = SVG.spark; moved = true; }
     if (ai && !ai.dataset.hsMoved && ai.parentNode !== host) {
       ai.dataset.hsMoved = '1';
       ai.className = 'icon-btn hsai-top';
