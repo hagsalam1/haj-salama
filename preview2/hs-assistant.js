@@ -186,6 +186,30 @@
     if (res.tool === 'getCustomerBalance' || res.tool === 'getInventoryValuation') {
       return '<div class="hsai-msg"><b>' + esc((v.customer && v.customer.name) || 'الرصيد') + '</b><div class="hsai-big">' + money(v.balance != null ? v.balance : v.value) + '</div>' + head + '</div>';
     }
+    if (res.tool === 'getCustomerStatement' || res.tool === 'getSupplierStatement') {
+      var rows = v.rows || v.movements || [];
+      var who = (v.customer && v.customer.name) || (v.supplier && v.supplier.name) || '';
+      var bal = v.balance != null ? v.balance : (v.closing != null ? v.closing : null);
+      var body = rows.slice(-12).map(function (r) {
+        var d = String(r.date || '').slice(0, 10);
+        var dr = r.debit != null ? r.debit : r.debtor;
+        var cr = r.credit != null ? r.credit : r.creditor;
+        return '<div class="hsai-row"><span>' + esc(d) + ' · ' + esc(r.number || '') + '</span><b>' +
+          (dr ? ('+' + money(dr)) : '') + (cr ? (' −' + money(cr)) : '') + '</b></div>';
+      }).join('');
+      return '<div class="hsai-msg"><b>' + esc(who) + '</b>' +
+        '<div class="hsai-big">' + money(bal) + '</div>' +
+        '<div class="hint">آخر ' + Math.min(rows.length, 12) + ' حركة من ' + rows.length + '</div>' +
+        body + head + '</div>';
+    }
+    if (res.tool === 'getRepresentativePerformance' && v.matched != null) {
+      var rr = (v.reps || []).slice(0, 15).map(function (r) {
+        return '<div class="hsai-row"><span>' + esc(r.name) + '</span><b>' + money(r.sales) + '</b></div>';
+      }).join('');
+      return '<div class="hsai-msg">' + rr +
+        '<div class="hsai-row"><span>الإجمالي</span><b>' + money(v.totalSales) + '</b></div>' +
+        '<div class="hint">' + (v.matched ? '✓ مطابق لإجمالي المبيعات' : ('فرق: ' + money(v.diff))) + '</div>' + head + '</div>';
+    }
     if (res.tool === 'getSalesReport' || res.tool === 'getPurchaseReport') {
       var rows = Object.keys(v).map(function (k) { return '<div class="hsai-row"><span>' + esc(k) + '</span><b>' + (typeof v[k] === 'number' ? money(v[k]) : esc(v[k])) + '</b></div>'; }).join('');
       return '<div class="hsai-msg">' + rows + head + '</div>';
@@ -261,7 +285,9 @@
     b.id = 'hsaiBtn'; b.type = 'button'; b.className = 'hsai-btn'; b.setAttribute('aria-label', 'المدير الذكي');
     b.innerHTML = '<i data-lucide="sparkles" class="ico" aria-hidden="true"></i>';
     if (root.lucide && root.lucide.createIcons) { try { root.lucide.createIcons(); } catch (e) { } }
-    document.body.appendChild(b);
+    var host = document.querySelector('.topbar-end');
+    if (host) { b.className = 'icon-btn hsai-top'; b.title = 'المدير الذكي'; host.insertBefore(b, host.firstChild); }
+    else document.body.appendChild(b);
     var p = document.createElement('div');
     p.id = 'hsaiPanel'; p.className = 'hsai-panel'; p.hidden = true;
     p.innerHTML = '<div class="hsai-head"><b>المدير الذكي — الحاج سلامة</b><button type="button" class="icon-btn" id="hsaiClose" aria-label="إغلاق">✕</button></div>' +
