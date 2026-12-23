@@ -579,6 +579,45 @@
       if (flt === 'credit') return c.balance != null && c.balance < -0.01;
       return true;
     });
+    /* أداء المندوبين: كل عميل عليه مندوب (customers.delegate). بنجمع لكل مندوب
+       مبيعاته وتحصيله وعدد عملائه ورصيدهم — من نفس بيانات الشاشة، مش حساب جديد. */
+    state.repKey = String((s.D && (s.D.__snapKey || (s.D.meta && s.D.meta.source))) || '') + '|' + s.invoices.length;
+    var repRows = (function () {
+      if (state.repCache && state.repCacheKey === state.repKey) return state.repCache;
+      var by = {};
+      var invByCust = {};
+      s.invoices.forEach(function (v) {
+        if (!v || v.kind !== 'sale') return;
+        var k = String(v.customer_code == null ? '' : v.customer_code);
+        var o = invByCust[k] || (invByCust[k] = { sales: 0, paid: 0, count: 0, last: '' });
+        o.sales += Number(v.total) || 0;
+        o.paid += Number(v.creditor) || 0;
+        o.count++;
+        if (v.date && v.date > o.last) o.last = v.date;
+      });
+      (s.D && s.D.customers || []).forEach(function (c) {
+        var repRaw = String(c.delegate || '').trim();
+        var rep = !repRaw ? 'غير مسند' : (/^\d+$/.test(repRaw) ? ('مندوب ' + repRaw) : repRaw);
+        var o = by[rep] || (by[rep] = { name: rep, sales: 0, paid: 0, invoices: 0, customers: 0, balance: 0, unknown: 0, last: '' });
+        var iv = invByCust[String(c.code == null ? '' : c.code)] || null;
+        if (iv) { o.sales += iv.sales; o.paid += iv.paid; o.invoices += iv.count; if (iv.last > o.last) o.last = iv.last; }
+        o.customers++;
+        var b = Number(c.balance_current != null ? c.balance_current : c.balance);
+        if (isFinite(b)) o.balance += b; else o.unknown++;
+      });
+      var arr = Object.keys(by).map(function (k) {
+        var o = by[k];
+        o.sales = Math.round(o.sales * 100) / 100;
+        o.paid = Math.round(o.paid * 100) / 100;
+        o.balance = Math.round(o.balance * 100) / 100;
+        o.avg = o.invoices ? Math.round((o.sales / o.invoices) * 100) / 100 : null;
+        return o;
+      }).sort(function (a, b) { return b.sales - a.sales; });
+      state.repCache = arr;
+      state.repCacheKey = state.repKey;
+      return arr;
+    })();
+
     var saleInv = s.invoices.filter(function (v) { return v && (v.kind === 'sale' || v.kind === 'saleback'); });
     /* عدّاد «فاتورة بيع» = نفس تعريف اللوحة الذكية بالحرف: بدون صفوف «سداد نقدي»،
        بدون صفوف أول المدة، وبدون اللي بعد تاريخ النسخة. الصفوف دي بتفضل ظاهرة
@@ -629,6 +668,7 @@
       '<div class="segmented">' +
         '<button type="button" class="seg-btn' + (state.salesMode === 'customers' ? ' active' : '') + '" data-sm="customers">العملاء (' + s.customers.length + ')</button>' +
         '<button type="button" class="seg-btn' + (state.salesMode === 'invoices' ? ' active' : '') + '" data-sm="invoices">فاتورة بيع (' + realInvCount + ')</button>' +
+        '<button type="button" class="seg-btn' + (state.salesMode === 'reps' ? ' active' : '') + '" data-sm="reps">المندوبين (' + repRows.length + ')</button>' +
       '</div>' +
       '<div class="search">' + ICONS.search + '<input type="search" id="salesQ" value="' + esc(state.salesQ) + '" placeholder="' + (state.salesMode === 'customers' ? 'ابحث باسم العميل أو الكود...' : 'ابحث برقم الفاتورة أو اسم العميل...') + '"></div>' +
       '<div class="chips">' +
@@ -651,6 +691,11 @@
               '<div class="item-val ' + (c.balance > 0.01 ? 'c-bad' : (c.balance < -0.01 ? 'c-info' : 'c-ok')) + '">' + money(c.balance) + '<small>الرصيد</small></div>' +
             '</button>';
           }).join('') + '</div>' : '<div class="empty">' + (s.has ? 'لا يوجد عملاء مطابقون.' : 'لا توجد بيانات عملاء محمّلة بعد.') + '</div>')
+        : state.salesMode === 'reps' ? (repRows.length ? '<div class="list">' + repRows.map(function (r) {
+            return '<div class="item-row"><div class="item-main"><div class="item-title">' + esc(r.name) + '</div>' +
+              '<div class="item-sub">' + r.customers + ' عميل · ' + r.invoices + ' فاتورة' + (r.avg != null ? (' · متوسط ' + money(r.avg)) : '') + (r.unknown ? (' · ' + r.unknown + ' رصيد غير متاح') : '') + (r.last ? (' · آخر حركة ' + esc(r.last)) : '') + '</div></div>' +
+              '<div class="item-val">' + money(r.sales) + '<small>مبيعات · تحصيل ' + money(r.paid) + ' · رصيد ' + money(r.balance) + '</small></div></div>';
+          }).join('') + '</div>' : '<div class="empty">مفيش مندوبين مسجّلين في النسخة.</div>')
         : (invRows.length ? '<div class="list">' + invRows.slice(0, 50).map(function (v) {
             var isRet = v.kind === 'saleback';
             var isCash = isCashSettleRow(v);
