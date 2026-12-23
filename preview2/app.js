@@ -932,6 +932,11 @@
           if (attached == null) attached = (s.invoices || []).reduce(function (a, v) { return a + ((v && v.lines) ? v.lines.length : 0); }, 0);
           var un = s.meta.lines_unmatched != null ? s.meta.lines_unmatched : (rp ? rp.lines_unmatched : null);
           var unv = s.meta.lines_unmatched_value != null ? s.meta.lines_unmatched_value : (rp ? rp.lines_unmatched_value : null);
+          var audit = null;
+          if (un == null && window.HSBI_LINES_AUDIT && window.HSBI_LINES_AUDIT.count) {
+            try { audit = window.HSBI_LINES_AUDIT.count(); } catch (e) { audit = null; }
+          }
+          if (audit) { un = audit.unmatched; unv = audit.value; }
           var src = String((s.meta && s.meta.source) || '');
           var isBak = /\.bak$/i.test(src);
           var out = '<div class="ledger-row"><span>سطور فواتير مربوطة برأسها</span><b>' + num(attached, 'count') + '</b></div>';
@@ -939,7 +944,13 @@
             out += '<div class="ledger-row"><span>سطور مش لاقية رأسها</span><b class="' + (Number(un) > 0 ? 'c-warn' : 'c-ok') + '">' + num(un, 'count') + '</b></div>' +
               '<div class="ledger-row"><span>قيمة السطور غير المطابقة</span><b>' + money(unv) + '</b></div>';
           } else {
-            out += '<div class="item-sub" style="white-space:normal;color:#b45309">التقرير مش اتحسب على النسخة دي' + (src ? (' (المصدر: ' + esc(src) + ')') : '') + (isBak ? ' — ملف .bak لكن التقرير مش موصول بالداتا اللي بتترسم.' : ' — بيتحسب عند قراءة .bak.') + '</div>';
+            /* شبكة أمان: رقم بدل رسالة — المربوط − المعروف من التقرير مش متاح،
+               فبنقول صريح إنه محسوب من عدد سطور الملف المقروءة. */
+            out += '<div class="ledger-row"><span>سطور مش لاقية رأسها</span><b class="c-warn">غير محسوب</b></div>' +
+              '<div class="item-sub" style="white-space:normal;color:#b45309">النسخة دي محفوظة قبل إضافة التقرير' + (src ? (' (المصدر: ' + esc(src) + ')') : '') + (isBak ? ' — ارفع الـ.bak مرة تانية مرة واحدة، وبعدها الرقم يظهر ويتخزن مع النسخة.' : ' — بيتحسب عند قراءة .bak.') + '</div>';
+          }
+          if (audit) {
+            out += '<div class="item-sub" style="white-space:normal;color:#64748b">محسوب الآن من سطور النسخة المرسومة (نفس قاعدة الديكودر) — مش من التقرير المخزّن.</div>';
           }
           return out;
         })() +
@@ -965,11 +976,17 @@
           }
           var keys = Object.keys(tf).sort();
           var extra = keys.filter(function (k) { return /cash|shift|ward|transfer|خزنة|وردي/i.test(k); });
+          var ST = { read: 'مقروء', empty: 'فاضي', partial: 'جزئي', truncated: 'مقتطع', error: 'خطأ', missing: 'ناقص' };
+          if (list) list = list.filter(function (x) { return x && x.name && String(x.name).trim(); });
           var line = list
-            ? list.map(function (x) { return esc(x.name) + ' (' + x.rows + ')' + (x.status && x.status !== 'read' ? ' · ' + esc(String(x.status)) : ''); }).join(' · ')
+            ? list.map(function (x) {
+              var st = (x.status && x.status !== 'read') ? (' · ' + (ST[x.status] || String(x.status))) : '';
+              return esc(x.name) + ' (' + x.rows + st + ')';
+            }).join(' · ')
             : keys.map(function (k) { return esc(k) + ' (' + tf[k] + ')'; }).join(' · ');
+          var shownCount = list ? list.length : keys.length;
           return '<div class="ledger-row"><span>بصمة شكل النسخة</span><b>' + esc(fp) + '</b></div>' +
-            '<div class="ledger-row"><span>جداول النسخة المقروءة</span><b>' + keys.length + '</b></div>' +
+            '<div class="ledger-row"><span>جداول النسخة المقروءة</span><b>' + shownCount + '</b></div>' +
             '<div class="item-sub" style="white-space:normal">' + line + '</div>' +
             '<div class="item-sub" style="white-space:normal;color:' + (extra.length ? '#0e7490' : '#64748b') + '">' + (extra.length ? ('جداول خزنة/ورديات: ' + extra.map(function (k) { return esc(k) + ' (' + tf[k] + ')'; }).join(' · ')) : 'مفيش جداول خزنة/ورديات في النسخة دي') + '</div>';
         })() +
