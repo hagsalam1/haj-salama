@@ -270,12 +270,18 @@
     }
     var v = list[0];
     var lines = v.lines || [];
-    openDrawer('فاتورة رقم ' + number, (normDate(v.date) || NA) + (v.customer_name ? ' · ' + v.customer_name : ''),
-      '<div class="chips" style="margin-bottom:8px"><button type="button" class="chip" id="hsxInvPrint">طباعة الفاتورة</button></div>' +
+    /* المرتجعات بتفتح بنفس الدرج والطباعة، بس بشارة نوع مختلفة وواضحة عشان
+       ماتتلخبطش مع فاتورة عادية: بيع · شراء · مرتجع بيع · مرتجع شراء. */
+    var __kind = String(v.kind || 'sale');
+    var __isRet = (__kind === 'saleback' || __kind === 'purchaseback');
+    var __badge = ({ sale: 'فاتورة بيع', purchase: 'فاتورة شراء', saleback: 'مرتجع بيع', purchaseback: 'مرتجع شراء' })[__kind] || 'فاتورة';
+    openDrawer(__badge + ' رقم ' + number, (normDate(v.date) || NA) + (v.customer_name ? ' · ' + v.customer_name : '') + (v.supplier_name ? ' · ' + v.supplier_name : ''),
+      '<div class="chips" style="margin-bottom:8px"><span class="tag ' + (__isRet ? 'tag-ret' : '') + '" style="align-self:center">' + esc(__badge) + '</span>' +
+      '<button type="button" class="chip" id="hsxInvPrint">طباعة ' + (__isRet ? 'المرتجع' : 'الفاتورة') + '</button></div>' +
       '<div class="ledger-box"><div class="ledger-row"><span>إجمالي الفاتورة</span><b>' + money(v.total) + '</b></div>' +
       /* في فاتورة الشراء: creditor = قيمة الفاتورة و debtor = المدفوع (العكس في البيع). */
       (function () {
-        var isBuy = String(v.kind || '') === 'purchase';
+        var isBuy = String(v.kind || '') === 'purchase' || String(v.kind || '') === 'purchaseback';
         var paid = isBuy ? num(v.debtor) : num(v.creditor);
         var total = isBuy ? num(v.creditor != null ? v.creditor : v.total) : num(v.total);
         return '<div class="ledger-row"><span>المدفوع</span><b class="c-ok">' + money(paid) + '</b></div>' +
@@ -757,7 +763,7 @@
     var v = ensureView('view-upload-x');
     var d = D(), m = (d && d.meta) || {};
     var active = [
-      ['اسم الملف', m.filename || m.source || NA],
+      ['اسم الملف', m.filename || m.source || (d.report && d.report.filename) || (d._raw && d._raw.meta && d._raw.meta.source) || NA],
       ['الفترة', (m.period_from && m.period_to) ? (m.period_from + ' ← ' + m.period_to) : (m.period_to || NA)],
       ['العملاء', (d && d.customers || []).length],
       ['الفواتير', invoices().length],
