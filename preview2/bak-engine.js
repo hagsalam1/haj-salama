@@ -2369,6 +2369,38 @@
     report.lines_by_kind = {};
     report.lines_examples = [];
     report.lines_buy_sample = null;
+    /* كتالوج الأصناف للمطابقة: على بعض النسخ عمود كود الصنف في سطور الفواتير
+       بيرجع رقم صف (1، 2، 3…) مش كود الصنف الحقيقي، فكل سطر يبقى «غير مطابق»
+       والتكلفة تطلع صفر. بنطابق بكود الصنف لو موجود، وإلا باسم الصنف بالحرف
+       من نفس كتالوج النسخة — واللي ميتطابقش بيفضل «غير متاح» ومعدود، مفيش تخمين. */
+    var __normName = function (t) { return String(t == null ? '' : t).replace(/\s+/g, ' ').trim(); };
+    var __catCodes = new Set(), __catByName = new Map();
+    (ex.item_prices || []).forEach(function (it) {
+      if (!it || it.code == null) return;
+      var c = String(it.code).trim(); if (!c) return;
+      __catCodes.add(c);
+      var nm = __normName(it.name); if (nm && !__catByName.has(nm)) __catByName.set(nm, c);
+    });
+    report.lines_code_by_name = 0;
+    /* نفس التصحيح على سطور الفواتير اللي محرك التكلفة بيقراها (ex.invoice_lines):
+       لو كود الصنف مش في الكتالوج بنستبدله بكود الصنف اللي اسمه مطابق بالحرف. */
+    (function fixLineCodes() {
+      if (!__catCodes.size) return;
+      var fixed = 0, missed = 0, seen = 0;
+      ['sale', 'buy', 'returns'].forEach(function (k) {
+        (L[k] || []).forEach(function (r) {
+          if (!r) return;
+          seen++;
+          var c = code(r.item_code);
+          if (__catCodes.has(String(c))) return;
+          var byName = __catByName.get(__normName(r.item_name));
+          if (byName) { r.item_code = byName; fixed++; } else { missed++; }
+        });
+      });
+      report.lines_code_fixed_by_name = fixed;
+      report.lines_code_unresolved = missed;
+      report.lines_code_seen = seen;
+    })();
     function attach(list, kind, kindAlt) {
       var bk = report.lines_by_kind[kind] || (report.lines_by_kind[kind] = { ok: 0, unmatched: 0, value: 0 });
       (list || []).forEach(function (r) {
@@ -2386,8 +2418,13 @@
             if (same.length === 1) head = same[0];
           }
         }
+        var __lc = code(r.item_code);
+        if (__catCodes.size && !__catCodes.has(String(__lc))) {
+          var __byName = __catByName.get(__normName(r.item_name));
+          if (__byName) { __lc = __byName; report.lines_code_by_name++; }
+        }
         var line = {
-          item_code: code(r.item_code), item_name: r.item_name || '', unit: r.unit || '',
+          item_code: __lc, item_name: r.item_name || '', unit: r.unit || '',
           qty: n(r.qty), price: n(r.price), total: n(r.total)
         };
         if (head) {
