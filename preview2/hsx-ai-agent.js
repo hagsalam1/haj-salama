@@ -245,7 +245,6 @@
       return Promise.resolve({ ok: false, kind: 'clarify', text: 'الاسم «' + tok.ambiguous[0].window + '» ينطبق على أكتر من عميل — حدد:', candidates: cands.map(function (c) { return { code: String(c.code), name: String(c.name || '') }; }) });
     }
     var question = tok.text;
-    if (!isDataQuestion(question, tok)) return chatOnce(question);
     if (tok.suspects && tok.suspects.length) {
       var w = tok.suspects[0].word;
       var fr = null;
@@ -265,6 +264,7 @@
         }
       }
     }
+    if (!isDataQuestion(question, tok)) return chatOnce(question);
     var handlers = {};
     Object.keys(HANDLERS).forEach(function (k) { handlers[k] = function (a) { return HANDLERS[k](a || {}); }; });
     var opt = { model: getModel(), map: tok.map };
