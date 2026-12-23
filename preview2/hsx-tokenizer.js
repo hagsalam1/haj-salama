@@ -32,8 +32,27 @@
     return norm(a) === norm(b) ? 1 : 0;
   }
 
+  /* إعداد مسبق: بنحسب طول الاسم المطبَّع مرة واحدة ونخزّنه مع مصفوفة العملاء */
+  var PREP = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
+  function prepare(customers) {
+    if (PREP && PREP.has(customers)) return PREP.get(customers);
+    var out = customers.map(function (c) {
+      var n = norm(c.name), k = n.replace(/\s+/g, '');
+      return { c: c, nl: n.length, kl: k.length, t: n.split(' ').filter(Boolean) };
+    });
+    if (PREP) PREP.set(customers, out);
+    return out;
+  }
+
   function tokenize(question, customers, opt) {
     opt = opt || {};
+    /* سقف التشابه لو الطولين مختلفين: min/max — لو أقل من العتبة مش ممكن يوصلها */
+    var CUT = (opt.min == null ? 0.88 : opt.min) - 0.03;
+    var prep = prepare(customers);
+    function tooFar(wl, wkl, p) {
+      var a = Math.min(wl, p.nl) / Math.max(wl, p.nl), b = Math.min(wkl, p.kl) / Math.max(wkl, p.kl);
+      return a < CUT && b < CUT;
+    }
     var MIN = opt.min == null ? 0.88 : opt.min;
     var src = String(question == null ? '' : question);
     var toks = tokens(src);
@@ -92,8 +111,10 @@
         if (!allFree) continue;
         var win = normTok.slice(s2, s2 + w).join(' ');
         if (win.length < 5) continue;
+        var wl = win.length, wkl = win.replace(/\s+/g, '').length;
         var best = null, second = 0, tied = [];
         for (var k2 = 0; k2 < customers.length; k2++) {
+          if (tooFar(wl, wkl, prep[k2])) continue;
           var sc = score(win, customers[k2].name);
           if (sc > (best ? best.sc : 0)) { second = best ? best.sc : second; best = { c: customers[k2], sc: sc }; tied = [customers[k2]]; }
           else if (sc === (best ? best.sc : 0)) tied.push(customers[k2]);
@@ -121,7 +142,9 @@
       if (used[s3] || !normTok[s3] || /^\d+$/.test(normTok[s3]) || normTok[s3].length < 4) continue;
       var w2 = normTok[s3];
       var b = 0, bn = '';
+      var wl2 = w2.length, wkl2 = w2.replace(/\s+/g, '').length;
       for (var k3 = 0; k3 < customers.length; k3++) {
+        if (tooFar(wl2, wkl2, prep[k3])) continue;
         var sc2 = score(w2, customers[k3].name);
         if (sc2 > b) { b = sc2; bn = customers[k3].name; }
       }
@@ -146,5 +169,5 @@
     return out;
   }
 
-  root.HSXTOK = { tokenize: tokenize, resolveArgs: resolveArgs, norm: norm };
+  root.HSXTOK = { tokenize: tokenize, resolveArgs: resolveArgs, norm: norm, prepare: prepare };
 })(typeof window !== 'undefined' ? window : this);
