@@ -1,0 +1,62 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install
+        run: npm ci || npm install --no-audit --no-fund
+
+      - name: Mirror app files for the gate
+        run: npm run prep
+
+      - name: Lint (ESLint, 0 errors)
+        run: npm run lint
+
+      - name: Unit tests (node:test + fast-check)
+        run: npm test
+
+      - name: Accessibility (axe, WCAG 2 A+AA, 0 violations)
+        run: npm run axe:local
+
+      - name: Size limits (size-limit)
+        run: npm run size
+
+      - name: Duplication (jscpd)
+        run: npm run dup
+
+      - name: Circular dependencies (madge)
+        run: npm run cycles
+
+      - name: Dependency audit
+        run: npm run audit
+
+      - name: Secrets scan (gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Lighthouse (performance / PWA budget)
+        uses: treosh/lighthouse-ci-action@v12
+        with:
+          urls: https://hagsalam1.github.io/haj-salama/preview2/
+          uploadArtifacts: true
+          temporaryPublicStorage: true
+          runs: 1
