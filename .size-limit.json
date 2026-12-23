@@ -1,0 +1,8 @@
+[
+  { "name": "core (محرك الحسابات)", "path": "preview2/core.js", "limit": "200 kB" },
+  { "name": "app (الواجهة)", "path": "preview2/app.js", "limit": "110 kB" },
+  { "name": "bak-engine (محرك النسخ الاحتياطي)", "path": "preview2/bak-engine.js", "limit": "170 kB" },
+  { "name": "hsx (التنسيق)", "path": "preview2/hsx.js", "limit": "110 kB" },
+  { "name": "sw (service worker)", "path": "preview2/sw.js", "limit": "8 kB" },
+  { "name": "hsx.css", "path": "preview2/hsx.css", "limit": "4 kB" }
+]
