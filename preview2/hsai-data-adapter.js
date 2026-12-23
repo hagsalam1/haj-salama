@@ -171,6 +171,8 @@
       invoices: scopedInvoices,
       payments: scopedPayments,
       openings: scopedOpenings,
+      /* الفواتير المستقبلية: داخلة في الأرصدة (قرار المستخدم — مفيش cutoff خفي) */
+      futureInvoices: safeArr(D && D.futureInvoices),
       items: items,
       movements: movements,
       suppliersTable: scopedSuppliers,
