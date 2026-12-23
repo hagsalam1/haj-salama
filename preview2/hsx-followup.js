@@ -197,7 +197,14 @@
 
   function render() {
     var v = document.getElementById('view-followup-x') || document.getElementById('view-followup');
-    if (!v) return;
+    if (!v) {
+      /* الشاشة بتتعمل هنا لو التنقل مامرّش عليها — قبل كده render() كانت بترجع
+         من غير ما ترسم حاجة فتبان فاضية. */
+      v = document.createElement('section');
+      v.id = 'view-followup-x';
+      v.className = 'view';
+      (document.querySelector('.container') || document.body).appendChild(v);
+    }
     var b = build();
     if (!b.ready) { v.innerHTML = '<div class="empty">ارفع نسخة البيانات الأول.</div>'; return; }
     var f = filtered();
