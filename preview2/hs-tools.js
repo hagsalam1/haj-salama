@@ -219,15 +219,15 @@
       var bal = customerCurrentBalance(c);
       var op = customerOpeningBalance(c);
       var status = bal == null ? 'unknown' : (bal > 0.01 ? 'debit' : (bal < -0.01 ? 'credit' : 'zero'));
-      if (!cash) {
-        if (op != null) totalOpening += op;
-        if (bal == null) unknownCount++;
-        else {
-          totalNet += bal;
-          if (bal > 0.01) { positiveCount++; totalPositive += bal; }
-          else if (bal < -0.01) { negativeCount++; totalNegative += bal; }
-          else zeroCount++;
-        }
+      /* كل عميل لازم يدخل خانة واحدة بالظبط: مدين + دائن + صفري = الإجمالي.
+         قبل كده العميل النقدي كان مستبعد من الخانات فالمجموع كان 551 مش 552. */
+      if (!cash && op != null) totalOpening += op;
+      if (bal == null) unknownCount++;
+      else {
+        if (!cash) totalNet += bal;
+        if (bal > 0.01) { positiveCount++; if (!cash) totalPositive += bal; }
+        else if (bal < -0.01) { negativeCount++; if (!cash) totalNegative += bal; }
+        else zeroCount++;
       }
       var row = {
         code: k,
@@ -272,12 +272,17 @@
         positiveCount: positiveCount,
         negativeCount: negativeCount,
         zeroCount: zeroCount,
-        unknownCount: unknownCount
+        unknownCount: unknownCount,
+        /* إجمالي العملاء + تحقق إن الخانات بتجمع عليه بالظبط */
+        totalCustomers: all.length,
+        cashCount: all.filter(function (x) { return x.isCash; }).length,
+        bucketsSum: positiveCount + negativeCount + zeroCount + unknownCount,
+        bucketsOk: (positiveCount + negativeCount + zeroCount + unknownCount) === all.length
       },
       rows: filtered.slice(0, limit)
     }, 'جدول العملاء + محرك HSBI_ACCOUNTS (' + all.length + ' سجل فريد)', null,
     'العملاء المتشابهة أسماؤهم مفصولون بأكوادهم الأصلية ولا يتم دمجهم. عميل نقدي مستبعد من المجاميع ما لم يُطلب.',
-    { formula: 'رصيد العميل = رصيد أول المدة + المدين − الدائن' });
+    { formula: 'رصيد العميل = رصيد أول المدة + المدين − الدائن · إجمالي العملاء = مدين + دائن + صفري' });
   }
 
   /* ---------- جميع الموردين ---------- */
@@ -755,8 +760,8 @@
       customers: cust.ok ? cust.value.summary : null,
       suppliers: (sup && sup.ok) ? sup.value.summary : null,
       sales: sal.ok ? sal.value : null
-    }, 'ملخص تنفيذي موحّد من البيانات النشطة', pack(opts.period), 'إجمالي الأرصدة معروض منفصلًا (مدين/دائن/صافي) لعدم الخلط.',
-    { formula: 'الصافي = إجمالي المدين (لنا) + إجمالي الدائن (علينا)' });
+    }, 'ملخص تنفيذي موحّد من البيانات النشطة', pack(opts.period), 'إجمالي الأرصدة معروض منفصلًا (مدين/دائن/صفري) — والخانات التلاتة بتجمع على إجمالي العملاء بالظبط.',
+    { formula: 'إجمالي العملاء = مدين + دائن + صفري · الصافي = مدين + دائن' });
   }
 
   /* ---------- اكتشاف التغييرات بين نسختين ---------- */
