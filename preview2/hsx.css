@@ -171,11 +171,19 @@ table.hsx-rtbl { width: 100%; border-collapse: collapse; font-size: 12.5px; min-
 .pl-foot { background: #16324f; color: #fff; display: flex; justify-content: space-between; gap: 10px; padding: 9px 16px; font-size: 9.5px; }
 .pl-empty { text-align: center; padding: 16px; color: #64748b; }
 @media (max-width: 560px) {
-  .pl-head { flex-direction: column-reverse; align-items: stretch; gap: 8px; padding: 10px 12px; }
+  .pl-head { flex-direction: column; align-items: stretch; gap: 10px; padding: 14px 12px; }
+  .pl-brand { gap: 12px; align-items: flex-start; }
+  .pl-logo { padding: 4px; }
+  .pl-logo img { width: 66px; }
+  .pl-brand-t b { font-size: 25px; letter-spacing: .2px; }
+  .pl-brand-t span { font-size: 14px; margin-top: 2px; opacity: .95; }
+  .pl-brand-t i { font-size: 11px; margin-top: 4px; opacity: .85; }
   .pl-title { text-align: right; }
-  .pl-brand-t b { font-size: 19px; }
-  .pl-tbl { font-size: 10px; }
-  .pl-tbl thead th, .pl-tbl tbody td { padding: 4px 5px; }
+  .pl-title h2 { font-size: 14px; }
+  .pl-tbl { font-size: 10px; table-layout: fixed; }
+  .pl-tbl thead th, .pl-tbl tbody td { padding: 4px 3px; white-space: normal; word-break: break-word; }
+  .pl-tbl thead th { font-size: 9.5px; line-height: 1.25; }
+  .pl-tbl td.pl-price { white-space: normal; }
   .pl-foot { flex-direction: column; gap: 3px; font-size: 9px; }
 }
 
@@ -293,3 +301,10 @@ html[data-theme="light"] .pc-rest b { color: #c62828; }
 .hsai-settings input { width: 100%; background: var(--card-2, #1b2840); color: var(--text, #f1f5f9); border: 1px solid var(--line, #1e2b45); border-radius: 10px; padding: 7px 9px; font-family: inherit; font-size: 12px; margin-bottom: 6px; }
 html[data-theme="light"] .hsai-msg, html[data-theme="light"] .hsai-in input, html[data-theme="light"] .hsai-settings input { background: #fff; color: #10233a; }
 @media (min-width: 900px) { .hsai-panel { left: auto; right: 20px; width: 420px; } .hsai-btn { left: 20px; } }
+
+/* ===== Lucide أيقونات (ISC · vendored) ===== */
+.ico { width: 16px; height: 16px; display: inline-block; vertical-align: -3px; margin-inline-end: 5px; flex: none; }
+.chip .ico, .icon-btn .ico { margin-inline-end: 0; }
+.chip .ico + span, .chip .ico { vertical-align: -3px; }
+.hsai-btn .ico { width: 22px; height: 22px; margin: 0; stroke: currentColor; }
+.icon-btn .ico { width: 18px; height: 18px; }
