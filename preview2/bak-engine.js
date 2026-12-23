@@ -2356,7 +2356,9 @@
     var L = ex.invoice_lines || {};
     report.lines_unmatched = 0;
     report.lines_unmatched_value = 0;
+    report.lines_by_kind = {};
     function attach(list, kind, kindAlt) {
+      var bk = report.lines_by_kind[kind] || (report.lines_by_kind[kind] = { ok: 0, unmatched: 0, value: 0 });
       (list || []).forEach(function (r) {
         if (!r) return;
         var num = code(r.num != null ? r.num : r.number);
@@ -2376,10 +2378,12 @@
           item_code: code(r.item_code), item_name: r.item_name || '', unit: r.unit || '',
           qty: n(r.qty), price: n(r.price), total: n(r.total)
         };
-        if (head) { head.lines.push(line); report.lines++; }
+        if (head) { head.lines.push(line); report.lines++; bk.ok++; }
         else {
           report.lines_unmatched++;
-          report.lines_unmatched_value = Math.round((report.lines_unmatched_value + (n(r.total) || (n(r.qty) || 0) * (n(r.price) || 0))) * 100) / 100;
+          var __v = (n(r.total) || (n(r.qty) || 0) * (n(r.price) || 0));
+          report.lines_unmatched_value = Math.round((report.lines_unmatched_value + __v) * 100) / 100;
+          bk.unmatched++; bk.value = Math.round((bk.value + __v) * 100) / 100;
         }
       });
     }
@@ -2655,6 +2659,7 @@
       for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = (h * 0x01000193) >>> 0; }
       return ('00000000' + h.toString(16)).slice(-8);
     })();
+    raw.meta.lines_by_kind = report.lines_by_kind || {};
     report.tables_found = __tf;
     report.schema_fingerprint = raw.meta.schema_fingerprint;
     return { raw: raw, report: report };
