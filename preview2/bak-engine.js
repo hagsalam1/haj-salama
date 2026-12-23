@@ -315,6 +315,8 @@
       notes: ''
     };
   }
+  /* دالة الفك الواحدة — متاحة لباقي الـIIFEs عشان مفيش نسختين. */
+  try { root.HSBI_DECODE_LINE = decodeLineRow; } catch (e) {}
 
   function rawFloat(dv, off, maxLen) {
     if (off + 8 > maxLen) return null;
@@ -1905,92 +1907,13 @@
   }
 
   function decodeLineRowLocal(pg, start, maxLen) {
+    /* دالة واحدة للفك: النسخة المحلية بقت غلاف حوالين decodeLineRow بنفس الإحداثيات.
+       كان فيه نسختين بيتفرّعوا في السطور اللي بتتربط بالرأس. */
     var len = Math.min(maxLen, pg.length - start);
     if (len < 44) return null;
-    var dv = new DataView(pg.buffer, pg.byteOffset + start, len);
-    var statusA = pg[start];
-    var fl = dv.getUint16(2, true);
-    if (fl < 40 || fl + 4 > len) return null;
-    var nc = dv.getUint16(fl, true);
-    if (!(nc >= 20 && nc <= 64)) return null;
-    var bmLen = Math.ceil(nc / 8), bmAt = fl + 2, nvarAt = bmAt + bmLen;
-    if (nvarAt + 2 > len) return null;
-    var nvar = dv.getUint16(nvarAt, true);
-    if (nvar > 40 || nvarAt + 2 + 2 * nvar > len) return null;
-    var offsAt = nvarAt + 2, dataStart = offsAt + 2 * nvar;
-    var intAt = function (o) { return (4 + o + 4 <= len) ? dv.getInt32(4 + o, true) : null; };
-    var num = function (t) {
-      var x = String(t == null ? '' : t).trim();
-      if (!x) return null;
-      x = x.replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
-           .replace(/[\u06F0-\u06F9]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); })
-           .replace(/\u066B/g, '.').replace(/,/g, '.');
-      var n = Number(x);
-      return Number.isFinite(n) ? n : null;
-    };
-    var vals = [], vi = 0;
-    for (var ord = 0; ord < nc; ord++) {
-      var isNull = (pg[start + bmAt + (ord >> 3)] >> (ord & 7)) & 1;
-      if (ord < 18) continue;
-      if (isNull) continue;
-      if (vi >= nvar) break;
-      var vend = dv.getUint16(offsAt + 2 * vi, true) & 0x7fff;
-      var from = vi ? (dv.getUint16(offsAt + 2 * (vi - 1), true) & 0x7fff) : dataStart;
-      var txt = '';
-      if (vend > from && from >= 0 && start + vend <= pg.length) {
-        try { txt = decodeString(pg.subarray(start + from, start + vend), false); } catch (e) { txt = ''; }
-      }
-      vals[ord - 18] = String(txt).replace(/\u0000+$/, '').trim();
-      vi++;
-    }
-    var g = function (i) { return vals[i] == null ? '' : String(vals[i]).trim(); };
-    /* ترتيب الأعمدة النصية مش مؤكد ١٠٠٪ (الخريطة فيها invoice_number أولًا، والملف
-       بيبان إنه بيبدأ بالتاريخ). بنختار الترتيب بالإثبات: الترتيب اللي تاريخه تاريخ
-       فعلي ونوعه نوع معروف واسمه عربي — والاختيار بيتحفظ ويتعرض في صف التشخيص. */
-    var VARIANTS = LINE_VAR_ORDERS;
-    if (LINE_ORDER_PICK == null) {
-      var best = 0, bestScore = -1;
-      for (var vi0 = 0; vi0 < VARIANTS.length; vi0++) {
-        var sc = scoreLineOrder(VARIANTS[vi0], g, num);
-        if (sc > bestScore) { bestScore = sc; best = vi0; }
-      }
-      LINE_ORDER_PICK = best;
-      LINE_ORDER_SCORE = bestScore;
-    }
-    /* الخريطة الثابتة المؤكدة بالبايت (19134 و19167) — نفس خريطة مسار الاستخراج. */
-    var dbl = function (o) { try { return (o + 8 <= len) ? dv.getFloat64(o, true) : null; } catch (e) { return null; } };
-    var d = function (o) { var v = dbl(o); return (v != null && Number.isFinite(v) && Math.abs(v) < 1e12) ? Math.round(v * 10000) / 10000 : null; };
-    var dateIx = -1, typeIx = -1;
-    for (var q = 0; q < vals.length; q++) {
-      var tv = g(q);
-      if (dateIx < 0 && /^\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2}$/.test(tv)) dateIx = q;
-      if (typeIx < 0 && /^(sale|buy|saleback|buyback|reserved|ard)$/i.test(tv)) typeIx = q;
-      if (typeIx < 0 && /رصيد افتتاحي|فاتورة (بيع|شراء)/.test(tv)) typeIx = q;
-    }
-    var nameIx = -1, unitIx = -1;
-    if (typeIx >= 0) {
-      for (var q2 = typeIx + 1; q2 < vals.length; q2++) {
-        var nv = g(q2);
-        if (!nv) continue;
-        if (nameIx < 0 && /[\u0600-\u06FF]/.test(nv) && nv.length > 1) { nameIx = q2; continue; }
-        if (nameIx >= 0) { unitIx = q2; break; }
-      }
-    }
-    var pv = function (ix) { return ix < 0 ? '' : g(ix); };
-    return {
-      forwarded: !!(statusA & 0x10),
-      line_order: -1,
-      var_values: vals.map(function (v) { return v == null ? '' : String(v); }),
-      fixed_hex: (function () { var o = ''; for (var q3 = 0; q3 < Math.min(fl + 2, len); q3++) o += ('0' + pg[start + q3].toString(16)).slice(-2); return o; })(),
-      invoice_id: intAt(0), invoice_number: intAt(4) != null ? String(intAt(4)) : '',
-      number_valid: (function () { var n0 = intAt(4); return n0 != null && n0 > 0 && n0 < 10000000; })(),
-      store_cod: intAt(8), supplier_cod: intAt(12), customer_cod: intAt(16),
-      delegate_cod: intAt(20), item_cod: intAt(24), branch_cod: intAt(28),
-      invoice_date: pv(dateIx), sale_type: '', invoice_type: pv(typeIx),
-      item_name: pv(nameIx), item_unit: pv(unitIx),
-      item_quantity: d(112), item_price: d(120), item_total: d(128),
-      price_buy: d(52), item_in: null, item_oute: d(152), itemNotes: ''
-    };
+    var fn = (typeof root !== 'undefined' && root.HSBI_DECODE_LINE) ? root.HSBI_DECODE_LINE : null;
+    if (!fn) return null;
+    return fn(pg, start, start + len);
   }
 
   function decodePages(u8, table, rows, limit) {
@@ -2714,6 +2637,10 @@
     if (!raw.items.length) report.missing.push('الأصناف — المستخرج مرجّعش جدول أصناف.');
     if (!raw.suppliers.length) report.missing.push('الموردين — المستخرج مرجّعش جدول موردين.');
     report.notes.push('التحويل ده مبني على الحقول المسمّاة في مستخرج MDF. لازم تراجع الأرقام في شاشة التشخيص بعد الفتح.');
+    /* سطور مش لاقية رأسها: بتتعرض في «الرقابة والنسخ» على الملف الحقيقي. */
+    raw.meta.lines_attached = report.lines || 0;
+    raw.meta.lines_unmatched = report.lines_unmatched || 0;
+    raw.meta.lines_unmatched_value = report.lines_unmatched_value || 0;
     return { raw: raw, report: report };
   }
 
