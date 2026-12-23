@@ -38,7 +38,9 @@
            الفواتير ولا المبيعات. */
         /* صفوف «سداد نقدي» إجماليها صفر بس عليها خصم 361.82 — الخصم بيدخل في
            المبيعات زي أي صف بيع عشان المجموع يطابق Σ(total − discount). */
-        if (isCashSettle) { salesTotal = r2(salesTotal + amt); invoicePaid += num(v.creditor); cashReceipts += num(v.creditor); return; }
+        /* صفوف «سداد نقدي» دفعات مش مبيعات — خصمها كمان ميدخلش في المبيعات
+           (قرار المستخدم: المبيعات = فواتير البيع الحقيقية بس). */
+        if (isCashSettle) { invoicePaid += num(v.creditor); cashReceipts += num(v.creditor); return; }
         salesTotal = r2(salesTotal + amt);
         invoicePaid += paid;
         saleCount++;
