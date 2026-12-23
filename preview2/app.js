@@ -162,9 +162,12 @@
       var st = 0, rt = 0;
       invoices.forEach(function (v) {
         if (!v) return;
-        /* تعريف موحّد مع signedSale: المبيعات والمرتجعات بالإجمالي total. */
-        if (v.kind === 'sale') st += Number(v.total) || 0;
-        else if (v.kind === 'saleback') rt += Number(v.total) || 0;
+        /* تعريف المستخدم: المبيعات = Σ(total − discount) لفواتير البيع الحقيقية بس —
+           «سداد نقدي» و«رصيد سابق» مستبعدين. */
+        if (v.kind === 'sale') {
+          if (v.is_opening_row || String(v.statement || '').trim() === 'سداد نقدي') return;
+          st += (Number(v.total) || 0) - (Number(v.discount) || 0);
+        } else if (v.kind === 'saleback') rt += Number(v.total) || 0;
       });
       salesTotal = st; returnsTotal = rt;
     }
