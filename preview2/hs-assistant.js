@@ -10,19 +10,36 @@
   var KEY_META = 'hsai-key-meta-v1';
 
   function T() { return root.HSTOOLS || null; }
-  function getKey() { try { return root.localStorage.getItem(KEY_STORE) || ''; } catch (e) { return ''; } }
-  function keyMeta() { try { return JSON.parse(root.localStorage.getItem(KEY_META) || 'null'); } catch (e) { return null; } }
+  var memKey = '', memMeta = null;
+  function ls() { try { return root.localStorage || null; } catch (e) { return null; } }
+  function getKey() {
+    try { var v = ls() && ls().getItem(KEY_STORE); if (v) return String(v).trim(); } catch (e) { }
+    return memKey;
+  }
+  function keyMeta() {
+    try { var m = ls() && ls().getItem(KEY_META); if (m) return JSON.parse(m); } catch (e) { }
+    return memMeta;
+  }
   function saveKey(k) {
-    k = String(k || '').trim();
-    if (!k) return { ok: false, reason: 'مفتاح فاضي' };
+    k = String(k == null ? '' : k).trim();
+    if (!k) return { ok: false, reason: 'اكتب المفتاح الأول' };
+    var meta = { at: new Date().toISOString(), last4: k.slice(-4), len: k.length };
+    memKey = k; memMeta = meta;
     try {
-      root.localStorage.setItem(KEY_STORE, k);
-      root.localStorage.setItem(KEY_META, JSON.stringify({ at: new Date().toISOString(), last4: k.slice(-4) }));
-      return { ok: true };
-    } catch (e) { return { ok: false, reason: 'المتصفح مش سامح بالحفظ' }; }
+      if (!ls()) throw new Error('no-ls');
+      ls().setItem(KEY_STORE, k);
+      ls().setItem(KEY_META, JSON.stringify(meta));
+      var back = ls().getItem(KEY_STORE);
+      if (String(back || '').trim() !== k) throw new Error('write-mismatch');
+      return { ok: true, persisted: true, mask: keyMask() };
+    } catch (e) {
+      return { ok: true, persisted: false, mask: keyMask(), reason: 'المتصفح مش سامح بالحفظ الدائم — المفتاح شغال دلوقتي وهيتنسى لما تقفل الصفحة. لو في وضع خاص (Incognito) افتح الصفحة في وضع عادي.' };
+    }
   }
   function clearKey() {
-    try { root.localStorage.removeItem(KEY_STORE); root.localStorage.removeItem(KEY_META); return true; } catch (e) { return false; }
+    memKey = ''; memMeta = null;
+    try { if (ls()) { ls().removeItem(KEY_STORE); ls().removeItem(KEY_META); } } catch (e) { }
+    return !getKey();
   }
   function keyMask() { var m = keyMeta(); return m && m.last4 ? ('••••' + m.last4) : ''; }
 
@@ -48,6 +65,9 @@
 
   /* ---------- الراوتر المحلي ---------- */
   var INTENTS = [
+    { id: 'supBalance', re: /رصيد\s*(?:مورد|المورد)\s*[:：]?\s*(.*)/, tool: 'getSupplierStatement' },
+    { id: 'stockMove', re: /(?:حركة|حركه)\s*(?:صنف|الصنف)\s*[:：]?\s*(.*)/, tool: 'getStockMovement' },
+    { id: 'inventory', re: /قيمة\s*(?:المخزون|مخزون)|تقييم\s*(?:المخزون|مخزون)/, tool: 'getInventoryValuation' },
     { id: 'supStatement', re: /كشف\s*(مورد|المورد)\s*[:：]?\s*(.+)/, tool: 'getSupplierStatement' },
     { id: 'statement', re: /(كشف|حساب)\s*(حساب)?\s*(العميل)?\s*[:：]?\s*(.+)/, tool: 'getCustomerStatement' },
     { id: 'balance', re: /(رصيد|حساب)\s*(العميل)?\s*[:：]?\s*(.+)/, tool: 'getCustomerBalance' },
@@ -89,7 +109,7 @@
         return { tool: it.tool, args: [nm ? Number(nm[1]) : 10], period: null };
       }
       if (it.tool === 'getProductPrices') return { tool: it.tool, args: [who || ''], period: period };
-      if (it.tool === 'getCustomerStatement' || it.tool === 'getCustomerBalance' || it.tool === 'getSupplierStatement') {
+      if (it.tool === 'getCustomerStatement' || it.tool === 'getCustomerBalance' || it.tool === 'getSupplierStatement' || it.tool === 'getStockMovement') {
         if (!who) return { unknown: true, hint: 'اكتب الاسم أو الكود' };
         return { tool: it.tool, args: [who, { period: period }], period: period };
       }
@@ -145,7 +165,7 @@
     });
   }
 
-  root.HSAI_ASSIST = { route: route, run: run, ask: ask, getKey: getKey, saveKey: saveKey, clearKey: clearKey, keyMask: keyMask, periodFromText: periodFromText };
+  root.HSAI_ASSIST = { route: route, run: run, ask: ask, getKey: getKey, saveKey: saveKey, clearKey: clearKey, keyMask: keyMask, keyMeta: keyMeta, periodFromText: periodFromText };
 })(typeof window === 'undefined' ? globalThis : window);
 /* ---------- واجهة المحادثة (زر ثابت في كل شاشة) ---------- */
 (function (root) {
@@ -197,6 +217,7 @@
     if (!q) return;
     push('<div class="hsai-q">' + esc(q) + '</div>');
     var res = root.HSAI_ASSIST.run(q);
+    lastResult = res; root.HSAI_ASSIST.last = res;
     if (!res.ok && (res.kind === 'unknown')) {
       push('<div class="hsai-msg">بفكر…</div>');
       root.HSAI_ASSIST.ask(q, lastResult ? lastResult.tool : '').then(function (r2) { lastResult = r2; push(card(r2)); });
@@ -206,14 +227,32 @@
     push(card(res));
   }
 
+  function keyStateHtml() {
+    var k = root.HSAI_ASSIST.getKey();
+    if (!k) return '<div class="hsai-keyrow" id="hsaiKeyState"><span class="hsai-bad-dot">لسه مفيش مفتاح</span> — المساعد شغال بالفهم المحلي.</div>';
+    var m = (root.HSAI_ASSIST.keyMeta && root.HSAI_ASSIST.keyMeta()) || {};
+    var at = m.at ? String(m.at).slice(0, 10) : '';
+    var persisted = true;
+    try { persisted = !!(root.localStorage && String(root.localStorage.getItem('hsai-key-v1') || '').trim() === k); } catch (e) { persisted = false; }
+    return '<div class="hsai-keyrow hsai-keyok" id="hsaiKeyState">✓ محفوظ ' + esc(root.HSAI_ASSIST.keyMask()) + (at ? (' · من ' + esc(at)) : '') +
+      (persisted ? ' · هيفضل موجود بعد ما تقفل الصفحة' : ' · على الذاكرة بس (المتصفح مش سامح بالحفظ)') + '</div>';
+  }
   function settings() {
-    var k = root.HSAI_ASSIST.keyMask();
-    return '<div class="hsai-settings"><label>مفتاح الذكاء الاصطناعي (اختياري)</label>' +
-      '<input type="password" id="hsaiKey" placeholder="' + (k ? ('محفوظ ' + esc(k)) : 'لسه مفيش مفتاح — المساعد شغال بالفهم المحلي') + '" autocomplete="off">' +
-      '<div class="chips"><button type="button" class="chip" id="hsaiKeySave">احفظ</button>' +
+    return '<div class="hsai-settings" id="hsaiSettings"><label>مفتاح الذكاء الاصطناعي (اختياري)</label>' +
+      keyStateHtml() +
+      '<input type="password" id="hsaiKey" placeholder="الصق المفتاح هنا (أي شكل مقبول)" autocomplete="off" spellcheck="false">' +
+      '<div class="chips"><button type="button" class="chip" id="hsaiKeySave">احفظ المفتاح</button>' +
       '<button type="button" class="chip chip-quiet" id="hsaiKeyClear">امسح</button>' +
       '<a class="chip" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">مفتاح مجاني من Google AI Studio</a></div>' +
       '<div class="hint">المفتاح بيتحفظ على جهازك بس، ومش بيظهر تاني ولا بيتبعت لأي مكان غير المزوّد.</div></div>';
+  }
+  function refreshKeyBox() {
+    var box = $('hsaiSettings');
+    if (!box) return;
+    var st = $('hsaiKeyState');
+    if (st) { var d = document.createElement('div'); d.innerHTML = keyStateHtml(); box.replaceChild(d.firstChild, st); }
+    else { box.insertAdjacentHTML('afterbegin', keyStateHtml()); }
+    if (root.lucide && root.lucide.createIcons) { try { root.lucide.createIcons(); } catch (e) { } }
   }
 
   function mount() {
@@ -222,7 +261,6 @@
     b.id = 'hsaiBtn'; b.type = 'button'; b.className = 'hsai-btn'; b.setAttribute('aria-label', 'المدير الذكي');
     b.innerHTML = '<i data-lucide="sparkles" class="ico" aria-hidden="true"></i>';
     if (root.lucide && root.lucide.createIcons) { try { root.lucide.createIcons(); } catch (e) { } }
-    b.innerHTML = '\u{1F4AC}';
     document.body.appendChild(b);
     var p = document.createElement('div');
     p.id = 'hsaiPanel'; p.className = 'hsai-panel'; p.hidden = true;
@@ -241,9 +279,14 @@
     var ks = $('hsaiKeySave'); if (ks) ks.onclick = function () {
       var el = $('hsaiKey'); var r = root.HSAI_ASSIST.saveKey(el ? el.value : '');
       if (el) el.value = '';
-      push('<div class="hsai-msg">' + (r.ok ? 'اتحفظ المفتاح على الجهاز. المساعد هيستخدمه في الأسئلة اللي مش عارفها محليًا.' : ('مش اتحفظ: ' + (r.reason || ''))) + '</div>');
+      refreshKeyBox();
+      push('<div class="hsai-msg ' + (r.ok ? 'hsai-good' : 'hsai-bad') + '">' +
+        (r.ok ? ('اتحفظ المفتاح ' + esc(r.mask || '') + (r.persisted ? ' — هيفضل على الجهاز.' : ' — ' + esc(r.reason || ''))) : ('مش اتحفظ: ' + esc(r.reason || ''))) + '</div>');
     };
-    var kc = $('hsaiKeyClear'); if (kc) kc.onclick = function () { root.HSAI_ASSIST.clearKey(); push('<div class="hsai-msg">اتمسح المفتاح — المساعد شغال بالفهم المحلي.</div>'); };
+    var kc = $('hsaiKeyClear'); if (kc) kc.onclick = function () {
+      root.HSAI_ASSIST.clearKey(); refreshKeyBox();
+      push('<div class="hsai-msg">اتمسح المفتاح — المساعد شغال بالفهم المحلي.</div>');
+    };
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
   root.HSAI_ASSIST.mount = mount;
