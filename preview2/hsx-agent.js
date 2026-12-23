@@ -114,6 +114,7 @@
     return {
       model: opt.model || 'gemini-3.1-flash-lite',
       body: {
+        systemInstruction: opt.system ? { parts: [{ text: String(opt.system) }] } : undefined,
         contents: [{ role: 'user', parts: [{ text: String(question || '') }] }],
         tools: [{ functionDeclarations: declarations() }],
         generationConfig: {
