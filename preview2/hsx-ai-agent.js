@@ -338,6 +338,7 @@
       '<input type="password" id="hsxAPKey" placeholder="AIza..." style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line,#cbd5e1);background:var(--bg,#f8fafc);color:inherit" value="' + (getKey() ? '••••••••' : '') + '">' +
       '<div style="display:flex;gap:8px;margin-top:8px"><button type="button" class="chip active" id="hsxAPSave">حفظ المفتاح</button><button type="button" class="chip" id="hsxAPClear">مسح</button><button type="button" class="chip" id="hsxAPModels">جلب الموديلات</button></div>' +
       '<div id="hsxAPStatus" style="margin-top:8px;font-size:12px;color:var(--muted,#64748b)">' + (getKey() ? 'المفتاح محفوظ · الموديل: ' + getModel() : 'مفيش مفتاح — المساعد بيشتغل بالوضع المحلي') + '</div>' +
+      '<div style="margin-top:12px;border-top:1px solid var(--line,#e2e8f0);padding-top:8px"><button type="button" class="chip active" id="hsxAPCheck">فحص النسخة</button></div>' +
       '<div style="margin-top:12px;border-top:1px solid var(--line,#e2e8f0);padding-top:8px"><b>الشكل</b>' +
       '<div style="display:flex;gap:8px;align-items:center;margin-top:6px"><span>اللون الأساسي</span><input type="color" id="hsxAPAccent" value="' + (cssVar('accent') || '#10b981') + '"><button type="button" class="chip" id="hsxAPPreview">معاينة</button><button type="button" class="chip" id="hsxAPUndo">تراجع</button></div></div>';
     document.body.appendChild(p);
@@ -355,11 +356,24 @@
       });
     };
     S('hsxAPPreview').onclick = function () { var r = setTheme({ accent: S('hsxAPAccent').value }); renderThemePrompt(r); };
+    S('hsxAPCheck').onclick = function () { p.remove(); try { if (root.HSX && root.HSX.check) root.HSX.check(); } catch (e) {} };
     S('hsxAPUndo').onclick = function () { var r = undoTheme(); S('hsxAPStatus').textContent = String(r.text || ''); };
+  }
+
+  /* بعد أي رفع: افتح «فحص النسخة» تلقائيًا عشان الجداول الفاضية تبان فورًا */
+  function watchUpload() {
+    if (root.__hsxCheckWired) return;
+    root.__hsxCheckWired = true;
+    document.addEventListener('change', function (e) {
+      var t = e.target;
+      if (!t || t.id !== 'hsxUpInput') return;
+      setTimeout(function () { try { if (root.HSX && root.HSX.check) root.HSX.check(); } catch (err) {} }, 5000);
+    }, true);
   }
 
   function mount() {
     wire();
+    watchUpload();
     if (document.getElementById('hsxAgentBtn')) return;
     var b = document.createElement('button');
     b.id = 'hsxAgentBtn';
