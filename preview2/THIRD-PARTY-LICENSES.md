@@ -1,0 +1,25 @@
+# مكتبات مفتوحة المصدر مستخدمة في المنصة
+
+كل المكتبات **vendored جوه الريبو** (مجلد `vendor/`) — مفيش CDN، والمنصة بتشتغل من غير إنترنت.
+كلها مجانية ومفتوحة المصدر، ورخصها بتسمح بالاستخدام التجاري.
+
+| المكتبة | النسخة | الرخصة | الحجم | مستخدمة في |
+|---|---|---|---|---|
+| Chart.js | 4.4.4 | MIT | 201 ك.ب | رسوم: أكبر المديونيات · أداء المندوبين |
+| List.js | 2.3.1 | MIT | 19 ك.ب | البحث والفرز والترقيم في القوائم |
+| Notyf | 3.10.0 | MIT | 7.5 ك.ب (+5 ك.ب CSS) | التنبيهات المنبثقة |
+| flatpickr | 4.6.13 | MIT | 49 ك.ب (+16 ك.ب CSS + لغة عربية) | اختيار التاريخ |
+| print-js | 1.6.0 | MIT | 16 ك.ب | الطباعة وملفات PDF من المتصفح |
+| Cairo (خط) | 5.0.13 (fontsource) | SIL Open Font License 1.1 | 26 ك.ب (وزنين) | خط الواجهة العربي |
+
+**الأرقام والتواريخ العربية:** بتنسيق `Intl` المدمج في المتصفح (معيار ECMA-402) — مش مكتبة خارجية، عشان الحجم ميفضلش معقول.
+
+## مصادر التنزيل
+- `https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js`
+- `https://cdn.jsdelivr.net/npm/list.js@2.3.1/dist/list.min.js`
+- `https://cdn.jsdelivr.net/npm/notyf@3.10.0/notyf.min.js` و`notyf.min.css`
+- `https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js` و`flatpickr.min.css` و`l10n/ar.js`
+- `https://cdn.jsdelivr.net/npm/print-js@1.6.0/dist/print.min.js`
+- `https://cdn.jsdelivr.net/npm/@fontsource/cairo@5.0.13/files/cairo-arabic-400-normal.woff2` و`-700-normal.woff2`
+
+نصوص الرخص الكاملة: MIT (https://opensource.org/license/mit) · OFL-1.1 (https://openfontlicense.org).
