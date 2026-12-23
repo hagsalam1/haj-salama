@@ -1016,7 +1016,18 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
   /* A missing amount is never treated as zero: the total is withheld and the
      missing rows are counted instead. */
   function sum(list,key,only){let t=0,n=0,missing=0;for(const r of list){if(only&&r.type!==only)continue;if(r[key]==null){missing++;continue;}t+=r[key];n++;}return {total:n?round(t):null,missing};}
-  function account(D,code){
+  /* كاش واحد لحساب العميل: نفس (النسخة + الكود) = نفس النتيجة. الشاشات بتنادي
+     account() لكل عميل أكتر من مرة، وده كان بيضاعف وقت فتح الرئيسية. */
+  var __ACC = new WeakMap();
+  function account(D, code) {
+    var key = normCode(code);
+    var m = null;
+    try { m = __ACC.get(D); if (!m) { m = new Map(); __ACC.set(D, m); } if (m.has(key)) return m.get(key); } catch (e) { m = null; }
+    var res = accountCompute(D, code);
+    try { if (m) m.set(key, res); } catch (e) {}
+    return res;
+  }
+  function accountCompute(D,code){
     const matches=(D.customers||[]).filter(c=>normCode(c.code)===normCode(code));
     const customer=matches.length===1?matches[0]:null;
     const opening=openingOf(D,code), rows=movements(D,code), unresolved=unresolvedDateRows(D,code);
