@@ -2414,7 +2414,7 @@
 
   function init() {
     /* كل خطوة معزولة: لو واحدة فشلت (ودي كانت بتوقف التنقل كله) الباقي بيكمل. */
-    [themeInit, periodLoad, installThemeBtn, installActions, installEnvBadge, pullShared, installErrorLog, ensureBack, watchMore, headerUploadButton, installDrill].forEach(function (fn) {
+    [themeInit, periodLoad, installThemeBtn, installActions, ensurePapa, installEnvBadge, pullShared, installErrorLog, ensureBack, watchMore, headerUploadButton, installDrill].forEach(function (fn) {
       try { fn(); } catch (e) { try { logStep('init: ' + ((fn && fn.name) || 'step') + ' فشل — ' + (e && e.message || e), false); } catch (x) {} }
     });
     window.addEventListener('scroll', function () { if (current) saveScroll(); }, { passive: true });
@@ -3267,6 +3267,7 @@
     if (!root.lucide || !root.lucide.createIcons) return;
     try { root.lucide.createIcons({ attrs: { 'stroke-width': 2 } }); } catch (e) { }
   }
+  function ensurePapa() { return loadJs(vendorBase() + 'papaparse.min.js').then(function (ok) { return !!(ok && root.Papa); }); }
   function ensureLucide() {
     if (__lucideReady) { paintIcons(); return; }
     loadJs(vendorBase() + 'lucide.min.js').then(function (ok) {
@@ -3392,6 +3393,17 @@
     if (c.t === 'dec') return (c.v == null || !isFinite(c.v)) ? NA : Number(c.v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     if (c.t === 'pct') return (c.v == null || !isFinite(c.v)) ? NA : (Math.round(c.v * 10) / 10) + '%';
     return esc(String(c.v == null ? '' : c.v));
+  }
+  /* PapaParse (MIT · vendored) للتصدير — ولو ماتحمّلش، الطريقة القديمة بتكمل. */
+  function papaUnparse(rows) {
+    try {
+      if (root.Papa && root.Papa.unparse) return root.Papa.unparse(rows, { newline: '\r\n' });
+    } catch (e) { }
+    return null;
+  }
+  function csvBlobUrl(text) {
+    var blob = new Blob(['\ufeff' + text], { type: 'text/csv;charset=utf-8' });
+    return URL.createObjectURL(blob);
   }
   function csvText(c) {
     if (!c) return '';
@@ -3540,9 +3552,16 @@
   }
   function repCsv(rep) {
     var lines = [rep.cols.join(',')];
-    rep.rows.forEach(function (r) { lines.push(r.map(function (c) { return '"' + csvText(c).replace(/"/g, '""') + '"'; }).join(',')); });
-    if (rep.total) lines.push(rep.total.map(function (c) { return '"' + csvText(c).replace(/"/g, '""') + '"'; }).join(','));
-    var blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    var matrix = [rep.cols || []].concat(rep.rows || []);
+    if (rep.total) matrix.push(rep.total);
+    var papa = papaUnparse(matrix.map(function (r) { return r.map(function (c) { return csvText(c); }); }));
+    var blob;
+    if (papa != null) { blob = new Blob(['\ufeff' + papa], { type: 'text/csv;charset=utf-8' }); }
+    else {
+      rep.rows.forEach(function (r) { lines.push(r.map(function (c) { return '"' + csvText(c).replace(/"/g, '""') + '"'; }).join(',')); });
+      if (rep.total) lines.push(rep.total.map(function (c) { return '"' + csvText(c).replace(/"/g, '""') + '"'; }).join(','));
+      blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    }
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = (rep.title || 'report').replace(/\s+/g, '-') + '-' + (repFrom || 'all') + '_' + (repTo || 'all') + '.csv';
