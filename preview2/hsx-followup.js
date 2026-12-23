@@ -45,8 +45,14 @@
       rows.forEach(function (r) {
         var dt = String(r.date || '').slice(0, 10);
         if (!/^\d{4}-\d{2}-\d{2}$/.test(dt)) return;
-        if (r.type === 'receipt') { payCount++; if (dt > lastPay) lastPay = dt; }
-        if (r.type === 'sale' || r.type === 'saleback') { if (dt > lastInv) lastInv = dt; }
+        /* الدفعة في ملفات حساباتي مش صف في جدول دفعات: هي إما صف «سداد نقدي»
+           جوه invoice_sale، أو «مدفوع داخل الفاتورة» (creditor على صف البيع).
+           الاتنين فلوس دخلت — لازم يتحسبوا آخر دفعة. */
+        var st = String((r.invoice && r.invoice.statement) || '');
+        var isCash = /سداد/.test(st);
+        var paidIn = (r.type === 'sale' && Number(r.credit) > 0);
+        if (r.type === 'receipt' || isCash || paidIn) { payCount++; if (dt > lastPay) lastPay = dt; }
+        if ((r.type === 'sale' && !isCash) || r.type === 'saleback') { if (dt > lastInv) lastInv = dt; }
       });
       var bal = a ? a.closing : null;
       return {
@@ -106,10 +112,15 @@
     inv.forEach(function (v) {
       var kind = String(v.kind || 'sale');
       if (kind !== 'sale' && kind !== 'saleback') return;
-      var code = String(v.delegate_code == null || v.delegate_code === '' ? '' : v.delegate_code).trim();
+      var dcv = (v.delegate_code != null && String(v.delegate_code).trim() !== '') ? v.delegate_code
+        : ((v.delegate_cod != null && String(v.delegate_cod).trim() !== '') ? v.delegate_cod : v.delegate);
+      var code = String(dcv == null ? '' : dcv).trim();
       var k = code || '__none__';
       var b = byRep[k] || (byRep[k] = { code: code, invoices: 0, sales: 0, returns: 0, collected: 0, months: {} });
       var debtor = num(v.debtor) || 0, cred = num(v.creditor) || 0, tot = num(v.total) || 0;
+      /* صف «سداد نقدي» فلوس محصّلة، مش فاتورة: ميتحسبش في عدد الفواتير. */
+      var isCashRow = /سداد/.test(String(v.statement || ''));
+      if (kind === 'sale' && isCashRow) { b.collected += cred; return; }
       if (kind === 'sale') {
         b.invoices++;
         b.sales += debtor;
