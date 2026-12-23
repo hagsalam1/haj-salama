@@ -890,6 +890,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     for(const o of _opRows){const k=String(o.customer_code).trim().replace(/^0+(?=\d)/,"");const cur=_opMap.get(k);if(cur){cur.amount=Math.round(((cur.amount||0)+o.amount)*100)/100;cur.merged=(cur.merged||1)+1;}else _opMap.set(k,Object.assign({},o));}
     const openings=Array.from(_opMap.values());
     const DS = {meta,days,invoices:rows,allInvoices:eligible,sourceInvoices:invoices,futureInvoices,invalidDateInvoices,
+      employees:(raw.employees||[]),
       allPayments:payAll,sourcePayments,invalidDatePayments,futurePayments,customers,items:raw.items||[],movements,inventory:inv,payments,openings,ledgers:ledger,rawInvoices:(raw.invoices||[]),openingsAvailable:raw.openings_available!==false,unknownCodes:raw.unknown_codes||[],expenses:(raw.expenses||[]),expensesTotal:(raw.expenses||[]).reduce(function(a,x){return a+(Number(x.amount)||0);},0),inventoryOpening:raw.inventory_opening||[],inventory_opening:raw.inventory_opening||[],
       suppliers:raw.suppliers||[],
       payments_after_cutoff:(function(){
@@ -2144,6 +2145,24 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     });
   }
   window.HSBI_PRICES = { info: priceInfo, fromExt: priceFromExt };
+  /* أسماء المندوبين: الكود بيترجم لاسم من جدول الموظفين في نفس النسخة.
+     الكود الغريب مش بيتحول لصفر ولا بيتدمج مع مندوب تاني — بيظهر بكوده
+     ومكتوب جنبه إنه مش في جدول الموظفين، والفاضي «بدون مندوب». */
+  function repName(code, list) {
+    var c = (code == null) ? '' : String(code).trim();
+    if (!c || c === '0') return 'بدون مندوب';
+    var arr = Array.isArray(list) ? list : [];
+    for (var i = 0; i < arr.length; i++) {
+      var e = arr[i];
+      if (!e) continue;
+      if (String(e.code == null ? '' : e.code).trim() === c) {
+        var nm = String(e.name == null ? '' : e.name).trim();
+        return nm || ('مندوب ' + c);
+      }
+    }
+    return /^\d+$/.test(c) ? ('مندوب ' + c + ' — مش في جدول الموظفين') : c;
+  }
+  window.HSBI_REPS = { name: repName };
   window.HSBI_ITEMS = { analyze: itemsAnalytics };
   window.HSBI_LINES_AUDIT = { count: linesAudit };
   window.HSBI_WAREHOUSE = { mount: mount, buckets: buckets, balances: balances };
