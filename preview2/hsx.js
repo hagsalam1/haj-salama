@@ -271,6 +271,7 @@
     var v = list[0];
     var lines = v.lines || [];
     openDrawer('فاتورة رقم ' + number, (normDate(v.date) || NA) + (v.customer_name ? ' · ' + v.customer_name : ''),
+      '<div class="chips" style="margin-bottom:8px"><button type="button" class="chip" id="hsxInvPrint">طباعة الفاتورة</button></div>' +
       '<div class="ledger-box"><div class="ledger-row"><span>إجمالي الفاتورة</span><b>' + money(v.total) + '</b></div>' +
       /* في فاتورة الشراء: creditor = قيمة الفاتورة و debtor = المدفوع (العكس في البيع). */
       (function () {
@@ -300,6 +301,53 @@
         try { cv = (D() && D().meta && D().meta.line_coverage) || null; } catch (e) {}
         return cv && cv.pct != null ? (' — تغطية السطور في الملف ' + cv.pct + '% (' + cv.with_lines + ' من ' + cv.invoices + ' فاتورة)') : '';
       })() + '.</div>'));
+    var pb = $('hsxInvPrint');
+    if (pb) pb.onclick = function () { printInvoice(v); };
+  }
+
+  /* ===== طباعة فاتورة واحدة بشكل مرتب (ترويسة + سطور + إجمالي) ===== */
+  function printInvoice(v) {
+    if (!v) return;
+    var isBuy = String(v.kind || '') === 'purchase';
+    var lines = v.lines || [];
+    var title = (isBuy ? 'فاتورة توريد رقم ' : (v.kind === 'saleback' ? 'مرتجع بيع رقم ' : 'فاتورة بيع رقم ')) + String(v.number || '');
+    var party = isBuy ? (v.supplier_name || v.supplier_code || '') : (v.customer_name || v.customer_code || '');
+    var rows = lines.map(function (l, i) {
+      var q = num(l.qty), p = num(l.price);
+      return '<tr><td>' + (i + 1) + '</td><td>' + esc(l.item_name || l.item_code || '') + '</td><td>' + esc(l.unit || '') + '</td>' +
+        '<td>' + (q == null ? '—' : money(q)) + '</td><td>' + (p == null ? '—' : money(p)) + '</td>' +
+        '<td>' + (q != null && p != null ? money(q * p) : '—') + '</td></tr>';
+    }).join('');
+    var total = isBuy ? num(v.creditor != null ? v.creditor : v.total) : num(v.total);
+    var paid = isBuy ? num(v.debtor) : num(v.creditor);
+    var w = window.open('', '_blank', 'width=800,height=900');
+    if (!w) { alert('المتصفح منع فتح نافذة الطباعة. اسمح بالنوافذ المنبثقة وجرب تاني.'); return; }
+    w.document.write('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>' + esc(title) + '</title><style>' +
+      'body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;padding:22px;color:#111}' +
+      '.h{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #111;padding-bottom:8px;margin-bottom:14px}' +
+      '.h h1{font-size:18px;margin:0}.h .m{font-size:12px;color:#444}' +
+      '.meta{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;margin-bottom:12px}.meta b{font-weight:700}' +
+      'table{width:100%;border-collapse:collapse;font-size:13px}th,td{border:1px solid #cbd5e1;padding:6px;text-align:right}' +
+      'th{background:#f1f5f9}td:nth-child(1){width:34px;text-align:center}' +
+      '.tot{margin-top:12px;font-size:14px}.tot div{display:flex;justify-content:space-between;border-top:1px solid #e2e8f0;padding:5px 0}' +
+      '.tot .big{font-weight:800;font-size:16px;border-top:2px solid #111}' +
+      '.f{margin-top:16px;font-size:11px;color:#64748b}' +
+      '@media print{@page{size:A4;margin:12mm}}</style></head><body>' +
+      '<div class="h"><div><h1>' + esc(companyName()) + '</h1><div class="m">' + esc(title) + '</div></div>' +
+      '<div class="m">' + esc(normDate(v.date) || '') + '</div></div>' +
+      '<div class="meta"><span><b>الطرف:</b> ' + esc(party || '—') + '</span>' +
+      '<span><b>الكود:</b> ' + esc(String(isBuy ? (v.supplier_code || '—') : (v.customer_code || '—'))) + '</span>' +
+      '<span><b>عدد السطور:</b> ' + lines.length + '</span></div>' +
+      (rows ? '<table><thead><tr><th>#</th><th>الصنف</th><th>الوحدة</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>' + rows + '</tbody></table>'
+        : '<div>سطور الأصناف غير متاحة في هذه النسخة لهذه الفاتورة.</div>') +
+      '<div class="tot"><div><span>إجمالي الفاتورة</span><b>' + money(total) + '</b></div>' +
+      '<div><span>المدفوع</span><b>' + money(paid) + '</b></div>' +
+      '<div class="big"><span>المتبقي</span><b>' + money(total != null && paid != null ? total - paid : null) + '</b></div></div>' +
+      (String(v.notes || '').trim() ? '<div class="f"><b>ملاحظة:</b> ' + esc(v.notes) + '</div>' : '') +
+      '<div class="f">طُبعت من منصة الحاج سلامة · ' + esc(new Date().toLocaleString('ar-EG')) + '</div>' +
+      '</body></html>');
+    w.document.close();
+    setTimeout(function () { try { w.focus(); w.print(); } catch (e) {} }, 300);
   }
 
   /* ---------- 3) قوائم الأسعار من الفواتير ---------- */
