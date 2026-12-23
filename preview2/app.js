@@ -1097,7 +1097,22 @@
     var el = $('view-control');
     var pol = s.policy || {};
     var alerts = (s.smart && s.smart.alerts && s.smart.alerts.all) || [];
-    el.innerHTML =
+    /* فواتير/دفعات بتاريخ بعد تاريخ النسخة: بتظهر بعددها وقيمتها وأرقامها، ومش
+       داخلة في أي إجمالي (الفلاتر بتقف عند تاريخ النسخة). */
+    var futureBox = (function () {
+      var D = s.D || {};
+      var fi = Array.isArray(D.futureInvoices) ? D.futureInvoices : [];
+      var fp = Array.isArray(D.futurePayments) ? D.futurePayments : [];
+      var val = function (arr) { return Math.round(arr.reduce(function (a, v) { return a + (Number(v && v.total) || 0); }, 0) * 100) / 100; };
+      var pval = function (arr) { return Math.round(arr.reduce(function (a, v) { return a + (Number(v && v.amount) || 0); }, 0) * 100) / 100; };
+      if (!fi.length && !fp.length) return '';
+      var lines = [];
+      if (fi.length) lines.push('فواتير بتاريخ بعد تاريخ النسخة: <b>' + fi.length + '</b> · <b>' + money(val(fi)) + '</b>' + (fi.length <= 6 ? (' — ' + fi.map(function (v) { return '#' + esc(v.number) + ' ' + esc(v.date); }).join(' · ')) : ''));
+      if (fp.length) lines.push('دفعات بتاريخ بعد تاريخ النسخة: <b>' + fp.length + '</b> · <b>' + money(pval(fp)) + '</b>');
+      lines.push('القاعدة: كل الإجماليات محسوبة <b>لحد تاريخ النسخة</b> (' + esc((s.meta && (s.meta.day || s.meta.period_to)) || '—') + ') — والمستقبلي مستبعد ومعدود هنا، مش داخل صامت.');
+      return '<div class="note note-warn" style="white-space:normal">' + lines.join('<br>') + '</div>';
+    })();
+    el.innerHTML = futureBox +
       '<div class="ledger-box">' +
         '<div class="ledger-row"><span>النسخة الأساسية الدائمة</span><b>' + (pol.main ? esc(pol.main.fileName) : 'غير مثبتة') + '</b></div>' +
         '<div class="ledger-row"><span>النسخة اليومية النشطة</span><b>' + (pol.daily ? esc(pol.daily.fileName) : (s.meta.source || 'غير محمّلة')) + '</b></div>' +
