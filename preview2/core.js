@@ -2348,9 +2348,35 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
          عمود) أو لما الوحدة مش معروفة في البطاقة. */
       if (u.u2 && u.f && s === u.u2) return { q: q * u.f, how: 'u2×pack' };
       if (u.u1 && s === u.u1) return { q: q, how: 'u1' };
+      var lf = lineFactor[code];
+      if (lf && qb > q && Math.abs(qb - q * lf) < 1e-6) return { q: qb, how: 'معامل السطر×' + lf };
       if (qb > 0) return { q: qb, how: 'qty_base' };
       return { q: q, how: 'غير محدد' };
     }
+    /* معامل السطر: بعض الأصناف البطاقة مالهاش معامل خالص (392 = 22 · 194 = 20)
+       والمعامل موجود على السطر نفسه في qty_base. بناخده بس لو **نسبة ثابتة
+       مسيطرة** على سطور الصنف (≥ 50% من السطور اللي qty_base > qty)، وإلا
+       بنعتبره إعداد وحدة غلط لمدة مؤقتة (زي 133: 29 سطر من 732 ×5). */
+    var lineFactor = {};
+    (function () {
+      var tally = {};
+      (saleLines || []).forEach(function (r) {
+        var k = String(r.item_code == null ? '' : r.item_code).trim(); if (!k) return;
+        var q = num(r.qty), qb = num(r.qty_base);
+        if (!(q > 0)) return;
+        var t = tally[k] || (tally[k] = { all: 0, by: {} });
+        t.all++;
+        if (!(qb > q)) return;
+        var ratio = qb / q;
+        if (Math.abs(ratio - Math.round(ratio)) > 0.02 || Math.round(ratio) < 2) return;
+        var rr = Math.round(ratio); t.by[rr] = (t.by[rr] || 0) + 1;
+      });
+      Object.keys(tally).forEach(function (k) {
+        var t = tally[k], best = null, n = 0;
+        Object.keys(t.by).forEach(function (rr) { if (t.by[rr] > n) { n = t.by[rr]; best = Number(rr); } });
+        if (best && n / t.all >= 0.5) lineFactor[k] = best;
+      });
+    })();
     var lots = {}, hows = {};
     function addLot(code, d, q, v, src) {
       if (!(q > 0 && v > 0)) return;
@@ -2400,7 +2426,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     sorted.forEach(function (r) {
       var k = String(r.item_code == null ? '' : r.item_code).trim(); if (!k) return;
       var b = baseQty(k, r), rem = b.q, L = lots[k] || [], i = 0, c = 0;
+      var dSale = dnorm(r.date);
       while (rem > 1e-9 && i < L.length) {
+        /* لوت بتاريخ بعد تاريخ البيع ميتاخدش: السطر يبقى «بيع قبل أول شراء —
+           بلا لوت» ويتعدّ، مش ياخد لوت مستقبلي. */
+        if (dSale && L[i].d && L[i].d > dSale) break;
         var take = Math.min(rem, L[i].q);
         c += take * L[i].p; L[i].q -= take; rem -= take;
         if (L[i].q <= 1e-9) i++;
