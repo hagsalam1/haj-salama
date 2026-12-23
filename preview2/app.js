@@ -867,10 +867,15 @@
         '<div class="strip-item"><span>الهامش</span><b>' + (a.margin == null ? 'غير متاح' : a.margin + '%') + '</b></div>' +
       '</div>' +
       '<div class="item-sub" style="white-space:normal">' + num(a.soldCount, 'count') + ' صنف اتباع من ' + num(a.items, 'count') + ' · ' + num(a.neverSold, 'count') + ' مبيعش خالص · ' + num(a.notInCatalog, 'count') + ' كود مش في الكتالوج · ' + num(a.lines, 'count') + ' سطر</div>' +
+      '<div class="item-sub" style="white-space:normal;color:#64748b">أرصدة المخزون: ' +
+        (a.balOk ? 'من جدول المخزون في البرنامج' : 'محسوبة من الافتتاحي + حركة السطور (جدول المخزون مش مقروء في النسخة دي)') +
+        ' · ' + num(a.zeroStock.length, 'count') + ' صنف رصيده صفر · ' + num(a.negative.length, 'count') + ' صنف رصيده سالب' +
+        (a.negative.length ? ' (بيانات ناقصة — مش كميات حقيقية)' : '') + '</div>' +
       '<div class="item-sub" style="white-space:normal;color:' + (diff && Math.abs(diff) > 0.5 ? '#b45309' : '#475569') + '">' +
-        'مطابقة مع كارت الربح: ربح الأصناف ' + money(a.profit) + ' · ربح الكارت ' + money(prof ? prof.gross : null) +
+        'مطابقة مع كارت الربح (نفس اللحظة): ربح الأصناف ' + money(a.profit) + ' · ربح الكارت ' + money(prof ? prof.gross : null) +
         (diff == null ? ' · غير متاح' : (Math.abs(diff) <= 0.5 ? ' · مطابق' :
-          ' · الفرق ' + money(diff) + ' = فرق مبيعات (فواتير − سطور) ' + money(dS) + ' − فرق تكلفة ' + money(dC) + ' · سطور من غير تكلفة كتالوج: ' + num(a.noCostLines, 'count'))) +
+          ' · الفرق ' + money(diff) + ' = فرق التكلفة ' + money(dC) + ' − فرق المبيعات ' + money(dS) +
+          ' (الفرق من مبيعات الفواتير مقابل مبيعات السطور، ومن سطور من غير تكلفة كتالوج: ' + num(a.noCostLines, 'count') + ')')) +
       '</div>' +
       '<div class="chips">' + tabs.map(function (t) { return '<button type="button" class="chip' + (mode === t[0] ? ' active' : '') + '" data-ia="' + t[0] + '">' + t[1] + (t[0] === 'loss' ? ' (' + a.losers.length + ')' : (t[0] === 'stale' ? ' (' + a.stagnantCount + ')' : (t[0] === 'zero' ? ' (' + a.zeroStock.length + ')' : ''))) + '</button>'; }).join('') + '</div>' +
       (mode === 'stale' ? '<div class="search" style="display:flex;gap:8px;align-items:center"><label for="itemsStaleDays" style="font-size:12px">مدة الركود (يوم)</label><input type="number" id="itemsStaleDays" value="' + days + '" min="30" step="30" style="max-width:110px"></div>' : '') +
@@ -1033,8 +1038,10 @@
           var isBak = /\.bak$/i.test(src);
           var out = '<div class="ledger-row"><span>سطور فواتير مربوطة برأسها</span><b>' + num(attached, 'count') + '</b></div>';
           if (un != null) {
+            var fromReport = (s.meta.lines_unmatched != null) || !!(rp && rp.lines_unmatched != null);
             out += '<div class="ledger-row"><span>سطور مش لاقية رأسها</span><b class="' + (Number(un) > 0 ? 'c-warn' : 'c-ok') + '">' + num(un, 'count') + '</b></div>' +
-              '<div class="ledger-row"><span>قيمة السطور غير المطابقة</span><b>' + money(unv) + '</b></div>';
+              '<div class="ledger-row"><span>قيمة السطور غير المطابقة</span><b>' + money(unv) + '</b></div>' +
+              '<div class="item-sub" style="white-space:normal;color:' + (fromReport ? '#0e7490' : '#b45309') + '">المصدر: ' + (fromReport ? 'تقرير النسخة (اتولد وقت قراءة .bak)' : 'محسوب الآن من السطور المرسومة — مش شايف السطور اللي ملهاش رأس') + '</div>';
             if (byKindSrc && Number(un) > 0) {
               var lbl0 = { sale: 'بيع', buy: 'شراء', saleback: 'مرتجع بيع', purchaseback: 'مرتجع شراء' };
               var parts0 = Object.keys(byKindSrc).map(function (k) {
