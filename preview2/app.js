@@ -994,21 +994,27 @@
           var unv = s.meta.lines_unmatched_value != null ? s.meta.lines_unmatched_value : (rp ? rp.lines_unmatched_value : null);
           /* المعادلة المقفولة: إجمالي سطور النسخة = مربوط + غير مطابق + مستبعد.
              بنحسبها دايمًا من السطور المرسومة عشان الخانات ماتسيبش سطر من غير خانة. */
+          /* التقرير المخزّن أولًا (اتولد وقت قراءة الـ.bak وبيشوف السطور اللي ملهاش
+             رأس). الحساب المباشر احتياطي بس — لأن السطور المرسومة كلها مربوطة بحكم
+             التعريف، فكان بيعرض «غير مطابق 0» غلط. */
           var audit = null;
-          if (window.HSBI_LINES_AUDIT && window.HSBI_LINES_AUDIT.count) {
+          if (un == null && window.HSBI_LINES_AUDIT && window.HSBI_LINES_AUDIT.count) {
             try { audit = window.HSBI_LINES_AUDIT.count(); } catch (e) { audit = null; }
+            if (audit) { un = audit.unmatched; unv = audit.value; }
           }
-          if (audit) { un = audit.unmatched; unv = audit.value; }
+          var byKindSrc = (rp && rp.lines_by_kind) ? rp.lines_by_kind : (audit ? audit.byKind : (s.meta.lines_by_kind || null));
+          var examplesSrc = (rp && rp.lines_examples) ? rp.lines_examples : (audit ? audit.examples : null);
+          var buySampleSrc = (rp && rp.lines_buy_sample) ? rp.lines_buy_sample : (audit ? audit.buySample : null);
           var src = String((s.meta && s.meta.source) || '');
           var isBak = /\.bak$/i.test(src);
           var out = '<div class="ledger-row"><span>سطور فواتير مربوطة برأسها</span><b>' + num(attached, 'count') + '</b></div>';
           if (un != null) {
             out += '<div class="ledger-row"><span>سطور مش لاقية رأسها</span><b class="' + (Number(un) > 0 ? 'c-warn' : 'c-ok') + '">' + num(un, 'count') + '</b></div>' +
               '<div class="ledger-row"><span>قيمة السطور غير المطابقة</span><b>' + money(unv) + '</b></div>';
-            if (audit && audit.byKind && Number(un) > 0) {
+            if (byKindSrc && Number(un) > 0) {
               var lbl0 = { sale: 'بيع', buy: 'شراء', saleback: 'مرتجع بيع', purchaseback: 'مرتجع شراء' };
-              var parts0 = Object.keys(audit.byKind).map(function (k) {
-                var o = audit.byKind[k] || {};
+              var parts0 = Object.keys(byKindSrc).map(function (k) {
+                var o = byKindSrc[k] || {};
                 return (o.unmatched ? (esc(lbl0[k] || k) + ': ' + num(o.unmatched, 'count') + ' سطر · ' + money(o.value || 0)) : '');
               }).filter(Boolean);
               if (parts0.length) out += '<div class="item-sub" style="white-space:normal;color:#b45309">التفصيل — ' + parts0.join(' · ') + ' · السبب: مفيش رأس للفاتورة (غالبًا فاتورة محذوفة من البرنامج).</div>';
@@ -1022,8 +1028,11 @@
           if (audit) {
             out += '<div class="ledger-row"><span>معادلة السطور</span><b>' + num(audit.total, 'count') + ' = ' + num(audit.attached, 'count') + ' + ' + num(audit.unmatched, 'count') + ' + ' + num(audit.skipped, 'count') + '</b></div>' +
               '<div class="item-sub" style="white-space:normal">سطور النسخة ' + num(audit.total, 'count') + ' = مربوط ' + num(audit.attached, 'count') + ' + غير مطابق ' + num(audit.unmatched, 'count') + ' + مستبعد ' + num(audit.skipped, 'count') + ' (من غير رقم فاتورة)</div>' +
-              (audit.buySample ? '<div class="item-sub" style="white-space:normal">عيّنة شراء مربوطة: فاتورة ' + esc(audit.buySample.number) + ' · ' + money(audit.buySample.total) + ' · ' + esc(audit.buySample.date || '') + '</div>' : '') +
-              (audit.examples && audit.examples.length ? '<div class="item-sub" style="white-space:normal;color:#b45309">أمثلة: ' + audit.examples.map(function (x) { return (x.number ? ('#' + esc(x.number)) : '—') + ' ' + esc(x.kind) + ' (' + esc(x.reason) + ')'; }).join(' · ') + '</div>' : '');
+              '<div class="item-sub" style="white-space:normal;color:#64748b">محسوب الآن من السطور المرسومة — مش بيشوف السطور اللي ملهاش رأس. الرقم المعتمد هو اللي بيتولد وقت قراءة .bak.</div>';
+          }
+          if (buySampleSrc) out += '<div class="item-sub" style="white-space:normal">عيّنة شراء مربوطة: فاتورة ' + esc(buySampleSrc.number) + ' · ' + money(buySampleSrc.total) + ' · ' + esc(buySampleSrc.date || '') + '</div>';
+          if (examplesSrc && examplesSrc.length) {
+            out += '<div class="item-sub" style="white-space:normal;color:#b45309">أمثلة: ' + examplesSrc.slice(0, 8).map(function (x) { return (x.number ? ('#' + esc(x.number)) : '—') + ' ' + esc(x.kind) + ' (' + esc(x.reason) + ')'; }).join(' · ') + '</div>';
           }
           return out;
         })() +
