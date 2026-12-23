@@ -139,6 +139,7 @@
       completeCount: ledgers.completeCount,
       debtorsCount: ledgers.debtorsCount,
       creditCount: ledgers.creditCount,
+      zeroCount: ledgers.zeroCount,
       unknownCount: ledgers.unknownCount,
       activeCount: active.length,
       stoppedCount: stopped.length,
@@ -178,26 +179,53 @@
   function analyzePrices(ctx) {
     var list = [];
     if ((ctx.itemPrices || []).length) {
-      list = ctx.itemPrices.map(function (x) {
-        var buy = x.price_buy != null ? num(x.price_buy) : (x.cost != null ? num(x.cost) : null);
-        var sale = x.price_sale != null ? num(x.price_sale) : (x.price != null ? num(x.price) : null);
-        var marginPct = (buy != null && buy > 0 && sale != null && sale > 0) ? r2(((sale - buy) / sale) * 100) : null;
-        return { code: String(x.code || ''), name: x.name || String(x.code || ''), unit: x.unit1 || x.unit || '—', buy: buy, sale: sale, marginPct: marginPct };
+      var normalized = (root.HSBI_PRICES && typeof root.HSBI_PRICES.fromExt === 'function')
+        ? root.HSBI_PRICES.fromExt(ctx.itemPrices)
+        : ctx.itemPrices;
+      list = normalized.map(function (x) {
+        var info = (root.HSBI_PRICES && typeof root.HSBI_PRICES.info === 'function')
+          ? root.HSBI_PRICES.info(x)
+          : null;
+        var buy = info ? info.buy : (x.buy != null ? num(x.buy) : (x.buy_piece != null ? num(x.buy_piece) : (x.price_buy != null ? num(x.price_buy) : (x.cost != null ? num(x.cost) : null))));
+        var sale = info ? info.sale : (x.sale != null ? num(x.sale) : (x.sell_piece != null ? num(x.sell_piece) : (x.price_sale != null ? num(x.price_sale) : (x.price != null ? num(x.price) : null))));
+        var unitMismatch = !!x.unitMismatch;
+        var marginPct = (!unitMismatch && buy != null && buy > 0 && sale != null && sale > 0) ? r2(((sale - buy) / sale) * 100) : null;
+        var markupPct = (!unitMismatch && buy != null && buy > 0 && sale != null && sale >= 0) ? r2(((sale - buy) / buy) * 100) : null;
+        return {
+          code: String(x.code || ''),
+          name: x.name || String(x.code || ''),
+          unit: x.unit || x.unit1 || '—',
+          unit2: x.unit2 || '',
+          pack: x.pack != null ? num(x.pack) : null,
+          buy: buy,
+          sale: sale,
+          buyCarton: x.carton_buy != null ? num(x.carton_buy) : (x.buy_carton != null ? num(x.buy_carton) : null),
+          sellCarton: x.carton_sell != null ? num(x.carton_sell) : (x.sell_carton != null ? num(x.sell_carton) : null),
+          marginPct: marginPct,
+          markupPct: markupPct,
+          unitMismatch: unitMismatch,
+          underCost: !unitMismatch && buy != null && sale != null && sale < buy
+        };
       });
     } else if ((ctx.items || []).length) {
       list = ctx.items.map(function (x) {
         var buy = x.cost != null ? num(x.cost) : null;
         var sale = x.price != null ? num(x.price) : null;
         var marginPct = (buy != null && buy > 0 && sale != null && sale > 0) ? r2(((sale - buy) / sale) * 100) : null;
-        return { code: String(x.code || ''), name: x.name || String(x.code || ''), unit: x.unit || '—', buy: buy, sale: sale, marginPct: marginPct };
+        var markupPct = (buy != null && buy > 0 && sale != null && sale >= 0) ? r2(((sale - buy) / buy) * 100) : null;
+        return { code: String(x.code || ''), name: x.name || String(x.code || ''), unit: x.unit || '—', buy: buy, sale: sale, marginPct: marginPct, markupPct: markupPct, unitMismatch: false, underCost: buy != null && sale != null && sale < buy };
       });
     }
     var lowMargin = list.filter(function (p) { return p.marginPct != null && p.marginPct < 10; }).sort(function (a, b) { return a.marginPct - b.marginPct; });
     var missingCost = list.filter(function (p) { return p.buy == null || p.buy <= 0; });
+    var underCost = list.filter(function (p) { return p.underCost; });
+    var unitMismatches = list.filter(function (p) { return p.unitMismatch; });
     return {
       total: list.length,
       items: list,
       lowMargin: lowMargin.slice(0, 15),
+      underCostCount: underCost.length,
+      unitMismatchCount: unitMismatches.length,
       missingCostCount: missingCost.length
     };
   }
