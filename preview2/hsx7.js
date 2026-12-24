@@ -5286,12 +5286,15 @@
     var r = null;
     try { r = reconcileNow(); } catch (e) { r = { matched: [], missing: [], totals: { absDiff: 0 } }; }
     var matched = r.matched || [], missing = r.missing || [];
-    var diffs = matched.filter(function (x) { return Math.abs(x.diff) > 0.009; });
+    var allDiffs = matched.filter(function (x) { return Math.abs(x.diff) > 0.009; });
+    var dateDiffs = allDiffs.filter(function (x) { return x.dateDiff; });
+    var diffs = allDiffs.filter(function (x) { return !x.dateDiff; });
     var noDebts = !!r.noDebtsFile;
     var cards = [
-      { l: 'فواتير بسطورها', v: withLines.toLocaleString('en-US'), s: 'من ' + invs.length.toLocaleString('en-US') + ' فاتورة في النسخة' },
+      { l: 'فواتير بسطورها', v: withLines.toLocaleString('en-US'), s: 'من ' + (function () { try { return realInvoiceStats().total.toLocaleString('en-US'); } catch (e) { return invs.length.toLocaleString('en-US'); } })() + ' فاتورة حقيقية في النسخة' },
       { l: 'عملاء اتطابق رصيدهم', v: matched.length.toLocaleString('en-US'), s: noDebts ? 'ارفع ملف المديونات للمقارنة' : 'مع ملف المديونات' },
-      { l: 'عملاء لسه فيها فرق', v: diffs.length.toLocaleString('en-US'), s: noDebts ? '—' : ('مجموع الفروق ' + money(r.totals.absDiff)) },
+      { l: 'عملاء لسه فيها فرق', v: diffs.length.toLocaleString('en-US'), s: noDebts ? 'محتاج ملف المديونات' : ('مجموع الفروق ' + money(diffs.reduce(function (a, x) { return a + Math.abs(x.diff); }, 0))) },
+      { l: 'فروق بسبب تاريخ', v: dateDiffs.length.toLocaleString('en-US'), s: dateDiffs.length ? ('مستندات بعد ' + (r.matched[0] && r.matched[0].refDay ? r.matched[0].refDay : 'آخر يوم') + ' · ' + money(dateDiffs.reduce(function (a, x) { return a + Math.abs(x.diff); }, 0))) : 'مفيش' },
       { l: 'أسماء مش موجودة', v: missing.length.toLocaleString('en-US'), s: noDebts ? '—' : 'في المديونات ومش في الباك' }
     ];
     var rows = diffs.slice().sort(function (a, b) { return Math.abs(b.diff) - Math.abs(a.diff); }).slice(0, 30).map(function (x) {
@@ -5308,6 +5311,9 @@
       ((r.ambiguous && r.ambiguous.length) ? ('<div class="hsx-card" style="padding:10px;margin:8px 0"><div style="font-weight:800;margin-bottom:6px">أسماء متكررة على أكواد مختلفة — مش بتتطابق تلقائي</div>' +
         r.ambiguous.slice(0, 10).map(function (x) { return '<div class="item-sub" style="white-space:normal">' + esc(x.name) + ' · ' + money(x.balance) + ' · أكواد: ' + esc((x.codes || []).join(' · ')) + '</div>'; }).join('') +
         '<div class="hint" style="white-space:normal;margin-top:6px">المطابقة بقت بالموبايل أولًا وبعدين بالاسم — والاسم اللي على أكواد كتير بيتعرض هنا بدل ما يتدمج في عميل واحد.</div></div>') : '') +
+      (dateDiffs.length ? ('<div class="hsx-card" style="padding:10px;margin:8px 0"><div style="font-weight:800;margin-bottom:6px">فروق بسبب تاريخ — مستندات بعد آخر يوم في النسخة</div>' +
+        dateDiffs.slice(0, 12).map(function (x) { return '<div class="item-sub" style="white-space:normal">' + esc(x.name) + ' · الفرق ' + money(x.diff) + ' · مستندات بعد ' + esc(String(x.refDay || '')) + '</div>'; }).join('') +
+        '<div class="hint" style="white-space:normal;margin-top:6px">دي مش عيوب حساب: الفاتورة أو الدفعة تاريخها بعد آخر يوم في الباك. ارفع نسخة أحدث لو عايز تطابق كامل.</div></div>') : '') +
       (missing.length ? ('<div class="hint" style="white-space:normal">أسماء في المديونات ومش في الباك: ' + missing.slice(0, 12).map(function (m) { return esc(m.name); }).join(' · ') + (missing.length > 12 ? ' …' : '') + '</div>') : '');
     current = 'audit';
     activate('view-audit-x', 'تدقيق الاكتمال', 'كام اتقر · كام اتطابق · كام لسه فيه فرق');
@@ -6625,7 +6631,22 @@
         var computed = Math.round((bakBal + (salesV - bak.sales) - (payV - bak.pay)) * 100) / 100;
         var diff = Math.round((r.balance - computed) * 100) / 100;
         tDiff += Math.abs(diff);
-        out.matched.push({ code: hit.code, name: hit.name, fileBalance: Math.round(r.balance * 100) / 100, open: bak.open, sales: Math.round(salesV * 100) / 100, pay: Math.round(payV * 100) / 100, computed: computed, diff: diff, src: s ? 'ملف المبيعات' : 'الباك' });
+        /* لو الفرق كله جاي من مستندات بعد آخر يوم في الباك (فاتورة/دفعة 27/12
+           مقابل نسخة آخرها 21/12) — بنسميه «فرق بسبب تاريخ» بدل ما يتحسب عيب حساب. */
+        var dateOnly = 0;
+        try {
+          var refDayV = refDay();
+          if (refDayV && Math.abs(diff) > 0.009) {
+            var mv = partyMoves('customer', hit.code);
+            (mv.rows || []).forEach(function (m) {
+              var md = String(m.date || '');
+              if (md && md > refDayV) dateOnly += (num(m.debit) || 0) - (num(m.credit) || 0);
+            });
+            dateOnly = Math.round(dateOnly * 100) / 100;
+          }
+        } catch (e) { dateOnly = 0; }
+        var byDate = Math.abs(diff) > 0.009 && Math.abs(Math.abs(dateOnly) - Math.abs(diff)) < 0.02;
+        out.matched.push({ code: hit.code, name: hit.name, fileBalance: Math.round(r.balance * 100) / 100, open: bak.open, sales: Math.round(salesV * 100) / 100, pay: Math.round(payV * 100) / 100, computed: computed, diff: diff, src: s ? 'ملف المبيعات' : 'الباك', dateDiff: byDate, afterRef: dateOnly, refDay: refDay() });
       });
     }
     out.totals = { sales: Math.round(tSales * 100) / 100, pay: Math.round(tPay * 100) / 100, debts: Math.round(tDebt * 100) / 100, absDiff: Math.round(tDiff * 100) / 100 };
