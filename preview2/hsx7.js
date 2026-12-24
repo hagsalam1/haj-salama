@@ -3552,15 +3552,17 @@
   /* خريطة المفتاح → الشاشة: مصدر واحد يضمن إن كل زرار يفتح شاشته هو. */
   var __VIEW_IDS = { home: 'view-home-x', match: 'view-match-x', stock: 'view-stock-x', inventory: 'view-stock-x', recon: 'view-recon-x', sheet: 'view-sheet-x', customers: 'view-customers-x', late: 'view-late-x', debts: 'view-debts-x', suppliers: 'view-suppliers', prices: 'view-prices-x', schema: 'view-schema-x', reps: 'view-reps-x', aging: 'view-aging-x', diag: 'view-diag-x', upload: 'view-upload-x', backup: 'view-backup-x', vault: 'view-vault-x', users: 'view-users-x', messages: 'view-messages-x', reports: 'view-reports-x', followup: 'view-followup-x', check: 'view-check-x', audit: 'view-audit-x', selfcheck: 'view-selfcheck-x', anomaly: 'view-anom-x' };
   /* تفعيل شاشة بمفتاحها مهما كانت الحالة اللي قبلها. */
-  function forceView(viewId, label) {
+  function forceView(viewId, label, sub2) {
     try {
       var el = document.getElementById(viewId);
       if (!el) return;
       Array.prototype.forEach.call(document.querySelectorAll('.view'), function (x) { if (x !== el) x.classList.remove('active'); });
       el.classList.add('active');
       try { root.__hsxActiveView = viewId; } catch (e) {}
-      var t = document.querySelector('.view-title, #viewTitle');
+      var t = $('pageTitle') || document.querySelector('.topbar h1');
+      var sub = $('pageSub') || document.querySelector('.topbar p');
       if (t && label) t.textContent = label;
+      if (sub && sub2) sub.textContent = sub2;
       window.scrollTo(0, 0);
     } catch (e) {}
   }
@@ -7531,6 +7533,18 @@
         if (Math.abs(was - now) > 0.5) { changed++; if (diffs.length < 200) diffs.push({ code: ck, name: c.name, card: was, ledger: now, diff: r2(now - was) }); }
         c.balance = now;
       });
+      /* مشتريات/مدفوع المورد من بيانات الموردين في الباك (لو موجودة) — بتتحفظ مع النسخة. */
+      var supExt = ((d.ext || {}).suppliers) || [];
+      if (supExt.length) {
+        var byCode = {};
+        supExt.forEach(function (z) { byCode[String(z.code == null ? '' : z.code).trim()] = z; });
+        (d.suppliers || []).forEach(function (x) {
+          var k2 = String(x.code == null ? '' : x.code).trim(), z = byCode[k2];
+          if (!z) return;
+          if (x.purchases == null) x.purchases = n(z.purchases);
+          if (x.paid == null) x.paid = n(z.paid);
+        });
+      }
       (d.suppliers || []).forEach(function (x) {
         var sk = String(x.code == null ? '' : x.code).trim();
         if (!(sk in sup)) return;
