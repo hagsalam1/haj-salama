@@ -619,7 +619,6 @@
         '<div class="chips" style="margin-bottom:0">' +
           '<button type="button" class="chip" data-ask="مين أكتر عميل مديون؟">العملاء المديونين</button>' +
           '<button type="button" class="chip" data-ask="علينا كام للموردين؟">الموردين</button>' +
-          '<button type="button" class="chip" data-ask="إيه الأصناف الناقصة؟">الناقص بالمخزن</button>' +
           (role !== 'rep' ? '<button type="button" class="chip" data-ask="مجمل الربح كام؟">مجمل الربح</button>' : '') +
         '</div>' +
         (state.askReply ? '<div class="assistant-reply">' + esc(state.askReply) + '</div>' : '') +
@@ -945,8 +944,7 @@
     var prof = null;
     try { prof = window.HSBI_NET_PROFIT.calc(); } catch (e) { prof = null; }
     var tabs = [
-      ['qty', 'أكثر مبيعًا (كمية)'], ['value', 'أكثر مبيعًا (قيمة)'], ['profit', 'أكثر ربحًا'],
-      ['loss', 'خاسر'], ['stale', 'الراكد'], ['zero', 'الناقص/المنتهي']
+      ['qty', 'أكثر مبيعًا (كمية)'], ['value', 'أكثر مبيعًا (قيمة)']
     ];
     function row(o, val, sub) {
       return '<div class="item-row"><div class="item-main"><div class="item-title">' + esc(o.code) + ' ' + esc(o.name) + '</div>' +
@@ -996,7 +994,8 @@
     var src = flt === 'missing' ? wh.missing : (flt === 'neg' ? wh.neg : (flt === 'stale' ? wh.stale : [].concat(wh.neg, wh.missing, wh.rest)));
     var rows = (src || []).filter(function (r) { return !q || qHit('items', q, r.code, [r.name, r.code]); });
 
-    if (flt === 'ana') {
+    if (flt === 'ana') { flt = 'all'; }   /* شاشة تحليل الأصناف اتشالت بطلب المستخدم */
+    if (false) {
       el.innerHTML = renderItemsAnalytics(s);
       Array.prototype.forEach.call(el.querySelectorAll('[data-if]'), function (b) { b.onclick = function () { state.invFilter = b.dataset.if; renderInventory(snap()); }; });
       Array.prototype.forEach.call(el.querySelectorAll('[data-ia]'), function (b) { b.onclick = function () { state.itemsMode = b.dataset.ia; renderInventory(snap()); }; });
@@ -1052,7 +1051,6 @@
         '<button type="button" class="chip' + (flt === 'missing' ? ' active' : '') + '" data-if="missing">الناقص</button>' +
         '<button type="button" class="chip' + (flt === 'neg' ? ' active' : '') + '" data-if="neg">سالب</button>' +
         '<button type="button" class="chip' + (flt === 'stale' ? ' active' : '') + '" data-if="stale">الراكد</button>' +
-        '<button type="button" class="chip' + (flt === 'ana' ? ' active' : '') + '" data-if="ana">تحليل الأصناف</button>' +
       '</div>' +
       (rows.length ? '<div class="list">' + rows.slice(0, 50).map(function (r) {
         var tag = r.qty < 0 ? '<span class="tag tag-bad">سالب</span>' : ((r.qty === 0 || (r.limit != null && r.qty < r.limit)) ? '<span class="tag tag-warn">ناقص</span>' : '<span class="tag tag-ok">متاح</span>');
