@@ -4855,11 +4855,24 @@
         '<button type="button" class="chip chip-quiet" id="hsxInvOvClose">إغلاق ✕</button>' +
       '</div>' + invoiceDocBig(v) + '</div>';
     document.body.appendChild(ov);
-    function close() { ov.remove(); document.removeEventListener('keydown', esc); }
-    function esc2(e) { if (e.key === 'Escape') close(); }
-    ov.querySelector('#hsxInvOvClose').onclick = close;
+    /* الرجوع: الإغلاق بيرجّع المستخدم لنفس الشاشة اللي فتح منها الفاتورة بنفس الفلتر،
+       وزرار رجوع المتصفح/الموبايل بيقفل النافذة بس — مش بيخرجه من المنصة. */
+    /* مفيش pushState من عندنا: openInvoice بيحط مستوى «invoice» في الهيستوري،
+       والإغلاق بيرجع خطوة واحدة فتشتغل شاشة المنصة اللي فتحنا منها (نفس الفلتر والتمرير). */
+    var pushed = !!(history.state && history.state.hsx);
+    function close(viaPop) {
+      if (!ov.parentNode) return;
+      ov.remove();
+      document.removeEventListener('keydown', esc2);
+      window.removeEventListener('popstate', popH);
+      if (!viaPop && pushed) { pushed = false; try { history.back(); } catch (e) { } }
+    }
+    function esc2(e) { if (e.key === 'Escape') close(false); }
+    function popH() { close(true); }
+    window.addEventListener('popstate', popH);
+    ov.querySelector('#hsxInvOvClose').onclick = function () { close(false); };
     ov.querySelector('#hsxInvOvPrint').onclick = function () { printVia('<style>' + BIGDOC_CSS + '</style>' + invoiceDocBig(v)); };
-    ov.onclick = function (e) { if (e.target === ov) close(); };
+    ov.onclick = function (e) { if (e.target === ov) close(false); };
     document.addEventListener('keydown', esc2);
   }
   /* ---------- كشف الحساب ---------- */
