@@ -585,7 +585,8 @@
     var v = list[0];
     root.__hsxLastInv = v;
     var lines = v.lines || [];
-    if (lines.length) { openInvoiceBig(v); return; }
+    /* المرتجع بيفتح في نفس نافذة الفاتورة بنفس الترتيب حتى لو سطوره مش متاحة. */
+    if (lines.length || docKind(v).isRet) { openInvoiceBig(v); return; }
     /* المرتجعات بتفتح بنفس الدرج والطباعة، بس بشارة نوع مختلفة وواضحة عشان
        ماتتلخبطش مع فاتورة عادية: بيع · شراء · مرتجع بيع · مرتجع شراء. */
     var __kind = String(v.kind || 'sale');
@@ -648,9 +649,10 @@
   /* ===== طباعة فاتورة واحدة بشكل مرتب (ترويسة + سطور + إجمالي) ===== */
   function printInvoice(v) {
     if (!v) return;
-    var isBuy = String(v.kind || '') === 'purchase';
+    var ki = docKind(v);
+    var isBuy = ki.isBuy;
     var lines = v.lines || [];
-    var title = (isBuy ? 'فاتورة توريد رقم ' : (v.kind === 'saleback' ? 'مرتجع بيع رقم ' : 'فاتورة بيع رقم ')) + String(v.number || '');
+    var title = ki.badge + ' رقم ' + String(v.number || '');
     /* الاسم من بطاقة العميل/المورد لو الفاتورة مش شايلة اسم —
        «الطرف: 1» رقم لوحده مش بيقول حاجة للمندوب ولا للعميل. */
     var partyName = String((isBuy ? v.supplier_name : v.customer_name) || '').trim();
@@ -679,9 +681,10 @@
   /* نفس مستند الفاتورة كنص HTML — بيستخدمه الاختبار لتوليد PDF، والطباعة نفسها */
   function invoiceDocHtml(v) {
     if (!v) return '';
-    var isBuy = String(v.kind || '') === 'purchase';
+    var ki = docKind(v);
+    var isBuy = ki.isBuy;
     var lines = v.lines || [];
-    var title = (isBuy ? 'فاتورة توريد رقم ' : (v.kind === 'saleback' ? 'مرتجع بيع رقم ' : 'فاتورة بيع رقم ')) + String(v.number || '');
+    var title = ki.badge + ' رقم ' + String(v.number || '');
     /* الاسم من بطاقة العميل/المورد لو الفاتورة مش شايلة اسم —
        «الطرف: 1» رقم لوحده مش بيقول حاجة للمندوب ولا للعميل. */
     var partyName = String((isBuy ? v.supplier_name : v.customer_name) || '').trim();
@@ -699,8 +702,9 @@
         '<td>' + (cnt == null ? '—' : money(cnt)) + '</td><td>' + (p == null ? '—' : money(p)) + '</td>' +
         '<td>' + (tot == null ? '—' : money(tot)) + '</td></tr>';
     }).join('');
-    var total = isBuy ? num(v.creditor != null ? v.creditor : v.total) : num(v.total);
-    var paid = isBuy ? num(v.debtor) : num(v.creditor);
+    var dm2 = docMoney(v);
+    var total = dm2.total;
+    var paid = dm2.paid;
     return '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>' + esc(title) + '</title><style>' +
       'body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;padding:22px;color:#111}' +
       '.h{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #111;padding-bottom:8px;margin-bottom:14px}' +
@@ -718,7 +722,7 @@
       '<div class="m">' + esc(normDate(v.date) || '') + '</div></div>' +
       '<div class="meta"><span><b>الطرف:</b> ' + esc(party || '—') + '</span>' +
       '<span><b>الكود:</b> ' + esc(String(isBuy ? (v.supplier_code || '—') : (v.customer_code || '—'))) + '</span>' +
-      '<span><b>النوع:</b> ' + esc(isBuy ? 'فاتورة شراء' : (v.kind === 'saleback' ? 'مرتجع بيع' : 'فاتورة بيع')) + '</span>' +
+      '<span><b>النوع:</b> ' + esc(ki.badge) + '</span>' +
       '<span><b>عدد السطور:</b> ' + lines.length + '</span>' +
       (repByNotes(v) ? '<span><b>المندوب:</b> ' + esc(repByNotes(v)) + '</span>' : '') + '</div>' +
       (rows ? '<table><thead><tr><th>#</th><th>الصنف</th><th>الكمية</th><th>الوحدة</th><th>عدد</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>' + rows + '</tbody></table>'
@@ -5141,7 +5145,7 @@
     '.bd-meta b{color:#16324f}' +
     '.bd-big3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 0 16px}' +
     '.bd-big4{grid-template-columns:repeat(5,1fr)}' +
-    '@media(max-width:640px){.bd-big4{grid-template-columns:repeat(2,1fr)}}' +
+    '@media(max-width:900px){.bd .bd-big3.bd-big4{grid-template-columns:repeat(2,1fr) !important}}' +
     '.bd-big3 div{border:2px solid #16324f;border-radius:10px;padding:10px 12px;text-align:center;background:#f6f9fd}' +
     '.bd-big3 span{display:block;font-size:14px;color:#475569;margin-bottom:4px}' +
     '.bd-big3 b{display:block;font-size:30px;line-height:1.15;color:#16324f}' +
@@ -5164,7 +5168,7 @@
     '.bd-foot{margin-top:14px;font-size:11.5px;color:#64748b;display:flex;justify-content:space-between;gap:10px}' +
     '.bd-empty{padding:20px;text-align:center;color:#64748b}' +
     '@media print{@page{size:A4;margin:12mm}.bd-tbl thead{display:table-header-group}.bd-tbl tr{break-inside:avoid;page-break-inside:avoid}.bd-big3 b{font-size:26px}}' +
-    '@media (max-width:900px){.bd-big4{grid-template-columns:repeat(2,1fr)}}' +
+
     '@media (max-width:640px){.bd-big3{grid-template-columns:1fr}.bd-big3 b{font-size:26px}.bd-tbl{font-size:13.5px}.bd-tbl thead th,.bd-tbl tbody td{padding:7px 5px}}';
 
   /* الشكل الجديد هو الافتراضي — والقديم يوصل له بضغطة، والاختيار محفوظ في المتصفح. */
@@ -5197,15 +5201,45 @@
     try { return (v != null && isFinite(v) && v > 0 && root.HSX_TFQ) ? root.HSX_TFQ.line(v) : ''; } catch (e) { return ''; }
   }
   /* ---------- الفاتورة في نافذة كبيرة ---------- */
+  /* نوع المستند مرة واحدة: بيع · شراء · مرتجع بيع · مرتجع شراء.
+     بيستخدمه العنوان والنوع في كل مسارات العرض والطباعة، عشان المرتجع مايتكتبش فاتورة. */
+  function docKind(v) {
+    var k = String((v && v.kind) || 'sale');
+    return {
+      kind: k,
+      isRet: (k === 'saleback' || k === 'purchaseback'),
+      isBuy: (k === 'purchase' || k === 'purchaseback'),
+      badge: ({ sale: 'فاتورة بيع', purchase: 'فاتورة شراء', saleback: 'مرتجع بيع', purchaseback: 'مرتجع شراء' })[k] || 'فاتورة'
+    };
+  }
+  /* أرقام المستند: في الفاتورة العادية عمود «الدائن» في الشراء هو القيمة و«المدين» هو المدفوع،
+     وفي البيع العكس. في المرتجع القيمة هي إجمالي المستند نفسه، والمرتجع بيتقفل بالكامل
+     (السداد = قيمته) إلا لو فيه عمود مدفوع بقيمة أكبر من صفر. */
+  function docMoney(v) {
+    var ki = docKind(v);
+    var t = num(v.total);
+    if (ki.isRet) {
+      var total = t != null ? t : (ki.isBuy ? num(v.creditor) : num(v.total));
+      var col = ki.isBuy ? num(v.debtor) : num(v.creditor);
+      var paid = (col != null && col > 0) ? col : total;
+      return { total: total, paid: paid };
+    }
+    return {
+      total: ki.isBuy ? num(v.creditor != null ? v.creditor : v.total) : num(v.total),
+      paid: ki.isBuy ? num(v.debtor) : num(v.creditor)
+    };
+  }
   function invoiceDocBig(v) {
-    var isBuy = String(v.kind || '') === 'purchase' || String(v.kind || '') === 'purchaseback';
-    var isRet = String(v.kind || '') === 'saleback' || String(v.kind || '') === 'purchaseback';
-    var badge = ({ sale: 'فاتورة بيع', purchase: 'فاتورة شراء', saleback: 'مرتجع بيع', purchaseback: 'مرتجع شراء' })[String(v.kind || 'sale')] || 'فاتورة';
+    var ki = docKind(v);
+    var isBuy = ki.isBuy;
+    var isRet = ki.isRet;
+    var badge = ki.badge;
     var party = String(v.customer_name || v.supplier_name || '').trim();
     if (!party) { var c = isBuy ? supplierRow(v.supplier_code) : customerRow(v.customer_code); party = c && String(c.name || '').trim() ? String(c.name).trim() : ''; }
     var lines = v.lines || [];
-    var total = isBuy ? num(v.creditor != null ? v.creditor : v.total) : num(v.total);
-    var paid = isBuy ? num(v.debtor) : num(v.creditor);
+    var dm = docMoney(v);
+    var total = dm.total;
+    var paid = dm.paid;
     var disc = num(v.discount);
     var rem = (total !== null && paid !== null) ? Math.round((total - paid) * 100) / 100 : null;
     var prior = priorBalance(v);
