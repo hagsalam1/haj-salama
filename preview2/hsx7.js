@@ -3757,14 +3757,9 @@
         { label: 'عملاء عليهم رصيد', value: String(rows.length), sub: noPay.length + ' منهم مادفعوش ولا قرش (' + money(Math.round(noPay.reduce(function (a, r) { return a + r.balance; }, 0) * 100) / 100) + ')' }
       ]) +
       '<div class="hint" style="white-space:normal;margin:4px 0">إجمالي المديونية هنا = مجموع أرصدة كل العملاء الموجبة، نفس رقم شاشة العملاء بالقرش' + (PERIOD.to ? (' — مفلتر حتى ' + esc(PERIOD.to)) : ' — كل الفترة، مفيش فلتر') + '.</div>' +
-      '<div class="hsx-card"><canvas id="hsxDebtChart" height="180"></canvas></div>' +
+      /* مفيش رسم بياني — أرقام وجداول بس. */
       (body ? '<div class="hsx-list">' + body + '</div>' : '<div class="empty">مفيش مديونيات.</div>');
     Array.prototype.forEach.call(v.querySelectorAll('[data-hsx-cust]'), function (b) { b.onclick = function () { openParty('customer', b.dataset.hsxCust); }; });
-    chartInto(v.querySelector('#hsxDebtChart'), {
-      type: 'bar',
-      data: { labels: rows.slice(0, 10).map(function (r) { return r.name.slice(0, 14); }), datasets: [{ label: 'الرصيد', data: rows.slice(0, 10).map(function (r) { return Math.round(r.balance * 100) / 100; }), backgroundColor: '#0ea5e9' }] },
-      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { color: '#94a3b8' } }, y: { ticks: { color: '#94a3b8' } } } }
-    });
     wirePeriod(v, renderDebts);
     wireToolbar(v, 'أكبر المديونيات', 'إجمالي ' + money(tot) + ' · ' + periodTitle());
     current = 'debts';
