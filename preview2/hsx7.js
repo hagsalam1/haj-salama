@@ -2477,6 +2477,10 @@
       (document.querySelector('main') || document.body).appendChild(el);
     }
     hideCustom('view-messages-x');
+    var __t = document.getElementById('pageTitle'), __s = document.getElementById('pageSub');
+    if (__t) __t.textContent = 'الرسائل';
+    if (__s) __s.textContent = 'ملاحظات ورسائل جوه المنصة';
+    current = 'messages';
     el.innerHTML = '<div class="sec-head"><h2>الرسائل والملاحظات (' + rows.length + (unread ? ' · غير مقروء ' + unread : '') + ')</h2>' +
       (unread ? '<button type="button" class="chip" id="hsxNotesRead">تعلّم الكل مقروء</button>' : '') + '</div>' +
       (rows.length ? '<div class="list">' + rows.map(function (n) {
@@ -2744,36 +2748,11 @@
     return true;
   }
 
-  function addMoreEntry() {
-    var g = $('moreGrid');
-    if (!g) return;
-    if (g.querySelector('[data-hsx-more]')) return;
-    var b = document.createElement('button');
-    b.type = 'button'; b.className = 'more-btn'; b.dataset.hsxMore = '1';
-    b.textContent = 'الموردين';
-    b.onclick = function () { var sh = $('moreSheet'), bd = $('moreBackdrop'); if (sh) sh.hidden = true; if (bd) bd.hidden = true; showSuppliers(); };
-    g.appendChild(b);
-    var b2 = document.createElement('button');
-    b2.type = 'button'; b2.className = 'more-btn'; b2.textContent = 'التشخيص';
-    b2.onclick = function () { var sh = $('moreSheet'), bd = $('moreBackdrop'); if (sh) sh.hidden = true; if (bd) bd.hidden = true; showDiag(); };
-    g.appendChild(b2);
-    [['أداء المندوبين', showReps], ['أعمار الديون', showAging], ['تشخيص النسخة', showSchema], ['رفع النسخة', showUpload], ['النسخ الاحتياطي', showBackup], ['الخزنة', showVault], ['المستخدمين', showUsers], ['الرسائل', showMessages], ['سجل الدخول', showLogin]].forEach(function (pair) {
-      var b3 = document.createElement('button');
-      b3.type = 'button'; b3.className = 'more-btn'; b3.textContent = pair[0];
-      if (pair[0] === 'المستخدمين') b3.setAttribute('data-hsx-test-users', '1');
-      b3.onclick = function () { var sh = $('moreSheet'), bd = $('moreBackdrop'); if (sh) sh.hidden = true; if (bd) bd.hidden = true; pair[1](); };
-      g.appendChild(b3);
-    });
-  }
-
-  function watchMore() {
-    var g = $('moreGrid');
-    if (!g) return;
-    try {
-      var mo = new MutationObserver(function () { addMoreEntry(); });
-      mo.observe(g, { childList: true });
-    } catch (e) {}
-  }
+  /* القائمة القديمة (addMoreEntry/watchMore) اتشالت: كانت بتضيف 12 زرار فوق
+     القائمة الجديدة، فبقى فيه أزرار مكررة وأزرار بهاندلر قديم بيفتح شاشة غلط.
+     المصدر الوحيد لـ«المزيد» بقى rebuildMoreGrid. */
+  function addMoreEntry() { return 0; }
+  function watchMore() { try { watchMoreGrid(); } catch (e) {} }
   function headerUploadButton() {
     if ($('hsxUpHeader')) return;
     var print = document.getElementById('btnPrint');
@@ -3588,6 +3567,9 @@
     if (key === 'backup') return showBackup();
     if (key === 'upload') return showUpload();
     if (key === 'audit') return showAudit();
+    if (key === 'diag') return showDiag();
+    if (key === 'schema') return showSchema();
+    if (key === 'profit') return renderProfitScreen();
     if (key === 'check') return showCheck();
     if (key === 'anomaly') return showAnomaly();
     if (key === 'selfcheck') { current = 'selfcheck'; return runSelfCheck(); }
@@ -3639,37 +3621,47 @@
       var g = document.getElementById('moreGrid');
       if (!g || g.__hsxExtraWatch) return;
       g.__hsxExtraWatch = true;
-      var mo = new MutationObserver(function () { appendExtraButtons(g); });
+      var mo = new MutationObserver(function () { rebuildMoreGrid(g); });
       mo.observe(g, { childList: true });
-      appendExtraButtons(g);
+      rebuildMoreGrid(g);
     } catch (e) {}
   }
-  function appendExtraButtons(g) {
+  /* «المزيد» من مكان واحد بس: بنبني القائمة كلها من EXTRA_VIEWS كل مرة.
+     قبل كده نسختين من القائمة كانت بتتبني فوق بعض: أزرار مكررة وأزرار
+     بتفتح شاشة تانية (هاندلر قديم ماسك شاشة غلط). */
+  function rebuildMoreGrid(g) {
     try {
-      if (!g) return;
-      /* بنضيف الناقص بس — من غير أي مسح، عشان ما نعملش حلقة مع MutationObserver.
-         ولو الشاشة ليها زرار أصلاً بنسيب زرار app.js (زرار واحد لكل شاشة). */
-      var have = {};
-      Array.prototype.forEach.call(g.children, function (b) { have[String(b.textContent || '').trim()] = 1; });
-      var added = 0;
+      if (!g) return 0;
+      var now = Date.now();
+      if (g.__hsxRebuilding && now - g.__hsxRebuilding < 120) return 0;
+      /* لو القائمة اللي في الصفحة هي قائمتنا بالظبط، مفيش داعي نعيد بناءها:
+         إعادة البناء أثناء دوسة المستخدم بتلغي الدوسة (كان بيحصل مع app.js). */
+      var ours = g.querySelectorAll('[data-hsx-extra]');
+      if (ours.length === EXTRA_VIEWS.length && g.children.length === EXTRA_VIEWS.length) return 0;
+      g.__hsxRebuilding = now;
+      /* بنمسح كل حاجة الأول: أي أزرار قديمة (من builders تانية) كانت بتفضل
+         بأزرارها المكررة وهاندلر شاشة غلط. */
+      try { g.innerHTML = ''; } catch (e) {}
+      var seen = {}, added = 0;
       EXTRA_VIEWS.forEach(function (v) {
         var label = String(v.label).trim();
-        if (have[label]) return;
-        var b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'mnav-btn';
-        b.dataset.hsxExtra = '1';
-        b.textContent = label;
-        b.onclick = function () {
+        if (!label || seen[label]) return;
+        seen[label] = 1;
+        var b2 = document.createElement('button');
+        b2.type = 'button';
+        b2.className = 'mnav-btn';
+        b2.dataset.hsxExtra = '1';
+        b2.dataset.hsxGo = v.key;
+        b2.textContent = label;
+        b2.onclick = function () {
           try {
             var sh = document.getElementById('moreSheet'), bd = document.getElementById('moreBackdrop');
             if (sh) sh.hidden = true;
             if (bd) bd.hidden = true;
-            focusGo(v.key);
-          } catch (e) { console.error('nav', v.key, e); }
+            focusGo(b2.dataset.hsxGo);
+          } catch (e) { console.error('nav', b2.dataset.hsxGo, e); }
         };
-        g.appendChild(b);
-        have[label] = 1;
+        g.appendChild(b2);
         added++;
       });
       return added;
@@ -3741,33 +3733,15 @@
       bot.appendChild(moreBtn);
     }
     try { syncFocusActive(); } catch (e) {}
-    /* قائمة «المزيد»: منع أي مدخل مش من الستة */
+    /* قائمة «المزيد»: مصدر واحد — إحنا اللي بنبنيها بالكامل. */
     var g = $('moreGrid');
-    if (g) {
-      Array.prototype.forEach.call(g.children, function (b) {
-        /* أزرارنا إحنا ممنوع تتخفي — كانت بتتمسح بالـloop ده فكان بيفضل زرار واحد. */
-        if (b.hasAttribute && b.hasAttribute('data-hsx-extra')) return;
-        var t = String(b.textContent || '');
-        if (/الموردين|قوائم|الأسعار/.test(t)) return;
-        b.style.display = 'none';
-      });
-      /* كل شاشة في المنصة لازم يكون ليها مدخل — الشاشات اللي ملهاش زرار كانت
-         موجودة ومخفية ومحدش يقدر يوصلها. */
-      if (!g.querySelector('[data-hsx-extra]')) {
-        EXTRA_VIEWS.forEach(function (v) {
-          var b = document.createElement('button');
-          b.type = 'button';
-          b.className = 'mnav-btn';
-          b.dataset.hsxExtra = '1';
-          b.textContent = v.label;
-          b.onclick = function () { try { focusGo(v.key); } catch (e) { console.error('nav', v.key, e); } };
-          g.appendChild(b);
-        });
-      }
-    }
+    if (g) rebuildMoreGrid(g);
   }
+
   var EXTRA_VIEWS = [
-    { key: 'match', label: 'رفع الملفات' },
+    { key: 'inventory', label: 'المخزون والأصناف' },
+    { key: 'profit', label: 'صافي الربح' },
+    { key: 'match', label: 'مطابقة الملفات' },
     { key: 'reps', label: 'المندوبين' },
     { key: 'late', label: 'المتأخرين' },
     { key: 'debts', label: 'أكبر المديونيات' },
@@ -3775,6 +3749,8 @@
     { key: 'check', label: 'فحص النسخة' },
     { key: 'anomaly', label: 'فحص البيانات' },
     { key: 'selfcheck', label: 'فحص الشاشات' },
+    { key: 'diag', label: 'التشخيص' },
+    { key: 'schema', label: 'تشخيص النسخة' },
     { key: 'backup', label: 'النسخ الاحتياطي' },
     { key: 'vault', label: 'الخزنة' },
     { key: 'users', label: 'المستخدمين' },
@@ -3916,6 +3892,74 @@
       };
     });
   }
+  /* ===== صافي الربح: مبيعات (رأس الفاتورة) − تكلفة (السطور × كتالوج الأصناف) − مصروفات ===== */
+  function profitNumbers() {
+    var d = D() || {};
+    var src = (d.sourceInvoices && d.sourceInvoices.length) ? d.sourceInvoices : invoices();
+    var items = d.items || [];
+    var byName = {}, byCode = {};
+    items.forEach(function (it) {
+      byName[String(it.name || '').trim()] = it;
+      if (it.code != null) byCode[String(it.code).trim()] = it;
+    });
+    var sales = 0, salesCount = 0;
+    var cost = 0, costLines = 0, noCostLines = 0, noCostValue = 0;
+    var unitDiff = 0, unitDiffValue = 0;
+    (src || []).forEach(function (doc) {
+      if (!doc || String(doc.kind || '') !== 'sale') return;
+      if (isOpeningRow(doc) || isCashRow(doc) || isReturnDoc(doc)) return;
+      sales += num(doc.total) || 0; salesCount++;
+      (doc.lines || []).forEach(function (l) {
+        var qty = num(l.qty) || 0, tot = num(l.total) || 0;
+        var it = byCode[String(l.item_code == null ? '' : l.item_code).trim()] || byName[String(l.item_name || '').trim()];
+        if (!it || !(num(it.cost) > 0)) { noCostLines++; noCostValue += tot; return; }
+        cost += qty * num(it.cost);
+        costLines++;
+        if (l.unit && it.unit && String(l.unit).trim() !== String(it.unit).trim()) { unitDiff++; unitDiffValue += tot; }
+      });
+    });
+    var exp = 0, expCount = 0;
+    (d.expenses || []).forEach(function (e) { var a = num(e.amount != null ? e.amount : e.total); if (a) { exp += a; expCount++; } });
+    var r2 = function (x) { return Math.round((Number(x) || 0) * 100) / 100; };
+    return {
+      sales: r2(sales), salesCount: salesCount, cost: r2(cost), costLines: costLines,
+      noCostLines: noCostLines, noCostValue: r2(noCostValue),
+      unitDiff: unitDiff, unitDiffValue: r2(unitDiffValue),
+      expenses: r2(exp), expensesCount: expCount,
+      gross: r2(sales - cost), net: r2(sales - cost - exp),
+      incomplete: (noCostLines + unitDiff) > 0
+    };
+  }
+  function renderProfitScreen() {
+    var v = ensureView('view-profit-x');
+    var p = profitNumbers();
+    var d = D() || {};
+    var hasData = !!(d && (d.invoices || []).length);
+    var tagIncomplete = p.incomplete
+      ? '<div class="hint" style="white-space:normal;margin:6px 0;color:#f0b429">التكلفة غير مكتملة: ' + p.unitDiff.toLocaleString('en-US') + ' سطر وحدته مختلفة عن وحدة بطاقة الصنف' +
+        (p.noCostLines ? (' · ' + p.noCostLines.toLocaleString('en-US') + ' سطر من غير تكلفة') : '') +
+        ' — إجمالي اللي مش داخل في التكلفة ' + money(p.unitDiffValue + p.noCostValue) + '. الربح تحت ناقص بقيمتهم.</div>'
+      : '';
+    v.innerHTML = toolbar('صافي الربح', 'المبيعات − تكلفة البضاعة − المصروفات') +
+      (hasData ? '' : '<div class="empty">ارفع نسخة البيانات الأول.</div>') +
+      kpiRow([
+        { label: 'المبيعات', value: money(p.sales), cls: 'kpi-v-big', sub: p.salesCount.toLocaleString('en-US') + ' فاتورة بيع (رأس الفاتورة)' },
+        { label: 'تكلفة البضاعة', value: money(p.cost), sub: p.costLines.toLocaleString('en-US') + ' سطر × تكلفة الصنف' },
+        { label: 'المصروفات', value: money(p.expenses), cls: 'c-warn', sub: p.expensesCount.toLocaleString('en-US') + ' سند' },
+        { label: 'صافي الربح', value: money(p.net), cls: 'kpi-v-big ' + (p.net >= 0 ? 'c-ok' : 'c-bad'), sub: 'مجمل ' + money(p.gross) + (p.incomplete ? ' · غير مكتمل' : '') }
+      ]) +
+      tagIncomplete +
+      '<div class="hsx-card" style="padding:10px;margin:8px 0">' +
+        '<div style="display:flex;flex-wrap:wrap;gap:8px">' +
+          '<span class="tag tag-info">مجمل الربح: ' + money(p.gross) + '</span>' +
+          '<span class="tag tag-mute">صافي الربح = ' + money(p.gross) + ' − ' + money(p.expenses) + ' = ' + money(p.net) + '</span>' +
+        '</div>' +
+        '<div class="hint" style="white-space:normal;margin-top:6px">المبيعات من رأس الفاتورة (زي الأرصدة)، والتكلفة من سطور الفواتير × تكلفة بطاقة الصنف، والمصروفات من سندات المصروفات في النسخة.</div>' +
+      '</div>';
+    current = 'profit';
+    activate('view-profit-x', 'صافي الربح', 'المبيعات − تكلفة البضاعة − المصروفات');
+    reapply();
+  }
   function renderStockFile() {
     var v = ensureView('view-stock-x');
     var all = stockRowsAll();
@@ -3971,7 +4015,19 @@
       '' +
       kpiRow([
         { label: 'أصناف في الجرد', value: String(all.length), cls: 'kpi-v-big' },
-        { label: 'قيمة المخزون', value: money(Math.round(totalVal * 100) / 100), sub: 'من عمود «اجمالي السعر» في الملف' },
+        { label: 'قيمة المخزون (الملف)', value: money(Math.round(totalVal * 100) / 100), sub: 'من عمود «اجمالي السعر» في الملف' },
+        { label: 'قيمة المخزون الحالية', value: (function () {
+          var d0 = D() || {}, items0 = d0.items || [], byCode0 = {}, byName0 = {};
+          items0.forEach(function (it) { if (it.code != null) byCode0[String(it.code).trim()] = it; byName0[String(it.name || '').trim()] = it; });
+          var tot0 = 0, used0 = 0;
+          all.forEach(function (r) {
+            var it = byCode0[String(r.code || '').trim()] || byName0[String(r.name || '').trim()];
+            var c = it ? num(it.cost) : null;
+            if (c == null || !(c > 0) || r.bal == null) return;
+            tot0 += r.bal * c; used0++;
+          });
+          return used0 ? money(Math.round(tot0 * 100) / 100) : 'غير متاح';
+        })(), sub: 'الباقي في الجرد × تكلفة بطاقة الصنف' },
         { label: 'أصناف رصيدها سالب', value: String(neg.length), cls: neg.length ? 'c-bad' : '' },
         { label: 'أصناف رصيدها صفر', value: String(zero.length) },
         { label: 'مطابقة وارد − صادر', value: mism.length ? ('فرق في ' + mism.length) : 'مطابق', cls: mism.length ? 'c-warn' : 'c-ok', sub: mism.length ? 'الباقي في الملف ≠ وارد − صادر' : 'الباقي = وارد − صادر لكل صنف' }
@@ -7084,5 +7140,5 @@
       setTimeout(function () { try { renderStockFile(); } catch (err) { } }, 60);
     }, true);
   } catch (e) { }
-  root.HSX = { _srcNorm: srcNormalize, _missing: srcMissingCols, _stockNormalize: stockNormalize, _stockRows: stockRowsAll, _salesItemLines: salesItemLines, _repFileAgg: repFileAgg, _plSrcInfo: function () { return __plSrc; }, _srcSet: function (id, rows, lines) { if (rows) __srcRows[id] = rows; if (lines) __srcLines[id] = lines; }, _srcGet: function () { return { rows: __srcRows, lines: __srcLines }; }, _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _stmtAsk: askStatement, _pack: packSources, _unpack: unpackSources, _compare: askCompare, _alerts: askAlerts, _ask: askData, _askPeriod: askPeriod, _findEntity: findEntity, _invMath: invMath, _stmtMath: stmtMath, _stockMath: stockMath, _sql: sqlQuery, _sqlInit: sqlInit, _pdf: pdfFromNode, _fuse: fuseSuggest, _readXlsx: readXlsxFast, match: renderMatch, _reconcile: reconcileNow, _srcIngest: srcIngest, _matchKey: matchKey, _srcState: srcState, _stRows: stRows, _stDoc: stDoc, _bigCss: function(){return BIGDOC_CSS;}, _stResolve: stResolve, _invoiceDocBig: invoiceDocBig, _openInvoiceBig: openInvoiceBig, _statement: renderStatement, _icons: { paint: paintIcons, ensure: ensureLucide }, _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { repId = id; renderReports(); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: renderReps, late: renderLate, debts: renderDebts, aging: showAging, customers: showCustomers, _focus: function () { applyFocus(); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice, check: showCheck, _checkCounts: checkCounts, _realInvoices: realInvoiceStats, _paySplit: paySplit, anomaly: showAnomaly, _anomalyScan: anomalyScan, _vdiff: vdiffCompare, selfcheck: runSelfCheck };
+  root.HSX = { _srcNorm: srcNormalize, _missing: srcMissingCols, _stockNormalize: stockNormalize, _stockRows: stockRowsAll, _salesItemLines: salesItemLines, _repFileAgg: repFileAgg, _plSrcInfo: function () { return __plSrc; }, _srcSet: function (id, rows, lines) { if (rows) __srcRows[id] = rows; if (lines) __srcLines[id] = lines; }, _srcGet: function () { return { rows: __srcRows, lines: __srcLines }; }, _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _stmtAsk: askStatement, _pack: packSources, _unpack: unpackSources, _compare: askCompare, _alerts: askAlerts, _ask: askData, _askPeriod: askPeriod, _findEntity: findEntity, _invMath: invMath, _stmtMath: stmtMath, _stockMath: stockMath, _sql: sqlQuery, _sqlInit: sqlInit, _pdf: pdfFromNode, _fuse: fuseSuggest, _readXlsx: readXlsxFast, match: renderMatch, _reconcile: reconcileNow, _srcIngest: srcIngest, _matchKey: matchKey, _srcState: srcState, _stRows: stRows, _stDoc: stDoc, _bigCss: function(){return BIGDOC_CSS;}, _stResolve: stResolve, _invoiceDocBig: invoiceDocBig, _openInvoiceBig: openInvoiceBig, _statement: renderStatement, _icons: { paint: paintIcons, ensure: ensureLucide }, _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { repId = id; renderReports(); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: renderReps, late: renderLate, debts: renderDebts, aging: showAging, customers: showCustomers, _focus: function () { applyFocus(); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice, check: showCheck, _checkCounts: checkCounts, _realInvoices: realInvoiceStats, _profit: profitNumbers, _paySplit: paySplit, anomaly: showAnomaly, _anomalyScan: anomalyScan, _vdiff: vdiffCompare, selfcheck: runSelfCheck };
 })(window);
