@@ -6861,6 +6861,88 @@
     });
   }
 
+  /* ===== مطابقة الملفات الخمسة مع الباك: نفس قواعد datacompy (مفتاح + tolerance) ===== */
+  function fileMatchSummary() {
+    var d = D() || {};
+    var inv = (d.sourceInvoices && d.sourceInvoices.length) ? d.sourceInvoices : (d.invoices || []);
+    function r2(x) { return Math.round(x * 100) / 100; }
+    function n(x) { var v = Number(x); return isFinite(v) ? v : 0; }
+    function cmpByKey(aMap, bMap, tol) {
+      var aK = Object.keys(aMap), bK = Object.keys(bMap);
+      var both = aK.filter(function (k) { return bMap[k] != null; });
+      var onlyA = aK.filter(function (k) { return bMap[k] == null; });
+      var onlyB = bK.filter(function (k) { return aMap[k] == null; });
+      var vd = 0, net = 0, sumA = 0, sumB = 0;
+      both.forEach(function (k) { var dv = aMap[k] - bMap[k]; sumA += aMap[k]; sumB += bMap[k]; if (Math.abs(dv) > tol) { vd++; net += dv; } });
+      onlyA.forEach(function (k) { sumA += aMap[k]; });
+      onlyB.forEach(function (k) { sumB += bMap[k]; });
+      return { both: both.length, onlyA: onlyA.length, onlyB: onlyB.length, vd: vd, net: r2(net), sumA: r2(sumA), sumB: r2(sumB), diff: r2(sumA - sumB) };
+    }
+    var out = [];
+    /* 1) مبيعات — المفتاح رقم الفاتورة */
+    var sRows = srcFileRows('sales') || [];
+    if (sRows.length) {
+      var a1 = {}, b1 = {};
+      inv.forEach(function (v) { if (String(v.kind) === 'sale' && v.number) a1[String(v.number).trim()] = (a1[String(v.number).trim()] || 0) + n(v.total); });
+      sRows.forEach(function (r) { var k = String(r.number || '').trim(); if (k) b1[k] = (b1[k] || 0) + n(r.total); });
+      var c1 = cmpByKey(a1, b1, 0.01);
+      out.push({ name: 'المبيعات', ok: Math.abs(c1.diff) < 0.01 && c1.onlyA === 0 && c1.onlyB === 0, c: c1,
+        why: 'الملف بيستبعد سطور «رصيد سابق» والمرتجعات والسداد النقدي', rows: sRows.length });
+    } else out.push({ name: 'المبيعات', missing: true });
+    /* 2) مشتريات — المفتاح رقم المستند */
+    var pRows = srcFileRows('purch') || [];
+    if (pRows.length) {
+      var a2 = {}, b2 = {};
+      inv.forEach(function (v) { if (String(v.kind) === 'purchase' && v.number) a2[String(v.number).trim()] = (a2[String(v.number).trim()] || 0) + n(v.total); });
+      pRows.forEach(function (r) { var k = String(r.number || '').trim(); if (k) b2[k] = (b2[k] || 0) + n(r.total); });
+      var c2 = cmpByKey(a2, b2, 0.01);
+      out.push({ name: 'المشتريات', ok: Math.abs(c2.diff) < 0.01 && c2.onlyA === 0 && c2.onlyB === 0, c: c2,
+        why: 'التقرير ممكن يكون بالأصناف مش بالفواتير، فالمفتاح مش واحد', rows: pRows.length });
+    } else out.push({ name: 'المشتريات', missing: true });
+    /* 3) مديونات — بالاسم (تقريب اسمي) */
+    var dB = srcFileRows('debts') || [];
+    if (dB.length) {
+      var rec = null; try { rec = reconcileNow(); } catch (e) { rec = null; }
+      var fTot = r2(dB.reduce(function (a, r) { return a + n(r.balance); }, 0));
+      var bTot = r2((d.customers || []).reduce(function (a, c) { return a + n(c.balance); }, 0));
+      out.push({ name: 'المديونات', ok: Math.abs(fTot - bTot) < 1, c: { sumA: bTot, sumB: fTot, diff: r2(bTot - fTot), both: (rec ? rec.matched.length : 0), onlyA: 0, onlyB: (rec ? rec.missing.length : 0), vd: (rec ? rec.matched.filter(function (x) { return Math.abs(x.diff) > 1; }).length : 0) },
+        why: 'المطابقة بالاسم مع تقريب — مش بالكود', rows: dB.length });
+    } else out.push({ name: 'المديونات', missing: true });
+    /* 4) دفعات — بالإجمالي والعدد */
+    var yRows = srcFileRows('pay') || [];
+    if (yRows.length) {
+      var fP = r2(yRows.reduce(function (a, r) { return a + n(r.amount); }, 0));
+      var bP = r2((d.payments || []).reduce(function (a, p) { return a + n(p.amount); }, 0));
+      out.push({ name: 'الدفعات', ok: Math.abs(fP - bP) < 1, c: { sumA: bP, sumB: fP, diff: r2(bP - fP), both: Math.min(yRows.length, (d.payments || []).length), onlyA: Math.max(0, (d.payments || []).length - yRows.length), onlyB: Math.max(0, yRows.length - (d.payments || []).length), vd: 0 },
+        why: 'الملف بيطلع سندات بعد تاريخ النسخة', rows: yRows.length });
+    } else out.push({ name: 'الدفعات', missing: true });
+    /* 5) مخزون — بالكود */
+    var st = stockRowsAll() || [];
+    if (st.length) {
+      var a5 = {}, b5 = {};
+      (d.items || []).forEach(function (it) { if (it.code != null) a5[String(it.code).trim()] = n(it.qty) * n(it.cost); });
+      st.forEach(function (r) { if (r.code) b5[String(r.code).trim()] = n(r.value); });
+      var c5 = cmpByKey(a5, b5, 0.01);
+      out.push({ name: 'المخزون', ok: Math.abs(c5.diff) < 0.01 && c5.onlyA === 0 && c5.onlyB === 0, c: c5,
+        why: 'أصناف جديدة في الملف أو فروق تكلفة', rows: st.length });
+    } else out.push({ name: 'المخزون', missing: true });
+    return out;
+  }
+  function fileMatchHtml() {
+    var rows = fileMatchSummary();
+    var html = rows.map(function (r) {
+      if (r.missing) return '<div class="hsx-card" style="padding:10px;margin-bottom:8px"><b>' + esc(r.name) + '</b> <span class="tag tag-mute">محتاج ترفع الملف</span></div>';
+      var c = r.c;
+      var head = r.ok ? '<span style="color:#16a34a;font-weight:800">مطابق ✓</span>' : '<span style="color:#b45309;font-weight:800">فرق ' + money(Math.abs(c.diff)) + ' على ' + (c.onlyA + c.onlyB + c.vd) + ' صف</span>';
+      return '<div class="hsx-card" style="padding:10px;margin-bottom:8px;border-inline-start:4px solid ' + (r.ok ? '#16a34a' : '#f59e0b') + '">' +
+        '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>' + esc(r.name) + '</b>' + head + '</div>' +
+        '<div class="item-sub" style="white-space:normal">الباك ' + money(c.sumA) + ' · الملف ' + money(c.sumB) + '</div>' +
+        '<div class="item-sub" style="white-space:normal">في الباك بس: ' + c.onlyA + ' · في الملف بس: ' + c.onlyB + ' · قيمة مختلفة: ' + c.vd + ' · صافي الفرق ' + money(c.diff) + '</div>' +
+        (r.ok ? '' : '<div class="item-sub" style="white-space:normal;color:#b45309">السبب: ' + esc(r.why) + '</div>') +
+        '</div>';
+    }).join('');
+    return '<div class="sec-head"><h2>مطابقة الملفات مع الباك</h2></div>' + html;
+  }
   function renderMatch() {
     var v = ensureView('view-match-x');
     var st = srcState();
@@ -6933,7 +7015,9 @@
         (r.unmatchedSalesNames && r.unmatchedSalesNames.length ? ('<div class="sec-head"><h2>أسماء في ملف المبيعات ومش في الباك</h2></div>' +
           '<div class="hint" style="white-space:normal">' + r.unmatchedSalesNames.slice(0, 40).map(function (x) { return esc(x.name) + ' (' + x.rows + ')'; }).join(' · ') + '</div>') : '');
     }
-    v.innerHTML = dayWarn + toolbar('مطابقة الملفات', 'الباك + المبيعات + الدفعات + المديونات — كل عميل مطابق/مختلف والفرق بالقرش') +
+    var fmHtml = '';
+    try { fmHtml = fileMatchHtml(); } catch (e) { fmHtml = ''; }
+    v.innerHTML = fmHtml + dayWarn + toolbar('مطابقة الملفات', 'الباك + المبيعات + الدفعات + المديونات — كل عميل مطابق/مختلف والفرق بالقرش') +
       '' +
       '<div class="chips" style="margin:10px 0">' +
         '<button type="button" class="chip" id="srcPack">احفظ نسخة من الأربعة ملفات</button>' +
