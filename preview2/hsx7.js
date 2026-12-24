@@ -3376,7 +3376,7 @@
     if (key === 'suppliers') return showSuppliers();
     if (key === 'prices') return showPrices();
     if (key === 'match') return renderMatch();
-    if (key === 'stock') return renderStockFile();
+    if (key === 'stock' || key === 'inventory') return renderStockFile();
     if (key === 'reps') return renderReps();
     if (key === 'late') return renderLate();
     if (key === 'debts') return renderDebts();
@@ -3567,7 +3567,6 @@
   }
   var EXTRA_VIEWS = [
     { key: 'match', label: 'رفع الملفات' },
-    { key: 'stock', label: 'المخزون (جرد الملف)' },
     { key: 'reps', label: 'المندوبين' },
     { key: 'late', label: 'المتأخرين' },
     { key: 'debts', label: 'أكبر المديونيات' },
@@ -3678,7 +3677,27 @@
     var n = Math.round(v * 1000) / 1000;
     return n.toLocaleString('en-US', { maximumFractionDigits: 3 });
   }
-  var stockQ = '', stockCat = 'all';
+  var stockQ = '', stockCat = 'all', stockFilter = 'all', stockMin = 5, stockStaleDays = 180;
+  /* آخر حركة لكل صنف (بيع أو شراء) — من سطور الباك، ولو مفيش من سطور ملف المبيعات. */
+  function stockLastMove() {
+    var map = {};
+    try {
+      var a = priceAudit();
+      ['sale', 'buy'].forEach(function (g) {
+        Object.keys(a[g].clean || {}).forEach(function (k) {
+          (a[g].clean[k] || []).forEach(function (x) { if (x.date && (!map[k] || x.date > map[k])) map[k] = x.date; });
+        });
+      });
+    } catch (e) { }
+    try {
+      srcFileLines('sales').forEach(function (r) {
+        var k = r.code && String(r.code);
+        if (!k || !r.date) return;
+        if (!map[k] || r.date > map[k]) map[k] = r.date;
+      });
+    } catch (e) { }
+    return map;
+  }
   function stockRowsAll() {
     var rows = srcFileRows('stock');
     if (!rows.length) return [];
@@ -3710,15 +3729,26 @@
     }
     var neg = all.filter(function (r) { return r.bal != null && r.bal < -0.0005; });
     var zero = all.filter(function (r) { return r.bal != null && Math.abs(r.bal) <= 0.0005; });
-    var mism = all.filter(function (r) { return r.diff != null && Math.abs(r.diff) > 0.0005; });
+    var mism = all.filter(function (r) { return r.diff != null && Math.abs(r.diff) > 0.01; });
     var noBal = all.filter(function (r) { return r.bal == null; });
     var totalVal = all.reduce(function (a, r) { return a + (r.value || 0); }, 0);
     var cats = {};
     all.forEach(function (r) { cats[r.cat] = (cats[r.cat] || 0) + 1; });
     var catList = Object.keys(cats).sort(function (a, b) { return cats[b] - cats[a]; });
     var q = arNorm(stockQ);
+    var lastMove = stockLastMove();
+    var today = PERIOD.to || refDay();
+    all.forEach(function (r) { r.last = (r.code && lastMove[String(r.code)]) || ''; r.stale = r.last ? (daysSince(r.last, today) >= stockStaleDays) : null; });
+    var fNeg = all.filter(function (r) { return r.bal != null && r.bal < -0.0005; }).length;
+    var fZero = all.filter(function (r) { return r.bal != null && Math.abs(r.bal) <= 0.0005; }).length;
+    var fShort = all.filter(function (r) { return r.bal != null && r.bal > -0.0005 && r.bal < stockMin; }).length;
+    var fStale = all.filter(function (r) { return r.stale === true; }).length;
     var shown = all.filter(function (r) {
       if (stockCat !== 'all' && r.cat !== stockCat) return false;
+      if (stockFilter === 'neg' && !(r.bal != null && r.bal < -0.0005)) return false;
+      if (stockFilter === 'zero' && !(r.bal != null && Math.abs(r.bal) <= 0.0005)) return false;
+      if (stockFilter === 'short' && !(r.bal != null && r.bal > -0.0005 && r.bal < stockMin)) return false;
+      if (stockFilter === 'stale' && r.stale !== true) return false;
       return !q || arNorm(r.name).indexOf(q) !== -1 || String(r.code).indexOf(String(stockQ).trim()) !== -1;
     });
     function rowHtml(r) {
@@ -3749,7 +3779,14 @@
       (noBal.length ? '<div class="hint" style="white-space:normal">' + noBal.length + ' صنف من غير عمود «الباقي» — محسوب من وارد − صادر.</div>' : '') +
       '<div class="search"><input type="search" id="stkQ" value="' + esc(stockQ) + '" placeholder="ابحث باسم الصنف أو الكود..."></div>' +
       '<div class="chips" style="margin:8px 0">' +
-        '<button type="button" class="chip' + (stockCat === 'all' ? ' active' : '') + '" data-stk-cat="all">الكل (' + all.length + ')</button>' +
+        '<button type="button" class="chip' + (stockFilter === 'all' ? ' active' : '') + '" data-stk-f="all">الكل (' + all.length + ')</button>' +
+        '<button type="button" class="chip' + (stockFilter === 'short' ? ' active' : '') + '" data-stk-f="short">ناقص (' + fShort + ')</button>' +
+        '<button type="button" class="chip' + (stockFilter === 'stale' ? ' active' : '') + '" data-stk-f="stale">راكد (' + fStale + ')</button>' +
+        '<button type="button" class="chip' + (stockFilter === 'neg' ? ' active' : '') + '" data-stk-f="neg">رصيد سالب (' + fNeg + ')</button>' +
+        '<button type="button" class="chip' + (stockFilter === 'zero' ? ' active' : '') + '" data-stk-f="zero">صفر (' + fZero + ')</button>' +
+      '</div>' +
+      '<div class="chips" style="margin:0 0 8px">' +
+        '<button type="button" class="chip' + (stockCat === 'all' ? ' active' : '') + '" data-stk-cat="all">كل التصنيفات (' + all.length + ')</button>' +
         catList.map(function (c) { return '<button type="button" class="chip' + (stockCat === c ? ' active' : '') + '" data-stk-cat="' + esc(c) + '">' + esc(c) + ' (' + cats[c] + ')</button>'; }).join('') +
       '</div>' +
       '<div class="hsx-tbl-wrap"><table class="hsx-tbl">' + head + '<tbody>' +
@@ -3763,6 +3800,9 @@
       negHtml;
     var qi = v.querySelector('#stkQ');
     if (qi) qi.oninput = deb(function () { stockQ = qi.value; renderStockFile(); var n2 = v.querySelector('#stkQ'); if (n2) { n2.focus(); n2.setSelectionRange(n2.value.length, n2.value.length); } }, 250);
+    Array.prototype.forEach.call(v.querySelectorAll('[data-stk-f]'), function (b) {
+      b.onclick = function () { stockFilter = b.getAttribute('data-stk-f'); renderStockFile(); };
+    });
     Array.prototype.forEach.call(v.querySelectorAll('[data-stk-cat]'), function (b) {
       b.onclick = function () { stockCat = b.getAttribute('data-stk-cat'); renderStockFile(); };
     });
@@ -5461,11 +5501,18 @@
         if (!isNaN(dt)) return dt.toISOString().slice(0, 10);
       }
     }
-    var s2 = t.replace(/\//g, '-').replace(/\./g, '-');
-    var m = s2.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    /* «8/5/2024 12:00:00 AM» — بنشيل الوقت الأول. */
+    var s2 = t.split(' ')[0].replace(/\//g, '-').replace(/\./g, '-');
+    var m = s2.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
     if (m) return m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2);
     var m2 = s2.match(/^(\d{1,2})-(\d{1,2})-(\d{4})$/);
-    if (m2) return m2[3] + '-' + ('0' + m2[2]).slice(-2) + '-' + ('0' + m2[1]).slice(-2);
+    if (m2) {
+      var a = Number(m2[1]), b = Number(m2[2]), y = m2[3];
+      /* ملفات حساباتي بتطلع شهر/يوم/سنة (8/5/2024 = 5 أغسطس). لو اليوم > 12 يبقى التاريخ يوم/شهر. */
+      var d0 = (a > 12) ? a : b, m0 = (a > 12) ? b : a;
+      if (d0 > 31 || m0 > 12) { d0 = b; m0 = a; }
+      return y + '-' + ('0' + m0).slice(-2) + '-' + ('0' + d0).slice(-2);
+    }
     return '';
   }
   /* جرد المخزون: تقرير «المخزون» من حساباتي — اسم الصنف · كود · تصنيف · وارد · صادر · الباقي · اجمالي السعر.
@@ -6513,5 +6560,15 @@
   /* استرجاع صفوف الملفات المحفوظة — بعد ما كل التعريفات تخلص.
      (كانت بتتنادى من init، وinit بتشتغل قبل تعريف اسم المخزن، فكانت بترجع فاضي.) */
   try { setTimeout(function () { try { srcHydrate(); } catch (e) { } }, 0); } catch (e) { }
-  root.HSX = { _missing: srcMissingCols, _stockNormalize: stockNormalize, _stockRows: stockRowsAll, _salesItemLines: salesItemLines, _repFileAgg: repFileAgg, _plSrcInfo: function () { return __plSrc; }, _srcSet: function (id, rows, lines) { if (rows) __srcRows[id] = rows; if (lines) __srcLines[id] = lines; }, _srcGet: function () { return { rows: __srcRows, lines: __srcLines }; }, _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _stmtAsk: askStatement, _pack: packSources, _unpack: unpackSources, _compare: askCompare, _alerts: askAlerts, _ask: askData, _askPeriod: askPeriod, _findEntity: findEntity, _invMath: invMath, _stmtMath: stmtMath, _stockMath: stockMath, _sql: sqlQuery, _sqlInit: sqlInit, _pdf: pdfFromNode, _fuse: fuseSuggest, _readXlsx: readXlsxFast, match: renderMatch, _reconcile: reconcileNow, _srcIngest: srcIngest, _matchKey: matchKey, _srcState: srcState, _stRows: stRows, _stDoc: stDoc, _bigCss: function(){return BIGDOC_CSS;}, _stResolve: stResolve, _invoiceDocBig: invoiceDocBig, _openInvoiceBig: openInvoiceBig, _statement: renderStatement, _icons: { paint: paintIcons, ensure: ensureLucide }, _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { repId = id; renderReports(); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: renderReps, late: renderLate, debts: renderDebts, aging: showAging, customers: showCustomers, _focus: function () { applyFocus(); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice, check: showCheck, _checkCounts: checkCounts, anomaly: showAnomaly, _anomalyScan: anomalyScan, _vdiff: vdiffCompare, selfcheck: runSelfCheck };
+  /* «المخازن والأصناف» بقى ليها شاشة واحدة بس: شاشة الجرد من الملف.
+     زرار app.js القديم (data-go="inventory") بنحوّله عليها — من غير مدخل زيادة. */
+  try {
+    document.addEventListener('click', function (e) {
+      var t = e.target;
+      var b = t && t.closest ? t.closest('[data-go="inventory"]') : null;
+      if (!b) return;
+      setTimeout(function () { try { renderStockFile(); } catch (err) { } }, 60);
+    }, true);
+  } catch (e) { }
+  root.HSX = { _srcNorm: srcNormalize, _missing: srcMissingCols, _stockNormalize: stockNormalize, _stockRows: stockRowsAll, _salesItemLines: salesItemLines, _repFileAgg: repFileAgg, _plSrcInfo: function () { return __plSrc; }, _srcSet: function (id, rows, lines) { if (rows) __srcRows[id] = rows; if (lines) __srcLines[id] = lines; }, _srcGet: function () { return { rows: __srcRows, lines: __srcLines }; }, _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _stmtAsk: askStatement, _pack: packSources, _unpack: unpackSources, _compare: askCompare, _alerts: askAlerts, _ask: askData, _askPeriod: askPeriod, _findEntity: findEntity, _invMath: invMath, _stmtMath: stmtMath, _stockMath: stockMath, _sql: sqlQuery, _sqlInit: sqlInit, _pdf: pdfFromNode, _fuse: fuseSuggest, _readXlsx: readXlsxFast, match: renderMatch, _reconcile: reconcileNow, _srcIngest: srcIngest, _matchKey: matchKey, _srcState: srcState, _stRows: stRows, _stDoc: stDoc, _bigCss: function(){return BIGDOC_CSS;}, _stResolve: stResolve, _invoiceDocBig: invoiceDocBig, _openInvoiceBig: openInvoiceBig, _statement: renderStatement, _icons: { paint: paintIcons, ensure: ensureLucide }, _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { repId = id; renderReports(); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: renderReps, late: renderLate, debts: renderDebts, aging: showAging, customers: showCustomers, _focus: function () { applyFocus(); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice, check: showCheck, _checkCounts: checkCounts, anomaly: showAnomaly, _anomalyScan: anomalyScan, _vdiff: vdiffCompare, selfcheck: runSelfCheck };
 })(window);
