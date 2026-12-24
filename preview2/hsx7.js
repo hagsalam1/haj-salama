@@ -106,7 +106,7 @@
       v.classList.toggle('active', on);
       v.style.display = on ? 'block' : '';
     });
-    try { root.__hsxActiveView = id; } catch (e) {}
+    try { root.__hsxActiveView = id; root.__hsxLastNav = Date.now(); } catch (e) {}
     var t = $('pageTitle') || document.querySelector('.topbar h1');
     var s = $('pageSub') || document.querySelector('.topbar p');
     if (t && arguments[1]) t.textContent = arguments[1];
@@ -3610,7 +3610,10 @@
             /* الشريط يفتح «العملاء» تلقائيًا مرة واحدة بس — لما التطبيق يكون لسه على
                شاشة الرفع/الدخول. قبل كده كان بيخطف أي شاشة مش من الستة (المندوبين،
                المتأخرين، المديونيات، الأعمار، التقارير، فحص النسخة…) بعد 600ms. */
-            if (!root.__hsxDefaultDone && dd && (dd.customers || []).length && !current) {
+            /* التحويل التلقائي لشاشة العملاء مايلغيش دوسة المستخدم: لو داس أي شاشة
+               في آخر 6 ثواني (زي اللي بيحصل بعد الرفع) بنسيبه في مكانه. */
+            var __since = Date.now() - (root.__hsxLastNav || 0);
+            if (!root.__hsxDefaultDone && dd && (dd.customers || []).length && !current && __since > 6000) {
               root.__hsxDefaultDone = 1; showCustomers();
             }
           } catch (e) {}
