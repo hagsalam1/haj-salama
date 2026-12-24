@@ -3447,6 +3447,7 @@
      باقي الشاشات بتفضل في الكود وبتتخفي من التنقل — مش بتتمسح. */
   var FOCUS_VIEWS = [
     { key: 'home', label: 'المدير الذكي' },
+    { key: 'stock', label: 'المخزون' },
     { key: 'customers', label: 'العملاء' },
     { key: 'suppliers', label: 'الموردين' },
     { key: 'prices', label: 'الأسعار' },
