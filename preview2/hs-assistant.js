@@ -685,12 +685,20 @@
           var LBL = { date: 'التاريخ', number: 'رقم الفاتورة', total: 'الإجمالي', amount: 'القيمة', balance: 'الرصيد', bal: 'الرصيد', name: 'الاسم', code: 'الكود', period: 'الفترة', value: 'القيمة', invoices: 'عدد الفواتير', type: 'النوع', debit: 'عليه', credit: 'دفع', rest: 'الباقي' };
           var ks = Object.keys(res.rows[0]).filter(function (k) { return !!LBL[k]; });
           if (ks.length < 2) throw new Error('skip');
+          var TYP = { invoice: 'فاتورة', sale: 'فاتورة بيع', purchase: 'فاتورة شراء', return: 'مرتجع', payment: 'دفعة', receipt: 'سداد' };
+          var cell = function (k, v) {
+            var t = String(v == null ? '' : v);
+            if (k === 'type') t = TYP[t] || t;
+            if (k === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(t)) t = t.slice(8, 10) + '/' + t.slice(5, 7) + '/' + t.slice(0, 4);
+            return '<td>' + esc(t) + '</td>';
+          };
           drows = '<table class="hsai-table"><thead><tr>' + ks.map(function (k) { return '<th>' + esc(LBL[k]) + '</th>'; }).join('') + '</tr></thead><tbody>' +
-            res.rows.slice(0, 25).map(function (r) { return '<tr>' + ks.map(function (k) { return '<td>' + esc(String(r[k] == null ? '' : r[k])) + '</td>'; }).join('') + '</tr>'; }).join('') +
+            res.rows.slice(0, 25).map(function (r) { return '<tr>' + ks.map(function (k) { return cell(k, r[k]); }).join('') + '</tr>'; }).join('') +
             '</tbody></table>';
         }
       } catch (e) { drows = ''; }
-      return '<div class="hsai-msg" style="white-space:pre-line">' + esc(res.text || '') + '</div>' + drows +
+      var body = esc(res.text || '').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      return '<div class="hsai-msg" style="white-space:pre-line">' + body + '</div>' + drows +
         (dsrc ? '<div class="hsai-src">المصدر: ' + dsrc + '</div>' : '') +
         '<div class="hsai-card-actions">' +
         '<button type="button" class="chip" data-hsai-datapdf="1">تصدير PDF</button>' +
