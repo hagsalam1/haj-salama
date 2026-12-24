@@ -576,7 +576,7 @@
       if (!root.HSX || typeof root.HSX._ask !== 'function') return Promise.resolve(null);
       return root.HSX._ask(q).then(function (r) {
         if (!r || !r.ok) return null;
-        return { ok: true, kind: 'data', text: r.answer, rows: r.rows || [], sources: r.sources || [], sql: r.sql || '' };
+        return { ok: true, kind: 'data', text: r.answer, rows: r.rows || [], sources: r.sources || [], sql: r.sql || '', statement: r.statement || null };
       }).catch(function () { return null; });
     } catch (e) { return Promise.resolve(null); }
   }
@@ -643,6 +643,28 @@
       (rows.length > 20 ? '<div class="hint">معروض أول 20 صف من ' + rows.length + ' — صدّر Excel أو PDF لعرض الكل.</div>' : '');
   }
 
+  function chatPdf() {
+    try {
+      var d = root.__hsaiLastPdf || null;
+      if (!d || !d.text) { try { root.alert('مفيش إجابة تتحول لـPDF — اسأل الأول.'); } catch (e) {} return; }
+      if (!root.HSX || typeof root.HSX._pdf !== 'function') { try { root.alert('محرك PDF مش متاح.'); } catch (e) {} return; }
+      var box = document.createElement('div');
+      box.setAttribute('dir', 'rtl');
+      box.style.cssText = 'background:#fff;color:#111;padding:28px;width:760px;font-family:Cairo,Tahoma,sans-serif;font-size:15px;line-height:1.9';
+      var day = '';
+      try { day = (root.HSX && root.HSX._day) ? String(root.HSX._day() || '') : ''; } catch (e) { day = ''; }
+      var h = '<div style="font-weight:800;font-size:20px;border-bottom:2px solid #111;padding-bottom:8px;margin-bottom:12px">الحاج سلامة — إجابة المدير الذكي</div>';
+      if (day) h += '<div style="font-size:13px;color:#444;margin-bottom:10px">البيانات بتاريخ ' + esc(day) + '</div>';
+      h += '<div style="white-space:pre-line">' + esc(d.text) + '</div>';
+      if (d.sources && d.sources.length) {
+        h += '<div style="margin-top:14px;font-size:12px;color:#444">المصدر:<br>' + d.sources.slice(0, 8).map(function (x) { return esc(String(x)); }).join('<br>') + '</div>';
+      }
+      box.innerHTML = h;
+      document.body.appendChild(box);
+      root.HSX._pdf(box, 'اجابة-المدير-الذكي.pdf').then(function () { try { box.remove(); } catch (e) {} }).catch(function () { try { box.remove(); } catch (e) {} });
+    } catch (e) { try { root.alert('تعذر إصدار PDF: ' + String(e && e.message || e)); } catch (e2) {} }
+  }
+
   function card(res) {
     if (!res.ok) {
       var cls = res.kind === 'blocked' || res.kind === 'denied' ? 'hsai-msg hsai-bad' : 'hsai-msg hsai-warn';
@@ -652,6 +674,25 @@
       return '<div class="' + cls + '">' + esc(res.text || 'مفيش نتيجة') +
         (res.warning ? '<div class="hsai-src">' + esc(res.warning) + '</div>' : '') +
         (cands ? '<div class="chips" style="margin-top:6px">' + cands + '</div>' : '') + '</div>';
+    }
+    if (res.kind === 'data' || res.kind === 'statement') {
+      try { root.__hsaiLastPdf = { text: res.text || '', sources: res.sources || [], rows: res.rows || [], statement: res.statement || null }; } catch (e) {}
+      var dsrc = (res.sources || []).slice(0, 8).map(function (x) { return esc(String(x)); }).join('<br>');
+      var drows = '';
+      try {
+        if (res.rows && res.rows.length) {
+          var ks = Object.keys(res.rows[0]).slice(0, 6);
+          drows = '<table class="hsai-table"><thead><tr>' + ks.map(function (k) { return '<th>' + esc(k) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+            res.rows.slice(0, 25).map(function (r) { return '<tr>' + ks.map(function (k) { return '<td>' + esc(String(r[k] == null ? '' : r[k])) + '</td>'; }).join('') + '</tr>'; }).join('') +
+            '</tbody></table>';
+        }
+      } catch (e) { drows = ''; }
+      return '<div class="hsai-msg" style="white-space:pre-line">' + esc(res.text || '') + '</div>' + drows +
+        (dsrc ? '<div class="hsai-src">المصدر: ' + dsrc + '</div>' : '') +
+        '<div class="hsai-card-actions">' +
+        '<button type="button" class="chip" data-hsai-datapdf="1">تصدير PDF</button>' +
+        (res.statement ? '<button type="button" class="chip" data-hsai-openstmt="1">افتح الكشف كامل</button>' : '') +
+        '</div>';
     }
     if (res.kind === 'help' || res.kind === 'ai_text') {
       return '<div class="hsai-msg" style="white-space:pre-line">' + esc(res.text) + '</div>';
@@ -934,6 +975,14 @@
       if (pick) {
         var tl = t.getAttribute('data-hsai-tool') || 'getCustomerStatement';
         sendHome((tl === 'getSupplierStatement' ? 'كشف مورد ' : 'كشف حساب ') + pick);
+        return;
+      }
+      if (t.getAttribute('data-hsai-datapdf')) { chatPdf(); return; }
+      if (t.getAttribute('data-hsai-openstmt')) {
+        try {
+          var st = (root.__hsaiLastPdf && root.__hsaiLastPdf.statement) || null;
+          if (st && root.HSX && root.HSX._statement) { root.HSX._statement(st.kind, st.code, st.name); return; }
+        } catch (e) {}
         return;
       }
       var exp = t.getAttribute('data-hsai-export');
