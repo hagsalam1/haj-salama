@@ -1194,9 +1194,9 @@
             '<td class="pl-name">' + esc(r.name) + '</td>' +
             '<td class="pl-unit">' + esc(r.unit || 'غير مسجل') + '</td>' +
             '<td class="pl-price">' + (r.unitPrice != null ? plMoney(r.unitPrice) : '<span class="pl-none">مفيش شراء مسجل</span>') + '</td>' +
-            '<td class="pl-unit">' + (r.buyDate ? esc(r.buyDate) : '—') + '</td>' +
-            '<td class="pl-unit">' + (r.buyNumber ? esc(r.buyNumber) : '—') + '</td>' +
-            '<td class="pl-unit">' + (r.buySupplier ? esc(r.buySupplier) : '—') + '</td>' +
+            '<td class="pl-unit">' + (r.buyDate ? esc(r.buyDate) : '<span class="pl-none">مفيش شراء</span>') + '</td>' +
+            '<td class="pl-unit">' + (r.buyNumber ? esc(r.buyNumber) : '<span class="pl-none">مفيش فاتورة</span>') + '</td>' +
+            '<td class="pl-unit">' + (r.buySupplier ? esc(r.buySupplier) : '<span class="pl-none">بدون بائع</span>') + '</td>' +
             '</tr>';
         } else {
           body += '<tr>' +
@@ -1204,10 +1204,10 @@
             '<td class="pl-unit">' + esc(r.unit || 'غير مسجل') + '</td>' +
             '<td class="pl-price">' + (r.sold ? plMoney(r.saleMax) : plNoSale()) + '</td>' +
             '<td class="pl-price">' + (r.sold ? plMoney(r.saleLast) : plNoSale()) + '</td>' +
-            '<td class="pl-unit">' + (r.saleDate ? esc(r.saleDate) : '—') + '</td>' +
+            '<td class="pl-unit">' + (r.saleDate ? esc(r.saleDate) : '<span class="pl-none">مفيش بيع</span>') + '</td>' +
             '<td class="pl-unit">' + (r.sold ? String(r.saleCount) : '0') + '</td>' +
-            '<td class="pl-gap">' + (r.saleGap != null && r.saleGap > 0 ? plMoney(r.saleGap) : (r.sold ? '0' : '—')) + '</td>' +
-            (showCarton ? '<td class="pl-price">' + (r.cartonPrice != null ? plMoney(r.cartonPrice) : '—') + '</td>' : '') +
+            '<td class="pl-gap">' + (r.saleGap != null && r.saleGap > 0 ? plMoney(r.saleGap) : (r.sold ? '0' : '<span class="pl-none">مفيش بيع</span>')) + '</td>' +
+            (showCarton ? '<td class="pl-price">' + (r.cartonPrice != null ? plMoney(r.cartonPrice) : '<span class="pl-none">مفيش سعر كرتونة</span>') + '</td>' : '') +
             '</tr>';
         }
       });
@@ -3950,13 +3950,13 @@
         (p.noCostLines ? (' · ' + p.noCostLines.toLocaleString('en-US') + ' سطر من غير تكلفة') : '') +
         ' — إجمالي اللي مش داخل في التكلفة ' + money(p.unitDiffValue + p.noCostValue) + '. الربح تحت ناقص بقيمتهم.</div>'
       : '';
-    v.innerHTML = toolbar('صافي الربح', 'المبيعات − تكلفة البضاعة − المصروفات') +
+    v.innerHTML = toolbar(p.incomplete ? 'صافي الربح (تقديري)' : 'صافي الربح', 'المبيعات − تكلفة البضاعة − المصروفات') +
       (hasData ? '' : '<div class="empty">ارفع نسخة البيانات الأول.</div>') +
       kpiRow([
         { label: 'المبيعات', value: money(p.sales), cls: 'kpi-v-big', sub: p.salesCount.toLocaleString('en-US') + ' فاتورة بيع (رأس الفاتورة)' },
         { label: 'تكلفة البضاعة', value: money(p.cost), sub: p.costLines.toLocaleString('en-US') + ' سطر × تكلفة الصنف' },
         { label: 'المصروفات', value: money(p.expenses), cls: 'c-warn', sub: p.expensesCount.toLocaleString('en-US') + ' سند' },
-        { label: 'صافي الربح', value: money(p.net), cls: 'kpi-v-big ' + (p.net >= 0 ? 'c-ok' : 'c-bad'), sub: 'مجمل ' + money(p.gross) + (p.incomplete ? ' · غير مكتمل' : '') }
+        { label: p.incomplete ? 'صافي الربح (تقديري)' : 'صافي الربح', value: money(p.net), cls: 'kpi-v-big ' + (p.incomplete ? 'c-warn' : (p.net >= 0 ? 'c-ok' : 'c-bad')), sub: 'مجمل ' + money(p.gross) + (p.incomplete ? ' · التكلفة غير مكتملة — الرقم تقديري' : '') }
       ]) +
       tagIncomplete +
       '<div class="hsx-card" style="padding:10px;margin:8px 0">' +
@@ -5322,8 +5322,21 @@
       ? '<div class="hsx-warn" style="padding:10px;border-radius:10px;background:var(--bad-bg,#fee2e2);color:var(--bad,#991b1b);font-weight:800">النسخة ناقصة: ' + bad.map(function (r) { return r.name; }).join(' · ') + ' — الجداول دي فاضية وفيه مشكلة في القراءة.</div>'
       : '<div style="padding:10px;border-radius:10px;background:var(--ok-bg,#dcfce7);color:var(--ok,#166534);font-weight:800">النسخة سليمة — كل الجداول الأساسية فيها صفوف.</div>';
     var v = ensureView('view-check-x');
+    var pf = null;
+    try { pf = profitNumbers(); } catch (e) { pf = null; }
+    var costBlock = pf ? ('<div class="hsx-card" style="padding:12px;margin-bottom:10px">' +
+        '<div style="font-weight:800;margin-bottom:6px">السطور اللي بلا تكلفة</div>' +
+        '<div style="display:flex;flex-wrap:wrap;gap:8px">' +
+          '<span class="tag tag-warn">' + (pf.unitDiff + pf.noCostLines).toLocaleString('en-US') + ' سطر</span>' +
+          '<span class="tag tag-mute">قيمتهم ' + money(pf.unitDiffValue + pf.noCostValue) + '</span>' +
+          '<span class="tag tag-mute">وحدة مختلفة: ' + pf.unitDiff.toLocaleString('en-US') + ' سطر</span>' +
+          '<span class="tag tag-mute">من غير صنف/تكلفة: ' + pf.noCostLines.toLocaleString('en-US') + ' سطر</span>' +
+        '</div>' +
+        '<div class="hint" style="white-space:normal;margin-top:6px">السطور دي مش داخلة في تكلفة الربح — الربح يطلع أعلى من الحقيقة بقيمتهم. التحويل محتاج عدد الوحدات في الكرتونة من الباك الأصلي.</div>' +
+      '</div>') : '';
     v.innerHTML = toolbar('فحص النسخة', 'أي مسار اشتغل · عدد صفوف كل جدول · تحذير لأي جدول فاضي') +
       '<div class="chips" style="margin-bottom:8px"><button type="button" class="chip" id="goAudit">تدقيق الاكتمال</button></div>' +
+      costBlock +
       '<div class="hsx-card" style="padding:12px;margin-bottom:10px">' +
         '<div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:8px">' +
           '<span class="tag tag-info">الملف: ' + esc(path.name) + '</span>' +
