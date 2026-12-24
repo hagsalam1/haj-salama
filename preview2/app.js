@@ -80,6 +80,11 @@
   /* كاش لقطة واحدة لكل نسخة بيانات: البحث كان بيعيد حساب كل الشاشات مع كل حرف. */
   var __snapCache = { key: null, val: null };
   var __profitCache = null;
+  /* إبطال الكاش بعد أي تصحيح على البيانات (طبقة الحساب) — عشان الإجماليات تتحدث. */
+  window.HSX_SNAP_RESET = function () {
+    try { __snapCache.key = null; __snapCache.val = null; __profitCache = null; } catch (e) {}
+    try { var D0 = getData(); if (D0) D0.__snapKey = null; } catch (e) {}
+  };
   function snapKey(D) {
     if (!D) return 'none';
     if (D.__snapKey) return D.__snapKey;
@@ -851,7 +856,7 @@
           : (x.balance < -0.01 ? '<span class="tag tag-info">دفعة مقدمة</span>' : '<span class="tag tag-ok">مدفوع</span>'));
         return '<button type="button" class="item-row" data-sup-code="' + esc(x.code) + '" data-sup-name="' + esc(x.name) + '">' +
           '<div class="item-main"><div class="item-title">' + esc(x.name) + ' ' + tag + '</div>' +
-          '<div class="item-sub">كود ' + esc(x.code || '—') + ' · مشتريات ' + money(x.purchases) + ' · مدفوع ' + money(x.paid) + '</div></div>' +
+          '<div class="item-sub">كود ' + esc(x.code || '—') + ' · مشتريات ' + money(supFlow(x.code, 'purchases', x.purchases)) + ' · مدفوع ' + money(supFlow(x.code, 'paid', x.paid)) + '</div></div>' +
           '<div class="item-val ' + (x.balance > 0.01 ? 'c-bad' : 'c-ok') + '">' + num(x.balance) + '<small>الرصيد</small></div>' +
         '</button>';
       }).join('') + '</div>' : '<div class="empty">' + (s.has ? 'لا يوجد موردون مطابقون.' : 'لا توجد بيانات موردين محمّلة بعد.') + '</div>');
@@ -929,6 +934,20 @@
     };
   }
 
+  /* مشتريات/مدفوع المورد من الباك (ext.suppliers) لو مش موجودة على البطاقة. */
+  var __supFlowMap = null;
+  function supFlow(code, field, fallback) {
+    if (fallback != null) return fallback;
+    try {
+      if (!__supFlowMap) {
+        __supFlowMap = {};
+        var d = (window.HSBI_GET_DATA && window.HSBI_GET_DATA()) || {};
+        ((d.ext || {}).suppliers || []).forEach(function (z) { __supFlowMap[String(z.code).trim()] = z; });
+      }
+      var z = __supFlowMap[String(code == null ? '' : code).trim()];
+      return z ? z[field] : null;
+    } catch (e) { return null; }
+  }
   /* 5. المخازن */
   /* ===== تحليل الأصناف: أكثر مبيعًا/ربحًا · الخاسر · الراكد · الناقص ===== */
   function renderItemsAnalytics(s) {
