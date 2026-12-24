@@ -5094,6 +5094,7 @@
      نفس الشكل في الشاشة والطباعة: لوجو + اسم الشركة + تليفون، عنوان، ثلاثة أرقام
      كبيرة، جدول مريح، والباقي مكتوب بالحروف. صفر مصطلحات محاسبية. */
   var BIGDOC_CSS = '.bd{font-family:Cairo,"Segoe UI",Tahoma,Arial,sans-serif;color:#111;background:#fff;direction:rtl}' +
+    '.bd-words{margin:6px 0 12px;font-size:12.5px;color:#334155}' +
     '.bd-note{margin:10px 0 12px;padding:8px 12px;background:#fff8e1;border:1px solid #f0d58c;border-radius:8px;font-size:13px;color:#7c2d12}' +
     '.bd *{box-sizing:border-box}' +
     '.bd-head{display:flex;justify-content:space-between;align-items:center;gap:14px;border-bottom:3px solid #16324f;padding-bottom:10px;margin-bottom:14px}' +
@@ -5208,8 +5209,8 @@
         '<div class="due"><span>' + (isBuy ? 'الباقي للمورد' : 'باقي') + '</span><b>' + money(dueAll < 0 ? 0 : dueAll) + '</b></div>' +
       '</div>' +
       (overAll > 0 ? ('<div class="hint" style="margin:-6px 0 12px;font-size:13px;color:#15803d">دفع زيادة ' + money(overAll) + '</div>') : '') +
-      '<div class="bd-rest"><div class="lbl">' + (isBuy ? 'الباقي للمورد' : 'باقي') + '</div><div class="val">' + money(dueAll < 0 ? 0 : dueAll) + ' جنيه</div>' +
-        (dueAll < 0 ? ('<div class="wr">دفع زيادة ' + money(-dueAll) + '</div>') : (wordsLine(dueAll) ? '<div class="wr">' + wordsLine(dueAll) + '</div>' : '')) + '</div>' +
+      /* المبلغ كتابة تحت الأرقام الخمسة بس — الرقم نفسه مكتوب فوق، فمفيش تكرار. */
+      (dueAll > 0 && wordsLine(dueAll) ? ('<div class="bd-words">' + wordsLine(dueAll) + '</div>') : '') +
       '<div class="bd-foot"><span>' + esc(companyName()) + '</span><span>طُبعت من منصة الحاج سلامة · ' + esc(new Date().toLocaleDateString('ar-EG')) + '</span></div>' +
       '</div>';
   }
