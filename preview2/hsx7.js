@@ -2954,6 +2954,14 @@
   function init() {
     if (root.HSX_TFQ) root.HSX_TFQ.load();
     /* كل خطوة معزولة: لو واحدة فشلت (ودي كانت بتوقف التنقل كله) الباقي بيكمل. */
+    /* مسار مباشر لكل شاشة: #upload · #reps · #prices · #customers … عشان أي حد (أو اختبار) يفتحها بلينك. */
+    (function () {
+      try {
+        var h = String(location.hash || '').replace(/^#\/?/, '').trim();
+        if (!h) return;
+        setTimeout(function () { try { focusGo(h); } catch (e) { try { go(h); } catch (e2) {} } }, 300);
+      } catch (e) {}
+    })();
     [ensureInputLabels, themeInit, periodLoad, installThemeBtn, installActions, ensurePapa, installEnvBadge, pullShared, installErrorLog, ensureBack, watchMore, headerUploadButton, installDrill].forEach(function (fn) {
       try { fn(); } catch (e) { try { logStep('init: ' + ((fn && fn.name) || 'step') + ' فشل — ' + (e && e.message || e), false); } catch (x) {} }
     });
