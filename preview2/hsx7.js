@@ -583,6 +583,7 @@
     var v = list[0];
     root.__hsxLastInv = v;
     var lines = v.lines || [];
+    if (lines.length) { openInvoiceBig(v); return; }
     /* المرتجعات بتفتح بنفس الدرج والطباعة، بس بشارة نوع مختلفة وواضحة عشان
        ماتتلخبطش مع فاتورة عادية: بيع · شراء · مرتجع بيع · مرتجع شراء. */
     var __kind = String(v.kind || 'sale');
@@ -4461,6 +4462,7 @@
     try { window.open(url, '_blank'); } catch (e) { location.href = url; }
   }
   function renderReports() {
+    if (repId === 'cust-st' || repId === 'sup-st') { renderStatement(repId === 'sup-st' ? 'sup' : 'cust'); return; }
     var v = ensureView('view-reports-x');
     var chips = REPORTS.map(function (r) {
       return '<button type="button" class="chip' + (repId === r.id ? ' active' : '') + '" data-rep="' + r.id + '">' + esc(r.name) + '</button>';
@@ -4738,5 +4740,261 @@
     });
   }
 
-  root.HSX = { _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _icons: { paint: paintIcons, ensure: ensureLucide }, _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { repId = id; renderReports(); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: renderReps, late: renderLate, debts: renderDebts, aging: showAging, customers: showCustomers, _focus: function () { applyFocus(); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice, check: showCheck, _checkCounts: checkCounts, anomaly: showAnomaly, _anomalyScan: anomalyScan, _vdiff: vdiffCompare, selfcheck: runSelfCheck };
+
+  /* ===================== مستندات كبيرة: كشف حساب + فاتورة =====================
+     نفس الشكل في الشاشة والطباعة: لوجو + اسم الشركة + تليفون، عنوان، ثلاثة أرقام
+     كبيرة، جدول مريح، والباقي مكتوب بالحروف. صفر مصطلحات محاسبية. */
+  var BIGDOC_CSS = '.bd{font-family:Cairo,"Segoe UI",Tahoma,Arial,sans-serif;color:#111;background:#fff;direction:rtl}' +
+    '.bd *{box-sizing:border-box}' +
+    '.bd-head{display:flex;justify-content:space-between;align-items:center;gap:14px;border-bottom:3px solid #16324f;padding-bottom:10px;margin-bottom:14px}' +
+    '.bd-brand{display:flex;align-items:center;gap:10px}' +
+    '.bd-brand img{width:64px;height:auto;display:block}' +
+    '.bd-brand b{display:block;font-size:19px;line-height:1.2;color:#16324f}' +
+    '.bd-brand span{display:block;font-size:12.5px;color:#475569}' +
+    '.bd-title{text-align:left}.bd-title h2{margin:0;font-size:20px;color:#16324f}.bd-title span{display:block;font-size:12.5px;color:#475569}' +
+    '.bd-meta{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:14px;margin-bottom:14px}' +
+    '.bd-meta b{color:#16324f}' +
+    '.bd-big3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 0 16px}' +
+    '.bd-big3 div{border:2px solid #16324f;border-radius:10px;padding:10px 12px;text-align:center;background:#f6f9fd}' +
+    '.bd-big3 span{display:block;font-size:14px;color:#475569;margin-bottom:4px}' +
+    '.bd-big3 b{display:block;font-size:30px;line-height:1.15;color:#16324f}' +
+    '.bd-big3 .due b{color:#b91c1c}.bd-big3 .pay b{color:#15803d}' +
+    '.bd-tbl{width:100%;border-collapse:collapse;font-size:14.5px}' +
+    '.bd-tbl thead th{background:#16324f;color:#fff;padding:9px 8px;text-align:right;font-size:14px;font-weight:800}' +
+    '.bd-tbl tbody td{padding:9px 8px;border-bottom:1px solid #dbe3ee;text-align:right}' +
+    '.bd-tbl tbody tr:nth-child(even) td{background:#f6f9fd}' +
+    '.bd-tbl td.n{font-weight:700;white-space:nowrap}' +
+    '.bd-tbl tfoot td{padding:10px 8px;border-top:3px solid #16324f;font-weight:800;font-size:15px;background:#eef4fb}' +
+    '.bd-rest{margin-top:16px;border:2px dashed #16324f;border-radius:10px;padding:12px 14px;background:#f6f9fd}' +
+    '.bd-rest .lbl{font-size:14px;color:#475569}' +
+    '.bd-rest .val{font-size:26px;font-weight:800;color:#b91c1c}' +
+    '.bd-rest .wr{font-size:14px;color:#16324f;margin-top:6px;font-weight:700}' +
+    '.bd-foot{margin-top:14px;font-size:11.5px;color:#64748b;display:flex;justify-content:space-between;gap:10px}' +
+    '.bd-empty{padding:20px;text-align:center;color:#64748b}' +
+    '@media print{@page{size:A4;margin:12mm}.bd-tbl thead{display:table-header-group}.bd-tbl tr{break-inside:avoid;page-break-inside:avoid}.bd-big3 b{font-size:26px}}' +
+    '@media (max-width:640px){.bd-big3{grid-template-columns:1fr}.bd-big3 b{font-size:26px}.bd-tbl{font-size:13.5px}.bd-tbl thead th,.bd-tbl tbody td{padding:7px 5px}}';
+
+  function bigDocCss() {
+    if (document.getElementById('hsxBigDocCss')) return;
+    var st = document.createElement('style'); st.id = 'hsxBigDocCss'; st.textContent = BIGDOC_CSS;
+    document.head.appendChild(st);
+  }
+  function docPhone() {
+    try {
+      var d = D() || {}, c = (d.meta && d.meta.company) || d.company || (d.ext && d.ext.company) || null;
+      if (typeof c === 'string') return '';
+      return String((c && (c.phone || c.mobile || c.tel)) || '').trim();
+    } catch (e) { return ''; }
+  }
+  function bigDocHead(title, sub) {
+    var ph = docPhone();
+    return '<div class="bd-head">' +
+      '<div class="bd-brand"><img src="' + logoUrl() + '" alt=""><div><b>' + esc(companyName()) + '</b>' +
+        (ph ? '<span>تليفون: ' + esc(ph) + '</span>' : '') + '</div></div>' +
+      '<div class="bd-title"><h2>' + esc(title) + '</h2><span>' + esc(sub || '') + '</span></div>' +
+      '</div>';
+  }
+  function wordsLine(v) {
+    /* التفقيط بيرجّع HTML جاهز (بخط صغير) — بيتحط زي ما هو، وبس للقيم الموجبة. */
+    try { return (v != null && isFinite(v) && v > 0 && root.HSX_TFQ) ? root.HSX_TFQ.line(v) : ''; } catch (e) { return ''; }
+  }
+  /* ---------- الفاتورة في نافذة كبيرة ---------- */
+  function invoiceDocBig(v) {
+    var isBuy = String(v.kind || '') === 'purchase' || String(v.kind || '') === 'purchaseback';
+    var isRet = String(v.kind || '') === 'saleback' || String(v.kind || '') === 'purchaseback';
+    var badge = ({ sale: 'فاتورة بيع', purchase: 'فاتورة شراء', saleback: 'مرتجع بيع', purchaseback: 'مرتجع شراء' })[String(v.kind || 'sale')] || 'فاتورة';
+    var party = String(v.customer_name || v.supplier_name || '').trim();
+    if (!party) { var c = isBuy ? supplierRow(v.supplier_code) : customerRow(v.customer_code); party = c && String(c.name || '').trim() ? String(c.name).trim() : ''; }
+    var lines = v.lines || [];
+    var total = isBuy ? num(v.creditor != null ? v.creditor : v.total) : num(v.total);
+    var paid = isBuy ? num(v.debtor) : num(v.creditor);
+    var disc = num(v.discount);
+    var rem = (total !== null && paid !== null) ? Math.round((total - paid) * 100) / 100 : null;
+    var body = lines.map(function (l, i) {
+      var q = num(l.qty), pr = num(l.price), qb = num(l.qty_base);
+      var cnt = (qb !== null && q !== null && q > 0 && qb > q) ? (Math.round((qb / q) * 1000) / 1000) : null;
+      var tot = num(l.total); if (tot === null && q !== null && pr !== null) tot = Math.round(q * pr * 100) / 100;
+      return '<tr><td class="n">' + (i + 1) + '</td><td>' + esc(l.item_name || l.item_code || '') + '</td>' +
+        '<td>' + esc(l.unit || '—') + '</td>' +
+        '<td class="n">' + (q == null ? '—' : money(q)) + '</td>' +
+        '<td class="n">' + (pr == null ? '—' : money(pr)) + '</td>' +
+        '<td class="n">' + (tot == null ? '—' : money(tot)) + '</td></tr>';
+    }).join('');
+    return '<div class="bd">' +
+      bigDocHead(badge + ' رقم ' + String(v.number || ''), (isoToDmy(normDate(v.date)) || normDate(v.date) || '')) +
+      '<div class="bd-meta">' +
+        '<span><b>' + (isBuy ? 'المورد:' : 'العميل:') + '</b> ' + esc(party || '—') + '</span>' +
+        '<span><b>الكود:</b> ' + esc(String(isBuy ? (v.supplier_code || '—') : (v.customer_code || '—'))) + '</span>' +
+        (repByNotes(v) ? '<span><b>المندوب:</b> ' + esc(repByNotes(v)) + '</span>' : '') +
+        '<span><b>التاريخ:</b> ' + esc(isoToDmy(normDate(v.date)) || '—') + '</span>' +
+        '<span><b>عدد الأصناف:</b> ' + lines.length + '</span>' +
+      '</div>' +
+      '<div class="bd-big3">' +
+        '<div><span>إجمالي الفاتورة</span><b>' + money(total) + '</b></div>' +
+        '<div class="pay"><span>المدفوع</span><b>' + money(paid) + '</b></div>' +
+        '<div class="due"><span>' + (rem != null && rem < 0 ? 'مدفوع زيادة' : 'الباقي') + '</span><b>' + money(rem) + '</b></div>' +
+      '</div>' +
+      '<table class="bd-tbl"><thead><tr><th>#</th><th>الصنف</th><th>الوحدة</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>' +
+        (body || '<tr><td colspan="6" class="bd-empty">سطور الأصناف غير متاحة في هذه النسخة.</td></tr>') +
+      '</tbody></table>' +
+      (disc ? ('<div class="bd-meta" style="margin-top:10px"><span><b>الخصم:</b> ' + money(disc) + '</span></div>') : '') +
+      '<div class="bd-rest"><div class="lbl">' + (rem != null && rem < 0 ? 'مدفوع زيادة' : 'الباقي') + '</div><div class="val">' + money(rem) + ' جنيه</div>' +
+        (wordsLine(rem) ? '<div class="wr">' + wordsLine(rem) + '</div>' : '') + '</div>' +
+      '<div class="bd-foot"><span>' + esc(companyName()) + '</span><span>طُبعت من منصة الحاج سلامة · ' + esc(new Date().toLocaleDateString('ar-EG')) + '</span></div>' +
+      '</div>';
+  }
+  function openInvoiceBig(v) {
+    bigDocCss();
+    var old = document.getElementById('hsxInvOv'); if (old) old.remove();
+    var ov = document.createElement('div');
+    ov.id = 'hsxInvOv';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(2,6,23,.78);overflow:auto;display:flex;align-items:flex-start;justify-content:center;padding:0';
+    ov.innerHTML = '<div style="background:#fff;width:100%;max-width:1000px;min-height:100%;margin:0 auto;padding:14px 16px 28px">' +
+      '<div style="display:flex;gap:8px;justify-content:space-between;align-items:center;margin-bottom:10px;position:sticky;top:0;background:#fff;padding:6px 0;z-index:2;border-bottom:1px solid #e2e8f0">' +
+        '<button type="button" class="chip" id="hsxInvOvPrint">طباعة / PDF</button>' +
+        '<button type="button" class="chip chip-quiet" id="hsxInvOvClose">إغلاق ✕</button>' +
+      '</div>' + invoiceDocBig(v) + '</div>';
+    document.body.appendChild(ov);
+    function close() { ov.remove(); document.removeEventListener('keydown', esc); }
+    function esc2(e) { if (e.key === 'Escape') close(); }
+    ov.querySelector('#hsxInvOvClose').onclick = close;
+    ov.querySelector('#hsxInvOvPrint').onclick = function () { printVia('<style>' + BIGDOC_CSS + '</style>' + invoiceDocBig(v)); };
+    ov.onclick = function (e) { if (e.target === ov) close(); };
+    document.addEventListener('keydown', esc2);
+  }
+  /* ---------- كشف الحساب ---------- */
+  var stKind = 'cust', stPick = '', stFrom = '', stTo = '';
+  function stResolve(kind, q) {
+    q = String(q || '').trim(); if (!q) return null;
+    if (kind === 'sup') {
+      var allS = supplierRows();
+      return allS.filter(function (x) { return normCode(x.code) === normCode(q); })[0] ||
+             allS.filter(function (x) { return matchQ(q, [x.name, x.code]); })[0] || null;
+    }
+    var allC = (D() || {}).customers || [];
+    return allC.filter(function (c) { return normCode(c.code) === normCode(q); })[0] ||
+           allC.filter(function (c) { return matchQ(q, [c.name, c.code]); })[0] || null;
+  }
+  function stRows(kind, code, from, to) {
+    var isSup = kind === 'sup';
+    var mv = partyMoves(isSup ? 'supplier' : 'customer', code);
+    var out = [], open = 0;
+    (mv.rows || []).forEach(function (m) {
+      var d = String(m.date || '');
+      var debit = 0, credit = 0, lbl = '';
+      if (m.type === 'invoice') { debit = Math.max(0, m.amount || 0); credit = Math.max(0, m.paid || 0); lbl = (isSup ? 'فاتورة شراء' : 'فاتورة بيع') + (m.number ? (' رقم ' + m.number) : ''); }
+      else if (m.type === 'return') { credit = Math.abs(m.amount || 0); lbl = isSup ? 'مرتجع شراء' : 'مرتجع بيع'; }
+      else if (m.type === 'payment') { credit = Math.max(0, m.paid || 0); lbl = isSup ? 'دفعة مدفوعة' : 'دفعة'; }
+      else if (m.type === 'opening') { if ((m.amount || 0) >= 0) debit = m.amount || 0; else credit = Math.abs(m.amount || 0); lbl = 'رصيد أول المدة'; }
+      else return;
+      var inR = (!from || !d || d >= from) && (!to || !d || d <= to);
+      if (!inR) { open = Math.round((open + debit - credit) * 100) / 100; return; }
+      out.push({ date: d, label: lbl, debit: debit, credit: credit });
+    });
+    /* المتبقي لازم يطابق شاشة العملاء/الموردين بالقرش. لو مجموع الحركات
+       اللي بنعرضها مايوصّلش لنفس الرصيد (رصيد افتتاحي أو سطور مش مفصّلة)،
+       الفرق بيتحط في «رصيد سابق» بدل ما الرقم يختلف بين شاشتين. */
+    var target = null;
+    try {
+      if (isSup) {
+        var sp = supplierRow(code);
+        target = (to && balancesAsOf(to) && balancesAsOf(to).sup[normCode(code)]) ? Math.round((balancesAsOf(to).sup[normCode(code)].bal) * 100) / 100 : (sp ? num(sp.balance) : null);
+      } else {
+        target = custBalAsOf({ code: code }, to || '');
+      }
+    } catch (e) { target = null; }
+    var raw = Math.round((open + out.reduce(function (t, r) { return t + r.debit - r.credit; }, 0)) * 100) / 100;
+    if (target != null && isFinite(target)) open = Math.round((open + (target - raw)) * 100) / 100;
+    var run = open, sD = 0, sC = 0;
+    out.forEach(function (r) {
+      sD = Math.round((sD + r.debit) * 100) / 100;
+      sC = Math.round((sC + r.credit) * 100) / 100;
+      run = Math.round((run + r.debit - r.credit) * 100) / 100;
+      r.bal = run;
+    });
+    return { rows: out, open: open, debit: sD, credit: sC, rest: run };
+  }
+  function stDoc(kind, party, code, data, from, to) {
+    var isSup = kind === 'sup';
+    var per = (!from && !to) ? 'كل الفترة' : ('من ' + (isoToDmy(from) || 'أول الحركة') + ' إلى ' + (isoToDmy(to) || 'آخر الحركة'));
+    var body = data.rows.map(function (r) {
+      return '<tr><td class="n">' + esc(isoToDmy(r.date) || '—') + '</td><td>' + esc(r.label) + '</td>' +
+        '<td class="n">' + (r.debit ? money(r.debit) : '—') + '</td>' +
+        '<td class="n">' + (r.credit ? money(r.credit) : '—') + '</td>' +
+        '<td class="n">' + money(r.bal) + '</td></tr>';
+    }).join('');
+    if (data.open) {
+      body = '<tr><td class="n">—</td><td>' + (from ? 'رصيد قبل الفترة' : 'رصيد سابق') + '</td><td class="n">—</td><td class="n">—</td><td class="n">' + money(data.open) + '</td></tr>' + body;
+    }
+    return '<div class="bd">' +
+      bigDocHead(isSup ? 'كشف حساب مورد' : 'كشف حساب عميل', per) +
+      '<div class="bd-meta">' +
+        '<span><b>' + (isSup ? 'المورد:' : 'العميل:') + '</b> ' + esc(party || '—') + '</span>' +
+        '<span><b>الكود:</b> ' + esc(code || '—') + '</span>' +
+        '<span><b>الفترة:</b> ' + esc(per) + '</span>' +
+        '<span><b>عدد الحركات:</b> ' + data.rows.length + '</span>' +
+      '</div>' +
+      '<div class="bd-big3">' +
+        '<div class="due"><span>' + (isSup ? 'له' : 'عليه') + '</span><b>' + money(data.debit) + '</b></div>' +
+        '<div class="pay"><span>' + (isSup ? 'دفعنا' : 'دفع') + '</span><b>' + money(data.credit) + '</b></div>' +
+        '<div><span>' + (data.rest < 0 ? (isSup ? 'لنا عنده' : 'له علينا') : 'المتبقي') + '</span><b>' + money(data.rest) + '</b></div>' +
+      '</div>' +
+      '<table class="bd-tbl"><thead><tr><th>التاريخ</th><th>البيان</th><th>' + (isSup ? 'له' : 'عليه') + '</th><th>' + (isSup ? 'دفعنا' : 'دفع') + '</th><th>الرصيد</th></tr></thead>' +
+      '<tbody>' + (body || '<tr><td colspan="5" class="bd-empty">مفيش حركات في الفترة المختارة.</td></tr>') + '</tbody>' +
+      '<tfoot><tr><td colspan="2">الإجمالي</td><td class="n">' + money(data.debit) + '</td><td class="n">' + money(data.credit) + '</td><td class="n">' + money(data.rest) + '</td></tr></tfoot></table>' +
+      '<div class="bd-rest"><div class="lbl">الباقي</div><div class="val">' + money(data.rest) + ' جنيه</div>' +
+        (wordsLine(data.rest) ? '<div class="wr">' + wordsLine(data.rest) + '</div>' : '') + '</div>' +
+      '<div class="bd-foot"><span>' + esc(companyName()) + '</span><span>طُبع من منصة الحاج سلامة · ' + esc(new Date().toLocaleDateString('ar-EG')) + '</span></div>' +
+      '</div>';
+  }
+  function renderStatement(kind) {
+    bigDocCss();
+    var v = ensureView('view-reports-x');
+    stKind = kind === 'sup' ? 'sup' : 'cust';
+    var isSup = stKind === 'sup';
+    var party = stResolve(stKind, stPick);
+    var data = party ? stRows(stKind, party.code, stFrom, stTo) : null;
+    var list = isSup ? supplierRows() : ((D() || {}).customers || []);
+    var opts = list.slice(0, 600).map(function (x) {
+      return '<option value="' + esc(String(x.name || '')) + '">' + esc(String(x.code == null ? '' : x.code)) + '</option>';
+    }).join('');
+    v.innerHTML = toolbar(isSup ? 'كشف حساب مورد' : 'كشف حساب عميل', 'اختار الشخص والفترة — الكشف جاهز للطباعة') +
+      '<div class="segmented" style="margin-bottom:10px">' +
+        '<button type="button" class="seg-btn' + (!isSup ? ' active' : '') + '" data-st-kind="cust">عميل</button>' +
+        '<button type="button" class="seg-btn' + (isSup ? ' active' : '') + '" data-st-kind="sup">مورد</button>' +
+      '</div>' +
+      '<div class="hsx-repfilter" style="display:flex;flex-wrap:wrap;gap:8px;align-items:end">' +
+        '<label style="flex:1 1 220px">' + (isSup ? 'المورد' : 'العميل') + ' <input type="search" id="stPick" list="stList" value="' + esc(stPick) + '" placeholder="اكتب الاسم أو الكود"></label>' +
+        '<label>من <input type="text" inputmode="numeric" dir="ltr" id="stFrom" value="' + esc(isoToDmy(stFrom)) + '" placeholder="يوم/شهر/سنة"></label>' +
+        '<label>إلى <input type="text" inputmode="numeric" dir="ltr" id="stTo" value="' + esc(isoToDmy(stTo)) + '" placeholder="يوم/شهر/سنة"></label>' +
+        '<button type="button" class="chip" id="stGo">اعرض</button>' +
+        '<button type="button" class="chip chip-quiet" id="stClear">كل الفترة</button>' +
+      '</div>' +
+      '<datalist id="stList">' + opts + '</datalist>' +
+      '<div class="chips" style="margin:10px 0">' +
+        '<button type="button" class="chip" id="stPrint"' + (data ? '' : ' disabled') + '>' + ico('printer') + 'طباعة / PDF</button>' +
+        '<span class="tag tag-mute" style="align-self:center">' + (data ? (data.rows.length + ' حركة') : 'اختار الشخص') + '</span>' +
+      '</div>' +
+      (data ? stDoc(stKind, String(party.name || ''), String(party.code == null ? '' : party.code), data, stFrom, stTo)
+            : '<div class="empty">' + (stPick ? 'مفيش ' + (isSup ? 'مورد' : 'عميل') + ' مطابق لـ«' + esc(stPick) + '».' : 'اكتب اسم ' + (isSup ? 'المورد' : 'العميل') + ' أو كوده فوق، والكشف هيظهر هنا.') + '</div>');
+    Array.prototype.forEach.call(v.querySelectorAll('[data-st-kind]'), function (b) {
+      b.onclick = function () { stKind = b.dataset.stKind === 'sup' ? 'sup' : 'cust'; stPick = ''; renderStatement(stKind); };
+    });
+    var go = function () {
+      var p = v.querySelector('#stPick'); stPick = p ? p.value : '';
+      var f = v.querySelector('#stFrom'), t = v.querySelector('#stTo');
+      stFrom = f ? (dmyToIso(f.value) || '') : ''; stTo = t ? (dmyToIso(t.value) || '') : '';
+      renderStatement(stKind);
+    };
+    var gb = v.querySelector('#stGo'); if (gb) gb.onclick = go;
+    var pb = v.querySelector('#stPick'); if (pb) { pb.onchange = go; pb.onkeydown = function (e) { if (e.key === 'Enter') go(); }; }
+    var cl = v.querySelector('#stClear'); if (cl) cl.onclick = function () { stFrom = ''; stTo = ''; renderStatement(stKind); };
+    var pr = v.querySelector('#stPrint');
+    if (pr && data) pr.onclick = function () { printVia('<style>' + BIGDOC_CSS + '</style>' + stDoc(stKind, String(party.name || ''), String(party.code == null ? '' : party.code), data, stFrom, stTo)); };
+    current = 'reports';
+    activate('view-reports-x', isSup ? 'كشف حساب مورد' : 'كشف حساب عميل', 'عليه · دفع · المتبقي — بالعربي وبالحروف');
+    reapply();
+  }
+
+  root.HSX = { _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _stRows: stRows, _stDoc: stDoc, _bigCss: function(){return BIGDOC_CSS;}, _stResolve: stResolve, _invoiceDocBig: invoiceDocBig, _openInvoiceBig: openInvoiceBig, _statement: renderStatement, _icons: { paint: paintIcons, ensure: ensureLucide }, _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { repId = id; renderReports(); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: renderReps, late: renderLate, debts: renderDebts, aging: showAging, customers: showCustomers, _focus: function () { applyFocus(); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice, check: showCheck, _checkCounts: checkCounts, anomaly: showAnomaly, _anomalyScan: anomalyScan, _vdiff: vdiffCompare, selfcheck: runSelfCheck };
 })(window);
