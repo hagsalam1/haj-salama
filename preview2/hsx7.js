@@ -990,7 +990,32 @@
   /* صفوف القائمة: سعر الوحدة = متوسط سعر البيع من السطور السليمة، وإلا سعر البطاقة.
      سعر الكرتونة = سعر الوحدة × عدد الوحدات في الكرتونة. أي رقم ناقص «—». */
   var plExcluded = 0;
-  var plMode = 'sale';   /* sale = قائمة أسعار البيع · buy = قائمة أسعار الشراء (من التكلفة) */
+  var plMode = 'sale';   /* sale = أعلى سعر بيع من فواتير البيع · buy = سعر آخر فاتورة شراء */
+  /* إحصاء البيع للصنف: أعلى سعر · آخر سعر وتاريخه · عدد المرات — جوه الوحدة الأساسية
+     (أكتر وحدة اتباع بيها الصنف) عشان سعر الكرتونة مايتخلطش بسعر القطعة. */
+  function saleStatFor(k, a) {
+    a = a || priceAudit();
+    var arr = (a.sale.clean[k] || []).slice();
+    if (!arr.length) return null;
+    var byUnit = {};
+    arr.forEach(function (x) { var u = x.unit || ''; (byUnit[u] || (byUnit[u] = [])).push(x); });
+    var bestU = '', bestN = -1;
+    Object.keys(byUnit).forEach(function (u) { if (byUnit[u].length > bestN) { bestN = byUnit[u].length; bestU = u; } });
+    var list = byUnit[bestU] || [];
+    var maxP = null, lastRec = null;
+    list.forEach(function (x) {
+      if (maxP == null || x.price > maxP) maxP = x.price;
+      if (!lastRec) { lastRec = x; return; }
+      var d = String(x.date || ''), ld = String(lastRec.date || '');
+      if (d > ld || (d === ld && String(x.number) > String(lastRec.number))) lastRec = x;
+    });
+    var lastP = lastRec ? lastRec.price : null;
+    return {
+      max: maxP, last: lastP, date: lastRec ? (lastRec.date || '') : '', number: lastRec ? (lastRec.number || '') : '',
+      party: lastRec ? (lastRec.party || '') : '', count: list.length, unit: bestU,
+      gap: (maxP != null && lastP != null) ? Math.round((maxP - lastP) * 100) / 100 : null
+    };
+  }
   function priceListRows(mode) {
     mode = mode || plMode || 'sale';
     var a = priceAudit();
@@ -999,28 +1024,37 @@
     Object.keys(a.card).forEach(function (k) {
       var c = a.card[k];
       if (!plIsProduct(c.name)) { plExcluded++; return; }
-      var avg = a.fromFallback ? null : a.sale.avg[k];
-      var unitPrice, priceSrc = '', buyDate = '', buyNumber = '', buySupplier = '';
+      var unitPrice = null, priceSrc = 'none', buyDate = '', buyNumber = '', buySupplier = '';
+      var saleMax = null, saleLast = null, saleDate = '', saleCount = 0, saleGap = null, sold = false, saleUnit = '';
       if (mode === 'buy') {
-        /* قرار المستخدم: سعر الشراء = آخر فاتورة شراء (الأحدث) — مش تكلفة الكارت. */
-        var lb = lastBuyMap()[k] || lastBuyMap()[c.code + '|' + (c.unit1 || '')] || null;
+        /* سعر الشراء = سعر آخر فاتورة شراء (الأحدث) — مش تكلفة الكارت. */
+        var lbMap = lastBuyMap(), lb = lbMap[k] || lbMap[c.code + '|' + (c.unit1 || '')] || null;
+        if (!lb) { /* نفس الكود بوحدة تانية: ناخد الأحدث */ var pref = c.code + '|'; Object.keys(lbMap).forEach(function (kk) { if (kk.indexOf(pref) === 0) { var cand = lbMap[kk]; if (!lb || String(cand.date || '') > String(lb.date || '')) lb = cand; } }); }
         unitPrice = lb ? Math.round(lb.price * 100) / 100 : null;
         priceSrc = lb ? 'buyInvoice' : 'none';
         if (lb) { buyDate = lb.date; buyNumber = lb.number; buySupplier = lb.supplier; }
       } else {
-        unitPrice = (avg && avg.value) ? Math.round(avg.value * 100) / 100 : (c.sell != null ? Math.round(c.sell * 100) / 100 : null);
-        priceSrc = (avg && avg.value) ? 'lines' : (c.sell != null ? 'card' : 'none');
+        var st = saleStatFor(k, a);
+        if (st) {
+          sold = true; saleMax = st.max; saleLast = st.last; saleDate = st.date; saleCount = st.count; saleGap = st.gap; saleUnit = st.unit;
+          unitPrice = st.max;
+          priceSrc = 'saleLines';
+        } else {
+          unitPrice = null;
+          priceSrc = 'none';
+        }
       }
       var pk = packInfo(k);
       var packQty = (pk && pk.pack) ? pk.pack : (c.pack || null);
       var cartonUnit = (pk && pk.unit2) ? pk.unit2 : 'كرتونة';
-      var cartonPrice = (unitPrice != null && packQty) ? Math.round(unitPrice * packQty * 100) / 100 : ((c.sellCarton != null && c.sellCarton > 0) ? Math.round(c.sellCarton * 100) / 100 : null);
+      var cartonPrice = (unitPrice != null && packQty) ? Math.round(unitPrice * packQty * 100) / 100 : null;
       var sec = priceSectionOf(c.name);
       out.push({
-        code: c.code, name: c.name, unit: c.unit1 || (pk && pk.unit1) || '', unitPrice: unitPrice,
+        code: c.code, name: c.name, unit: saleUnit || c.unit1 || (pk && pk.unit1) || '', unitPrice: unitPrice,
         packQty: packQty, cartonUnit: cartonUnit, cartonPrice: cartonPrice, section: sec,
         priceSrc: priceSrc, buyDate: buyDate, buyNumber: buyNumber, buySupplier: buySupplier,
-        fromLines: !!(avg && avg.value), lines: avg ? avg.lines : 0
+        sold: sold, saleMax: saleMax, saleLast: saleLast, saleDate: saleDate, saleCount: saleCount, saleGap: saleGap,
+        fromLines: sold, lines: saleCount
       });
     });
     out.sort(function (x, y) { return String(x.name).localeCompare(String(y.name), 'ar'); });
@@ -1029,45 +1063,59 @@
   function plMoney(v) { return (v == null || !isFinite(v)) ? '—' : (Math.round(v * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 }); }
   function priceListHtml(opts) {
     opts = opts || {};
-    var rows = opts.rows || priceListRows();
+    var mode = opts.mode || plMode || 'sale';
+    var rows = opts.rows || priceListRows(mode);
     var month = monthLabel(opts.monthIso || PERIOD.to || refDay());
     var order = PRICE_SECTIONS.concat([{ id: 'other', name: 'أخرى' }]);
-    /* عمود سعر الكرتونة: لو أكتر من 30% من الصفوف «—» نشيله خالص ونقول السبب،
-       بدل ما المستخدم يشوف عمود كامل فاضي ويقول القايمة ناقصة. */
+    var isBuy = mode === 'buy';
+    /* عمود سعر الكرتونة في قائمة البيع بس، ولو أكتر من 30% من الصفوف من غيره نشيله ونقول السبب. */
     var withCarton = rows.filter(function (r) { return r.cartonPrice != null; }).length;
-    var cartonRatio = rows.length ? (withCarton / rows.length) : 0;
-    var showCarton = cartonRatio > 0.7;
-    var computedCarton = rows.filter(function (r) { return r.cartonPrice != null && r.packQty; }).length;
+    var showCarton = !isBuy && rows.length && (withCarton / rows.length) > 0.7;
+    var nCols = isBuy ? 5 : (showCarton ? 8 : 6);
     var groups = {};
     rows.forEach(function (r) { (groups[r.section.id] || (groups[r.section.id] = [])).push(r); });
     var body = '';
     order.forEach(function (sec) {
       var list = groups[sec.id];
       if (!list || !list.length) return;
-      body += '<tr class="pl-sec"><td colspan="5">' + esc(sec.name) + '</td></tr>';
+      body += '<tr class="pl-sec"><td colspan="' + nCols + '">' + esc(sec.name) + '</td></tr>';
       list.forEach(function (r) {
-        var carton = r.packQty ? (r.packQty + ' ' + (r.cartonUnit || '')) : 'غير مسجل';
-        body += '<tr>' +
-          '<td class="pl-name">' + esc(r.name) + '</td>' +
-          '<td class="pl-unit">' + esc(r.unit || 'غير مسجل') + '</td>' +
-          '<td class="pl-price">' + (r.unitPrice != null ? plMoney(r.unitPrice) : (plMode === 'buy' ? '<span style="font-size:10px;color:#b45309">مفيش شراء مسجل</span>' : plMoney(r.unitPrice))) + '</td>' +
-          (showCarton ? ('<td class="pl-unit">' + esc(carton) + '</td>' +
-          '<td class="pl-price">' + (r.cartonPrice != null ? plMoney(r.cartonPrice) + (r.packQty ? ' <span style="font-size:9px;opacity:.6">محسوب</span>' : '') : 'غير مسجل') + '</td>') : '') +
-          '</tr>';
+        if (isBuy) {
+          body += '<tr>' +
+            '<td class="pl-name">' + esc(r.name) + '</td>' +
+            '<td class="pl-unit">' + esc(r.unit || 'غير مسجل') + '</td>' +
+            '<td class="pl-price">' + (r.unitPrice != null ? plMoney(r.unitPrice) : '<span class="pl-none">مفيش شراء مسجل</span>') + '</td>' +
+            '<td class="pl-unit">' + (r.buyDate ? esc(r.buyDate) : '—') + '</td>' +
+            '<td class="pl-unit">' + (r.buyNumber ? esc(r.buyNumber) : '—') + '</td>' +
+            '</tr>';
+        } else {
+          body += '<tr>' +
+            '<td class="pl-name">' + esc(r.name) + '</td>' +
+            '<td class="pl-unit">' + esc(r.unit || 'غير مسجل') + '</td>' +
+            '<td class="pl-price">' + (r.sold ? plMoney(r.saleMax) : '<span class="pl-none">مباعش</span>') + '</td>' +
+            '<td class="pl-price">' + (r.sold ? plMoney(r.saleLast) : '<span class="pl-none">مباعش</span>') + '</td>' +
+            '<td class="pl-unit">' + (r.saleDate ? esc(r.saleDate) : '—') + '</td>' +
+            '<td class="pl-unit">' + (r.sold ? String(r.saleCount) : '0') + '</td>' +
+            '<td class="pl-gap">' + (r.saleGap != null && r.saleGap > 0 ? plMoney(r.saleGap) : (r.sold ? '0' : '—')) + '</td>' +
+            (showCarton ? '<td class="pl-price">' + (r.cartonPrice != null ? plMoney(r.cartonPrice) : '—') + '</td>' : '') +
+            '</tr>';
+        }
       });
     });
-    if (!body) body = '<tr><td colspan="' + (showCarton ? 5 : 3) + '" class="pl-empty">مفيش أصناف بأسعار في النسخة الحالية.</td></tr>';
+    if (!body) body = '<tr><td colspan="' + nCols + '" class="pl-empty">مفيش أصناف بأسعار في النسخة الحالية.</td></tr>';
+    var head = isBuy
+      ? '<th>الصنف</th><th>الوحدة</th><th>سعر آخر شراء</th><th>تاريخ آخر شراء</th><th>رقم الفاتورة</th>'
+      : '<th>الصنف</th><th>الوحدة</th><th>أعلى سعر بيع</th><th>آخر سعر بيع</th><th>تاريخ آخر بيع</th><th>عدد المرات</th><th>الفرق (أعلى − آخر)</th>' + (showCarton ? '<th>سعر الكرتونة</th>' : '');
     return '<div class="pl-sheet">' +
       '<div class="pl-head">' +
         '<div class="pl-brand"><span class="pl-logo"><img src="' + logoUrl() + '" alt=""></span>' +
           '<div class="pl-brand-t"><b>الحاج سلامة</b><span>للمجمدات</span><i>جودة .. ثقة .. أسعار مناسبة</i></div></div>' +
-        '<div class="pl-title"><h2>' + (plMode === 'buy' ? 'قائمة أسعار الشراء' : 'قائمة أسعار العملاء') + '</h2><span class="pl-pill">' + esc(month) + '</span></div>' +
+        '<div class="pl-title"><h2>' + (isBuy ? 'قائمة أسعار الشراء' : 'قائمة أسعار البيع') + '</h2><span class="pl-pill">' + esc(month) + '</span></div>' +
       '</div>' +
       '<div class="pl-redline"></div>' +
-      (showCarton ? '' : '<div class="hint" style="margin:6px 0">سعر الكرتونة غير مسجل في هذه النسخة' + (computedCarton ? '' : ' (مفيش جدول تعبئة في الملف)') + ' — اتشال العمود عشان مايظهرش فاضي.</div>') +
-      '<table class="pl-tbl"><thead><tr><th>الصنف</th><th>الوحدة</th><th>سعر الوحدة</th>' + (showCarton ? '<th>الكرتونة</th><th>سعر الكرتونة</th>' : '') + '</tr></thead>' +
+      '<table class="pl-tbl"><thead><tr>' + head + '</tr></thead>' +
       '<tbody>' + body + '</tbody></table>' +
-      '<div class="pl-foot"><span>الحاج سلامة للمجمدات</span><span>الأسعار بالجنيه المصري — ' + esc(month) + ' · الأسعار قابلة للتغيير حسب السوق</span></div>' +
+      '<div class="pl-foot"><span>الحاج سلامة للمجمدات</span><span>الأسعار بالجنيه المصري — ' + esc(month) + ' · ' + (isBuy ? 'سعر آخر فاتورة شراء' : 'أعلى سعر بيع فعلي من الفواتير') + '</span></div>' +
       '</div>';
   }
   function priceListPrint() {
@@ -1091,20 +1139,24 @@
       'tbody td{padding:4px 8px;border-bottom:1px solid #e3e9f1;text-align:right}' +
       'tbody tr:nth-child(even) td{background:#f4f8fd}' +
       'tr.pl-sec td{background:#dce9f7 !important;color:#16324f;font-weight:800;font-size:11.5px;border-bottom:1px solid #b9cde4}' +
-      'td.pl-price{color:#c62828;font-weight:800}td.pl-unit{color:#334155}' +
+      'td.pl-price{color:#c62828;font-weight:800}td.pl-unit{color:#334155}td.pl-gap{color:#0f766e;font-weight:700}' +
+      '.pl-none{color:#b45309;font-size:9.5px;font-weight:700}' +
       '.pl-foot{background:#16324f;color:#fff;display:flex;justify-content:space-between;padding:8px 14px;font-size:9.5px;margin-top:6px}' +
       '.pl-empty{text-align:center;padding:16px;color:#64748b}' +
       '</style>';
     w.document.open();
-    w.document.write('<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>قائمة أسعار العملاء</title>' + css + '</head><body>' + html + '</body></html>');
+    w.document.write('<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>' + (plMode === 'buy' ? 'قائمة أسعار الشراء' : 'قائمة أسعار البيع') + '</title>' + css + '</head><body>' + html + '</body></html>');
     w.document.close();
     setTimeout(function () { try { w.focus(); w.print(); } catch (e) { } }, 400);
   }
   var plSection = 'all', plQ = '';
   function renderPrices() {
     var v = ensureView('view-prices-x');
-    var rows = priceListRows();
+    var isBuy0 = plMode === 'buy';
+    var rows = priceListRows(plMode);
     var withPrice = rows.filter(function (r) { return r.unitPrice != null; }).length;
+    var noPrice = rows.length - withPrice;
+    var gaps = rows.filter(function (r) { return r.saleGap != null && r.saleGap > 0; }).length;
     var q = arNorm(plQ);
     var shown = rows.filter(function (r) {
       if (plSection !== 'all' && r.section.id !== plSection) return false;
@@ -1117,16 +1169,16 @@
         return '<button type="button" class="chip' + (plSection === s.id ? ' active' : '') + '" data-pl-sec="' + s.id + '">' + esc(s.name) + ' (' + counts[s.id] + ')</button>';
       }).join('');
     var isBuy = plMode === 'buy';
-    v.innerHTML = toolbar(isBuy ? 'قائمة أسعار الشراء' : 'قائمة أسعار البيع', (isBuy ? 'من تكلفة كارت الصنف' : 'قائمة أسعار العملاء') + ' · ' + monthLabel(PERIOD.to || refDay()) + ' · ' + periodTitle()) +
+    v.innerHTML = toolbar(isBuy ? 'قائمة أسعار الشراء' : 'قائمة أسعار البيع', (isBuy ? 'سعر آخر فاتورة شراء لكل صنف' : 'أعلى سعر بيع لكل صنف من كل فواتير البيع') + ' · ' + monthLabel(PERIOD.to || refDay()) + ' · ' + periodTitle()) +
       '<div class="segmented" style="margin-bottom:8px">' +
         '<button type="button" class="seg-btn' + (!isBuy ? ' active' : '') + '" data-pl-mode="sale">أسعار البيع</button>' +
-        '<button type="button" class="seg-btn' + (isBuy ? ' active' : '') + '" data-pl-mode="buy">أسعار الشراء (التكلفة)</button>' +
+        '<button type="button" class="seg-btn' + (isBuy ? ' active' : '') + '" data-pl-mode="buy">أسعار الشراء</button>' +
       '</div>' +
       kpiRow([
         { label: 'أصناف في القائمة', value: String(rows.length), cls: 'kpi-v-big' },
-        { label: isBuy ? 'ليها تكلفة مسجلة' : 'ليها سعر بيع', value: String(withPrice), sub: rows.length ? (Math.round((withPrice / rows.length) * 100) + '% من الأصناف') : '' },
-        { label: 'أقسام', value: String(Object.keys(counts).length) },
-        { label: 'الشهر', value: esc(monthLabel(PERIOD.to || refDay())) }
+        { label: isBuy ? 'ليها سعر شراء' : 'ليها سعر بيع', value: String(withPrice), sub: rows.length ? (Math.round((withPrice / rows.length) * 100) + '% من الأصناف') : '' },
+        { label: isBuy ? 'مفيش شراء مسجل' : 'مباعش ولا مرة', value: String(noPrice) },
+        { label: isBuy ? 'أقسام' : 'سعرهم بيتلخبط', value: isBuy ? String(Object.keys(counts).length) : String(gaps), sub: isBuy ? '' : 'أعلى سعر ≠ آخر سعر' }
       ]) +
       '<div class="chips" style="margin-bottom:8px">' +
         '<button type="button" class="chip" id="plPrint">' + ico('printer') + 'طباعة / PDF</button>' +
@@ -1135,8 +1187,10 @@
       '</div>' +
       '<div class="search"><input type="search" id="plQ" value="' + esc(plQ) + '" placeholder="ابحث باسم الصنف..." autocomplete="off"><\/div>' +
       '<div class="chips" style="margin:8px 0">' + chips + '</div>' +
-      priceListHtml({ rows: shown }) +
-      '<div class="hint" style="white-space:normal;margin-top:8px">سعر الوحدة = متوسط سعر البيع من سطور الفواتير السليمة، وإلا سعر بطاقة الصنف · سعر الكرتونة = سعر الوحدة × عدد الوحدات في الكرتونة · «—» معناها إن الرقم مش موجود في النسخة، مش صفر.' +
+      priceListHtml({ rows: shown, mode: plMode }) +
+      '<div class="hint" style="white-space:normal;margin-top:8px">' + (isBuy
+        ? 'سعر الشراء = سعر آخر فاتورة شراء لكل صنف (الأحدث بالتاريخ) من سطر الفاتورة نفسه · الصنف اللي ملهوش شراء مسجل بيظهر «مفيش شراء مسجل» · «—» معناها إن الرقم مش موجود في النسخة، مش صفر.'
+        : 'أعلى سعر بيع = أعلى سعر اتباع بيه الصنف في فواتير البيع الحقيقية · آخر سعر وتاريخه من آخر فاتورة · الفرق = أعلى سعر − آخر سعر (بيوريك الصنف اللي سعره بيتلخبط) · الصنف اللي مبيعش ولا مرة بيظهر «مباعش» · الحساب جوه الوحدة الأساسية للصنف عشان الكرتونة ما تتخلطش بالقطعة.') +
       (plExcluded ? (' · ' + plExcluded + ' صف مستبعد من القائمة لأنه مش صنف (أسماء أرقام أو صفوف حسابية زي «تسوية فرق»).') : '') + '</div>';
     var qi = $('plQ');
     if (qi) qi.oninput = deb(function () { plQ = qi.value; renderPrices(); var n = $('plQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250);
@@ -1146,10 +1200,14 @@
     var pb = v.querySelector('#plPrint'); if (pb) pb.onclick = priceListPrint;
     var ab = v.querySelector('#plAudit'); if (ab) ab.onclick = function () { showPricesAudit(); };
     var cb = v.querySelector('#plCsv'); if (cb) cb.onclick = function () {
-      var lines = [['الصنف', 'الوحدة', 'سعر الوحدة', 'الكرتونة', 'سعر الكرتونة', 'القسم'].join(',')];
+      var lines = [isBuy0
+        ? ['الصنف', 'الوحدة', 'سعر آخر شراء', 'تاريخ آخر شراء', 'رقم الفاتورة', 'القسم'].join(',')
+        : ['الصنف', 'الوحدة', 'أعلى سعر بيع', 'آخر سعر بيع', 'تاريخ آخر بيع', 'عدد المرات', 'الفرق', 'القسم'].join(',')];
       shown.forEach(function (r) {
-        lines.push([r.name, r.unit, r.unitPrice == null ? '' : r.unitPrice, r.packQty ? (r.packQty + ' ' + r.cartonUnit) : '', r.cartonPrice == null ? '' : r.cartonPrice, r.section.name]
-          .map(function (x) { return '"' + String(x == null ? '' : x).replace(/"/g, '""') + '"'; }).join(','));
+        var row = isBuy0
+          ? [r.name, r.unit, r.unitPrice == null ? '' : r.unitPrice, r.buyDate, r.buyNumber, r.section.name]
+          : [r.name, r.unit, r.saleMax == null ? '' : r.saleMax, r.saleLast == null ? '' : r.saleLast, r.saleDate, r.sold ? r.saleCount : 0, r.saleGap == null ? '' : r.saleGap, r.section.name];
+        lines.push(row.map(function (x) { return '"' + String(x == null ? '' : x).replace(/"/g, '""') + '"'; }).join(','));
       });
       var blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
       var a2 = document.createElement('a');
@@ -1163,9 +1221,9 @@
       b.onclick = function () { plMode = b.dataset.plMode === 'buy' ? 'buy' : 'sale'; plSection = 'all'; renderPrices(); };
     });
     wirePeriod(v, renderPrices);
-    wireToolbar(v, isBuy ? 'قائمة أسعار الشراء' : 'قائمة أسعار البيع', (isBuy ? 'من التكلفة' : 'قائمة أسعار العملاء') + ' · ' + monthLabel(PERIOD.to || refDay()) + ' · ' + rows.length + ' صنف');
+    wireToolbar(v, isBuy ? 'قائمة أسعار الشراء' : 'قائمة أسعار البيع', (isBuy ? 'آخر فاتورة شراء' : 'أعلى سعر بيع') + ' · ' + monthLabel(PERIOD.to || refDay()) + ' · ' + rows.length + ' صنف');
     current = 'prices';
-    activate('view-prices-x', isBuy ? 'قائمة أسعار الشراء' : 'قائمة أسعار البيع', (isBuy ? 'من تكلفة كارت الصنف' : 'قائمة أسعار العملاء') + ' · ' + monthLabel(PERIOD.to || refDay()));
+    activate('view-prices-x', isBuy ? 'قائمة أسعار الشراء' : 'قائمة أسعار البيع', (isBuy ? 'سعر آخر فاتورة شراء' : 'أعلى سعر بيع من الفواتير') + ' · ' + monthLabel(PERIOD.to || refDay()));
     reapply();
   }
   function showPricesAudit() { priceAuditView(); }
