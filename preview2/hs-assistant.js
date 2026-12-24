@@ -434,6 +434,12 @@
     }
     if (r.action) return runAction(r);
     if (r.unknown || !r.tool) {
+      /* سؤال الربح: المنصة مابتحسبش ربح — رد ثابت بدل «مش فاهم». */
+      if (/ربح|أرباح|ارباح|مكسب|هامش/.test(String(q || ''))) {
+        return { ok: true, kind: 'result', tool: 'profitPolicy',
+          data: { tool: 'profitPolicy', value: { text: 'مفيش حساب ربح في المنصة. الأرقام المتاحة كل واحد لوحده: المبيعات · تكلفة البضاعة · المصروفات.' } },
+          text: 'مفيش حساب ربح في المنصة. الأرقام المتاحة كل واحد لوحده: المبيعات · تكلفة البضاعة · المصروفات.' };
+      }
       return { ok: false, kind: 'unknown', text: r.hint || 'مش فاهم الطلب بالظبط. جرّب: «اعرض جميع العملاء» أو «كشف حساب أحمد» أو «قائمة أسعار البيع».' };
     }
     var t = T();
@@ -769,9 +775,9 @@
       var pRows = (v.items || []).map(function (x) {
         return isBuy
           ? [x.code, x.name, x.buyPiece, x.buyCarton]
-          : [x.code, x.name, x.sellPiece, x.sellCarton, x.marginOnSalePct != null ? (x.marginOnSalePct + '%') : '—'];
+          : [x.code, x.name, x.sellPiece, x.sellCarton];
       });
-      var hdrs = isBuy ? ['الكود', 'الصنف', 'شراء قطعة', 'شراء كرتونة'] : ['الكود', 'الصنف', 'بيع قطعة', 'بيع كرتونة', 'الهامش'];
+      var hdrs = isBuy ? ['الكود', 'الصنف', 'شراء قطعة', 'شراء كرتونة'] : ['الكود', 'الصنف', 'بيع قطعة', 'بيع كرتونة'];
       return '<div class="hsai-msg">' + aiLead + '<b>' + (isBuy ? 'قائمة أسعار الشراء' : 'قائمة أسعار البيع') + ' (' + (v.totalItems || 0) + ')</b>' +
         renderTable(hdrs, pRows) + metaHtml + actionsHtml + '</div>';
     }
@@ -795,12 +801,9 @@
         ]) + metaHtml + '</div>';
     }
     if (res.tool === 'getLossOrLowMarginItems') {
-      var lr = (v.items || []).map(function (x) {
-        return [x.code, x.name, x.buyPiece, x.sellPiece, x.marginOnSalePct != null ? (x.marginOnSalePct + '%') : '—'];
-      });
-      return '<div class="hsai-msg">' + aiLead + '<b>أصناف بأقل من التكلفة أو هامش أقل من ' + (v.thresholdPct || 10) + '%</b>' +
-        '<div class="hint">أصناف بتخسر: ' + (v.lossCount || 0) + ' · هامش منخفض: ' + (v.lowMarginCount || 0) + ' · بدون تكلفة: ' + (v.missingCostCount || 0) + '</div>' +
-        renderTable(['الكود', 'الصنف', 'شراء', 'بيع', 'الهامش'], lr) + metaHtml + actionsHtml + '</div>';
+      /* المنصة مابتحسبش ربح/هامش — رد ثابت بدل جدول الهامش. */
+      return '<div class="hsai-msg"><b>مفيش حساب ربح أو هامش في المنصة.</b>' +
+        '<div class="hint">الأرقام المتاحة: سعر البيع · سعر الشراء · المبيعات · تكلفة البضاعة · المصروفات — كل رقم لوحده.</div></div>';
     }
     if (res.tool === 'executiveAnalysis') {
       var ins = (v.insights || []).map(function (line) { return '<li>' + esc(line) + '</li>'; }).join('');
