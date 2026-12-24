@@ -6782,6 +6782,23 @@
         ? ('<b>كل الملفات مرفوعة</b> بس ناقصها أعمدة: ' + partialFiles.map(function (sl) { return esc(sl.name) + ' (' + esc((st[sl.id].missing || []).join(' · ')) + ')'; }).join(' · '))
         : '<b>كل الملفات مرفوعة — الأرقام محدثة.</b>');
     var r = reconcileNow();
+    var dayWarn = (function () {
+      try {
+        var ref = refDay(); if (!ref) return '';
+        var newest = '', who = '';
+        ['sales', 'pay'].forEach(function (id) {
+          (__srcRows[id] || []).forEach(function (row) {
+            var d0 = normDate(row && row.date);
+            if (d0 && d0 > newest) { newest = d0; who = id; }
+          });
+        });
+        if (!newest || newest <= ref) return '';
+        var nm = { sales: 'ملف المبيعات', pay: 'ملف الدفعات' }[who] || who;
+        return '<div class="hsx-card" style="padding:10px;margin-bottom:8px;border:1px solid #b45309"><div style="font-weight:800;color:#f0b429">الملفات مش من نفس اليوم</div>' +
+          '<div class="item-sub" style="white-space:normal">النسخة النشطة آخر يوم فيها <b>' + esc(ref) + '</b>، و' + esc(nm) + ' فيه حركة بتاريخ <b>' + esc(newest) + '</b>. ' +
+          'أي فرق جاي من مستندات بعد تاريخ النسخة بيتعرض في «تدقيق الاكتمال» تحت «فروق بسبب تاريخ».</div></div>';
+      } catch (e) { return ''; }
+    })();
     var body = '';
     if (r.noDebtsFile) {
       body = '<div class="note" style="white-space:normal">ارفع <b>ملف المديونات</b> (ومعاه المبيعات والدفعات) عشان المطابقة تشتغل. من غير ملف المديونات مفيش رقم نقارن بيه.</div>';
@@ -6808,7 +6825,7 @@
         (r.unmatchedSalesNames && r.unmatchedSalesNames.length ? ('<div class="sec-head"><h2>أسماء في ملف المبيعات ومش في الباك</h2></div>' +
           '<div class="hint" style="white-space:normal">' + r.unmatchedSalesNames.slice(0, 40).map(function (x) { return esc(x.name) + ' (' + x.rows + ')'; }).join(' · ') + '</div>') : '');
     }
-    v.innerHTML = toolbar('مطابقة الملفات', 'الباك + المبيعات + الدفعات + المديونات — كل عميل مطابق/مختلف والفرق بالقرش') +
+    v.innerHTML = dayWarn + toolbar('مطابقة الملفات', 'الباك + المبيعات + الدفعات + المديونات — كل عميل مطابق/مختلف والفرق بالقرش') +
       '' +
       '<div class="chips" style="margin:10px 0">' +
         '<button type="button" class="chip" id="srcPack">احفظ نسخة من الأربعة ملفات</button>' +
