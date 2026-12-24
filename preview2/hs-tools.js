@@ -599,17 +599,14 @@
       items: list.slice(0, limit).map(function (x) {
         var row = { code: x.code, name: x.name, unit: x.unit, unit2: x.unit2, pack: x.pack, sellPiece: x.sale, sellCarton: x.sellCarton };
         if (includeCost) {
+          /* سعر الشراء بس — مفيش هامش ولا ربح في المنصة. */
           row.buyPiece = x.buy;
-          row.diff = x.diff;
-          row.marginOnSalePct = x.marginOnSale;
-          row.markupOnCostPct = x.markupOnCost;
-          row.underCost = x.underCost;
           row.unitMismatch = x.unitMismatch;
         }
         return row;
       })
     }, 'بطاقة الأصناف (item_prices) — ' + list.length + ' صنف', null,
-    includeCost ? 'هامش الربح على البيع = (سعر البيع − الشراء) ÷ البيع × 100. نسبة الإضافة على التكلفة = (البيع − الشراء) ÷ الشراء × 100.' : 'قائمة أسعار البيع فقط (التكلفة مخفية عن دور المندوب).');
+    includeCost ? 'سعر البيع وسعر الشراء لكل صنف — من غير أي حساب ربح.' : 'قائمة أسعار البيع فقط (التكلفة مخفية عن دور المندوب).');
   }
 
   function getLossOrLowMarginItems(maxMarginPct) {
