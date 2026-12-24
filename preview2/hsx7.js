@@ -3708,7 +3708,12 @@
           /* ضمان أخير لكل الأزرار من غير استثناء: الشاشة اللي بالمفتاح ده لازم تكون هي الظاهرة. */
           [900, 1600, 2600].forEach(function (t) {
             setTimeout(function () {
-              try { if (current !== key && __VIEW_IDS[key]) forceView(__VIEW_IDS[key], b2.textContent); } catch (e) {}
+              try {
+                var vid = __VIEW_IDS[key];
+                if (!vid) return;
+                var el = document.getElementById(vid);
+                if (el && !el.classList.contains('active')) forceView(vid, b2.textContent);
+              } catch (e) {}
             }, t);
           });
         };
