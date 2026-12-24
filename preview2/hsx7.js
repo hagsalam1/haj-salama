@@ -4128,9 +4128,9 @@
         'أرصدة بطاقات الموردين = <b>' + money(sp.rhs) + '</b>',
         'خصم مسجل على الموردين ' + money(sp.discount)) +
       card('المخزون', iOk === true, iOk === null ? 'محتاج ملف الجرد' : (iOk ? 'مطابق ✓' : 'فرق ' + money(iv.diff)),
-        'مخزون أول المدة ' + money(iv.open) + ' (' + iv.openItems + ' صنف) + وارد − صادر = <b>' + (iOk === null ? '؟' : money(iv.fileBal)) + '</b>',
+        'مخزون أول المدة ' + money(iv.open) + ' + (وارد − صادر) بالتكلفة ' + money(iv.flowValue) + ' = <b>' + (iOk === null ? '؟' : money(iv.lhs)) + '</b>',
         'قيمة بطاقات الأصناف (كمية × تكلفة) = <b>' + money(iv.card) + '</b> · ' + iv.cardItems + ' صنف',
-        iOk === null ? ('الوارد والصادر مش في الباك — لازم ملف الجرد. الفرق المطلوب تغطيته: ' + money(Math.round((iv.card - iv.open) * 100) / 100)) : '');
+        iOk === null ? 'الوارد والصادر مش في الباك — لازم ملف الجرد للمطابقة.' : ((iv.noCostRows ? (iv.noCostRows + ' صنف في الجرد من غير تكلفة بطاقة · ') : '') + 'الحركة بالفلوس من ' + iv.flowRows + ' صنف'));
     current = 'recon';
     activate('view-recon-x', 'المطابقة', 'أول المدة + الحركة = أرصدة البطاقات');
     reapply();
@@ -7390,6 +7390,15 @@
     try { stRows = stockRowsAll(); } catch (e) { stRows = []; }
     var iIn = 0, iOut = 0, iBal = 0;
     stRows.forEach(function (r) { iIn += n0(r.inQ); iOut += n0(r.outQ); iBal += n0(r.bal); });
+    /* الوارد والصادر بالفلوس: (وارد − صادر) × تكلفة بطاقة الصنف — عشان تتقارن بقيمة المخزون. */
+    var costBy = {};
+    (d.items || []).forEach(function (it) { if (it.code != null) costBy[String(it.code).trim()] = n0(it.cost); });
+    var iFlowVal = 0, iFlowRows = 0, iNoCost = 0;
+    stRows.forEach(function (r) {
+      var c = costBy[String(r.code || '').trim()];
+      if (!(c > 0)) { iNoCost++; return; }
+      iFlowVal += (n0(r.inQ) - n0(r.outQ)) * c; iFlowRows++;
+    });
     return {
       customers: { open: r2(cOpen), sales: r2(cSales), salesDocs: cSalesDocs, returns: r2(cRet), returnDocs: cRetDocs,
         payments: r2(cPays), paymentDocs: cPayDocs, lhs: cLhs, rhs: cRhs, diff: r2(cLhs - cRhs),
@@ -7401,7 +7410,9 @@
         lhs: sLhs, rhs: sRhs, diff: r2(sLhs - sRhs) },
       inventory: { open: r2(iOpen), openItems: iOpenItems, card: r2(iCard), cardItems: iCardItems, qty: r2(iQty),
         fileIn: r2(iIn), fileOut: r2(iOut), fileBal: r2(iBal), hasFile: stRows.length > 0,
-        diff: stRows.length ? r2(iBal - (iIn - iOut)) : null }
+        flowValue: r2(iFlowVal), flowRows: iFlowRows, noCostRows: iNoCost,
+        lhs: r2(iOpen + iFlowVal), rhs: r2(iCard),
+        diff: stRows.length ? r2(iOpen + iFlowVal - iCard) : null }
     };
   }
   root.HSX_RECON = { compute: reconCompute };
