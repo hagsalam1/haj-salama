@@ -369,7 +369,7 @@ html[data-theme="light"] .sheet { background: #fff; color: #0b1120; }
 html[data-theme="light"] .more-grid .more-btn { background: #f1f5f9; color: #0b1120; border-color: #d7dee8; }
 
 /* ٢) زرار تبديل «أسعار البيع/الشراء»: التاب النشط كان غامق على غامق */
-.segmented .seg-btn { color: #cbd5e1; }
+.segmented .seg-btn { color: #334155; }
 .segmented .seg-btn.active { background: #16324f !important; color: #fff !important; font-weight: 800; }
 html[data-theme="light"] .segmented .seg-btn { color: #334155; }
 html[data-theme="light"] .segmented .seg-btn.active { background: #16324f !important; color: #fff !important; }
