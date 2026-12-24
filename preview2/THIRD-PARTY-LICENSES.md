@@ -17,6 +17,10 @@
 | tafqeet | https://github.com/gamal215/tafqeet | Apache-2.0 | dist/tafqeet.min.js | 5,959 (+ 3,859 غلاف) | تفقيط المبلغ كتابة في الفاتورة وكشف الحساب | ✓ ٥١/٥١ حالة قبول |
 | Print.js | https://github.com/crabbly/Print.js | MIT | 1.6.0 | 16,810 | الطباعة المنسّقة | ✓ الطباعة شغالة |
 | Cairo (خط) | https://github.com/google/fonts/tree/main/ofl/cairo | SIL Open Font License 1.1 | — | 26,464 | خط الواجهة العربي | ✓ الخط بيظهر |
+| SheetJS (xlsx) | https://github.com/SheetJS/sheetjs | Apache-2.0 | 0.18.5 | 881,727 | قراءة ملفات الإكسل (مبيعات · مديونات · مخزون) في شاشة المطابقة | ✓ 7,233 صف اتقروا |
+| sql.js | https://github.com/sql-js/sql.js | MIT | 1.10.3 | 49,857 (+ 655,300 WASM) | قاعدة SQLite داخل المتصفح لاستعلامات المدير الذكي | ✓ القاعدة بتبني والاستعلام بيرجع صفوف |
+| pdf-lib | https://github.com/Hopding/pdf-lib | MIT | 1.17.1 | 525,099 | بناء ملف PDF حقيقي للفاتورة وكشف الحساب | ✓ PDF بيتنزّل |
+| Fuse.js | https://github.com/krisk/Fuse | Apache-2.0 | 7.0.0 | 23,850 | اقتراح أقرب اسم عميل للاسم غير المتطابق (اقتراح بس) | ✓ بيقترح ومش بيدمج |
 
 ## ملاحظات
 - **ECharts اتشالت نهائيًا.** ملفها ١ ميجا وكان بيرمي تاب الرفع على GitHub أربع مرات. كل الرسوم بقت على Chart.js مباشرة، ومفيش أي نداء على `echarts.min.js` أو `ec.min.js` في الكود.
