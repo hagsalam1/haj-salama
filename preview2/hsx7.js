@@ -3319,6 +3319,7 @@
     if (key === 'followup') { current = 'followup'; var vf = ensureView('view-followup-x'); activate('view-followup-x', 'التقارير', 'متأخرين · وقفوا الشراء · ما اشتغلوش خالص · أعلى المديونيات · تحليل المندوبين'); try { root.HSX_FOLLOWUP && root.HSX_FOLLOWUP.render(); } catch (e) { console.error('followup', e); } reapply(); return; }
     if (key === 'suppliers') return showSuppliers();
     if (key === 'prices') return showPrices();
+    if (key === 'match') return renderMatch();
     if (key === 'reps') return renderReps();
     if (key === 'late') return renderLate();
     if (key === 'debts') return renderDebts();
@@ -3508,6 +3509,7 @@
     }
   }
   var EXTRA_VIEWS = [
+    { key: 'match', label: 'رفع الملفات' },
     { key: 'reps', label: 'المندوبين' },
     { key: 'late', label: 'المتأخرين' },
     { key: 'debts', label: 'أكبر المديونيات' },
@@ -5799,7 +5801,21 @@
         var hit = emps.filter(function (e) { return arNorm(q).indexOf(arNorm(e.name)) !== -1; })[0];
         if (hit) return { ok: true, answer: '«' + hit.name + '» مندوب (كود ' + hit.code + ') مش عميل، فمالوش كشف حساب. والنسخة اللي عندنا مش فيها ربط فواتير بالمندوب — الأسماء ظاهرة في شاشة المندوبين بس.', rows: [], sources: ['جدول الموظفين في الباك'] };
       } catch (e) { }
-      return askCompare(q);
+      /* الاسم مش عميل ولا مندوب: منزّلوش على مقارنة شهور — ده كان بيدي إجابة عن
+         حاجة تانية خالص. بنقول مش لاقيين الاسم وبنقترح أقرب الأسماء. */
+      var clean = cleanPartyName(q) || String(q);
+      var sug = null;
+      try {
+        var idx = {};
+        ((D() || {}).customers || []).forEach(function (c) { idx[String(c.code)] = { name: c.name, code: c.code }; });
+        ((D() || {}).suppliers || []).forEach(function (c) { idx['s' + String(c.code)] = { name: c.name, code: c.code }; });
+        sug = fuseSuggest(clean, idx);
+      } catch (e) { sug = null; }
+      return {
+        ok: true,
+        answer: 'مفيش عميل ولا مورد في النسخة باسم «' + clean + '»' + (sug ? (' — يمكن تقصد «' + sug.name + '» (كود ' + sug.code + ')؟') : '') + ' مفيش كشف ولا مقارنة اتعملت.',
+        rows: [], sources: ['دليل العملاء والموردين من الباك']
+      };
     });
     if (/قارن|مقارنه|مقارنة|الفرق بين/.test(tq)) return askCompare(q);
     if (/تنبيه|تنبيهات|فيه ايه|ايه الجديد|ملاحظات|مشاكل/.test(tq)) return askAlerts();
@@ -5878,10 +5894,20 @@
 
 
   /* ---------- كشف من المحادثة + أوامر مركبة ---------- */
+  /* اسم الطرف من سؤال مركّب: «كشف محمد جعفر وقارنه بالشهر اللي فات» → «محمد جعفر».
+     من غير التنضيف ده كان الاسم بيدخل فيه «وقارنه بالشهر اللي فات» فمش بيتلاقى. */
+  function cleanPartyName(q) {
+    var t = String(q || '');
+    t = t.replace(/^\s*(?:اعمل|اعملى|طلع|هات|عايز|عاوز|ممكن)?\s*(?:كشف\s*(?:حساب)?|حساب)\s*/i, ' ');
+    t = t.split(/\s*(?:وقارن|قارن|وقارنه|قارنه|وقارنها|قارنها|واطلع|واعمل|واشوف|وحدد|مع\s+الشهر|عن\s+الشهر|بالشهر|للشهر|فى\s+الشهر|في\s+الشهر|خلال\s+الشهر)/)[0];
+    t = t.replace(/\s+(?:الشهر\s+(?:ده|دا|الحالى|الحالي|اللى\s+فات|اللي\s+فات)|الشهرين|بين)\s*.*$/i, ' ');
+    return t.replace(/[؟?،,.]+$/g, ' ').replace(/\s+/g, ' ').trim();
+  }
   function askStatement(question) {
     var t = arNorm(question);
     var isSup = /مورد/.test(t);
-    var party = findEntity(question, isSup ? 'suppliers' : 'customers', 'name') || findEntity(question, 'customers', 'name');
+    var cleanQ = cleanPartyName(question);
+    var party = findEntity(cleanQ, isSup ? 'suppliers' : 'customers', 'name') || findEntity(cleanQ, 'customers', 'name') || findEntity(question, isSup ? 'suppliers' : 'customers', 'name') || findEntity(question, 'customers', 'name');
     if (!party) return Promise.resolve({ ok: false, reason: 'مش لاقي اسم العميل/المورد في السؤال' });
     var supMode = supplierRows().some(function (x) { return arNorm(x.name) === arNorm(party.name); });
     var all = stRows(supMode ? 'sup' : 'cust', party.code, '', '');
