@@ -11,3 +11,10 @@ node_modules/
 /index.html
 /styles.css
 /manifest.webmanifest
+
+# ممنوع رفع نسخ البيانات أو الملفات المضغوطة
+*.bak
+*.BAK
+*.xlsx
+*.zip
+*.rar
