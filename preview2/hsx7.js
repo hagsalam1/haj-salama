@@ -366,19 +366,19 @@
       var st = String(v.statement || '').trim();
       var kd = String(v.kind || '');
       var isOpen = st === 'رصيد سابق' || v.is_opening_row;
-      var type = null, amount = 0, paid = 0;
+      var type = null, amount = 0, paid = 0, retCredit = 0;
       if (isSup) {
         var credit = num(v.creditor), debit = num(v.debtor);
         if (isOpen) { type = 'opening'; amount = credit || 0; }
-        else if (kd === 'purchaseback') { type = 'return'; amount = -(debit || 0); }
+        else if (isReturnDoc(v)) { type = 'return'; amount = -(debit || returnValue(v)); paid = 0; retCredit = credit || 0; }
         else if (kd === 'payment' || st === 'سداد نقدي') { type = 'payment'; paid = debit || 0; }
         else if (kd === 'purchase' || kd === 'buy') { type = 'invoice'; amount = credit || 0; paid = debit || 0; }
         else return;
       } else {
         var dr = num(v.debtor), cr = num(v.creditor);
         if (isOpen) { type = 'opening'; amount = dr || 0; }
-        else if (kd === 'saleback') { type = 'return'; amount = -(dr || 0); }
-        else if (st === 'سداد نقدي' && !kd) { type = 'payment'; paid = cr || 0; }
+        else if (isReturnDoc(v)) { type = 'return'; amount = -(returnValue(v)); paid = 0; retCredit = cr || 0; }
+        else if (kd === 'payment' || st === 'سداد نقدي') { type = 'payment'; paid = cr || 0; }
         else if (kd === 'sale') { type = 'invoice'; amount = dr || 0; paid = cr || 0; }
         else return;
       }
@@ -386,7 +386,7 @@
         type: type, date: normDate(v.date), number: String(v.number || ''), kind: kd,
         who: String(repByNotes(v) || v.rep_name || v.rep || v.customer_name || v.supplier_name || '').trim(),
         notes: noteOfInvoice(v),
-        amount: Math.round(amount * 100) / 100, paid: Math.round(paid * 100) / 100,
+        amount: Math.round(amount * 100) / 100, paid: Math.round(paid * 100) / 100, retCredit: Math.round((retCredit || 0) * 100) / 100,
         remaining: Math.round((amount - paid) * 100) / 100
       });
     });
@@ -491,8 +491,8 @@
 
     var head = '<div class="pc-head">' +
       '<div class="pc-name">' + esc(party.name) + ' <span>(' + label + ')</span></div>' +
-      '<div class="pc-due-l">المطلوب سداده</div>' +
-      '<div class="pc-due ' + cls(closing) + '">' + money(closing) + mark(closing) + '</div>' +
+      '<div class="pc-due-l">' + (closing == null ? 'المطلوب سداده' : esc(balDir(isSup, closing).text)) + '</div>' +
+      '<div class="pc-due ' + cls(closing) + '">' + money(closing == null ? null : balDir(isSup, closing).abs) + mark(closing) + '</div>' +
       '<div class="pc-last">' + (last ? ('آخر تعامل: ' + fmtD(last.date) + ' · ' + (last.type === 'invoice' ? (isSup ? 'فاتورة شراء' : 'فاتورة بيع') : last.type === 'payment' ? 'دفعة' : last.type === 'return' ? 'مرتجع' : 'رصيد أول المدة') + ' · ' + money(last.amount !== 0 ? Math.abs(last.amount) : last.paid)) : 'مفيش تعاملات') + '</div>' +
       '<div class="pc-btns"><button type="button" class="chip" id="pcStatement">كشف حساب</button>' +
       '<button type="button" class="chip" id="pcNote">ملاحظة</button></div>' +
@@ -789,7 +789,7 @@
         var k = code + '|' + unit;
         var cur = map[k];
         if (!cur || (d && d > (cur.date || ''))) {
-          map[k] = { code: code, name: l.item_name || code, unit: unit, price: price, date: d, number: String(v.number || ''), supplier: String(v.supplier_name || '') };
+          map[k] = { code: code, name: l.item_name || code, unit: unit, price: price, date: d, number: String(v.number || ''), supplier: String(v.supplier_name || ''), supplier_code: String(v.supplier_code || '') };
         }
       });
     });
@@ -1086,7 +1086,15 @@
         if (!lb) { /* نفس الكود بوحدة تانية: ناخد الأحدث */ var pref = c.code + '|'; Object.keys(lbMap).forEach(function (kk) { if (kk.indexOf(pref) === 0) { var cand = lbMap[kk]; if (!lb || String(cand.date || '') > String(lb.date || '')) lb = cand; } }); }
         unitPrice = lb ? Math.round(lb.price * 100) / 100 : null;
         priceSrc = lb ? 'buyInvoice' : 'none';
-        if (lb) { buyDate = lb.date; buyNumber = lb.number; buySupplier = lb.supplier; }
+        if (lb) {
+          buyDate = lb.date; buyNumber = lb.number;
+          /* اسم المورد اللي جات منه الفاتورة — من الفاتورة نفسها، وإلا من بطاقة المورد. */
+          buySupplier = String(lb.supplier || '').trim();
+          if (!buySupplier && lb.supplier_code) {
+            var spc = supplierRow(lb.supplier_code);
+            buySupplier = spc && spc.name ? String(spc.name).trim() : '';
+          }
+        }
       } else {
         var st = saleStatFor(k, srcInfo.sale.map);
         if (st) {
@@ -1131,7 +1139,7 @@
     /* عمود سعر الكرتونة في قائمة البيع بس، ولو أكتر من 30% من الصفوف من غيره نشيله ونقول السبب. */
     var withCarton = rows.filter(function (r) { return r.cartonPrice != null; }).length;
     var showCarton = !isBuy && rows.length && (withCarton / rows.length) > 0.7;
-    var nCols = isBuy ? 5 : (showCarton ? 8 : 6);
+    var nCols = isBuy ? 6 : (showCarton ? 8 : 6);
     var groups = {};
     rows.forEach(function (r) { (groups[r.section.id] || (groups[r.section.id] = [])).push(r); });
     var body = '';
@@ -1147,6 +1155,7 @@
             '<td class="pl-price">' + (r.unitPrice != null ? plMoney(r.unitPrice) : '<span class="pl-none">مفيش شراء مسجل</span>') + '</td>' +
             '<td class="pl-unit">' + (r.buyDate ? esc(r.buyDate) : '—') + '</td>' +
             '<td class="pl-unit">' + (r.buyNumber ? esc(r.buyNumber) : '—') + '</td>' +
+            '<td class="pl-unit">' + (r.buySupplier ? esc(r.buySupplier) : '—') + '</td>' +
             '</tr>';
         } else {
           body += '<tr>' +
@@ -1164,7 +1173,7 @@
     });
     if (!body) body = '<tr><td colspan="' + nCols + '" class="pl-empty">مفيش أصناف بأسعار في النسخة الحالية.</td></tr>';
     var head = isBuy
-      ? '<th>الصنف</th><th>الوحدة</th><th>سعر آخر شراء</th><th>تاريخ آخر شراء</th><th>رقم الفاتورة</th>'
+      ? '<th>الصنف</th><th>الوحدة</th><th>سعر آخر شراء</th><th>تاريخ آخر شراء</th><th>رقم الفاتورة</th><th>المورد</th>'
       : '<th>الصنف</th><th>الوحدة</th><th>أعلى سعر بيع</th><th>آخر سعر بيع</th><th>تاريخ آخر بيع</th><th>عدد المرات</th><th>الفرق (أعلى − آخر)</th>' + (showCarton ? '<th>سعر الكرتونة</th>' : '');
     return '<div class="pl-sheet">' +
       '<div class="pl-head">' +
@@ -1273,11 +1282,11 @@
     var us = v.querySelector('#plUploadSales'); if (us) us.onclick = function () { try { focusGo('match'); } catch (e) { } };
     var cb = v.querySelector('#plCsv'); if (cb) cb.onclick = function () {
       var lines = [isBuy0
-        ? ['الصنف', 'الوحدة', 'سعر آخر شراء', 'تاريخ آخر شراء', 'رقم الفاتورة', 'القسم'].join(',')
+        ? ['الصنف', 'الوحدة', 'سعر آخر شراء', 'تاريخ آخر شراء', 'رقم الفاتورة', 'المورد', 'القسم'].join(',')
         : ['الصنف', 'الوحدة', 'أعلى سعر بيع', 'آخر سعر بيع', 'تاريخ آخر بيع', 'عدد المرات', 'الفرق', 'القسم'].join(',')];
       shown.forEach(function (r) {
         var row = isBuy0
-          ? [r.name, r.unit, r.unitPrice == null ? '' : r.unitPrice, r.buyDate, r.buyNumber, r.section.name]
+          ? [r.name, r.unit, r.unitPrice == null ? '' : r.unitPrice, r.buyDate, r.buyNumber, r.buySupplier, r.section.name]
           : [r.name, r.unit, r.saleMax == null ? '' : r.saleMax, r.saleLast == null ? '' : r.saleLast, r.saleDate, r.sold ? r.saleCount : 0, r.saleGap == null ? '' : r.saleGap, r.section.name];
         lines.push(row.map(function (x) { return '"' + String(x == null ? '' : x).replace(/"/g, '""') + '"'; }).join(','));
       });
@@ -3174,7 +3183,7 @@
       /* المندوب: كود المندوب على الفاتورة نفسها (delegate_cod) — مش كود العميل */
       var dc2 = (v.delegate_code != null && String(v.delegate_code).trim() !== '') ? String(v.delegate_code).trim() : '';
       var known2 = dc2 && dc2 !== '0' && emps.some(function (e) { return String(e.code == null ? '' : e.code).trim() === dc2; });
-      var repSlot = slot(known2 ? nm(dc2) : 'غير محدد');
+      var repSlot = slot(known2 ? nm(dc2) : 'بدون بائع');
       repSlot.sales += saleAmt(v);
       repSlot.paid += Number(v.creditor) || 0;
       var garbageR = (Number(v.total) || 0) === 0 && !(v.lines && v.lines.length) && !/سداد/.test(String(v.statement || '')) && !v.is_opening_row;
@@ -3992,7 +4001,7 @@
     var body = rows.map(function (o) {
       var noSales = !(o.invoices > 0) && !(o.sales > 0);
       return '<div class="hsx-card"><div class="hsx-card-h"><span>' + esc(o.name) +
-        (o.name === 'بدون مندوب' ? ' <span class="tag tag-warn">فواتير بلا مندوب</span>' : '') +
+        ((o.name === 'بدون مندوب' || o.name === 'بدون بائع') ? ' <span class="tag tag-warn">فواتير بلا بائع</span>' : '') +
         (noSales ? ' <span class="tag tag-mute">مفيش مبيعات</span>' : '') + '</span>' +
         '<b class="hsx-num">' + money(o.sales) + '</b></div>' +
         '<div class="hsx-kpis">' +
@@ -4006,14 +4015,14 @@
     }).join('');
     /* نص واضح بدل جدول أصفار لما النسخة مفيهاش ربط مندوب */
     var empsN = (function () { try { var dd = D() || {}; var e = (Array.isArray(dd.employees) && dd.employees.length) ? dd.employees : ((ext() && ext().employees) || []); return e.length; } catch (e2) { return 0; } })();
-    var attributed = rows.filter(function (o) { return o.name !== 'غير محدد' && o.name !== 'بدون مندوب' && o.invoices > 0; }).reduce(function (a, o) { return a + o.invoices; }, 0);
-    var unassigned = rows.filter(function (o) { return o.name === 'غير محدد' || o.name === 'بدون مندوب'; });
+    var attributed = rows.filter(function (o) { return o.name !== 'بدون بائع' && o.name !== 'بدون مندوب' && o.invoices > 0; }).reduce(function (a, o) { return a + o.invoices; }, 0);
+    var unassigned = rows.filter(function (o) { return o.name === 'بدون بائع' || o.name === 'بدون مندوب'; });
     var unassignedInv = unassigned.reduce(function (a, o) { return a + o.invoices; }, 0);
-    var notice = !empsN
+    var notice = '<div class="note" style="margin:6px 0 10px;white-space:normal"><b>مفيش ملف مبيعات مرفوع.</b> الأرقام اللي تحت من الباك بأكواد المندوب، والفواتير اللي من غير كود بائع بتتجمّع في صف «بدون بائع». ارفع ملف المبيعات (فيه عمود «اسم البائع») عشان الأسماء والأرقام تبقى من الفواتير نفسها.</div>' + (!empsN
       ? '<div class="note" style="margin:6px 0 10px;white-space:normal"><b>النسخة دي مفيهاش جدول الموظفين ولا عمود المندوب</b> — الأسماء مش موجودة في الملف، فاللي ظاهر مجرد أكواد مندوب على بطاقات العملاء. ارفع نسخة الباك الكاملة اللي فيها جدول الموظفين عشان الأسماء تظهر.</div>'
       : (attributed === 0
-        ? '<div class="note" style="margin:6px 0 10px;white-space:normal"><b>جدول الموظفين موجود (' + empsN + ' اسم) بس فواتير النسخة دي مش مربوطة بمندوب</b> — ' + unassignedInv + ' فاتورة كلها تحت «غير محدد». الأسماء ظاهرة تحت بالكود، وأي فاتورة تتحسب لمندوب أول ما الربط يبقى موجود في الملف.</div>'
-        : '');
+        ? '<div class="note" style="margin:6px 0 10px;white-space:normal"><b>جدول الموظفين موجود (' + empsN + ' اسم) بس فواتير النسخة دي مش مربوطة بمندوب</b> — ' + unassignedInv + ' فاتورة كلها تحت «بدون بائع». الأسماء ظاهرة تحت بالكود، وأي فاتورة تتحسب لمندوب أول ما الربط يبقى موجود في الملف.</div>'
+        : ''));
     v.innerHTML = toolbar('تحليل المندوبين', 'كل مندوب في الملف: مبيعات وتحصيل وفواتير وعملاء ومتوسط ونسبة · ' + periodTitle()) +
       notice +
       periodBar('المبيعات والتحصيل والفواتير محسوبة على حركات الفترة المختارة (' + esc(periodTitle()) + ').') +
@@ -4234,8 +4243,9 @@
       if (v.is_opening_row || st === 'رصيد سابق') hasOpenRow[k] = 1;
       var o = cust[k] || (cust[k] = { bal: 0, pay: '' });
       var dr = num(v.debtor), cr = num(v.creditor), tt = num(v.total);
-      if (v.kind === 'saleback') { if (dr !== null) o.bal -= dr; }
-      else if (dr !== null) o.bal += dr;
+      /* نفس منطق حساباتي: مدين بيزوّد اللي عليه، ودائن بيقلّله — والمرتجع
+         في الباك دائن للعميل، فبيقلّله بنفس القاعدة من غير استثناء. */
+      if (dr !== null) o.bal += dr;
       if (cr !== null) { o.bal -= cr; if (cr > 0.009 && dt && dt > o.pay) o.pay = dt; }
       if (tt !== null) { /* الرقم مقروء ومتحقق — مفيش تغيير في الرصيد من total */ }
       cust[k] = o;
@@ -4266,6 +4276,7 @@
       if (!kb) return;
       var ob = sup[kb] || (sup[kb] = { bal: 0 });
       var crb = num(b.creditor), drb = num(b.debtor);
+      /* المورد معاكس: دائن بيزوّد اللي علينا، ومدين (سداد أو مرتجع) بيقلّله. */
       if (crb !== null) ob.bal += crb;
       if (drb !== null) ob.bal -= drb;
       sup[kb] = ob;
@@ -4285,7 +4296,7 @@
     var delta = (d.futureInvoices || []).reduce(function (a, v) {
       if (normCode(v.customer_code) !== k) return a;
       var dr = num(v.debtor) || 0, cr = num(v.creditor) || 0;
-      return a + (String(v.kind) === 'saleback' ? -(num(v.total) || 0) : dr) - cr;
+      return a + dr - cr;
     }, 0);
     return Math.round((Number(base) + delta) * 100) / 100;
   }
@@ -4302,8 +4313,8 @@
     var rets = 0, retsCount = 0;
     var src = (d.sourceInvoices && d.sourceInvoices.length) ? d.sourceInvoices : invoices();
     (src || []).forEach(function (v) {
-      if (String(v && v.kind) !== 'saleback') return;
-      rets += Math.abs(num(v.total) || 0); retsCount++;
+      if (!isReturnDoc(v)) return;
+      rets += returnValue(v); retsCount++;
     });
     paid = Math.round(paid * 100) / 100; rets = Math.round(rets * 100) / 100;
     return { paid: paid, rets: rets, total: Math.round((paid + rets) * 100) / 100, paidCount: paidCount, retsCount: retsCount };
@@ -4319,10 +4330,9 @@
     var k = normCode(code), d = D() || {}, sum = 0;
     var src = (d.sourceInvoices && d.sourceInvoices.length) ? d.sourceInvoices : invoices();
     (src || []).forEach(function (v) {
-      var kd = String((v && v.kind) || '');
-      if (kd !== 'saleback' && kd !== 'purchaseback') return;
+      if (!isReturnDoc(v)) return;
       if (normCode(v.customer_code) !== k && normCode(v.supplier_code) !== k) return;
-      sum += Math.abs(num(v.total) || 0);
+      sum += returnValue(v);
     });
     return Math.round(sum * 100) / 100;
   }
@@ -4341,8 +4351,7 @@
       var dr = num(v.debtor) || 0;
       var cr = num(v.creditor) || 0;
       if (v.is_opening_row || String(v.statement || '').trim() === 'رصيد سابق') openRows++;
-      if (v.kind === 'saleback') deb -= dr; else deb += dr;
-      cre += cr;
+      deb += dr; cre += cr;
     });
     if (!openRows) {
       var op = null;
@@ -5212,14 +5221,24 @@
   /* ---------- الفاتورة في نافذة كبيرة ---------- */
   /* نوع المستند مرة واحدة: بيع · شراء · مرتجع بيع · مرتجع شراء.
      بيستخدمه العنوان والنوع في كل مسارات العرض والطباعة، عشان المرتجع مايتكتبش فاتورة. */
+  /* المرتجع في الباك مش دايمًا نوعه saleback/purchaseback: مرتجع الشراء بيتخزن
+     بنوع purchase وبينات «فاتورة مرتجع شراء رقم …» — لازم يتعرف من البيان كمان. */
+  function isReturnDoc(v) {
+    if (!v) return false;
+    var k = String(v.kind || '');
+    if (k === 'saleback' || k === 'purchaseback') return true;
+    return /مرتجع/.test(String(v.statement || '') + ' ' + String(v.type_label || ''));
+  }
   function docKind(v) {
     var k = String((v && v.kind) || 'sale');
-    return {
-      kind: k,
-      isRet: (k === 'saleback' || k === 'purchaseback'),
-      isBuy: (k === 'purchase' || k === 'purchaseback'),
-      badge: ({ sale: 'فاتورة بيع', purchase: 'فاتورة شراء', saleback: 'مرتجع بيع', purchaseback: 'مرتجع شراء' })[k] || 'فاتورة'
-    };
+    var ret = isReturnDoc(v);
+    var buyWord = /شراء/.test(String((v && v.statement) || '') + ' ' + String((v && v.type_label) || ''));
+    var isBuy = (k === 'purchase' || k === 'purchaseback') || (ret && buyWord);
+    var badge = 'فاتورة';
+    if (ret) badge = isBuy ? 'مرتجع شراء' : 'مرتجع بيع';
+    else if (k === 'purchase' || k === 'buy') badge = 'فاتورة شراء';
+    else if (k === 'sale') badge = 'فاتورة بيع';
+    return { kind: k, isRet: ret, isBuy: isBuy, badge: badge };
   }
   /* أرقام المستند: في الفاتورة العادية عمود «الدائن» في الشراء هو القيمة و«المدين» هو المدفوع،
      وفي البيع العكس. في المرتجع القيمة هي إجمالي المستند نفسه، والمرتجع بيتقفل بالكامل
@@ -5228,15 +5247,29 @@
     var ki = docKind(v);
     var t = num(v.total);
     if (ki.isRet) {
-      var total = t != null ? t : (ki.isBuy ? num(v.creditor) : num(v.total));
-      var col = ki.isBuy ? num(v.debtor) : num(v.creditor);
-      var paid = (col != null && col > 0) ? col : total;
-      return { total: total, paid: paid };
+      /* المرتجع مابيتقفلش بسداد — قيمته بترجع من رصيد الطرف. */
+      return { total: t != null ? t : returnValue(v), paid: 0 };
     }
     return {
       total: ki.isBuy ? num(v.creditor != null ? v.creditor : v.total) : num(v.total),
       paid: ki.isBuy ? num(v.debtor) : num(v.creditor)
     };
+  }
+  /* قيمة المرتجع اللي بتقلّل رصيد الطرف: إجمالي المستند، وإلا العمود اللي شايل القيمة.
+     المرتجع مش «فاتورة اتقفلت بسداد» — هو مبلغ بيرجع من رصيد الطرف. */
+  function returnValue(v) {
+    if (!v) return 0;
+    var ki = docKind(v);
+    var cands = [num(v.total), ki.isBuy ? num(v.debtor) : num(v.creditor), ki.isBuy ? num(v.creditor) : num(v.debtor)];
+    for (var i = 0; i < cands.length; i++) { if (cands[i] != null && cands[i] !== 0) return Math.abs(cands[i]); }
+    return 0;
+  }
+  /* اتجاه الرصيد ومسمّاه: المورد علينا/لنا عنده، والعميل عليه/ليه عندنا. */
+  function balDir(isSup, bal) {
+    var b = Math.round((Number(bal) || 0) * 100) / 100;
+    if (b > 0.009) return { dir: 1, text: isSup ? 'علينا له' : 'عليه', abs: b };
+    if (b < -0.009) return { dir: -1, text: isSup ? 'لنا عنده' : 'ليه عندنا', abs: Math.abs(b) };
+    return { dir: 0, text: 'متصفّي', abs: 0 };
   }
   function invoiceDocBig(v) {
     var ki = docKind(v);
@@ -5252,7 +5285,8 @@
     var disc = num(v.discount);
     var rem = (total !== null && paid !== null) ? Math.round((total - paid) * 100) / 100 : null;
     var prior = priorBalance(v);
-    var im = invMath(total, paid, prior);
+    /* المرتجع بيقلّل الرصيد: الإجمالي = قديم − قيمة المرتجع، والسداد صفر. */
+    var im = isRet ? invMath(-Math.abs(total || 0), 0, prior) : invMath(total, paid, prior);
     var dueAll = im.due, sumAll = im.sum, overAll = im.over;
     var body = lines.map(function (l, i) {
       var q = num(l.qty), pr = num(l.price), qb = num(l.qty_base);
@@ -5284,7 +5318,16 @@
         '<div><span>قديم</span><b>' + money(im.prior < 0 ? -im.prior : im.prior) + '</b></div>' +
         '<div><span>إجمالي</span><b>' + money(im.sum) + '</b></div>' +
         '<div class="pay"><span>سداد</span><b>' + money(paid) + '</b></div>' +
-        '<div class="due"><span>' + (isBuy ? 'الباقي للمورد' : 'باقي') + '</span><b>' + money(dueAll < 0 ? 0 : dueAll) + '</b></div>' +
+        (function () {
+          if (isRet) {
+            var d0 = balDir(isBuy, dueAll);
+            /* في المرتجع: طالما لسه في رصيد → «باقي» / «الباقي للمورد»،
+               ولو المرتجع زاد عن الرصيد → «ليه عندنا» / «لنا عنده». */
+            var lbl0 = d0.dir < 0 ? d0.text : (isBuy ? 'الباقي للمورد' : 'باقي');
+            return '<div class="due"><span>' + esc(lbl0) + '</span><b>' + money(d0.abs) + '</b></div>';
+          }
+          return '<div class="due"><span>' + (isBuy ? 'الباقي للمورد' : 'باقي') + '</span><b>' + money(dueAll < 0 ? 0 : dueAll) + '</b></div>';
+        })() +
       '</div>' +
       (overAll > 0 ? ('<div class="hint" style="margin:-6px 0 12px;font-size:13px;color:#15803d">دفع زيادة ' + money(overAll) + '</div>') : '') +
       /* المبلغ كتابة تحت الأرقام الخمسة بس — الرقم نفسه مكتوب فوق، فمفيش تكرار. */
@@ -5366,16 +5409,30 @@
     var isSup = kind === 'sup';
     var mv = partyMoves(isSup ? 'supplier' : 'customer', code);
     var out = [], open = 0;
+    /* نفس منطق «حساباتي»:
+       العميل: فاتورة بيع = مدين · مرتجع بيع = دائن · دفعة = دائن · الرصيد = مدين − دائن.
+       المورد: فاتورة شراء = دائن · مرتجع شراء = مدين · سداد = مدين · الرصيد = دائن − مدين. */
+    function effect(r) { return isSup ? (r.credit - r.debit) : (r.debit - r.credit); }
     (mv.rows || []).forEach(function (m) {
       var d = String(m.date || '');
       var debit = 0, credit = 0, lbl = '';
-      if (m.type === 'invoice') { debit = Math.max(0, m.amount || 0); credit = Math.max(0, m.paid || 0); lbl = isSup ? 'فاتورة شراء' : 'فاتورة بيع'; }
-      else if (m.type === 'return') { credit = Math.abs(m.amount || 0); lbl = 'مرتجع'; }
-      else if (m.type === 'payment') { credit = Math.max(0, m.paid || 0); lbl = 'دفعة'; }
-      else if (m.type === 'opening') { if ((m.amount || 0) >= 0) debit = m.amount || 0; else credit = Math.abs(m.amount || 0); lbl = 'رصيد سابق'; }
-      else return;
+      if (m.type === 'invoice') {
+        if (isSup) { credit = Math.max(0, m.amount || 0); debit = Math.max(0, m.paid || 0); lbl = 'فاتورة شراء'; }
+        else { debit = Math.max(0, m.amount || 0); credit = Math.max(0, m.paid || 0); lbl = 'فاتورة بيع'; }
+      } else if (m.type === 'return') {
+        if (isSup) { debit = Math.abs(m.amount || 0); credit = Math.max(0, m.retCredit || 0); lbl = 'مرتجع شراء'; }
+        else { credit = Math.abs(m.amount || 0); lbl = 'مرتجع بيع'; }
+      } else if (m.type === 'payment') {
+        if (isSup) { debit = Math.max(0, m.paid || 0); lbl = 'سداد نقدي'; }
+        else { credit = Math.max(0, m.paid || 0); lbl = 'سداد نقدي'; }
+      } else if (m.type === 'opening') {
+        /* الافتتاحي موجب = العميل عليه / المورد علينا */
+        if ((m.amount || 0) >= 0) { if (isSup) credit = m.amount || 0; else debit = m.amount || 0; }
+        else { if (isSup) debit = Math.abs(m.amount || 0); else credit = Math.abs(m.amount || 0); }
+        lbl = 'رصيد سابق';
+      } else return;
       var inR = (!from || !d || d >= from) && (!to || !d || d <= to);
-      if (!inR) { open = Math.round((open + debit - credit) * 100) / 100; return; }
+      if (!inR) { open = Math.round((open + (isSup ? credit - debit : debit - credit)) * 100) / 100; return; }
       out.push({ date: d, type: m.type, label: lbl, number: String(m.number || ''), debit: debit, credit: credit });
     });
     /* المتبقي لازم يطابق شاشة العملاء/الموردين بالقرش. لو مجموع الحركات
@@ -5390,13 +5447,13 @@
         target = custBalAsOf({ code: code }, to || '');
       }
     } catch (e) { target = null; }
-    var raw = Math.round((open + out.reduce(function (t, r) { return t + r.debit - r.credit; }, 0)) * 100) / 100;
+    var raw = Math.round((open + out.reduce(function (t, r) { return t + effect(r); }, 0)) * 100) / 100;
     if (target != null && isFinite(target)) open = Math.round((open + (target - raw)) * 100) / 100;
     var run = open, sD = 0, sC = 0;
     out.forEach(function (r) {
       sD = Math.round((sD + r.debit) * 100) / 100;
       sC = Math.round((sC + r.credit) * 100) / 100;
-      run = Math.round((run + r.debit - r.credit) * 100) / 100;
+      run = Math.round((run + effect(r)) * 100) / 100;
       r.bal = run;
     });
     return { rows: out, open: open, debit: sD, credit: sC, rest: run };
@@ -5427,12 +5484,12 @@
       '<div class="bd-big3">' +
         '<div class="due"><span>' + (isSup ? 'إجمالي المشتريات' : 'إجمالي اللي عليه') + '</span><b>' + money(data.debit) + '</b></div>' +
         '<div class="pay"><span>' + (isSup ? 'سداد' : 'اللي دفعه') + '</span><b>' + money(data.credit) + '</b></div>' +
-        '<div><span>' + (isSup ? 'علينا' : (data.rest < 0 ? 'له علينا' : 'الباقي عليه')) + '</span><b>' + money(data.rest < 0 ? 0 : data.rest) + '</b></div>' +
+        '<div><span>' + esc(balDir(isSup, data.rest).text) + '</span><b>' + money(balDir(isSup, data.rest).abs) + '</b></div>' +
       '</div>' +
       '<table class="bd-tbl"><thead><tr><th>التاريخ</th><th>النوع</th><th>البيان / الرقم</th><th>' + (isSup ? 'طلباتنا منه' : 'عليه') + '</th><th>' + (isSup ? 'اللي دفعناه' : 'له') + '</th><th>الرصيد بعد الحركة</th></tr></thead>' +
       '<tbody>' + (body || '<tr><td colspan="6" class="bd-empty">مفيش حركات في الفترة المختارة.</td></tr>') + '</tbody>' +
       '<tfoot><tr><td colspan="3">الإجمالي</td><td class="n">' + money(data.debit) + '</td><td class="n">' + money(data.credit) + '</td><td class="n">' + money(data.rest) + '</td></tr></tfoot></table>' +
-      '<div class="bd-rest"><div class="lbl">' + (isSup ? 'علينا' : 'الباقي') + '</div><div class="val">' + money(data.rest < 0 ? 0 : data.rest) + ' جنيه</div>' +
+      '<div class="bd-rest"><div class="lbl">' + esc(balDir(isSup, data.rest).text) + '</div><div class="val">' + money(balDir(isSup, data.rest).abs) + ' جنيه</div>' +
         (wordsLine(data.rest) ? '<div class="wr">' + wordsLine(data.rest) + '</div>' : '') + '</div>' +
       '<div class="bd-foot"><span>' + esc(companyName()) + '</span><span>طُبع من منصة الحاج سلامة · ' + esc(new Date().toLocaleDateString('ar-EG')) + '</span></div>' +
       '</div>';
@@ -6047,7 +6104,7 @@
       var a = map[k] || (map[k] = { open: 0, sales: 0, pay: 0, invoices: 0 });
       var st = String(v.statement || '').trim();
       if (v.is_opening_row || st === 'رصيد سابق') { a.open += (num(v.debtor) || 0) - (num(v.creditor) || 0); return; }
-      if (v.kind === 'saleback') { a.sales -= (num(v.debtor) || 0); return; }
+      if (isReturnDoc(v)) { a.sales -= returnValue(v); return; }
       /* «سداد نقدي» دفعة مش فاتورة — لازم تتشال من المبيعات قبل أي حساب. */
       if (st === 'سداد نقدي') { a.pay += (num(v.creditor) || 0); return; }
       if (v.kind === 'sale') { a.sales += saleAmt(v); a.pay += (num(v.creditor) || 0); a.invoices++; return; }
@@ -6071,7 +6128,7 @@
       if (!v || normCode(v.customer_code) !== want) return;
       var st = String(v.statement || '').trim();
       if (v.is_opening_row || st === 'رصيد سابق') { open += (num(v.debtor) || 0) - (num(v.creditor) || 0); return; }
-      if (v.kind === 'saleback') { sales -= (num(v.debtor) || 0); return; }
+      if (isReturnDoc(v)) { sales -= returnValue(v); return; }
       if (v.kind === 'sale') { sales += saleAmt(v); pay += (num(v.creditor) || 0); invs++; return; }
       if (st === 'سداد نقدي') { pay += (num(v.creditor) || 0); return; }
     });
