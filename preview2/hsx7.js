@@ -871,20 +871,25 @@
     }
     function median(a) { if (!a.length) return null; var b = a.slice().sort(function (x, y) { return x - y; }); return b[Math.floor(b.length / 2)]; }
     var usedFallback = false;
-    /* النسخة الخفيفة مابتحملش invoice_lines في ext — بنبنيها من سطور الفواتير نفسها
-       عشان تقرير حركة الأصناف يبقى ليه صفوف. القائمة نفسها بتفضل على سعر البطاقة. */
-    if (!(L.sale || []).length && !(L.buy || []).length) {
+    /* النسخة الخفيفة مابتحملش invoice_lines في ext — بنبنيها من سطور الفواتير نفسها.
+       **لكل مجموعة لوحدها**: قبل كده كان الشرط «الاتنين فاضيين»، فلو الشراء اتقرا
+       والبيع لأ، البيع كان يفضل فاضي وقائمة الأسعار تقول «مباعش» لكل صنف
+       رغم إن السطور موجودة جوه الفواتير. */
+    var needSale = !(L.sale || []).length, needBuy = !(L.buy || []).length;
+    if (needSale || needBuy) {
       var built = { sale: [], buy: [] };
       invoices().forEach(function (v) {
         if (!v || !Array.isArray(v.lines) || !v.lines.length) return;
         var kd = String(v.kind || 'sale');
-        if (kd !== 'sale' && kd !== 'saleback') return;
+        if (kd !== 'sale' && kd !== 'saleback' && kd !== 'purchase') return;
         v.lines.forEach(function (l) {
           if (!l) return;
-          built.sale.push({ item_code: l.item_code, price: l.price, qty: l.qty, unit: l.unit, number: v.number, date: v.date });
+          var rec = { item_code: l.item_code, price: l.price, qty: l.qty, unit: l.unit, number: v.number, date: v.date };
+          if (kd === 'purchase') built.buy.push(rec); else built.sale.push(rec);
         });
       });
-      if (built.sale.length) { L = built; usedFallback = true; }
+      if (needSale && built.sale.length) { L.sale = built.sale; usedFallback = true; }
+      if (needBuy && built.buy.length) { L.buy = built.buy; usedFallback = true; }
     }
     var out = {};
     ['sale', 'buy'].forEach(function (g) {
@@ -6122,13 +6127,21 @@
   function renderMatch() {
     var v = ensureView('view-match-x');
     var st = srcState();
+    /* الباك مش بيتحمّل من خانته — بيتحمّل من «رفع نسخة»، فالخانة كانت بتقول «ناقص»
+       والنسخة النشطة شغالة. بنعرض النسخة النشطة مكان «ناقص». */
+    var dd0 = D() || {};
+    var liveInv = (dd0.invoices || []).length;
+    if (!(st.bak && st.bak.at) && liveInv) {
+      st.bak = { file: (dd0.meta && (dd0.meta.source || dd0.meta.filename)) || 'النسخة النشطة', at: new Date().toISOString(), rows: liveInv, live: true };
+    }
     var cards = SRC_SLOTS.map(function (sl) {
       var e = st[sl.id] || {};
       var s = srcStatus(st, sl.id);
       return '<div class="hsx-card" style="margin-bottom:8px"><div class="hsx-card-h"><span>' + esc(sl.name) + ' <span class="tag ' + s.cls + '">' + esc(s.txt) + '</span></span>' +
         '<label class="chip" style="cursor:pointer">ارفع<input type="file" data-src="' + sl.id + '" accept=".xlsx,.xls,.csv" style="display:none"></label></div>' +
         '<div class="item-sub" style="white-space:normal">' + esc(sl.hint) + '</div>' +
-        '<div class="item-sub">' + (e.at ? ('✅ مرفوع · ' + esc(String(e.at).slice(0, 16).replace('T', ' ')) + ' · ' + (e.rows || 0) + ' صف · ' + esc(e.file || '')) : '⬜ محتاج ترفعه') + '</div>' +
+        '<div class="item-sub">' + (e.live ? ('✅ النسخة النشطة: «' + esc(e.file || '') + '» · ' + (e.rows || 0) + ' فاتورة · يوم البيانات ' + esc((D() && D().meta && D().meta.day) || '—'))
+          : (e.at ? ('✅ مرفوع · ' + esc(String(e.at).slice(0, 16).replace('T', ' ')) + ' · ' + (e.rows || 0) + ' صف · ' + esc(e.file || '')) : '⬜ محتاج ترفعه')) + '</div>' +
         ((e.missing || []).length ? ('<div class="item-sub" style="white-space:normal;color:#b45309">⚠️ ناقصه: ' + esc((e.missing || []).join(' · ')) + '</div>') : '') +
         '</div>';
     }).join('');
