@@ -845,6 +845,11 @@
         };
       });
     }
+    /* فهرس الاسم → الكود: سطور فواتير الباك بتحمل الكود الداخلي للصنف (1، 2، 3…)
+       مش كود الصنف اللي في الكارت (102، 103…). من غير الفهرسة بالاسم دي كل سطور
+       البيع كانت بتترمي وقائمة الأسعار تقول «مباعش» لكل صنف. */
+    var codeByName = {};
+    Object.keys(card).forEach(function (k) { var nm0 = arNorm(card[k].name); if (nm0 && !(nm0 in codeByName)) codeByName[nm0] = k; });
     /* أسماء العملاء والموردين وأرقام الفواتير */
     var custByInv = {}, supByInv = {};
     invoices().forEach(function (v) { if (v && v.number != null) custByInv[String(v.number)] = String(v.customer_name || '').trim() || (v.customer_code != null ? ('كود ' + v.customer_code) : ''); });
@@ -897,6 +902,10 @@
       var clean = {}, suspect = {};
       lines.forEach(function (r) {
         var k = String(r.item_code == null ? '' : r.item_code).trim();
+        if (!k || !card[k]) {
+          var nmk = codeByName[arNorm(r.item_name || r.name || '')];
+          if (nmk) k = nmk;
+        }
         if (!k || !card[k]) return;
         var p = num(r.price);
         var rec = { code: k, date: normDate(r.date), number: r.number, unit: String(r.unit == null ? '' : r.unit).trim(), qty: num(r.qty), price: p, party: (g === 'sale' ? custByInv : supByInv)[String(r.number)] || '' };
