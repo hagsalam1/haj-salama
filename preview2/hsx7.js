@@ -282,13 +282,13 @@
     var noOpen = rows.filter(function (s) { return s.noOpening; }).length;
     var supPurch = rows.reduce(function (a, x) { return a + (num(x.purchases) || 0); }, 0);
     v.innerHTML = periodBar(PERIOD.to
-      ? ('أرصدة الموردين «رصيد حتى ' + esc(PERIOD.to) + '» = رصيد أول المدة + المشتريات − المدفوع − المرتجعات حتى التاريخ ده.')
+      ? ('اللي علينا للموردين «حتى ' + esc(PERIOD.to) + '» = رصيد أول المدة + المشتريات − اللي دفعناه − المرتجعات حتى التاريخ ده.')
       : ('الأرصدة الحالية حتى آخر يوم في النسخة (' + esc(refDay()) + ').')) +
       '<div class="hint" style="margin-top:4px;font-size:11.5px;opacity:.8">الفلتر بيأثر على الحركات والفواتير — الرصيد محسوب حتى آخر يوم في النسخة (' + esc(refDay()) + ').</div>' +
       kpiRow([
         { label: PERIOD.to ? ('مستحق للموردين حتى ' + PERIOD.to) : 'إجمالي مستحق للموردين', value: money(due) + (unknown ? ' · جزئي' : ''), cls: 'kpi-v-big' },
         { label: 'موردين', value: String(rows.length) },
-        { label: 'عليهم رصيد', value: String(rows.filter(function (x) { return num(supBal(x)) > 0; }).length) },
+        { label: 'علينا لهم فلوس', value: String(rows.filter(function (x) { return num(supBal(x)) > 0; }).length) },
         { label: 'بدون رصيد أول المدة', value: String(noOpen) }
       ]) +
       '<div class="hero-stat" style="display:none">' +
@@ -4764,6 +4764,11 @@
     '.bd-tbl tbody td{padding:9px 8px;border-bottom:1px solid #dbe3ee;text-align:right}' +
     '.bd-tbl tbody tr:nth-child(even) td{background:#f6f9fd}' +
     '.bd-tbl td.n{font-weight:700;white-space:nowrap}' +
+    '.bd-ty{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12.5px;font-weight:800;border:1.5px solid}' +
+    '.bd-t-inv{color:#1e40af;background:#e8efff;border-color:#93b4f5}' +
+    '.bd-t-ret{color:#9a3412;background:#fff1e6;border-color:#f3b48a}' +
+    '.bd-t-pay{color:#166534;background:#e9f9ef;border-color:#8fd3a8}' +
+    '.bd-t-open{color:#334155;background:#eef2f7;border-color:#b9c6d6}' +
     '.bd-tbl tfoot td{padding:10px 8px;border-top:3px solid #16324f;font-weight:800;font-size:15px;background:#eef4fb}' +
     '.bd-rest{margin-top:16px;border:2px dashed #16324f;border-radius:10px;padding:12px 14px;background:#f6f9fd}' +
     '.bd-rest .lbl{font-size:14px;color:#475569}' +
@@ -4787,10 +4792,9 @@
     } catch (e) { return ''; }
   }
   function bigDocHead(title, sub) {
-    var ph = docPhone();
+    /* الترويسة: اللوجو + اسم الشركة وبس — مفيش سطر تليفون خالص. */
     return '<div class="bd-head">' +
-      '<div class="bd-brand"><img src="' + logoUrl() + '" alt=""><div><b>' + esc(companyName()) + '</b>' +
-        (ph ? '<span>تليفون: ' + esc(ph) + '</span>' : '') + '</div></div>' +
+      '<div class="bd-brand"><img src="' + logoUrl() + '" alt=""><div><b>' + esc(companyName()) + '</b></div></div>' +
       '<div class="bd-title"><h2>' + esc(title) + '</h2><span>' + esc(sub || '') + '</span></div>' +
       '</div>';
   }
@@ -4895,14 +4899,14 @@
     (mv.rows || []).forEach(function (m) {
       var d = String(m.date || '');
       var debit = 0, credit = 0, lbl = '';
-      if (m.type === 'invoice') { debit = Math.max(0, m.amount || 0); credit = Math.max(0, m.paid || 0); lbl = (isSup ? 'فاتورة شراء' : 'فاتورة بيع') + (m.number ? (' رقم ' + m.number) : ''); }
-      else if (m.type === 'return') { credit = Math.abs(m.amount || 0); lbl = isSup ? 'مرتجع شراء' : 'مرتجع بيع'; }
-      else if (m.type === 'payment') { credit = Math.max(0, m.paid || 0); lbl = isSup ? 'دفعة مدفوعة' : 'دفعة'; }
-      else if (m.type === 'opening') { if ((m.amount || 0) >= 0) debit = m.amount || 0; else credit = Math.abs(m.amount || 0); lbl = 'رصيد أول المدة'; }
+      if (m.type === 'invoice') { debit = Math.max(0, m.amount || 0); credit = Math.max(0, m.paid || 0); lbl = isSup ? 'فاتورة شراء' : 'فاتورة بيع'; }
+      else if (m.type === 'return') { credit = Math.abs(m.amount || 0); lbl = 'مرتجع'; }
+      else if (m.type === 'payment') { credit = Math.max(0, m.paid || 0); lbl = 'دفعة'; }
+      else if (m.type === 'opening') { if ((m.amount || 0) >= 0) debit = m.amount || 0; else credit = Math.abs(m.amount || 0); lbl = 'رصيد سابق'; }
       else return;
       var inR = (!from || !d || d >= from) && (!to || !d || d <= to);
       if (!inR) { open = Math.round((open + debit - credit) * 100) / 100; return; }
-      out.push({ date: d, label: lbl, debit: debit, credit: credit });
+      out.push({ date: d, type: m.type, label: lbl, number: String(m.number || ''), debit: debit, credit: credit });
     });
     /* المتبقي لازم يطابق شاشة العملاء/الموردين بالقرش. لو مجموع الحركات
        اللي بنعرضها مايوصّلش لنفس الرصيد (رصيد افتتاحي أو سطور مش مفصّلة)،
@@ -4930,14 +4934,17 @@
   function stDoc(kind, party, code, data, from, to) {
     var isSup = kind === 'sup';
     var per = (!from && !to) ? 'كل الفترة' : ('من ' + (isoToDmy(from) || 'أول الحركة') + ' إلى ' + (isoToDmy(to) || 'آخر الحركة'));
+    function tcls(t) { return t === 'return' ? 'bd-t-ret' : (t === 'payment' ? 'bd-t-pay' : (t === 'opening' ? 'bd-t-open' : 'bd-t-inv')); }
     var body = data.rows.map(function (r) {
-      return '<tr><td class="n">' + esc(isoToDmy(r.date) || '—') + '</td><td>' + esc(r.label) + '</td>' +
+      return '<tr><td class="n">' + esc(isoToDmy(r.date) || '—') + '</td>' +
+        '<td><span class="bd-ty ' + tcls(r.type) + '">' + esc(r.label) + '</span></td>' +
+        '<td>' + (r.number ? ('رقم ' + esc(r.number)) : '—') + '</td>' +
         '<td class="n">' + (r.debit ? money(r.debit) : '—') + '</td>' +
         '<td class="n">' + (r.credit ? money(r.credit) : '—') + '</td>' +
         '<td class="n">' + money(r.bal) + '</td></tr>';
     }).join('');
     if (data.open) {
-      body = '<tr><td class="n">—</td><td>' + (from ? 'رصيد قبل الفترة' : 'رصيد سابق') + '</td><td class="n">—</td><td class="n">—</td><td class="n">' + money(data.open) + '</td></tr>' + body;
+      body = '<tr><td class="n">—</td><td><span class="bd-ty bd-t-open">' + (from ? 'رصيد قبل الفترة' : 'رصيد سابق') + '</span></td><td>—</td><td class="n">—</td><td class="n">—</td><td class="n">' + money(data.open) + '</td></tr>' + body;
     }
     return '<div class="bd">' +
       bigDocHead(isSup ? 'كشف حساب مورد' : 'كشف حساب عميل', per) +
@@ -4948,13 +4955,13 @@
         '<span><b>عدد الحركات:</b> ' + data.rows.length + '</span>' +
       '</div>' +
       '<div class="bd-big3">' +
-        '<div class="due"><span>' + (isSup ? 'له' : 'عليه') + '</span><b>' + money(data.debit) + '</b></div>' +
-        '<div class="pay"><span>' + (isSup ? 'دفعنا' : 'دفع') + '</span><b>' + money(data.credit) + '</b></div>' +
-        '<div><span>' + (data.rest < 0 ? (isSup ? 'لنا عنده' : 'له علينا') : 'المتبقي') + '</span><b>' + money(data.rest) + '</b></div>' +
+        '<div class="due"><span>' + (isSup ? 'طلباتنا منه' : 'إجمالي اللي عليه') + '</span><b>' + money(data.debit) + '</b></div>' +
+        '<div class="pay"><span>' + (isSup ? 'اللي دفعناه' : 'اللي دفعه') + '</span><b>' + money(data.credit) + '</b></div>' +
+        '<div><span>' + (isSup ? (data.rest < 0 ? 'لنا عنده' : 'الباقي علينا') : (data.rest < 0 ? 'له علينا' : 'الباقي عليه')) + '</span><b>' + money(data.rest) + '</b></div>' +
       '</div>' +
-      '<table class="bd-tbl"><thead><tr><th>التاريخ</th><th>البيان</th><th>' + (isSup ? 'له' : 'عليه') + '</th><th>' + (isSup ? 'دفعنا' : 'دفع') + '</th><th>الرصيد</th></tr></thead>' +
-      '<tbody>' + (body || '<tr><td colspan="5" class="bd-empty">مفيش حركات في الفترة المختارة.</td></tr>') + '</tbody>' +
-      '<tfoot><tr><td colspan="2">الإجمالي</td><td class="n">' + money(data.debit) + '</td><td class="n">' + money(data.credit) + '</td><td class="n">' + money(data.rest) + '</td></tr></tfoot></table>' +
+      '<table class="bd-tbl"><thead><tr><th>التاريخ</th><th>النوع</th><th>البيان / الرقم</th><th>' + (isSup ? 'طلباتنا منه' : 'عليه') + '</th><th>' + (isSup ? 'اللي دفعناه' : 'له') + '</th><th>الرصيد بعد الحركة</th></tr></thead>' +
+      '<tbody>' + (body || '<tr><td colspan="6" class="bd-empty">مفيش حركات في الفترة المختارة.</td></tr>') + '</tbody>' +
+      '<tfoot><tr><td colspan="3">الإجمالي</td><td class="n">' + money(data.debit) + '</td><td class="n">' + money(data.credit) + '</td><td class="n">' + money(data.rest) + '</td></tr></tfoot></table>' +
       '<div class="bd-rest"><div class="lbl">الباقي</div><div class="val">' + money(data.rest) + ' جنيه</div>' +
         (wordsLine(data.rest) ? '<div class="wr">' + wordsLine(data.rest) + '</div>' : '') + '</div>' +
       '<div class="bd-foot"><span>' + esc(companyName()) + '</span><span>طُبع من منصة الحاج سلامة · ' + esc(new Date().toLocaleDateString('ar-EG')) + '</span></div>' +
