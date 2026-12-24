@@ -4072,7 +4072,7 @@
     if (/\.xlsx$/.test(name)) {
       /* SheetJS (Apache-2.0) — المكتبة المفتوحة الأساسية لقراءة الإكسل.
          القارئ اليدوي بقى احتياطي لو المكتبة ماتحمّلتش. */
-      return loadJs(vendorBase() + 'xlsx.full.min.js').then(function (ok) {
+      return loadJs(vendorBase() + 'xlsx.mini.min.js').then(function (ok) {
         if (!ok || !root.XLSX) throw new Error('nofx');
         return file.arrayBuffer().then(function (buf) {
           var wb = root.XLSX.read(new Uint8Array(buf), { type: 'array', dense: true });
@@ -5265,7 +5265,7 @@
     }
     if (/\.xlsx$/.test(name)) {
       /* SheetJS (Apache-2.0) — القارئ الأساسي لملفات الإكسل، والقارئ اليدوي احتياطي. */
-      return loadJs(vendorBase() + 'xlsx.full.min.js').then(function (ok) {
+      return loadJs(vendorBase() + 'xlsx.mini.min.js').then(function (ok) {
         if (!ok || !root.XLSX) throw new Error('nofx');
         return file.arrayBuffer().then(function (buf) {
           var wb0 = root.XLSX.read(new Uint8Array(buf), { type: 'array' });
@@ -5732,6 +5732,9 @@
   function askData(question) {
     var q = String(question || '');
     if (!q.trim()) return Promise.resolve({ ok: false, reason: 'سؤال فاضي' });
+    var tq = arNorm(q);
+    if (/قارن|مقارنه|مقارنة|الفرق بين/.test(tq)) return askCompare(q);
+    if (/تنبيه|تنبيهات|فيه ايه|ايه الجديد|ملاحظات|مشاكل/.test(tq)) return askAlerts();
     var per = askPeriod(q), t = arNorm(q);
     var wantPurchase = /اشتريت|مشتريات|شراء|وارد|بشتري/.test(t);
     var wantSales = /مبيعات|بعت|بيع |مبيعتش|ايراد/.test(t);
@@ -5804,5 +5807,97 @@
     });
   }
 
-  root.HSX = { _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _ask: askData, _askPeriod: askPeriod, _findEntity: findEntity, _invMath: invMath, _stmtMath: stmtMath, _stockMath: stockMath, _sql: sqlQuery, _sqlInit: sqlInit, _pdf: pdfFromNode, _fuse: fuseSuggest, _readXlsx: readXlsxFast, match: renderMatch, _reconcile: reconcileNow, _srcIngest: srcIngest, _matchKey: matchKey, _srcState: srcState, _stRows: stRows, _stDoc: stDoc, _bigCss: function(){return BIGDOC_CSS;}, _stResolve: stResolve, _invoiceDocBig: invoiceDocBig, _openInvoiceBig: openInvoiceBig, _statement: renderStatement, _icons: { paint: paintIcons, ensure: ensureLucide }, _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { repId = id; renderReports(); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: renderReps, late: renderLate, debts: renderDebts, aging: showAging, customers: showCustomers, _focus: function () { applyFocus(); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice, check: showCheck, _checkCounts: checkCounts, anomaly: showAnomaly, _anomalyScan: anomalyScan, _vdiff: vdiffCompare, selfcheck: runSelfCheck };
+
+  /* ---------- مقارنات ---------- */
+  function monthRange(offset) {
+    var ref = dataMaxDay(), y = Number(ref.slice(0, 4)), m = Number(ref.slice(5, 7));
+    var mm = m + offset, yy = y;
+    while (mm < 1) { mm += 12; yy -= 1; }
+    while (mm > 12) { mm -= 12; yy += 1; }
+    return { from: yy + '-' + String(mm).padStart(2, '0') + '-01', to: yy + '-' + String(mm).padStart(2, '0') + '-31', label: 'شهر ' + mm + '/' + yy, y: yy, m: mm };
+  }
+  function askCompare(question) {
+    var t = arNorm(question);
+    var isPurch = /شراء|مشتريات|مورد/.test(t);
+    var kind = isPurch ? 'purchase' : 'sale';
+    var col = isPurch ? 'total' : '(total - discount)';
+    return sqlInit().then(function (db) {
+      function sumIn(from, to, nameCol, name) {
+        var sql = "SELECT ROUND(SUM(" + col + "),2) v, COUNT(*) c FROM invoices WHERE kind='" + kind + "' AND date >= ? AND date <= ?" + (name ? (" AND " + nameCol + " = ?") : '');
+        var st = db.prepare(sql);
+        try {
+          st.bind(name ? [from, to, name] : [from, to]);
+          var r = null; if (st.step()) r = st.getAsObject();
+          return r || { v: 0, c: 0 };
+        } finally { st.free(); }
+      }
+      /* أ) مقارنة شهرين */
+      if (/شهر|يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر/.test(t)) {
+        var a = monthRange(0), b = monthRange(-1);
+        var mmA = t.match(/(\d+)/);
+        var months = [];
+        Object.keys(AR_MONTH_NAMES).forEach(function (nm) { if (t.indexOf(arNorm(nm)) !== -1) months.push(nm); });
+        if (months.length >= 2) {
+          var ref = dataMaxDay(), y = Number(ref.slice(0, 4));
+          a = { from: y + '-' + String(AR_MONTH_NAMES[months[0]]).padStart(2, '0') + '-01', to: y + '-' + String(AR_MONTH_NAMES[months[0]]).padStart(2, '0') + '-31', label: 'شهر ' + AR_MONTH_NAMES[months[0]] + '/' + y };
+          b = { from: y + '-' + String(AR_MONTH_NAMES[months[1]]).padStart(2, '0') + '-01', to: y + '-' + String(AR_MONTH_NAMES[months[1]]).padStart(2, '0') + '-31', label: 'شهر ' + AR_MONTH_NAMES[months[1]] + '/' + y };
+        }
+        var ra = sumIn(a.from, a.to), rb = sumIn(b.from, b.to);
+        var d = r2((ra.v || 0) - (rb.v || 0));
+        var pct = rb.v ? Math.round((d / rb.v) * 1000) / 10 : null;
+        return {
+          ok: true,
+          answer: 'مقارنة ' + (isPurch ? 'المشتريات' : 'المبيعات') + ': ' + a.label + ' = **' + money(ra.v || 0) + '** (' + ra.c + ' فاتورة) · ' + b.label + ' = **' + money(rb.v || 0) + '** (' + rb.c + ' فاتورة) · الفرق **' + money(d) + '**' + (pct != null ? (' (' + (pct > 0 ? '+' : '') + pct + '%)') : ''),
+          rows: [{ period: a.label, value: ra.v, invoices: ra.c }, { period: b.label, value: rb.v, invoices: rb.c }],
+          sources: ['مجموع ' + (isPurch ? 'فواتير الشراء' : 'فواتير البيع') + ' في الفترتين من قاعدة البيانات']
+        };
+      }
+      /* ب) مقارنة طرفين */
+      var isSupCmp = /مورد|موردين|شركة|شركه/.test(t);
+      var e1 = findEntity(question, 'customers', 'name') || findEntity(question, 'suppliers', 'name');
+      if (e1) {
+        var nameCol = supplierRows().some(function (x) { return arNorm(x.name) === arNorm(e1.name); }) ? 'supplier_name' : 'customer_name';
+        isSupCmp = nameCol === 'supplier_name';
+        kind = isSupCmp ? 'purchase' : kind;
+        col = isSupCmp ? 'total' : '(total - discount)';
+        var all = null;
+        var st2 = db.prepare("SELECT " + nameCol + " nm, ROUND(SUM(" + col + "),2) v, COUNT(*) c FROM invoices WHERE kind='" + kind + "' AND " + nameCol + " <> '' GROUP BY " + nameCol + " ORDER BY v DESC");
+        try { all = []; while (st2.step()) all.push(st2.getAsObject()); } finally { st2.free(); }
+        var me = all.filter(function (x) { return arNorm(x.nm) === arNorm(e1.name); })[0];
+        var top = all.slice(0, 5);
+        return {
+          ok: true,
+          answer: '«' + e1.name + '»: **' + money(me ? me.v : 0) + '** (' + (me ? me.c : 0) + ' فاتورة) · أعلى 5: ' + top.map(function (x) { return x.nm + ' ' + money(x.v); }).join(' · '),
+          rows: top, sources: ['تجميع فواتير ' + (isPurch ? 'الشراء' : 'البيع') + ' حسب الطرف من قاعدة البيانات']
+        };
+      }
+      return { ok: false, reason: 'مش قادر أحدد المقارنة' };
+    });
+  }
+  /* ---------- تنبيهات ---------- */
+  function askAlerts() {
+    return sqlInit().then(function (db) {
+      function rows(sql, params) {
+        var st = db.prepare(sql); try { if (params) st.bind(params); var out = []; while (st.step()) out.push(st.getAsObject()); return out; } finally { st.free(); }
+      }
+      /* 1) صنف رصيده تحت الصفر: مشتريات − مبيعات بالسطور */
+      var neg = rows("SELECT item_name nm, ROUND(SUM(CASE WHEN kind='purchase' THEN qty ELSE -qty END),2) q FROM lines WHERE item_name <> '' GROUP BY item_code HAVING q < 0 ORDER BY q LIMIT 10");
+      /* 2) سعر شراء ارتفع: آخر سعر مقابل اللي قبله */
+      var up = rows("SELECT item_name nm, MAX(date) lastDate, MIN(date) firstDate, COUNT(*) n, ROUND(MIN(price),2) mn, ROUND(MAX(price),2) mx FROM lines WHERE kind='purchase' AND price > 0 AND item_name <> '' GROUP BY item_code HAVING mx > mn * 1.2 ORDER BY (mx - mn) DESC LIMIT 10");
+      /* 3) أكبر مديونيات (كبديل عملي لـ«مديونية زادت» على نسخة واحدة) */
+      var debt = rows("SELECT name nm, ROUND(balance,2) b FROM customers WHERE balance > 0 ORDER BY b DESC LIMIT 5");
+      var out = [];
+      if (neg.length) out.push('أصناف رصيدها تحت الصفر (' + neg.length + '): ' + neg.map(function (x) { return x.nm + ' ' + money(x.q); }).join(' · '));
+      if (up.length) out.push('أصناف سعر شرائها اترفع أكتر من 20% (' + up.length + '): ' + up.map(function (x) { return x.nm + ' من ' + money(x.mn) + ' لـ' + money(x.mx); }).join(' · '));
+      if (debt.length) out.push('أكبر مديونيات: ' + debt.map(function (x) { return x.nm + ' ' + money(x.b); }).join(' · '));
+      return {
+        ok: true,
+        answer: out.length ? out.join('\n') : 'مفيش تنبيهات في النسخة الحالية.',
+        rows: { negativeStock: neg, priceUp: up, topDebt: debt },
+        sources: ['سطور الفواتير في الباك (كميات وأسعار) + أرصدة العملاء']
+      };
+    });
+  }
+
+  root.HSX = { _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _compare: askCompare, _alerts: askAlerts, _ask: askData, _askPeriod: askPeriod, _findEntity: findEntity, _invMath: invMath, _stmtMath: stmtMath, _stockMath: stockMath, _sql: sqlQuery, _sqlInit: sqlInit, _pdf: pdfFromNode, _fuse: fuseSuggest, _readXlsx: readXlsxFast, match: renderMatch, _reconcile: reconcileNow, _srcIngest: srcIngest, _matchKey: matchKey, _srcState: srcState, _stRows: stRows, _stDoc: stDoc, _bigCss: function(){return BIGDOC_CSS;}, _stResolve: stResolve, _invoiceDocBig: invoiceDocBig, _openInvoiceBig: openInvoiceBig, _statement: renderStatement, _icons: { paint: paintIcons, ensure: ensureLucide }, _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { repId = id; renderReports(); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: renderReps, late: renderLate, debts: renderDebts, aging: showAging, customers: showCustomers, _focus: function () { applyFocus(); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice, check: showCheck, _checkCounts: checkCounts, anomaly: showAnomaly, _anomalyScan: anomalyScan, _vdiff: vdiffCompare, selfcheck: runSelfCheck };
 })(window);
