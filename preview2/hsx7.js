@@ -3544,6 +3544,8 @@
     reapply();
   }
   function showCustomers() { renderCustomers(); }
+  /* خريطة المفتاح → الشاشة: مصدر واحد يضمن إن كل زرار يفتح شاشته هو. */
+  var __VIEW_IDS = { home: 'view-home-x', match: 'view-match-x', stock: 'view-stock-x', inventory: 'view-stock-x', recon: 'view-recon-x', sheet: 'view-sheet-x', customers: 'view-customers-x', late: 'view-late-x', debts: 'view-debts-x', suppliers: 'view-suppliers', prices: 'view-prices-x', schema: 'view-schema-x', reps: 'view-reps-x', aging: 'view-aging-x', diag: 'view-diag-x', upload: 'view-upload-x', backup: 'view-backup-x', vault: 'view-vault-x', users: 'view-users-x', messages: 'view-messages-x', reports: 'view-reports-x', followup: 'view-followup-x', check: 'view-check-x', audit: 'view-audit-x', selfcheck: 'view-selfcheck-x', anomaly: 'view-anom-x' };
   /* تفعيل شاشة بمفتاحها مهما كانت الحالة اللي قبلها. */
   function forceView(viewId, label) {
     try {
@@ -3590,7 +3592,7 @@
     if (key === 'recon') return renderRecon();
     if (key === 'sheet') return renderSheet();
     if (key === 'profit') return renderStockFile();
-    if (key === 'check') return showCheck();
+    if (key === 'check') { showCheck(); return forceView('view-check-x', 'فحص النسخة'); }
     if (key === 'anomaly') return showAnomaly();
     if (key === 'selfcheck') { current = 'selfcheck'; runSelfCheck(); return forceView('view-selfcheck-x', 'فحص الشاشات'); }
     return showCustomers();
@@ -3701,6 +3703,12 @@
             setTimeout(function () { try { focusGo(key); } catch (e) {} }, 220);
             setTimeout(function () { try { focusGo(key); } catch (e) {} }, 700);
           }
+          /* ضمان أخير لكل الأزرار من غير استثناء: الشاشة اللي بالمفتاح ده لازم تكون هي الظاهرة. */
+          [900, 1600, 2600].forEach(function (t) {
+            setTimeout(function () {
+              try { if (current !== key && __VIEW_IDS[key]) forceView(__VIEW_IDS[key], b2.textContent); } catch (e) {}
+            }, t);
+          });
         };
         g.appendChild(b2);
         added++;
@@ -3781,8 +3789,8 @@
 
   var EXTRA_VIEWS = [
     { key: 'inventory', label: 'المخزون والأصناف' },
+    { key: 'prices', label: 'الأسعار' },
     { key: 'recon', label: 'المطابقة' },
-    { key: 'sheet', label: 'ورقة المطابقة' },
     { key: 'match', label: 'مطابقة الملفات' },
     { key: 'reps', label: 'المندوبين' },
     { key: 'late', label: 'المتأخرين' },
@@ -7356,7 +7364,10 @@
       if (k === 'sale') { cSales += n0(doc.total); cSalesDocs++; }
     });
     (d.payments || []).forEach(function (p) {
-      if (p && (p.supplier_code || p.supplierCode)) { cSupPay += n0(p.amount); return; }
+      if (!p) return;
+      var hasSup = !!(p.supplier_code || p.supplierCode);
+      var hasCust = p.customer_code != null && String(p.customer_code).trim() !== '';
+      if (hasSup && !hasCust) { cSupPay += n0(p.amount); return; }
       cPays += n0(p.amount); cPayDocs++;
     });
     /* تفصيل لكل عميل: نفس المعادلة على بطاقته، عشان الفرق يبقى مفسّر بمستندات. */
@@ -7374,6 +7385,8 @@
     });
     (inv || []).forEach(function (doc) {
       if (!doc || !isOpeningRow(doc)) return;
+      /* سطور «رصيد سابق» للعملاء بس — سطور الموردين ليها معادلة تانية. */
+      if (String(doc.kind || '') !== 'sale') return;
       var ov = n0(doc.debtor) - n0(doc.creditor);
       if (ov) slot(doc.customer_code).open += ov;
     });
