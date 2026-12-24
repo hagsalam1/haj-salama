@@ -385,7 +385,7 @@
       out.push({
         type: type, date: normDate(v.date), number: String(v.number || ''), kind: kd,
         who: String(repByNotes(v) || v.rep_name || v.rep || v.customer_name || v.supplier_name || '').trim(),
-        notes: notesOf(v),
+        notes: noteOfInvoice(v),
         amount: Math.round(amount * 100) / 100, paid: Math.round(paid * 100) / 100,
         remaining: Math.round((amount - paid) * 100) / 100
       });
@@ -719,7 +719,7 @@
       '<span><b>النوع:</b> ' + esc(isBuy ? 'فاتورة شراء' : (v.kind === 'saleback' ? 'مرتجع بيع' : 'فاتورة بيع')) + '</span>' +
       '<span><b>عدد السطور:</b> ' + lines.length + '</span>' +
       (repByNotes(v) ? '<span><b>المندوب:</b> ' + esc(repByNotes(v)) + '</span>' : '') + '</div>' +
-      (notesOf(v) ? '<div class="note"><b>ملاحظة:</b> ' + esc(notesOf(v)) + '</div>' : '') +
+      (noteOfInvoice(v) ? '<div class="note"><b>ملاحظة:</b> ' + esc(noteOfInvoice(v)) + '</div>' : '') +
       (rows ? '<table><thead><tr><th>#</th><th>الصنف</th><th>الكمية</th><th>الوحدة</th><th>عدد</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>' + rows + '</tbody></table>'
         : '<div>سطور الأصناف غير متاحة في هذه النسخة لهذه الفاتورة.</div>') +
       '<div class="tot"><div><span>إجمالي الفاتورة</span><b>' + money(total) + '</b></div>' +
@@ -1209,11 +1209,9 @@
     var S = __plSrc || {};
     var s = S.sale || { src: 'none', lines: 0 };
     if (isBuy) {
-      var nb = (S.buy || {}).lines || 0;
-      return '<div class="hint" style="white-space:normal;margin:0 0 8px">مصدر سعر الشراء: سطور فواتير الشراء في الباك · ' + nb + ' سطر.</div>';
+      return '';
     }
-    if (s.src === 'bak') return '<div class="hint" style="white-space:normal;margin:0 0 8px">مصدر سعر البيع: سطور فواتير البيع في الباك · ' + s.lines + ' سطر.</div>';
-    if (s.src === 'salesFile') return '<div class="hint" style="white-space:normal;margin:0 0 8px">مصدر سعر البيع: ملف المبيعات' + (s.file ? ' «' + esc(s.file) + '»' : '') + (s.at ? ' — رفع ' + esc(String(s.at).slice(0, 16).replace('T', ' ')) : '') + ' · ' + s.lines + ' سطر صنف' + (s.unmatched ? ' · ' + s.unmatched + ' اسم في الملف مش متطابق مع الأصناف' : '') + '.</div>';
+    if (s.src === 'bak' || s.src === 'salesFile') return '';
     if (s.uploaded) return '<div class="note" style="white-space:normal;margin:0 0 8px"><b>ملف المبيعات «' + esc(s.file) + '» مرفوع بس مفيهوش سطور أصناف</b> — أسعار البيع بتتحسب من سطور فيها اسم الصنف والكمية والسعر، والملف ده فواتير بس. ارفع ملف فيه الأصناف، أو باك فيه سطور فواتير البيع.' +
       '<div class="chips" style="margin-top:8px"><button type="button" class="chip" id="plUploadSales">ارفع ملف المبيعات</button></div></div>';
     return '<div class="note" style="white-space:normal;margin:0 0 8px"><b>محتاج ملف المبيعات</b> — الباك اللي مرفوع مفيهوش سطور أصناف في فواتير البيع، فمفيش سعر بيع يتحسب منه. ارفع ملف المبيعات (فيه اسم الصنف والكمية والسعر) وأسعار البيع هتتحدث منه.' +
@@ -1258,10 +1256,7 @@
       '<div class="search"><input type="search" id="plQ" value="' + esc(plQ) + '" placeholder="ابحث باسم الصنف..." autocomplete="off"><\/div>' +
       '<div class="chips" style="margin:8px 0">' + chips + '</div>' +
       priceListHtml({ rows: shown, mode: plMode }) +
-      '<div class="hint" style="white-space:normal;margin-top:8px">' + (isBuy
-        ? 'سعر الشراء = سعر آخر فاتورة شراء لكل صنف (الأحدث بالتاريخ) من سطر الفاتورة نفسه · الصنف اللي ملهوش شراء مسجل بيظهر «مفيش شراء مسجل» · «—» معناها إن الرقم مش موجود في النسخة، مش صفر.'
-        : 'أعلى سعر بيع = أعلى سعر اتباع بيه الصنف في فواتير البيع الحقيقية · آخر سعر وتاريخه من آخر فاتورة · الفرق = أعلى سعر − آخر سعر (بيوريك الصنف اللي سعره بيتلخبط) · الصنف اللي مبيعش ولا مرة بيظهر «مباعش» · الحساب جوه الوحدة الأساسية للصنف عشان الكرتونة ما تتخلطش بالقطعة.') +
-      (plExcluded ? (' · ' + plExcluded + ' صف مستبعد من القائمة لأنه مش صنف (أسماء أرقام أو صفوف حسابية زي «تسوية فرق»).') : '') + '</div>';
+      '';
     var qi = $('plQ');
     if (qi) qi.oninput = deb(function () { plQ = qi.value; renderPrices(); var n = $('plQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250);
     Array.prototype.forEach.call(v.querySelectorAll('[data-pl-sec]'), function (b) {
@@ -3064,6 +3059,27 @@
     return /^\d+$/.test(c) ? ('كود ' + c + ' — مش في جدول الموظفين') : c;
   }
   function notesOf(v) { return String((v && (v.notes || v.note)) || '').trim(); }
+  /* ملاحظة الفاتورة من أي مصدر متاح: الباك الأول، وبعده ملف المبيعات (عمود «ملاحظات»)
+     مربوط برقم الفاتورة — عشان الملاحظة تظهر جنب الحركة في الكشف حتى لو مش في الباك. */
+  var __noteMap = null, __noteFor = null;
+  function noteByInvoice() {
+    if (__noteMap && __noteFor === D()) return __noteMap;
+    var map = {};
+    srcFileRows('sales').forEach(function (r) {
+      var n = String(r && r.number || '').trim();
+      var t = String(r && r.note || '').trim();
+      if (n && t && !map[n]) map[n] = t;
+    });
+    __noteMap = map; __noteFor = D();
+    return map;
+  }
+  function noteOfInvoice(v) {
+    var own = notesOf(v);
+    if (own) return own;
+    var n = String(v && v.number || '').trim();
+    if (!n) return '';
+    return noteByInvoice()[n] || '';
+  }
   var REP_NOTES = null;
   function repTable(from, to) {
     var d = D() || {}, cs = d.customers || [], inv = invoices();
@@ -3777,12 +3793,11 @@
     var head = '<thead><tr><th>الصنف</th><th>الوحدة</th><th>وارد</th><th>صادر</th><th>الباقي</th><th>التصنيف</th></tr></thead>';
     var negHtml = neg.length
       ? '<div class="sec-head"><h2>أصناف رصيدها سالب (' + neg.length + ')</h2></div>' +
-        '<div class="hint" style="white-space:normal">الرصيد السالب معناه إن الصادر أكبر من الوارد في الملف — مش كمية حقيقية، محتاجة مراجعة في حساباتي.</div>' +
         '<div class="hsx-tbl-wrap"><table class="hsx-tbl">' + head + '<tbody>' +
         neg.slice().sort(function (a, b) { return a.bal - b.bal; }).map(rowHtml).join('') + '</tbody></table></div>'
-      : '<div class="hint">مفيش أصناف رصيدها سالب في الملف.</div>';
+      : '';
     v.innerHTML = toolbar('المخزون (ملف الجرد)', 'جرد المخزون من ملف حساباتي') +
-      '<div class="hint" style="white-space:normal;margin:0 0 8px">المصدر: ملف الجرد' + (st.file ? ' «' + esc(st.file) + '»' : '') + (st.at ? ' — رفع ' + esc(String(st.at).slice(0, 16).replace('T', ' ')) : '') + ' · ' + all.length + ' صنف · الأرقام من الملف نفسه.</div>' +
+      '' +
       kpiRow([
         { label: 'أصناف في الجرد', value: String(all.length), cls: 'kpi-v-big' },
         { label: 'قيمة المخزون', value: money(Math.round(totalVal * 100) / 100), sub: 'من عمود «اجمالي السعر» في الملف' },
@@ -3897,7 +3912,7 @@
         '</div>';
     }).join('');
     v.innerHTML = toolbar('تحليل المندوبين', 'من ملف المبيعات — عمود «اسم البائع» · ' + periodTitle()) +
-      '<div class="hint" style="white-space:normal;margin:0 0 8px">المصدر: ملف المبيعات' + (st.file ? ' «' + esc(st.file) + '»' : '') + (st.at ? ' — رفع ' + esc(String(st.at).slice(0, 16).replace('T', ' ')) : '') + ' · ' + A.invoices + ' فاتورة في الفترة · التوزيع بعمود «اسم البائع» مربوط برقم الفاتورة.</div>' +
+      '' +
       periodBar('الأرقام من صفوف ملف المبيعات في الفترة المختارة.') +
       kpiRow([
         { label: 'مندوبين', value: String(named.length), sub: named.length + ' اسم في عمود البائع' },
@@ -5855,13 +5870,15 @@
           iP = pick(map, ['المدفوع', 'مدفوع', 'paid']),
           iR = pick(map, ['الباقي', 'المتبقي', 'باقي', 'remaining']),
           iD = pick(map, ['التاريخ', 'date']),
-          iNo = pick(map, ['رقم الفاتورة', 'الفاتورة', 'number', 'no']);
+          iNo = pick(map, ['رقم الفاتورة', 'الفاتورة', 'number', 'no']),
+          iNt = pick(map, ['ملاحظات', 'ملاحظة', 'الملاحظات', 'notes', 'note']);
       return body.map(function (r) {
         return {
           customer: String(iC >= 0 ? r[iC] : (iN >= 0 ? r[iN] : '')) || '',
           seller: String(iS >= 0 ? r[iS] : '') || '',
           total: num2(iT >= 0 ? r[iT] : 0), paid: num2(iP >= 0 ? r[iP] : 0), remaining: num2(iR >= 0 ? r[iR] : 0),
-          date: dateOf(iD >= 0 ? r[iD] : '') || String(iD >= 0 ? r[iD] : '') || '', number: String(iNo >= 0 ? r[iNo] : '') || ''
+          date: dateOf(iD >= 0 ? r[iD] : '') || String(iD >= 0 ? r[iD] : '') || '', number: String(iNo >= 0 ? r[iNo] : '') || '',
+          note: String(iNt >= 0 && r[iNt] != null ? r[iNt] : '').trim()
         };
       });
     }
@@ -5918,7 +5935,12 @@
       if (id === 'sales') st[id].itemLines = lines.length;
       srcSave(st);
       srcDbPut(id, { rows: norm, lines: lines, at: st[id].at, file: file.name });
+      /* أي رفع يحدّث كل الشاشات فورًا: بنصفّر الكاشات اللي بتتحسب من الملفات
+         وب نبعت الحدثين اللي كل الشاشات بتسمعهم. */
+      try { __noteMap = null; __noteFor = null; __bakAgg = null; } catch (e) { }
       try { root.dispatchEvent(new Event('hsbi-local-data')); } catch (e) { }
+      try { root.dispatchEvent(new Event('hsbi-refresh')); } catch (e) { }
+      try { if (typeof rerenderCurrent === 'function') setTimeout(function () { try { rerenderCurrent(); } catch (e) { } }, 60); } catch (e) { }
       return { rows: norm.length, lines: lines.length, warn: warn };
     });
   }
@@ -6189,7 +6211,7 @@
           '<div class="hint" style="white-space:normal">' + r.unmatchedSalesNames.slice(0, 40).map(function (x) { return esc(x.name) + ' (' + x.rows + ')'; }).join(' · ') + '</div>') : '');
     }
     v.innerHTML = toolbar('مطابقة الملفات', 'الباك + المبيعات + الدفعات + المديونات — كل عميل مطابق/مختلف والفرق بالقرش') +
-      '<div class="hint" style="margin-bottom:8px">ارفع كل ملف من زراره. الحالة بتتحفظ على الجهاز، والقراءة محلية بالكامل.</div>' +
+      '' +
       '<div class="chips" style="margin:10px 0">' +
         '<button type="button" class="chip" id="srcPack">احفظ نسخة من الأربعة ملفات</button>' +
         '<label class="chip chip-quiet" style="cursor:pointer">استرجع نسخة<input type="file" id="srcUnpack" accept=".zip" style="display:none"></label>' +
@@ -6584,6 +6606,16 @@
   try { setTimeout(function () { try { srcHydrate(); } catch (e) { } }, 0); } catch (e) { }
   /* «المخازن والأصناف» بقى ليها شاشة واحدة بس: شاشة الجرد من الملف.
      زرار app.js القديم (data-go="inventory") بنحوّله عليها — من غير مدخل زيادة. */
+  /* شيت «المزيد» لازم يقفل بعد أي اختيار — كان بيفضل مفتوح ويغطي الشاشة. */
+  try {
+    document.addEventListener('click', function (e) {
+      var b0 = e.target && e.target.closest ? e.target.closest('#moreGrid button, .more-grid button') : null;
+      if (!b0) return;
+      var sh0 = document.getElementById('moreSheet'), bd0 = document.getElementById('moreBackdrop');
+      if (sh0) sh0.hidden = true;
+      if (bd0) bd0.hidden = true;
+    }, true);
+  } catch (e) { }
   try {
     document.addEventListener('click', function (e) {
       var t = e.target;
