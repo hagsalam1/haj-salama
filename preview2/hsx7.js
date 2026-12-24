@@ -3001,6 +3001,7 @@
     function nm(raw) {
       var t = String(raw == null ? '' : raw).trim();
       if (root.HSBI_REPS && root.HSBI_REPS.name) { try { t = root.HSBI_REPS.name(t, emps); } catch (e) {} }
+      if (t) t = t.replace(' — مش في جدول الموظفين', '');
       return t || 'بدون مندوب';
     }
     var by = {};
@@ -3634,7 +3635,18 @@
           '<div><span>نسبة التحصيل</span><b>' + (noSales ? 'مفيش مبيعات' : (o.rate == null ? NA : Math.round(o.rate * 10) / 10 + '%')) + '</b></div>' +
         '</div></div>';
     }).join('');
+    /* نص واضح بدل جدول أصفار لما النسخة مفيهاش ربط مندوب */
+    var empsN = (function () { try { var dd = D() || {}; var e = (Array.isArray(dd.employees) && dd.employees.length) ? dd.employees : ((ext() && ext().employees) || []); return e.length; } catch (e2) { return 0; } })();
+    var attributed = rows.filter(function (o) { return o.name !== 'غير محدد' && o.name !== 'بدون مندوب' && o.invoices > 0; }).reduce(function (a, o) { return a + o.invoices; }, 0);
+    var unassigned = rows.filter(function (o) { return o.name === 'غير محدد' || o.name === 'بدون مندوب'; });
+    var unassignedInv = unassigned.reduce(function (a, o) { return a + o.invoices; }, 0);
+    var notice = !empsN
+      ? '<div class="note" style="margin:6px 0 10px;white-space:normal"><b>النسخة دي مفيهاش جدول الموظفين ولا عمود المندوب</b> — الأسماء مش موجودة في الملف، فاللي ظاهر مجرد أكواد مندوب على بطاقات العملاء. ارفع نسخة الباك الكاملة اللي فيها جدول الموظفين عشان الأسماء تظهر.</div>'
+      : (attributed === 0
+        ? '<div class="note" style="margin:6px 0 10px;white-space:normal"><b>جدول الموظفين موجود (' + empsN + ' اسم) بس فواتير النسخة دي مش مربوطة بمندوب</b> — ' + unassignedInv + ' فاتورة كلها تحت «غير محدد». الأسماء ظاهرة تحت بالكود، وأي فاتورة تتحسب لمندوب أول ما الربط يبقى موجود في الملف.</div>'
+        : '');
     v.innerHTML = toolbar('تحليل المندوبين', 'كل مندوب في الملف: مبيعات وتحصيل وفواتير وعملاء ومتوسط ونسبة · ' + periodTitle()) +
+      notice +
       periodBar('المبيعات والتحصيل والفواتير محسوبة على حركات الفترة المختارة (' + esc(periodTitle()) + ').') +
       (function () {
         var retSum = repRetSum();
