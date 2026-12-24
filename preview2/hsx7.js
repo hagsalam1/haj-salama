@@ -4535,16 +4535,18 @@
   }
   function custBalAsOf(c, to) {
     var lim = to || PERIOD.to || '';
-    var deb = 0, cre = 0, openRows = 0;
+    var deb = 0, cre = 0, openRows = 0, openVal = 0;
     custMoves(c.code).forEach(function (v) {
       var d = normDate(v.date);
       if (lim && d && d > lim) return;
       var dr = num(v.debtor) || 0;
       var cr = num(v.creditor) || 0;
-      if (v.is_opening_row || String(v.statement || '').trim() === 'رصيد سابق') openRows++;
+      if (v.is_opening_row || String(v.statement || '').trim() === 'رصيد سابق') { openRows++; openVal += dr; }
       deb += dr; cre += cr;
     });
-    if (!openRows) {
+    /* صف «رصيد سابق» لو قيمته صفر (بيحصل كتير) ميمنعش قراءة رصيد أول المدة
+       من بطاقة العميل نفسها — قبل كده كان العميل 102 يطلع ناقص 8,350. */
+    if (!openRows || Math.abs(openVal) < 0.005) {
       var op = null;
       try {
         if (root.HSBI_ACCOUNTS && typeof root.HSBI_ACCOUNTS.openingOf === 'function' && D()) {
@@ -5303,6 +5305,9 @@
         ? '<div class="note" style="white-space:normal">مفيش ملف مديونات مرفوع — الفواتير والسطور محسوبة، لكن مطابقة الأرصدة محتاجة الملف.</div>'
         : ('<div class="hsx-tbl-wrap"><table class="hsx-tbl"><thead><tr><th>العميل</th><th>رصيد الملف</th><th>المحسوب من الباك</th><th>الفرق</th></tr></thead><tbody>' +
           (rows || '<tr><td colspan="4" class="empty">مفيش فروق — كل الأرصدة مطابقة.</td></tr>') + '</tbody></table></div>')) +
+      ((r.ambiguous && r.ambiguous.length) ? ('<div class="hsx-card" style="padding:10px;margin:8px 0"><div style="font-weight:800;margin-bottom:6px">أسماء متكررة على أكواد مختلفة — مش بتتطابق تلقائي</div>' +
+        r.ambiguous.slice(0, 10).map(function (x) { return '<div class="item-sub" style="white-space:normal">' + esc(x.name) + ' · ' + money(x.balance) + ' · أكواد: ' + esc((x.codes || []).join(' · ')) + '</div>'; }).join('') +
+        '<div class="hint" style="white-space:normal;margin-top:6px">المطابقة بقت بالموبايل أولًا وبعدين بالاسم — والاسم اللي على أكواد كتير بيتعرض هنا بدل ما يتدمج في عميل واحد.</div></div>') : '') +
       (missing.length ? ('<div class="hint" style="white-space:normal">أسماء في المديونات ومش في الباك: ' + missing.slice(0, 12).map(function (m) { return esc(m.name); }).join(' · ') + (missing.length > 12 ? ' …' : '') + '</div>') : '');
     current = 'audit';
     activate('view-audit-x', 'تدقيق الاكتمال', 'كام اتقر · كام اتطابق · كام لسه فيه فرق');
@@ -6493,6 +6498,32 @@
     });
     return idx;
   }
+  /* فهرس مطابقة ثلاثي: كود · موبايل · اسم — والاسم المتكرر على أكواد كتير
+     ميتطابقش تلقائيًا (كان بيدمج «عبدالله عجزية» 102 و112 و764 في عميل وهمي). */
+  function bakIndex3() {
+    var byCode = {}, byMobile = {}, byName = {};
+    var list = ((D() || {}).customers || []);
+    list.forEach(function (c) {
+      var e = { code: String(c.code == null ? '' : c.code), name: String(c.name || ''), card: c };
+      if (e.code) byCode[e.code] = e;
+      var mob = String(c.mobile || c.phone || '').replace(/[^0-9]/g, '');
+      if (mob.length >= 7) byMobile[mob] = e;
+      var k = matchKey(c.name);
+      if (!k) return;
+      (byName[k] = byName[k] || []).push(e);
+    });
+    return { byCode: byCode, byMobile: byMobile, byName: byName, count: list.length };
+  }
+  function bakResolve(row, idx3) {
+    var mob = String((row && row.mobile) || '').replace(/[^0-9]/g, '');
+    if (mob && idx3.byMobile[mob]) return { hit: idx3.byMobile[mob], how: 'موبايل' };
+    var k = matchKey(row && row.customer);
+    if (!k) return { hit: null, how: 'بدون اسم' };
+    var arr = idx3.byName[k] || [];
+    if (arr.length === 1) return { hit: arr[0], how: 'اسم' };
+    if (arr.length > 1) return { hit: null, how: 'اسم متكرر', codes: arr.map(function (e) { return e.code; }) };
+    return { hit: null, how: 'مش موجود' };
+  }
   var __bakAgg = null;
   function bakAggMap() {
     if (__bakAgg && __bakAgg.__for === D()) return __bakAgg;
@@ -6559,10 +6590,17 @@
     (__srcRows.sales || []).forEach(function (r) { tSales += r.total; });
     (__srcRows.pay || []).forEach(function (r) { tPay += r.amount; });
     if (__srcRows.debts) {
+      var idx3 = bakIndex3();
+      out.ambiguous = [];
       (__srcRows.debts || []).forEach(function (r) {
         var k = matchKey(r.customer);
-        var hit = k ? idx[k] : null;
+        var res = bakResolve(r, idx3);
+        var hit = res.hit;
         tDebt += r.balance;
+        if (!hit && res.how === 'اسم متكرر') {
+          out.ambiguous.push({ name: r.customer, balance: Math.round(r.balance * 100) / 100, mobile: r.mobile, codes: res.codes });
+          return;
+        }
         if (!hit) { out.missing.push({ name: r.customer, balance: Math.round(r.balance * 100) / 100, mobile: r.mobile }); return; }
         var bak = bakAggFor(hit.code);
         /* الملف لو اترفع يبقى هو مصدر الحقيقة (غياب العميل فيه = صفر)،
