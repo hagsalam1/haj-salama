@@ -1127,7 +1127,7 @@
      بنكتب «—» بدل ما ننسب للصنف إنه مبيعش. */
   function plNoSale() {
     var s = __plSrc && __plSrc.sale;
-    return (!s || s.src === 'none') ? '<span class="pl-none">—</span>' : '<span class="pl-none">مباعش</span>';
+    return (!s || s.src === 'none') ? '<span class="pl-none">مفيش سعر</span>' : '<span class="pl-none">مباعش</span>';
   }
   function priceListHtml(opts) {
     opts = opts || {};
@@ -2962,7 +2962,7 @@
         setTimeout(function () { try { focusGo(h); } catch (e) { try { go(h); } catch (e2) {} } }, 300);
       } catch (e) {}
     })();
-    [ensureInputLabels, themeInit, periodLoad, installThemeBtn, installActions, ensurePapa, installEnvBadge, pullShared, installErrorLog, ensureBack, watchMore, headerUploadButton, installDrill].forEach(function (fn) {
+    [ensureInputLabels, installHomeDash, themeInit, periodLoad, installThemeBtn, installActions, ensurePapa, installEnvBadge, pullShared, installErrorLog, ensureBack, watchMore, headerUploadButton, installDrill].forEach(function (fn) {
       try { fn(); } catch (e) { try { logStep('init: ' + ((fn && fn.name) || 'step') + ' فشل — ' + (e && e.message || e), false); } catch (x) {} }
     });
     window.addEventListener('scroll', function () { if (current) saveScroll(); }, { passive: true });
@@ -4447,6 +4447,89 @@
   }
 
   /* ---------- كروت KPI الكبيرة (٣–٤ في أعلى كل شاشة) ---------- */
+  /* ===== لوحة التحليل في الرئيسية: أربع أرقام كبيرة، كل واحد بيفتح تفاصيله ===== */
+  function homeDashStats() {
+    var out = { up: 0, upAvg: 0, losing: 0, debtUp: 0, short: 0, ready: false };
+    try {
+      var invs = invoices() || [];
+      /* ١) أسعار شراء زادت: آخر سعر مقابل اللي قبله لنفس الصنف والوحدة */
+      var hist = {};
+      invs.forEach(function (v) {
+        if (!v || !isReturnDoc(v) || true) { /* كل فواتير الشراء */ }
+        if (String(v.kind) !== 'purchase' || isReturnDoc(v)) return;
+        var d = normDate(v.date) || '';
+        (v.lines || []).forEach(function (l) {
+          var code = normCode(l.item_code), pr = num(l.price);
+          if (!code || pr === null || pr <= 0) return;
+          var k = code + '|' + (String(l.unit || '').trim() || NA);
+          (hist[k] || (hist[k] = [])).push({ d: d, p: pr });
+        });
+      });
+      var upN = 0, upSum = 0;
+      Object.keys(hist).forEach(function (k) {
+        var arr = hist[k].sort(function (a, b) { return String(a.d).localeCompare(String(b.d)); });
+        if (arr.length < 2) return;
+        var last = arr[arr.length - 1].p, prev = arr[arr.length - 2].p;
+        if (last > prev + 0.009) { upN++; upSum += ((last - prev) / prev) * 100; }
+      });
+      out.up = upN; out.upAvg = upN ? Math.round((upSum / upN) * 10) / 10 : 0;
+      /* ٢) أصناف بتخسر: سعر البيع ≤ آخر سعر شراء */
+      var sale = priceListRows('sale'), buy = {};
+      priceListRows('buy').forEach(function (r) { buy[normCode(r.code) + '|' + String(r.unit || '')] = r.unitPrice; });
+      var losing = 0;
+      sale.forEach(function (r) {
+        if (r.unitPrice == null) return;
+        var b = buy[normCode(r.code) + '|' + String(r.unit || '')];
+        if (b == null) { var k2 = Object.keys(buy).filter(function (kk) { return kk.indexOf(normCode(r.code) + '|') === 0; })[0]; if (k2) b = buy[k2]; }
+        if (b != null && b > 0 && r.unitPrice <= b + 0.009) losing++;
+      });
+      out.losing = losing;
+      /* ٣) عملاء مديونيتهم زادت في آخر ٣٠ يوم */
+      var today = PERIOD.to || refDay();
+      var d30 = (function () { try { var t = new Date(today + 'T00:00:00'); t.setDate(t.getDate() - 30); return t.toISOString().slice(0, 10); } catch (e) { return ''; } })();
+      var up = 0;
+      ((D() || {}).customers || []).forEach(function (c) {
+        var now = custBalAsOf({ code: c.code }, today), before = d30 ? custBalAsOf({ code: c.code }, d30) : now;
+        if (now != null && before != null && now - before > 0.009) up++;
+      });
+      out.debtUp = up;
+      /* ٤) أصناف ناقصة/سالب */
+      var rows = stockRowsAll() || [];
+      /* مفيش ملف جرد/مخزن مرفوع = الرقم مش معروف، مش صفر */
+      out.short = rows.length ? rows.filter(function (r) { var q = num(r.balance != null ? r.balance : r.qty); return q != null && q <= 0; }).length : null;
+      out.ready = true;
+    } catch (e) { out.err = String(e && e.message || e); }
+    return out;
+  }
+  function homeDash(container) {
+    if (!container) return;
+    var old = container.querySelector('.hs-dash');
+    if (old) old.remove();
+    var st = homeDashStats();
+    var cards = [
+      { n: st.up, t: 'أسعار شراء زادت', s: st.upAvg ? ('متوسط الزيادة ' + st.upAvg + '%') : 'من آخر فاتورتين', go: 'prices', cls: 'up' },
+      { n: st.losing, t: 'أصناف بتخسر', s: 'سعر البيع ≤ سعر الشراء', go: 'prices', cls: 'bad' },
+      { n: st.debtUp, t: 'مديونيتهم زادت', s: 'آخر ٣٠ يوم', go: 'customers', cls: 'warn' },
+      { n: st.short, t: 'أصناف ناقصة', s: st.short == null ? 'ارفع ملف الجرد' : 'رصيد صفر أو سالب', go: 'stock', cls: 'bad' }
+    ];
+    var html = '<div class="hs-dash">' + cards.map(function (c) {
+      return '<button type="button" class="hs-dash-card hs-dash-' + c.cls + '" data-hs-dash="' + c.go + '">' +
+        '<b>' + (c.n == null ? '—' : String(c.n)) + '</b><span>' + esc(c.t) + '</span><i>' + esc(c.s) + '</i></button>';
+    }).join('') + '</div>';
+    var box = document.createElement('div');
+    box.innerHTML = html;
+    container.insertBefore(box.firstChild, container.firstChild);
+    Array.prototype.forEach.call(container.querySelectorAll('[data-hs-dash]'), function (b) {
+      b.onclick = function () { try { focusGo(b.getAttribute('data-hs-dash')); } catch (e) {} };
+    });
+  }
+  function installHomeDash() {
+    var A = root.HSAI_ASSIST;
+    if (!A || typeof A.mountHome !== 'function' || A.__hsxDash) return;
+    var orig = A.mountHome;
+    A.mountHome = function (c) { var r = orig.apply(A, arguments); try { homeDash(c); } catch (e) {} return r; };
+    A.__hsxDash = true;
+  }
   function kpiRow(cards) {
     return '<div class="kpi-big">' + cards.map(function (c) {
       return '<div class="kpi-big-c">' +
@@ -5339,7 +5422,7 @@
     return '<div class="bd">' +
       bigDocHead(badge + ' رقم ' + String(v.number || ''), (isoToDmy(normDate(v.date)) || normDate(v.date) || '')) +
       '<div class="bd-meta">' +
-        '<span><b>' + (isBuy ? 'المورد:' : 'العميل:') + '</b> ' + esc(party || '—') + '</span>' +
+        '<span><b>' + (isBuy ? 'المورد:' : 'العميل:') + '</b> <button type="button" class="bd-link" data-bd-party="' + esc(String(isBuy ? (v.supplier_code || '') : (v.customer_code || ''))) + '" data-bd-kind="' + (isBuy ? 'supplier' : 'customer') + '">' + esc(party || '—') + '</button></span>' +
         '<span><b>الكود:</b> ' + esc(String(isBuy ? (v.supplier_code || '—') : (v.customer_code || '—'))) + '</span>' +
         (repByNotes(v) ? '<span><b>المندوب:</b> ' + esc(repByNotes(v)) + '</span>' : '') +
         '<span><b>التاريخ:</b> ' + esc(isoToDmy(normDate(v.date)) || '—') + '</span>' +
@@ -5370,6 +5453,10 @@
       (overAll > 0 ? ('<div class="hint" style="margin:-6px 0 12px;font-size:13px;color:#15803d">دفع زيادة ' + money(overAll) + '</div>') : '') +
       /* المبلغ كتابة تحت الأرقام الخمسة بس — الرقم نفسه مكتوب فوق، فمفيش تكرار. */
       (dueAll > 0 && wordsLine(dueAll) ? ('<div class="bd-words">' + wordsLine(dueAll) + '</div>') : '') +
+      '<div class="bd-links"><b>مرتبط بـ:</b> ' +
+        '<button type="button" class="bd-link" data-bd-party="' + esc(String(isBuy ? (v.supplier_code || '') : (v.customer_code || ''))) + '" data-bd-kind="' + (isBuy ? 'supplier' : 'customer') + '">' + esc((isBuy ? 'المورد ' : 'العميل ') + (party || '')) + '</button>' +
+        ' · <span>' + lines.length + ' صنف</span>' +
+      '</div>' +
       '<div class="bd-foot"><span>' + esc(companyName()) + '</span><span>طُبعت من منصة الحاج سلامة · ' + esc(new Date().toLocaleDateString('ar-EG')) + '</span></div>' +
       '</div>';
   }
@@ -5428,6 +5515,16 @@
         .catch(function (e) { toast('مش قادر يعمل PDF: ' + String(e && e.message || e), 'error'); });
     };
     ov.onclick = function (e) { if (e.target === ov) close(false); };
+    /* «مرتبط بـ»: أي اسم طرف في المستند بيفتح بطاقته (العميل/المورد) */
+    Array.prototype.forEach.call(ov.querySelectorAll('[data-bd-party]'), function (b) {
+      b.onclick = function (ev) {
+        ev.stopPropagation();
+        var code = b.getAttribute('data-bd-party'), kind = b.getAttribute('data-bd-kind') || 'customer';
+        if (!code) return;
+        close(false);
+        try { openParty(kind, code); } catch (e) {}
+      };
+    });
     document.addEventListener('keydown', esc2);
   }
   /* ---------- كشف الحساب ---------- */
