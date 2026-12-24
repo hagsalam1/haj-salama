@@ -3074,6 +3074,7 @@
       day: m.day || m.period_to || null, file: m.filename || m.source || null,
       tables: ts.length, names: names, unknown: unknown, bad: bad,
       extKeys: Object.keys(e).sort(),
+      loaded: !!((d.invoices || []).length || (d.customers || []).length),
       read: ts.filter(function (t) { return t && (t.status === 'ok' || t.status === 'read'); }).length
     };
   }
@@ -3112,6 +3113,7 @@
     if (now.bad.length) review.push(['جداول مش مقروءة بالكامل', now.bad.map(function (t) { return t.table; }).join(' · '), 'الأرقام اللي جواها ناقصة — أي إجمالي بيعتمد عليها لازم يتحسب ناقص.']);
     if (now.fingerprint && !prev) review.push(['أول استيراد', now.fingerprint, 'البصمة دي بقت المرجع — أي تغيير بعد كده هيظهر فوق.']);
     v.innerHTML =
+      (now.loaded && !now.tables ? '<div class="note" style="white-space:normal;margin-bottom:8px">النسخة محمّلة وفيها بيانات، بس جداولها مش مسجّلة في ميتا النسخة — التشخيص التفصيلي تحت مش متاح لهذه النسخة.</div>' : '') +
       '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>تشخيص النسخة</h2>' +
       '<button type="button" class="chip" id="hsxSchemaSave">احفظ البصمة كمرجع</button></div>' + alert +
       '<div class="ledger-box">' + rows.map(function (r) {
@@ -6908,13 +6910,16 @@
       out.push({ name: 'المديونات', ok: Math.abs(fTot - bTot) < 1, c: { sumA: bTot, sumB: fTot, diff: r2(bTot - fTot), both: (rec ? rec.matched.length : 0), onlyA: 0, onlyB: (rec ? rec.missing.length : 0), vd: (rec ? rec.matched.filter(function (x) { return Math.abs(x.diff) > 1; }).length : 0) },
         why: 'المطابقة بالاسم مع تقريب — مش بالكود', rows: dB.length });
     } else out.push({ name: 'المديونات', missing: true });
-    /* 4) دفعات — بالإجمالي والعدد */
+    /* 4) دفعات — مفتاح مركّب: التاريخ + المبلغ (السند نفسه) */
     var yRows = srcFileRows('pay') || [];
     if (yRows.length) {
-      var fP = r2(yRows.reduce(function (a, r) { return a + n(r.amount); }, 0));
-      var bP = r2((d.payments || []).reduce(function (a, p) { return a + n(p.amount); }, 0));
-      out.push({ name: 'الدفعات', ok: Math.abs(fP - bP) < 1, c: { sumA: bP, sumB: fP, diff: r2(bP - fP), both: Math.min(yRows.length, (d.payments || []).length), onlyA: Math.max(0, (d.payments || []).length - yRows.length), onlyB: Math.max(0, yRows.length - (d.payments || []).length), vd: 0 },
-        why: 'الملف بيطلع سندات بعد تاريخ النسخة', rows: yRows.length });
+      var a4 = {}, b4 = {};
+      function pk(dt, amt) { var k = normDate(dt) + '|' + (Math.round(n(amt) * 100) / 100); return k; }
+      (d.payments || []).forEach(function (p) { var k = pk(p.date, p.amount); a4[k] = (a4[k] || 0) + n(p.amount); });
+      yRows.forEach(function (r) { var k = pk(r.date, r.amount); b4[k] = (b4[k] || 0) + n(r.amount); });
+      var c4 = cmpByKey(a4, b4, 0.01);
+      out.push({ name: 'الدفعات', ok: Math.abs(c4.diff) < 0.01 && c4.onlyA === 0 && c4.onlyB === 0, c: c4,
+        why: 'سندات بعد تاريخ النسخة أو سندات مسجلة مرتين', rows: yRows.length });
     } else out.push({ name: 'الدفعات', missing: true });
     /* 5) مخزون — بالكود */
     var st = stockRowsAll() || [];
@@ -6979,7 +6984,8 @@
         ['sales', 'pay'].forEach(function (id) {
           (__srcRows[id] || []).forEach(function (row) {
             var d0 = normDate(row && row.date);
-            if (d0 && d0 > newest) { newest = d0; who = id; }
+            if (!d0 || d0 === 'undefined' || d0.length < 8) return;
+            if (d0 > newest) { newest = d0; who = id; }
           });
         });
         if (!newest || newest <= ref) return '';
