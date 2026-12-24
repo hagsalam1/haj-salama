@@ -1536,7 +1536,7 @@
       ['مصدر النسخة', meta.source || NA],
       ['الفترة', (meta.period_from && meta.period_to) ? (meta.period_from + ' ← ' + meta.period_to) : (meta.period_to || NA)],
       ['العملاء', (d.customers || []).length],
-      ['الفواتير', invoices().length],
+      ['الفواتير', realInvoiceStats().total],
       ['أصناف', (d.items || []).length],
       ['الموردين', sups.length],
       ['قراءة الجداول', (function () {
@@ -2006,7 +2006,7 @@
       ['اسم الملف', m.filename || m.source || (d.report && d.report.filename) || (d._raw && d._raw.meta && d._raw.meta.source) || NA],
       ['الفترة', (m.period_from && m.period_to) ? (m.period_from + ' ← ' + m.period_to) : (m.period_to || NA)],
       ['العملاء', (d && d.customers || []).length],
-      ['الفواتير', invoices().length],
+      ['الفواتير', realInvoiceStats().total],
       ['الأصناف', (d && d.items || []).length],
       ['تاريخ النسخة', m.day || m.period_to || NA],
       ['آخر فتح على الجهاز', (function () { var l = readState().lastLoad; return l && l.at ? String(l.at).slice(0, 16).replace('T', ' ') + ' — ' + (l.file || '') : NA; })()],
@@ -3096,26 +3096,6 @@
       read: ts.filter(function (t) { return t && (t.status === 'ok' || t.status === 'read'); }).length
     };
   }
-  /* رصيد أول المدة كبند مستقل: عملاء · موردين · مخزون. الأرقام من نفس النسخة،
-     وكل حركة بعد كده بتتضاف عليه (مش بتستبدله). */
-  function openingsSummary() {
-    var d = D() || {}, m = (d && d.meta) || {}, rep0 = (m && m.report) || (d && d.report) || {};
-    var cust = 0, sup = 0, stock = 0;
-    (d.openings || []).forEach(function (o) { cust += num(o && (o.amount != null ? o.amount : o.balance)) || 0; });
-    if (!cust && rep0.openings_total != null) cust = num(rep0.openings_total) || 0;
-    (invoices() || []).forEach(function (v) {
-      if (!v) return;
-      if (String(v.kind) !== 'purchase') return;
-      if (String(v.statement || '').trim() !== 'رصيد سابق' && !v.is_opening_row) return;
-      sup += num(v.creditor) || 0;
-    });
-    (d.inventory_opening || []).forEach(function (o) { stock += num(o && o.amount) || 0; });
-    if (!stock && rep0.inventory_opening_total != null) stock = num(rep0.inventory_opening_total) || 0;
-    return {
-      cust: Math.round(cust * 100) / 100, sup: Math.round(sup * 100) / 100, stock: Math.round(stock * 100) / 100,
-      has: !!(cust || sup || stock)
-    };
-  }
   function renderSchema() {
     var v = ensureView('view-schema-x');
     var now = schemaNow(), prev = schemaPrev();
@@ -3162,15 +3142,6 @@
           '<div class="item-sub" style="white-space:normal">' + esc(r[1]) + '</div>' +
           '<div class="item-sub" style="white-space:normal">' + esc(r[2]) + '</div></div><div class="item-val">مراجعة</div></div>';
       }).join('') : '<div class="empty">مفيش حاجة محتاجة مراجعة في النسخة الحالية.</div>') + '</div>' +
-      (function () {
-        var op = openingsSummary();
-        return '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>رصيد أول المدة</h2></div>' +
-          '<div class="kpi-big"><div class="kpi-big-c"><span class="kpi-l">عملاء</span><b class="kpi-v">' + money(op.cust) + '</b></div>' +
-          '<div class="kpi-big-c"><span class="kpi-l">موردين</span><b class="kpi-v">' + money(op.sup) + '</b></div>' +
-          '<div class="kpi-big-c"><span class="kpi-l">مخزون</span><b class="kpi-v">' + money(op.stock) + '</b></div></div>' +
-          '<div class="hint" style="white-space:normal">بند مستقل — كل حركة بعده بتتضاف على الرصيد، مش بتستبدله.' +
-          (op.has ? '' : ' مفيش أرصدة افتتاحية مقروءة في النسخة دي.') + '</div></div>';
-      })() +
       '<div class="card"><div class="sec-head"><h2>مفاتيح البيانات المقروءة (' + now.extKeys.length + ')</h2></div>' +
       '<p class="hint" style="white-space:normal">' + (now.extKeys.length ? now.extKeys.map(esc).join(' · ') : 'مفيش نسخة محمّلة.') + '</p></div>';
     var sv = $('hsxSchemaSave');
@@ -3559,8 +3530,9 @@
           '<div style="font-weight:800;margin-bottom:6px">الدفعات والمرتجعات — كل واحدة لوحدها</div>' +
           '<div style="display:flex;flex-wrap:wrap;gap:8px">' +
             '<span class="tag tag-info">دفعات (سداد): ' + money(ps.paid) + ' · ' + ps.paidCount.toLocaleString('en-US') + ' سند</span>' +
-            '<span class="tag tag-mute">مرتجعات: ' + money(ps.rets) + ' · ' + ps.retsCount + ' مستند</span>' +
-            '<span class="tag tag-ok">المجموع (دفعات + مرتجعات): ' + money(ps.total) + ' — زي تقرير حساباتي</span>' +
+            '<span class="tag tag-mute">مرتجعات بيع (على العميل): ' + money(ps.retsSale) + ' · ' + ps.retsSaleCount + ' مستند</span>' +
+            (ps.retsBuyCount ? ('<span class="tag tag-mute">مرتجعات شراء (على المورد مش العميل): ' + money(ps.retsBuy) + ' · ' + ps.retsBuyCount + ' مستند</span>') : '') +
+            '<span class="tag tag-ok">المجموع (دفعات + مرتجعات بيع): ' + money(ps.total) + ' — زي تقرير حساباتي</span>' +
           '</div>' +
           '<div class="hint" style="white-space:normal;margin-top:6px">تقرير الدفعات في حساباتي بيجمع الاتنين في رقم واحد. أي رقم مدفوعات هنا لازم يتكتب جنبه هو أنهي واحد: الدفعات لوحدها، المرتجعات لوحدها، ولا المجموع.</div>' +
         '</div>';
@@ -4453,14 +4425,24 @@
       var a = num(p && p.amount);
       if (a !== null && a > 0) { paid += a; paidCount++; }
     });
-    var rets = 0, retsCount = 0;
+    var retsSale = 0, retsSaleCount = 0, retsBuy = 0, retsBuyCount = 0;
     var src = (d.sourceInvoices && d.sourceInvoices.length) ? d.sourceInvoices : invoices();
     (src || []).forEach(function (v) {
       if (!isReturnDoc(v)) return;
-      rets += returnValue(v); retsCount++;
+      var ki = docKind(v);
+      if (ki.isBuy) { retsBuy += returnValue(v); retsBuyCount++; }
+      else { retsSale += returnValue(v); retsSaleCount++; }
     });
-    paid = Math.round(paid * 100) / 100; rets = Math.round(rets * 100) / 100;
-    return { paid: paid, rets: rets, total: Math.round((paid + rets) * 100) / 100, paidCount: paidCount, retsCount: retsCount };
+    paid = Math.round(paid * 100) / 100;
+    retsSale = Math.round(retsSale * 100) / 100; retsBuy = Math.round(retsBuy * 100) / 100;
+    return {
+      paid: paid, paidCount: paidCount,
+      retsSale: retsSale, retsSaleCount: retsSaleCount,
+      retsBuy: retsBuy, retsBuyCount: retsBuyCount,
+      /* القديم: مجموع المرتجعات بكل أنواعها — بيتعرض بس مفصول */
+      rets: Math.round((retsSale + retsBuy) * 100) / 100, retsCount: retsSaleCount + retsBuyCount,
+      total: Math.round((paid + retsSale) * 100) / 100
+    };
   }
   function custNameOf(code) {
     var d = D() || {}, k = normCode(code), nm = '';
@@ -5483,6 +5465,40 @@
      بيستخدمه العنوان والنوع في كل مسارات العرض والطباعة، عشان المرتجع مايتكتبش فاتورة. */
   /* المرتجع في الباك مش دايمًا نوعه saleback/purchaseback: مرتجع الشراء بيتخزن
      بنوع purchase وبينات «فاتورة مرتجع شراء رقم …» — لازم يتعرف من البيان كمان. */
+  /* مستند «فاتورة» حقيقية: مش رصيد افتتاحي ومش سداد نقدي. المرتجعات مستنداتها بتتحسب لوحدها. */
+  function isOpeningRow(v) {
+    if (!v) return false;
+    if (v.is_opening_row) return true;
+    return /رصيد سابق|رصيد افتتاحي/.test(String(v.statement || '') + ' ' + String(v.type_label || ''));
+  }
+  function isCashRow(v) {
+    if (!v) return false;
+    return /سداد/.test(String(v.statement || '') + ' ' + String(v.type_label || ''));
+  }
+  function realInvoiceStats() {
+    var d = D() || {};
+    var src = (d.sourceInvoices && d.sourceInvoices.length) ? d.sourceInvoices : invoices();
+    var sale = 0, buy = 0, retSale = 0, retBuy = 0, retSaleVal = 0, retBuyVal = 0, openRows = 0, cashRows = 0;
+    (src || []).forEach(function (v) {
+      if (!v) return;
+      if (isReturnDoc(v)) {
+        var ki = docKind(v);
+        if (ki.isBuy) { retBuy++; retBuyVal += returnValue(v); buy++; }   /* مرتجع الشراء مستند شراء عند المورد */
+        else { retSale++; retSaleVal += returnValue(v); }
+        return;
+      }
+      if (isOpeningRow(v)) { openRows++; return; }
+      if (isCashRow(v)) { cashRows++; return; }
+      var k = String(v.kind || 'sale');
+      if (k === 'purchase') buy++; else sale++;
+    });
+    return {
+      sale: sale, buy: buy, total: sale + buy,
+      retSale: retSale, retBuy: retBuy,
+      retSaleVal: Math.round(retSaleVal * 100) / 100, retBuyVal: Math.round(retBuyVal * 100) / 100,
+      openRows: openRows, cashRows: cashRows
+    };
+  }
   function isReturnDoc(v) {
     if (!v) return false;
     var k = String(v.kind || '');
@@ -7068,5 +7084,5 @@
       setTimeout(function () { try { renderStockFile(); } catch (err) { } }, 60);
     }, true);
   } catch (e) { }
-  root.HSX = { _srcNorm: srcNormalize, _missing: srcMissingCols, _stockNormalize: stockNormalize, _stockRows: stockRowsAll, _salesItemLines: salesItemLines, _repFileAgg: repFileAgg, _plSrcInfo: function () { return __plSrc; }, _srcSet: function (id, rows, lines) { if (rows) __srcRows[id] = rows; if (lines) __srcLines[id] = lines; }, _srcGet: function () { return { rows: __srcRows, lines: __srcLines }; }, _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _stmtAsk: askStatement, _pack: packSources, _unpack: unpackSources, _compare: askCompare, _alerts: askAlerts, _ask: askData, _askPeriod: askPeriod, _findEntity: findEntity, _invMath: invMath, _stmtMath: stmtMath, _stockMath: stockMath, _sql: sqlQuery, _sqlInit: sqlInit, _pdf: pdfFromNode, _fuse: fuseSuggest, _readXlsx: readXlsxFast, match: renderMatch, _reconcile: reconcileNow, _srcIngest: srcIngest, _matchKey: matchKey, _srcState: srcState, _stRows: stRows, _stDoc: stDoc, _bigCss: function(){return BIGDOC_CSS;}, _stResolve: stResolve, _invoiceDocBig: invoiceDocBig, _openInvoiceBig: openInvoiceBig, _statement: renderStatement, _icons: { paint: paintIcons, ensure: ensureLucide }, _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { repId = id; renderReports(); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: renderReps, late: renderLate, debts: renderDebts, aging: showAging, customers: showCustomers, _focus: function () { applyFocus(); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice, check: showCheck, _checkCounts: checkCounts, anomaly: showAnomaly, _anomalyScan: anomalyScan, _vdiff: vdiffCompare, selfcheck: runSelfCheck };
+  root.HSX = { _srcNorm: srcNormalize, _missing: srcMissingCols, _stockNormalize: stockNormalize, _stockRows: stockRowsAll, _salesItemLines: salesItemLines, _repFileAgg: repFileAgg, _plSrcInfo: function () { return __plSrc; }, _srcSet: function (id, rows, lines) { if (rows) __srcRows[id] = rows; if (lines) __srcLines[id] = lines; }, _srcGet: function () { return { rows: __srcRows, lines: __srcLines }; }, _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _stmtAsk: askStatement, _pack: packSources, _unpack: unpackSources, _compare: askCompare, _alerts: askAlerts, _ask: askData, _askPeriod: askPeriod, _findEntity: findEntity, _invMath: invMath, _stmtMath: stmtMath, _stockMath: stockMath, _sql: sqlQuery, _sqlInit: sqlInit, _pdf: pdfFromNode, _fuse: fuseSuggest, _readXlsx: readXlsxFast, match: renderMatch, _reconcile: reconcileNow, _srcIngest: srcIngest, _matchKey: matchKey, _srcState: srcState, _stRows: stRows, _stDoc: stDoc, _bigCss: function(){return BIGDOC_CSS;}, _stResolve: stResolve, _invoiceDocBig: invoiceDocBig, _openInvoiceBig: openInvoiceBig, _statement: renderStatement, _icons: { paint: paintIcons, ensure: ensureLucide }, _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { repId = id; renderReports(); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: renderReps, late: renderLate, debts: renderDebts, aging: showAging, customers: showCustomers, _focus: function () { applyFocus(); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice, check: showCheck, _checkCounts: checkCounts, _realInvoices: realInvoiceStats, _paySplit: paySplit, anomaly: showAnomaly, _anomalyScan: anomalyScan, _vdiff: vdiffCompare, selfcheck: runSelfCheck };
 })(window);
