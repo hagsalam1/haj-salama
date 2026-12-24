@@ -247,7 +247,7 @@
     }
     var bot = $('bottomNav');
     if (bot) {
-      var primary = ['home', 'sales', 'purchases', 'prices'];
+      var primary = ['home', 'inventory', 'sales', 'purchases'];
       var isMore = primary.indexOf(state.view) < 0;
       bot.innerHTML = primary.map(function (id) {
         var v = VIEWS.filter(function (x) { return x.id === id; })[0];
@@ -620,6 +620,14 @@
         '<button type="button" class="quick-btn" data-go="inventory"><strong>المخازن</strong><span>' + (missCnt != null ? ('ناقص: ' + missCnt + ' · سالب: ' + negCnt) : 'الأصناف والحركة') + '</span></button>' +
       '</div>' +
       '<div class="ledger-box">' +
+        (function () {
+          /* قيمة المخزون من بطاقات الأصناف في الباك — نفس حساب شاشة المخزون. */
+          var its = (s.D && s.D.items) || [], tot = 0, n = 0;
+          its.forEach(function (it) { var q = Number(it.qty) || 0, c = Number(it.cost) || 0; if (q > 0 && c > 0) { tot += q * c; n++; } });
+          if (!n) return '';
+          return '<div class="ledger-row"><span>قيمة المخزون (من الباك)</span><b class="c-info">' + money(Math.round(tot * 100) / 100) + '</b></div>' +
+            '<div class="item-sub" style="white-space:normal;padding:0 2px 6px">' + n + ' صنف × تكلفة بطاقته · افتح «المخازن» للتفاصيل</div>';
+        })() +
         '<div class="ledger-row"><span>مستحق للموردين (الصافي)</span><b class="c-bad">' + num(supDue) + '</b></div>' +
         (supForUs ? '<div class="item-sub" style="white-space:normal;padding:0 2px 6px">منهم ' + money(supForUs) + ' لصالحنا عند موردين</div>' : '') +
         (supUnknown ? '<div class="item-sub" style="white-space:normal;padding:0 2px 6px;color:#b45309">جزئي · ' + supUnknown + ' مورد رصيده غير متاح</div>' : '') +

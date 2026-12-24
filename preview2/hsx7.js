@@ -3970,6 +3970,15 @@
     activate('view-profit-x', 'الأرقام', 'المبيعات · تكلفة البضاعة · المصروفات');
     reapply();
   }
+  /* قيمة المخزون من بطاقات الأصناف في الباك: كمية × تكلفة. */
+  function bakStockTotal() {
+    var t = 0, n = 0, q = 0;
+    ((D() || {}).items || []).forEach(function (it) {
+      var qq = num(it.qty) || 0, c = num(it.cost) || 0;
+      if (qq > 0 && c > 0) { t += qq * c; q += qq; n++; }
+    });
+    return { value: Math.round(t * 100) / 100, items: n, qty: q };
+  }
   function renderStockFile() {
     var v = ensureView('view-stock-x');
     var all = stockRowsAll();
@@ -3998,7 +4007,9 @@
     var zero = all.filter(function (r) { return r.bal != null && Math.abs(r.bal) <= 0.0005; });
     var mism = all.filter(function (r) { return r.diff != null && Math.abs(r.diff) > 0.01; });
     var noBal = all.filter(function (r) { return r.bal == null; });
-    var totalVal = all.reduce(function (a, r) { return a + (r.value || 0); }, 0);
+    var totalVal = all.reduce(function (a, r) { return a + ((r.bal != null && r.bal < -0.0005) ? 0 : (r.value || 0)); }, 0);
+    var negVal = Math.round(all.reduce(function (a, r) { return a + ((r.bal != null && r.bal < -0.0005) ? (r.value || 0) : 0); }, 0) * 100) / 100;
+    var bakTot = bakStockTotal();
     var cats = {};
     all.forEach(function (r) { cats[r.cat] = (cats[r.cat] || 0) + 1; });
     var catList = Object.keys(cats).sort(function (a, b) { return cats[b] - cats[a]; });
@@ -4029,29 +4040,18 @@
     }
     var head = '<thead><tr><th>الصنف</th><th>الوحدة</th><th>وارد</th><th>صادر</th><th>الباقي</th><th>التصنيف</th></tr></thead>';
     var negHtml = neg.length
-      ? '<div class="sec-head"><h2>أصناف رصيدها سالب (' + neg.length + ')</h2></div>' +
+      ? '<div class="sec-head"><h2>أصناف رصيدها سالب (' + neg.length + ') — ' + money(negVal) + ' · مش محسوبة في قيمة المخزون</h2></div>' +
         '<div class="hsx-tbl-wrap"><table class="hsx-tbl">' + head + '<tbody>' +
         neg.slice().sort(function (a, b) { return a.bal - b.bal; }).map(rowHtml).join('') + '</tbody></table></div>'
       : '';
     v.innerHTML = toolbar('المخزون (ملف الجرد)', 'جرد المخزون من ملف حساباتي') +
       '' +
       kpiRow([
-        { label: 'أصناف في الجرد', value: String(all.length), cls: 'kpi-v-big' },
-        { label: 'قيمة المخزون (الملف)', value: money(Math.round(totalVal * 100) / 100), sub: 'من عمود «اجمالي السعر» في الملف' },
-        { label: 'قيمة المخزون الحالية', value: (function () {
-          var d0 = D() || {}, items0 = d0.items || [], byCode0 = {}, byName0 = {};
-          items0.forEach(function (it) { if (it.code != null) byCode0[String(it.code).trim()] = it; byName0[String(it.name || '').trim()] = it; });
-          var tot0 = 0, used0 = 0;
-          all.forEach(function (r) {
-            var it = byCode0[String(r.code || '').trim()] || byName0[String(r.name || '').trim()];
-            var c = it ? num(it.cost) : null;
-            if (c == null || !(c > 0) || r.bal == null) return;
-            tot0 += r.bal * c; used0++;
-          });
-          return used0 ? money(Math.round(tot0 * 100) / 100) : 'غير متاح';
-        })(), sub: 'الباقي في الجرد × تكلفة بطاقة الصنف' },
-        { label: 'أصناف رصيدها سالب', value: String(neg.length), cls: neg.length ? 'c-bad' : '' },
-        { label: 'أصناف رصيدها صفر', value: String(zero.length) },
+        { label: 'قيمة المخزون (من الباك)', value: bakTot.items ? money(bakTot.value) : 'غير متاح', cls: 'kpi-v-big', sub: bakTot.items ? (bakTot.items + ' صنف × تكلفة بطاقته') : 'بطاقات الأصناف مفيهاش تكلفة' },
+        { label: 'قيمة المخزون (ملف الجرد)', value: money(Math.round(totalVal * 100) / 100), sub: 'من عمود «اجمالي السعر» — بدون الأصناف السالبة' },
+        { label: 'الفرق (ملف − باك)', value: (bakTot.items ? money(Math.round((totalVal - bakTot.value) * 100) / 100) : 'غير متاح'), cls: (bakTot.items && Math.abs(totalVal - bakTot.value) > 0.5) ? 'c-warn' : 'c-ok', sub: bakTot.items ? 'ملف الجرد مقابل بطاقات الباك' : '' },
+        { label: 'أصناف رصيدها سالب', value: String(neg.length), cls: neg.length ? 'c-bad' : '', sub: money(negVal) + ' — مش محسوبة في قيمة المخزون' },
+        { label: 'أصناف في الجرد', value: String(all.length), sub: 'صفر: ' + zero.length + ' · راكد: ' + fStale },
         { label: 'مطابقة وارد − صادر', value: mism.length ? ('فرق في ' + mism.length) : 'مطابق', cls: mism.length ? 'c-warn' : 'c-ok', sub: mism.length ? 'الباقي في الملف ≠ وارد − صادر' : 'الباقي = وارد − صادر لكل صنف' }
       ]) +
       (noBal.length ? '<div class="hint" style="white-space:normal">' + noBal.length + ' صنف من غير عمود «الباقي» — محسوب من وارد − صادر.</div>' : '') +
