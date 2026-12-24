@@ -3980,29 +3980,37 @@
     });
     return { value: Math.round(t * 100) / 100, items: n, qty: q };
   }
+  var stockDetailsOpen = false;
   function renderStockFile() {
     var v = ensureView('view-stock-x');
     var all = stockRowsAll();
-    var st = srcState().stock || {};
-    if (!all.length) {
-      var bakVal = 0, bakQty = 0, bakItems = 0;
-      ((D() || {}).items || []).forEach(function (it) {
-        var q = num(it.qty) || 0, c = num(it.cost) || 0;
-        if (q > 0 && c > 0) { bakVal += q * c; bakQty += q; bakItems++; }
+    var bakTot = bakStockTotal();
+    var detailBtn = '<div class="chips" style="margin:12px 0"><button type="button" class="chip' + (stockDetailsOpen ? ' active' : '') + '" id="stkDetails">' + (stockDetailsOpen ? 'إخفاء التفاصيل' : 'تفاصيل') + '</button></div>';
+    function wire() {
+      var bd = v.querySelector('#stkDetails');
+      if (bd) bd.onclick = function () { stockDetailsOpen = !stockDetailsOpen; renderStockFile(); };
+      var bu = v.querySelector('#stkUpload');
+      if (bu) bu.onclick = function () { try { focusGo('match'); } catch (e) { } };
+      var qi = v.querySelector('#stkQ');
+      if (qi) qi.oninput = deb(function () { stockQ = qi.value; renderStockFile(); var n2 = v.querySelector('#stkQ'); if (n2) { n2.focus(); n2.setSelectionRange(n2.value.length, n2.value.length); } }, 250);
+      Array.prototype.forEach.call(v.querySelectorAll('[data-stk-f]'), function (b) {
+        b.onclick = function () { stockFilter = b.getAttribute('data-stk-f'); renderStockFile(); };
       });
-      bakVal = Math.round(bakVal * 100) / 100;
-      v.innerHTML = toolbar('المخزون والأصناف', 'قيمة المخزون من بطاقات الأصناف في النسخة') +
-        kpiRow([
-          { label: 'قيمة المخزون الحالية', value: bakItems ? money(bakVal) : 'مفيش تكلفة في النسخة', cls: 'kpi-v-big', sub: bakItems ? (bakItems.toLocaleString('en-US') + ' صنف × تكلفة بطاقته') : 'بطاقات الأصناف مفيهاش تكلفة' },
-          { label: 'كمية المخزون', value: bakItems ? bakQty.toLocaleString('en-US') : '0', sub: 'مجموع كميات الأصناف' },
-          { label: 'أصناف', value: String(((D() || {}).items || []).length) }
-        ]) +
-        '<div class="note" style="white-space:normal;margin-top:8px">قيمة المخزون محسوبة من <b>بطاقات الأصناف في الباك</b> (كمية الصنف × تكلفته) — مش محتاجة ملف جرد. ' +
-        'ملف الجرد <b>اختياري</b>: بيفيد في مطابقة الوارد/الصادر والتصنيف فقط.' +
+      Array.prototype.forEach.call(v.querySelectorAll('[data-stk-cat]'), function (b) {
+        b.onclick = function () { stockCat = b.getAttribute('data-stk-cat'); renderStockFile(); };
+      });
+    }
+    if (!all.length) {
+      var body0 = '<div class="hsx-card" style="padding:10px;margin:8px 0">' +
+        '<div class="ledger-row"><span>كمية المخزون</span><b>' + (bakTot.qty ? bakTot.qty.toLocaleString('en-US') : 'غير متاح') + '</b></div>' +
+        '<div class="ledger-row"><span>أصناف ليها كمية وتكلفة</span><b>' + bakTot.items + '</b></div>' +
+        '<div class="hint" style="white-space:normal;margin-top:6px">القيمة محسوبة من بطاقات الأصناف في الباك (كمية × تكلفة) — مش محتاجة ملف جرد. ملف الجرد اختياري، بيفيد في المطابقة بس.</div>' +
         '<div class="chips" style="margin-top:8px"><button type="button" class="chip" id="stkUpload">ارفع ملف الجرد (اختياري)</button></div></div>';
-      var b0 = v.querySelector('#stkUpload'); if (b0) b0.onclick = function () { try { focusGo('match'); } catch (e) { } };
-      current = 'stock'; activate('view-stock-x', 'المخزون', 'جرد المخزون من ملف حساباتي'); reapply();
-      return;
+      v.innerHTML = toolbar('المخزون', 'قيمة المخزون من بطاقات الأصناف في الباك') +
+        kpiRow([{ label: 'قيمة المخزون', value: bakTot.items ? money(bakTot.value) : 'غير متاح', cls: 'kpi-v-big', sub: bakTot.items ? (bakTot.items.toLocaleString('en-US') + ' صنف') : 'بطاقات الأصناف مفيهاش تكلفة' }]) +
+        detailBtn + (stockDetailsOpen ? body0 : '');
+      current = 'stock'; activate('view-stock-x', 'المخزون', 'قيمة المخزون من الباك'); reapply();
+      wire(); return;
     }
     var neg = all.filter(function (r) { return r.bal != null && r.bal < -0.0005; });
     var zero = all.filter(function (r) { return r.bal != null && Math.abs(r.bal) <= 0.0005; });
@@ -4010,7 +4018,7 @@
     var noBal = all.filter(function (r) { return r.bal == null; });
     var totalVal = all.reduce(function (a, r) { return a + ((r.bal != null && r.bal < -0.0005) ? 0 : (r.value || 0)); }, 0);
     var negVal = Math.round(all.reduce(function (a, r) { return a + ((r.bal != null && r.bal < -0.0005) ? (r.value || 0) : 0); }, 0) * 100) / 100;
-    var bakTot = bakStockTotal();
+    var diffVal = Math.round((totalVal - bakTot.value) * 100) / 100;
     var cats = {};
     all.forEach(function (r) { cats[r.cat] = (cats[r.cat] || 0) + 1; });
     var catList = Object.keys(cats).sort(function (a, b) { return cats[b] - cats[a]; });
@@ -4018,8 +4026,7 @@
     var lastMove = stockLastMove();
     var today = PERIOD.to || refDay();
     all.forEach(function (r) { r.last = (r.code && lastMove[String(r.code)]) || ''; r.stale = r.last ? (daysSince(r.last, today) >= stockStaleDays) : null; });
-    var fNeg = all.filter(function (r) { return r.bal != null && r.bal < -0.0005; }).length;
-    var fZero = all.filter(function (r) { return r.bal != null && Math.abs(r.bal) <= 0.0005; }).length;
+    var fNeg = neg.length, fZero = zero.length;
     var fShort = all.filter(function (r) { return r.bal != null && r.bal > -0.0005 && r.bal < stockMin; }).length;
     var fStale = all.filter(function (r) { return r.stale === true; }).length;
     var shown = all.filter(function (r) {
@@ -4045,15 +4052,12 @@
         '<div class="hsx-tbl-wrap"><table class="hsx-tbl">' + head + '<tbody>' +
         neg.slice().sort(function (a, b) { return a.bal - b.bal; }).map(rowHtml).join('') + '</tbody></table></div>'
       : '';
-    v.innerHTML = toolbar('المخزون (ملف الجرد)', 'جرد المخزون من ملف حساباتي') +
-      '' +
-      kpiRow([
-        { label: 'قيمة المخزون (من الباك)', value: bakTot.items ? money(bakTot.value) : 'غير متاح', cls: 'kpi-v-big', sub: bakTot.items ? (bakTot.items + ' صنف × تكلفة بطاقته') : 'بطاقات الأصناف مفيهاش تكلفة' },
-        { label: 'قيمة المخزون (ملف الجرد)', value: money(Math.round(totalVal * 100) / 100), sub: 'من عمود «اجمالي السعر» — بدون الأصناف السالبة' },
-        { label: 'الفرق (ملف − باك)', value: (bakTot.items ? money(Math.round((totalVal - bakTot.value) * 100) / 100) : 'غير متاح'), cls: (bakTot.items && Math.abs(totalVal - bakTot.value) > 0.5) ? 'c-warn' : 'c-ok', sub: bakTot.items ? 'ملف الجرد مقابل بطاقات الباك' : '' },
-        { label: 'أصناف رصيدها سالب', value: String(neg.length), cls: neg.length ? 'c-bad' : '', sub: money(negVal) + ' — مش محسوبة في قيمة المخزون' },
-        { label: 'أصناف في الجرد', value: String(all.length), sub: 'صفر: ' + zero.length + ' · راكد: ' + fStale },
-        { label: 'مطابقة وارد − صادر', value: mism.length ? ('فرق في ' + mism.length) : 'مطابق', cls: mism.length ? 'c-warn' : 'c-ok', sub: mism.length ? 'الباقي في الملف ≠ وارد − صادر' : 'الباقي = وارد − صادر لكل صنف' }
+    var details = kpiRow([
+        { label: 'قيمة المخزون (ملف الجرد)', value: money(Math.round(totalVal * 100) / 100), sub: 'بدون الأصناف السالبة' },
+        { label: 'الفرق (ملف − باك)', value: money(diffVal), cls: Math.abs(diffVal) > 0.5 ? 'c-warn' : 'c-ok', sub: 'ملف الجرد مقابل بطاقات الباك' },
+        { label: 'أصناف رصيدها سالب', value: String(neg.length), cls: neg.length ? 'c-bad' : '', sub: money(negVal) + ' — مش محسوبة' },
+        { label: 'أصناف في الجرد', value: String(all.length), sub: 'صفر: ' + fZero + ' · راكد: ' + fStale + ' · ناقص: ' + fShort },
+        { label: 'مطابقة وارد − صادر', value: mism.length ? ('فرق في ' + mism.length) : 'مطابق', cls: mism.length ? 'c-warn' : 'c-ok' }
       ]) +
       (noBal.length ? '<div class="hint" style="white-space:normal">' + noBal.length + ' صنف من غير عمود «الباقي» — محسوب من وارد − صادر.</div>' : '') +
       '<div class="search"><input type="search" id="stkQ" value="' + esc(stockQ) + '" placeholder="ابحث باسم الصنف أو الكود..."></div>' +
@@ -4077,17 +4081,14 @@
           return '<tr><td>' + esc(r.name) + '</td><td class="n">' + stockQty(r.inQ) + '</td><td class="n">' + stockQty(r.outQ) + '</td><td class="n">' + stockQty(r.bal) + '</td><td class="n">' + stockQty(r.calc) + '</td><td class="n c-bad">' + stockQty(r.diff) + '</td></tr>';
         }).join('') + '</tbody></table></div>') : '') +
       negHtml;
-    var qi = v.querySelector('#stkQ');
-    if (qi) qi.oninput = deb(function () { stockQ = qi.value; renderStockFile(); var n2 = v.querySelector('#stkQ'); if (n2) { n2.focus(); n2.setSelectionRange(n2.value.length, n2.value.length); } }, 250);
-    Array.prototype.forEach.call(v.querySelectorAll('[data-stk-f]'), function (b) {
-      b.onclick = function () { stockFilter = b.getAttribute('data-stk-f'); renderStockFile(); };
-    });
-    Array.prototype.forEach.call(v.querySelectorAll('[data-stk-cat]'), function (b) {
-      b.onclick = function () { stockCat = b.getAttribute('data-stk-cat'); renderStockFile(); };
-    });
+    v.innerHTML = toolbar('المخزون', 'قيمة المخزون من الباك') +
+      kpiRow([{ label: 'قيمة المخزون', value: bakTot.items ? money(bakTot.value) : 'غير متاح', cls: 'kpi-v-big', sub: bakTot.items ? (bakTot.items.toLocaleString('en-US') + ' صنف') : 'بطاقات الأصناف مفيهاش تكلفة' }]) +
+      '<div class="hint" style="margin:2px 0 0;white-space:normal">ملف الجرد: ' + all.length + ' صنف · الفرق ' + money(diffVal) + '</div>' +
+      detailBtn + (stockDetailsOpen ? details : '');
     current = 'stock';
-    activate('view-stock-x', 'المخزون', 'جرد المخزون من ملف حساباتي');
+    activate('view-stock-x', 'المخزون', 'قيمة المخزون من الباك');
     reapply();
+    wire();
   }
 
   /* ===================== المندوبين من ملف المبيعات =====================
