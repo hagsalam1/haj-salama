@@ -994,9 +994,36 @@
   var plMode = 'sale';   /* sale = أعلى سعر بيع من فواتير البيع · buy = سعر آخر فاتورة شراء */
   /* إحصاء البيع للصنف: أعلى سعر · آخر سعر وتاريخه · عدد المرات — جوه الوحدة الأساسية
      (أكتر وحدة اتباع بيها الصنف) عشان سعر الكرتونة مايتخلطش بسعر القطعة. */
-  function saleStatFor(k, a) {
+  /* ---------- مصدر سعر البيع ----------
+     الباك أولًا (سطور فواتير البيع الحقيقية)، ولو النسخة مفيهاش سطور يبقى ملف المبيعات
+     (لو فيه عمود صنف وسعر)، ولو الاتنين مش موجودين بنقول «محتاج ملف المبيعات» — ممنوع
+     كل صنف يطلع «مباعش» وهو مش مباع فعلاً. */
+  var __plSrc = null;   /* آخر مصدر اتحسب — الشاشة بتقراه عشان تقول السعر جاي منين */
+  function priceSources(a) {
     a = a || priceAudit();
-    var arr = (a.sale.clean[k] || []).slice();
+    var nSaleBak = 0, nBuyBak = 0;
+    Object.keys(a.sale.clean).forEach(function (k) { nSaleBak += (a.sale.clean[k] || []).length; });
+    Object.keys(a.buy.clean).forEach(function (k) { nBuyBak += (a.buy.clean[k] || []).length; });
+    var out = { sale: { src: 'none', map: {}, lines: 0 }, buy: { lines: nBuyBak }, saleBak: nSaleBak };
+    if (nSaleBak) { out.sale = { src: 'bak', map: a.sale.clean, lines: nSaleBak }; return out; }
+    var fl = srcFileLines('sales');
+    if (fl.length) {
+      var card = a.card, byName = {};
+      Object.keys(card).forEach(function (k) { var nmx = arNorm(card[k].name); if (nmx && !(nmx in byName)) byName[nmx] = k; });
+      var map = {}, used = 0, bad = {};
+      fl.forEach(function (r) {
+        var k = (r && r.code && card[String(r.code)]) ? String(r.code) : (r ? byName[arNorm(r.item)] : null);
+        if (!k || !card[k]) { if (r) { var bn = arNorm(r.item); bad[bn] = (bad[bn] || 0) + 1; } return; }
+        (map[k] || (map[k] = [])).push({ code: k, date: r.date || '', number: r.number || '', unit: r.unit || '', qty: r.qty, price: r.price, party: r.customer || '' });
+        used++;
+      });
+      var st = srcState().sales || {};
+      out.sale = { src: 'salesFile', map: map, lines: used, file: st.file || '', at: st.at || '', unmatched: Object.keys(bad).length };
+    }
+    return out;
+  }
+  function saleStatFor(k, map) {
+    var arr = ((map || {})[k] || []).slice();
     if (!arr.length) return null;
     var byUnit = {};
     arr.forEach(function (x) { var u = x.unit || ''; (byUnit[u] || (byUnit[u] = [])).push(x); });
@@ -1020,6 +1047,8 @@
   function priceListRows(mode) {
     mode = mode || plMode || 'sale';
     var a = priceAudit();
+    var srcInfo = priceSources(a);
+    __plSrc = srcInfo;
     var out = [];
     plExcluded = 0;
     Object.keys(a.card).forEach(function (k) {
@@ -1035,11 +1064,11 @@
         priceSrc = lb ? 'buyInvoice' : 'none';
         if (lb) { buyDate = lb.date; buyNumber = lb.number; buySupplier = lb.supplier; }
       } else {
-        var st = saleStatFor(k, a);
+        var st = saleStatFor(k, srcInfo.sale.map);
         if (st) {
           sold = true; saleMax = st.max; saleLast = st.last; saleDate = st.date; saleCount = st.count; saleGap = st.gap; saleUnit = st.unit;
           unitPrice = st.max;
-          priceSrc = 'saleLines';
+          priceSrc = srcInfo.sale.src === 'salesFile' ? 'salesFile' : 'saleLines';
         } else {
           unitPrice = null;
           priceSrc = 'none';
@@ -1062,6 +1091,12 @@
     return out;
   }
   function plMoney(v) { return (v == null || !isFinite(v)) ? '—' : (Math.round(v * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 }); }
+  /* «مباعش» معناها إن في بيانات مبيعات والصنف ده مش فيها. لو مفيش بيانات مبيعات خالص
+     بنكتب «—» بدل ما ننسب للصنف إنه مبيعش. */
+  function plNoSale() {
+    var s = __plSrc && __plSrc.sale;
+    return (!s || s.src === 'none') ? '<span class="pl-none">—</span>' : '<span class="pl-none">مباعش</span>';
+  }
   function priceListHtml(opts) {
     opts = opts || {};
     var mode = opts.mode || plMode || 'sale';
@@ -1093,8 +1128,8 @@
           body += '<tr>' +
             '<td class="pl-name">' + esc(r.name) + '</td>' +
             '<td class="pl-unit">' + esc(r.unit || 'غير مسجل') + '</td>' +
-            '<td class="pl-price">' + (r.sold ? plMoney(r.saleMax) : '<span class="pl-none">مباعش</span>') + '</td>' +
-            '<td class="pl-price">' + (r.sold ? plMoney(r.saleLast) : '<span class="pl-none">مباعش</span>') + '</td>' +
+            '<td class="pl-price">' + (r.sold ? plMoney(r.saleMax) : plNoSale()) + '</td>' +
+            '<td class="pl-price">' + (r.sold ? plMoney(r.saleLast) : plNoSale()) + '</td>' +
             '<td class="pl-unit">' + (r.saleDate ? esc(r.saleDate) : '—') + '</td>' +
             '<td class="pl-unit">' + (r.sold ? String(r.saleCount) : '0') + '</td>' +
             '<td class="pl-gap">' + (r.saleGap != null && r.saleGap > 0 ? plMoney(r.saleGap) : (r.sold ? '0' : '—')) + '</td>' +
@@ -1151,6 +1186,19 @@
     setTimeout(function () { try { w.focus(); w.print(); } catch (e) { } }, 400);
   }
   var plSection = 'all', plQ = '';
+  /* سطر واحد يقول السعر جاي منين — ولو مفيش مصدر، رسالة + زرار يوديه للرفع. */
+  function priceSrcBar(isBuy) {
+    var S = __plSrc || {};
+    var s = S.sale || { src: 'none', lines: 0 };
+    if (isBuy) {
+      var nb = (S.buy || {}).lines || 0;
+      return '<div class="hint" style="white-space:normal;margin:0 0 8px">مصدر سعر الشراء: سطور فواتير الشراء في الباك · ' + nb + ' سطر.</div>';
+    }
+    if (s.src === 'bak') return '<div class="hint" style="white-space:normal;margin:0 0 8px">مصدر سعر البيع: سطور فواتير البيع في الباك · ' + s.lines + ' سطر.</div>';
+    if (s.src === 'salesFile') return '<div class="hint" style="white-space:normal;margin:0 0 8px">مصدر سعر البيع: ملف المبيعات' + (s.file ? ' «' + esc(s.file) + '»' : '') + (s.at ? ' — رفع ' + esc(String(s.at).slice(0, 16).replace('T', ' ')) : '') + ' · ' + s.lines + ' سطر صنف' + (s.unmatched ? ' · ' + s.unmatched + ' اسم في الملف مش متطابق مع الأصناف' : '') + '.</div>';
+    return '<div class="note" style="white-space:normal;margin:0 0 8px"><b>محتاج ملف المبيعات</b> — الباك اللي مرفوع مفيهوش سطور أصناف في فواتير البيع، فمفيش سعر بيع يتحسب منه. ارفع ملف المبيعات (فيه اسم الصنف والكمية والسعر) وأسعار البيع هتتحدث منه.' +
+      '<div class="chips" style="margin-top:8px"><button type="button" class="chip" id="plUploadSales">ارفع ملف المبيعات</button></div></div>';
+  }
   function renderPrices() {
     var v = ensureView('view-prices-x');
     var isBuy0 = plMode === 'buy';
@@ -1175,10 +1223,11 @@
         '<button type="button" class="seg-btn' + (!isBuy ? ' active' : '') + '" data-pl-mode="sale">أسعار البيع</button>' +
         '<button type="button" class="seg-btn' + (isBuy ? ' active' : '') + '" data-pl-mode="buy">أسعار الشراء</button>' +
       '</div>' +
+      priceSrcBar(isBuy) +
       kpiRow([
         { label: 'أصناف في القائمة', value: String(rows.length), cls: 'kpi-v-big' },
         { label: isBuy ? 'ليها سعر شراء' : 'ليها سعر بيع', value: String(withPrice), sub: rows.length ? (Math.round((withPrice / rows.length) * 100) + '% من الأصناف') : '' },
-        { label: isBuy ? 'مفيش شراء مسجل' : 'مباعش ولا مرة', value: String(noPrice) },
+        { label: isBuy ? 'مفيش شراء مسجل' : ((__plSrc && __plSrc.sale && __plSrc.sale.src === 'none') ? 'من غير سعر بيع' : 'مباعش ولا مرة'), value: String(noPrice) },
         { label: isBuy ? 'أقسام' : 'سعرهم بيتلخبط', value: isBuy ? String(Object.keys(counts).length) : String(gaps), sub: isBuy ? '' : 'أعلى سعر ≠ آخر سعر' }
       ]) +
       '<div class="chips" style="margin-bottom:8px">' +
@@ -1200,6 +1249,7 @@
     });
     var pb = v.querySelector('#plPrint'); if (pb) pb.onclick = priceListPrint;
     var ab = v.querySelector('#plAudit'); if (ab) ab.onclick = function () { showPricesAudit(); };
+    var us = v.querySelector('#plUploadSales'); if (us) us.onclick = function () { try { focusGo('match'); } catch (e) { } };
     var cb = v.querySelector('#plCsv'); if (cb) cb.onclick = function () {
       var lines = [isBuy0
         ? ['الصنف', 'الوحدة', 'سعر آخر شراء', 'تاريخ آخر شراء', 'رقم الفاتورة', 'القسم'].join(',')
@@ -2834,6 +2884,7 @@
 
   function init() {
     if (root.HSX_TFQ) root.HSX_TFQ.load();
+    try { srcHydrate(); } catch (e) { }
     /* كل خطوة معزولة: لو واحدة فشلت (ودي كانت بتوقف التنقل كله) الباقي بيكمل. */
     [themeInit, periodLoad, installThemeBtn, installActions, ensurePapa, installEnvBadge, pullShared, installErrorLog, ensureBack, watchMore, headerUploadButton, installDrill].forEach(function (fn) {
       try { fn(); } catch (e) { try { logStep('init: ' + ((fn && fn.name) || 'step') + ' فشل — ' + (e && e.message || e), false); } catch (x) {} }
@@ -3611,7 +3662,98 @@
     try { (invoices() || []).forEach(function (v) { if (String(v.kind || '') === 'saleback') ret += Math.abs(num(v.total) || 0); }); } catch (e) { ret = 0; }
     return Math.round(ret * 100) / 100;
   }
+  /* ===================== المندوبين من ملف المبيعات =====================
+     المستخدم طلبها كده بالنص: عمود «اسم البائع» في ملف المبيعات، مربوط برقم الفاتورة.
+     الباك مالوش علاقة بتوزيع المندوبين — الأولوية لملف المبيعات، والباك احتياطي. */
+  function repFileAgg() {
+    var rows = srcFileRows('sales'), from = PERIOD.from, to = PERIOD.to;
+    var by = {}, all = { invoices: 0, sales: 0, paid: 0, remaining: 0, noSeller: 0 };
+    rows.forEach(function (r) {
+      if (!r) return;
+      var d = dateOf(r.date) || normDate(r.date);
+      if (from && d && d < from) return;
+      if (to && d && d > to) return;
+      var nmv = String(r.seller || '').trim();
+      if (!nmv) all.noSeller++;
+      var name = nmv || 'بدون مندوب';
+      var o = by[name] || (by[name] = { name: name, invoices: 0, sales: 0, paid: 0, remaining: 0, customers: {}, days: {}, last: '' });
+      var t = Number(r.total) || 0, pd = Number(r.paid) || 0, rm = Number(r.remaining) || 0;
+      o.invoices++; o.sales += t; o.paid += pd; o.remaining += rm;
+      if (r.customer) o.customers[arNorm(r.customer)] = 1;
+      var day = d || 'بدون تاريخ';
+      var dd = o.days[day] || (o.days[day] = { date: day, invoices: 0, sales: 0, paid: 0, remaining: 0 });
+      dd.invoices++; dd.sales += t; dd.paid += pd; dd.remaining += rm;
+      if (d && d > o.last) o.last = d;
+      all.invoices++; all.sales += t; all.paid += pd; all.remaining += rm;
+    });
+    var list = Object.keys(by).map(function (k) {
+      var o = by[k];
+      o.customersN = Object.keys(o.customers).length;
+      o.avg = o.invoices ? o.sales / o.invoices : null;
+      o.rate = o.sales > 0 ? (o.paid / o.sales) * 100 : null;
+      o.dayList = Object.keys(o.days).map(function (x) { return o.days[x]; })
+        .sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
+      return o;
+    }).sort(function (a, b) { return (b.sales - a.sales) || String(a.name).localeCompare(String(b.name), 'ar'); });
+    return { list: list, all: all };
+  }
+  function renderRepsFromFile() {
+    var v = ensureView('view-reps-x');
+    var agg = repFileAgg(), A = agg.all;
+    var st = srcState().sales || {};
+    var named = agg.list.filter(function (o) { return o.name !== 'بدون مندوب'; });
+    var r2f = function (x) { return Math.round(x * 100) / 100; };
+    /* مطابقة مع الباك: نفس الفترة من فواتير البيع في النسخة — رقم واحد للمقارنة. */
+    var bakSales = 0, bakInv = 0;
+    invoices().forEach(function (v0) {
+      if (!v0 || v0.kind !== 'sale') return;
+      var d = normDate(v0.date);
+      if (PERIOD.from && d && d < PERIOD.from) return;
+      if (PERIOD.to && d && d > PERIOD.to) return;
+      bakSales += saleAmt(v0); bakInv++;
+    });
+    var diff = r2f(A.sales - bakSales);
+    var cards = agg.list.map(function (o) {
+      var days = o.dayList.slice(0, 60).map(function (d) {
+        return '<tr><td>' + esc(d.date) + '</td><td class="n">' + d.invoices + '</td><td class="n">' + money(d.sales) + '</td><td class="n">' + money(d.paid) + '</td><td class="n">' + money(d.remaining) + '</td></tr>';
+      }).join('');
+      return '<div class="hsx-card"><div class="hsx-card-h"><span>' + esc(o.name) +
+        (o.name === 'بدون مندوب' ? ' <span class="tag tag-warn">اسم بائع فاضي</span>' : '') + '</span>' +
+        '<b class="hsx-num">' + money(o.sales) + '</b></div>' +
+        '<div class="hsx-kpis">' +
+          '<div><span>فواتير</span><b>' + o.invoices + '</b></div>' +
+          '<div><span>عملاء</span><b>' + o.customersN + '</b></div>' +
+          '<div><span>الإجمالي</span><b>' + money(o.sales) + '</b></div>' +
+          '<div><span>المدفوع</span><b class="c-ok">' + money(o.paid) + '</b></div>' +
+          '<div><span>الباقي</span><b class="c-bad">' + money(o.remaining) + '</b></div>' +
+          '<div><span>متوسط الفاتورة</span><b>' + (o.avg == null ? NA : money(o.avg)) + '</b></div>' +
+        '</div>' +
+        '<div class="hsx-tbl-wrap"><table class="hsx-tbl"><thead><tr><th>اليوم</th><th>فواتير</th><th>الإجمالي</th><th>المدفوع</th><th>الباقي</th></tr></thead><tbody>' +
+          (days || '<tr><td colspan="5" class="empty">مفيش فواتير في الفترة.</td></tr>') + '</tbody></table></div>' +
+        (o.dayList.length > 60 ? '<div class="hint">… و' + (o.dayList.length - 60) + ' يوم كمان في الفترة.</div>' : '') +
+        '</div>';
+    }).join('');
+    v.innerHTML = toolbar('تحليل المندوبين', 'من ملف المبيعات — عمود «اسم البائع» · ' + periodTitle()) +
+      '<div class="hint" style="white-space:normal;margin:0 0 8px">المصدر: ملف المبيعات' + (st.file ? ' «' + esc(st.file) + '»' : '') + (st.at ? ' — رفع ' + esc(String(st.at).slice(0, 16).replace('T', ' ')) : '') + ' · ' + A.invoices + ' فاتورة في الفترة · التوزيع بعمود «اسم البائع» مربوط برقم الفاتورة.</div>' +
+      periodBar('الأرقام من صفوف ملف المبيعات في الفترة المختارة.') +
+      kpiRow([
+        { label: 'مندوبين', value: String(named.length), sub: named.length + ' اسم في عمود البائع' },
+        { label: 'فواتير', value: String(A.invoices), cls: 'kpi-v-big' },
+        { label: 'الإجمالي', value: money(A.sales) },
+        { label: 'المدفوع', value: money(A.paid), cls: 'c-ok' },
+        { label: 'الباقي', value: money(A.remaining), cls: 'c-bad' },
+        { label: 'مطابقة مع الباك', value: Math.abs(diff) < 0.005 ? 'مطابق' : ('فرق ' + money(diff)), sub: 'الباك ' + money(bakSales) + ' · ' + bakInv + ' فاتورة' }
+      ]) +
+      (A.noSeller ? '<div class="hint" style="white-space:normal">' + A.noSeller + ' صف في الملف عمود «اسم البائع» فاضي — محسوبين تحت «بدون مندوب».</div>' : '') +
+      (cards ? '<div class="hsx-list">' + cards + '</div>' : '<div class="empty">مفيش صفوف في الفترة المختارة.</div>');
+    wirePeriod(v, renderReps);
+    wireToolbar(v, 'تحليل المندوبين', named.length + ' مندوب · إجمالي ' + money(A.sales) + ' · مدفوع ' + money(A.paid) + ' · باقي ' + money(A.remaining));
+    current = 'reps';
+    activate('view-reps-x', 'تحليل المندوبين', 'من ملف المبيعات: اسم البائع · فواتير · مدفوع · باقي');
+    reapply();
+  }
   function renderReps() {
+    if (srcFileRows('sales').length) { renderRepsFromFile(); return; }
     var v = ensureView('view-reps-x');
     var rows = repTable(PERIOD.from, PERIOD.to);
     var named = rows.filter(function (o) { return o.name !== 'بدون مندوب'; });
@@ -5132,9 +5274,127 @@
     { id: 'debts', name: 'المديونات', hint: 'رصيد كل عميل النهائي (+ الموبايل) — للمطابقة بالقرش' },
     { id: 'stock', name: 'جرد المخزون', hint: 'كمية افتتاحية لكل صنف من أول يوم' }
   ];
-  var __srcRows = {};   /* صفوف الملفات المقروءة في الذاكرة (الجلسة الحالية) */
+  var __srcRows = {};   /* صفوف الملفات المقروءة (بتتحفظ على الجهاز تحت) */
+  var __srcLines = {};  /* سطور الأصناف من ملف المبيعات — لو الملف فيه عمود صنف وسعر */
   function srcState() { try { return JSON.parse(root.localStorage.getItem(SRC_KEY) || '{}') || {}; } catch (e) { return {}; } }
   function srcSave(st) { try { root.localStorage.setItem(SRC_KEY, JSON.stringify(st || {})); } catch (e) { } }
+
+  /* ---------- تخزين صفوف الملفات على الجهاز (IndexedDB) ----------
+     قبل كده الصفوف كانت في الذاكرة بس: أول إعادة تحميل تمسحها، فقائمة الأسعار
+     والمندوبين يرجعوا فاضيين والملف يبان كأنه ماترفعش. */
+  var SRC_DB = 'hsx-src-v1', SRC_STORE = 'rows';
+  function srcDbOpen() {
+    return new Promise(function (ok, no) {
+      try {
+        if (!root.indexedDB) { no(new Error('مفيش IndexedDB')); return; }
+        var r = root.indexedDB.open(SRC_DB, 1);
+        r.onupgradeneeded = function () { try { if (!r.result.objectStoreNames.contains(SRC_STORE)) r.result.createObjectStore(SRC_STORE); } catch (e) { } };
+        r.onsuccess = function () { ok(r.result); };
+        r.onerror = function () { no(r.error || new Error('مفيش IndexedDB')); };
+      } catch (e) { no(e); }
+    });
+  }
+  function srcDbPut(id, rec) {
+    return srcDbOpen().then(function (db) {
+      return new Promise(function (ok, no) {
+        try {
+          var t = db.transaction(SRC_STORE, 'readwrite');
+          t.objectStore(SRC_STORE).put(rec, String(id));
+          t.oncomplete = function () { try { db.close(); } catch (e) { } ok(true); };
+          t.onerror = function () { try { db.close(); } catch (e) { } no(t.error || new Error('الحفظ فشل')); };
+          t.onabort = function () { try { db.close(); } catch (e) { } no(t.error || new Error('الحفظ اتلغى')); };
+        } catch (e) { no(e); }
+      });
+    }).catch(function () { return false; });
+  }
+  function srcDbAll() {
+    return srcDbOpen().then(function (db) {
+      return new Promise(function (ok) {
+        var out = {};
+        try {
+          var t = db.transaction(SRC_STORE, 'readonly');
+          var cur = t.objectStore(SRC_STORE).openCursor();
+          cur.onsuccess = function () { var c = cur.result; if (c) { out[String(c.key)] = c.value; c.continue(); } };
+          t.oncomplete = function () { try { db.close(); } catch (e) { } ok(out); };
+          t.onerror = function () { try { db.close(); } catch (e) { } ok(out); };
+          t.onabort = function () { try { db.close(); } catch (e) { } ok(out); };
+        } catch (e) { ok(out); }
+      });
+    }).catch(function () { return {}; });
+  }
+  /* استرجاع صفوف الملفات بعد إعادة التحميل — والصفوف بترجع للذاكرة قبل أي رسم. */
+  var __srcHydrated = false;
+  function srcHydrate() {
+    if (__srcHydrated) return Promise.resolve(false);
+    __srcHydrated = true;
+    return srcDbAll().then(function (all) {
+      var any = false;
+      Object.keys(all || {}).forEach(function (k) {
+        var v = all[k];
+        if (!v) return;
+        if (Array.isArray(v.rows) && v.rows.length) { __srcRows[k] = v.rows; any = true; }
+        if (Array.isArray(v.lines) && v.lines.length) { __srcLines[k] = v.lines; any = true; }
+      });
+      if (any) { try { root.dispatchEvent(new Event('hsbi-local-data')); } catch (e) { } }
+      return any;
+    });
+  }
+  function srcFileRows(id) { var r = __srcRows[id]; return Array.isArray(r) ? r : []; }
+  function srcFileLines(id) { var r = __srcLines[id]; return Array.isArray(r) ? r : []; }
+  /* تاريخ من خلية إكسل: رقم سيريال أو نص dd/mm/yyyy أو yyyy-mm-dd — كله لـ ISO. */
+  function dateOf(v) {
+    if (v == null || v === '') return '';
+    var t = String(v).trim();
+    if (/^\d{5}(\.\d+)?$/.test(t)) {
+      var numv = Number(t);
+      if (numv > 20000 && numv < 80000) {
+        var dt = new Date(Math.round((numv - 25569) * 86400000));
+        if (!isNaN(dt)) return dt.toISOString().slice(0, 10);
+      }
+    }
+    var s2 = t.replace(/\//g, '-').replace(/\./g, '-');
+    var m = s2.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (m) return m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2);
+    var m2 = s2.match(/^(\d{1,2})-(\d{1,2})-(\d{4})$/);
+    if (m2) return m2[3] + '-' + ('0' + m2[2]).slice(-2) + '-' + ('0' + m2[1]).slice(-2);
+    return '';
+  }
+  /* سطور الأصناف من ملف المبيعات: بتشتغل لو الملف فيه عمود اسم صنف وعمود سعر.
+     لو الملف فواتير بس (من غير أصناف) بترجع [] — وساعتها المصدر يبقى الباك. */
+  function salesItemLines(rows) {
+    if (!rows || rows.length < 2) return [];
+    var hi = findHeaderRow(rows, 'sales');
+    if (hi > 0) rows = rows.slice(hi);
+    var map = headerIndex(rows);
+    var iI = pick(map, ['اسم الصنف', 'الصنف', 'المادة', 'اسم المادة', 'item', 'item_name']);
+    var iP = pick(map, ['سعر الوحدة', 'سعر البيع', 'سعر القطعة', 'السعر', 'سعر', 'price']);
+    if (iI < 0 || iP < 0) return [];
+    var iQ = pick(map, ['الكمية', 'كمية', 'qty', 'quantity']);
+    var iU = pick(map, ['الوحدة', 'unit']);
+    var iC = pick(map, ['كود الصنف', 'الكود', 'code', 'item_code']);
+    var iNo = pick(map, ['رقم الفاتورة', 'الفاتورة', 'number']);
+    var iD = pick(map, ['التاريخ', 'date']);
+    var iCu = pick(map, ['اسم العميل', 'العميل', 'customer']);
+    var out = [];
+    rows.slice(1).forEach(function (r) {
+      if (!r) return;
+      var nmv = String(iI >= 0 && r[iI] != null ? r[iI] : '').trim();
+      if (!nmv) return;
+      var pr = num2(r[iP]);
+      if (!(pr > 0)) return;
+      out.push({
+        item: nmv,
+        code: String(iC >= 0 && r[iC] != null ? r[iC] : '').trim(),
+        unit: String(iU >= 0 && r[iU] != null ? r[iU] : '').trim(),
+        qty: iQ >= 0 ? num2(r[iQ]) : null,
+        price: pr,
+        date: dateOf(iD >= 0 ? r[iD] : ''),
+        number: String(iNo >= 0 && r[iNo] != null ? r[iNo] : '').trim(),
+        customer: String(iCu >= 0 && r[iCu] != null ? r[iCu] : '').trim()
+      });
+    });
+    return out;
+  }
   function srcStatus(st, id) {
     var e = st[id];
     if (!e || !e.at) return { cls: 'tag-mute', txt: 'ناقص' };
@@ -5353,7 +5613,7 @@
           customer: String(iC >= 0 ? r[iC] : (iN >= 0 ? r[iN] : '')) || '',
           seller: String(iS >= 0 ? r[iS] : '') || '',
           total: num2(iT >= 0 ? r[iT] : 0), paid: num2(iP >= 0 ? r[iP] : 0), remaining: num2(iR >= 0 ? r[iR] : 0),
-          date: String(iD >= 0 ? r[iD] : '') || '', number: String(iNo >= 0 ? r[iNo] : '') || ''
+          date: dateOf(iD >= 0 ? r[iD] : '') || String(iD >= 0 ? r[iD] : '') || '', number: String(iNo >= 0 ? r[iNo] : '') || ''
         };
       });
     }
@@ -5397,11 +5657,20 @@
       if (!rows || rows.length < 2) throw new Error('الملف فاضي أو مفيهوش صفوف');
       var norm = srcNormalize(id, rows);
       __srcRows[id] = norm;
+      /* ملف المبيعات ممكن يبقى فيه سطور أصناف (صنف · كمية · سعر) — دي اللي بتغذي أسعار البيع. */
+      var lines = [];
+      if (id === 'sales') {
+        lines = salesItemLines(rows);
+        __srcLines[id] = lines;
+      }
       var st = srcState();
       var warn = norm.length === 0;
       st[id] = { file: file.name, at: new Date().toISOString(), rows: norm.length, warn: warn };
+      if (id === 'sales') st[id].itemLines = lines.length;
       srcSave(st);
-      return { rows: norm.length, warn: warn };
+      srcDbPut(id, { rows: norm, lines: lines, at: st[id].at, file: file.name });
+      try { root.dispatchEvent(new Event('hsbi-local-data')); } catch (e) { }
+      return { rows: norm.length, lines: lines.length, warn: warn };
     });
   }
   /* ---------- المطابقة ---------- */
@@ -5584,10 +5853,11 @@
      بتضغط الباك + المبيعات + المديونات + الجرد في ملف واحد، والاسترجاع بيرجّعهم كلهم. */
   function packSources() {
     var st = srcState();
-    var payload = { v: 1, at: new Date().toISOString(), files: {}, rows: {} };
+    var payload = { v: 1, at: new Date().toISOString(), files: {}, rows: {}, lines: {} };
     SRC_SLOTS.forEach(function (sl) {
       if (st[sl.id]) payload.files[sl.id] = st[sl.id];
       if (__srcRows[sl.id]) payload.rows[sl.id] = __srcRows[sl.id];
+      if (__srcLines[sl.id]) payload.lines[sl.id] = __srcLines[sl.id];
     });
     return loadJs(vendorBase() + 'fflate.min.js').then(function (ok) {
       if (!ok || !root.fflate) throw new Error('fflate ماتحمّلتش');
@@ -5608,6 +5878,7 @@
       Object.keys(payload.files || {}).forEach(function (k) { st[k] = payload.files[k]; });
       srcSave(st);
       Object.keys(payload.rows || {}).forEach(function (k) { __srcRows[k] = payload.rows[k]; });
+      Object.keys(payload.lines || {}).forEach(function (k) { __srcLines[k] = payload.lines[k]; });
       try { __sqlDb = null; __sqlFor = null; __sqlP = null; } catch (e) { }
       return Object.keys(payload.files || {}).length;
     });
@@ -6041,5 +6312,5 @@
     });
   }
 
-  root.HSX = { _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _stmtAsk: askStatement, _pack: packSources, _unpack: unpackSources, _compare: askCompare, _alerts: askAlerts, _ask: askData, _askPeriod: askPeriod, _findEntity: findEntity, _invMath: invMath, _stmtMath: stmtMath, _stockMath: stockMath, _sql: sqlQuery, _sqlInit: sqlInit, _pdf: pdfFromNode, _fuse: fuseSuggest, _readXlsx: readXlsxFast, match: renderMatch, _reconcile: reconcileNow, _srcIngest: srcIngest, _matchKey: matchKey, _srcState: srcState, _stRows: stRows, _stDoc: stDoc, _bigCss: function(){return BIGDOC_CSS;}, _stResolve: stResolve, _invoiceDocBig: invoiceDocBig, _openInvoiceBig: openInvoiceBig, _statement: renderStatement, _icons: { paint: paintIcons, ensure: ensureLucide }, _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { repId = id; renderReports(); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: renderReps, late: renderLate, debts: renderDebts, aging: showAging, customers: showCustomers, _focus: function () { applyFocus(); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice, check: showCheck, _checkCounts: checkCounts, anomaly: showAnomaly, _anomalyScan: anomalyScan, _vdiff: vdiffCompare, selfcheck: runSelfCheck };
+  root.HSX = { _salesItemLines: salesItemLines, _repFileAgg: repFileAgg, _plSrcInfo: function () { return __plSrc; }, _srcSet: function (id, rows, lines) { if (rows) __srcRows[id] = rows; if (lines) __srcLines[id] = lines; }, _srcGet: function () { return { rows: __srcRows, lines: __srcLines }; }, _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _stmtAsk: askStatement, _pack: packSources, _unpack: unpackSources, _compare: askCompare, _alerts: askAlerts, _ask: askData, _askPeriod: askPeriod, _findEntity: findEntity, _invMath: invMath, _stmtMath: stmtMath, _stockMath: stockMath, _sql: sqlQuery, _sqlInit: sqlInit, _pdf: pdfFromNode, _fuse: fuseSuggest, _readXlsx: readXlsxFast, match: renderMatch, _reconcile: reconcileNow, _srcIngest: srcIngest, _matchKey: matchKey, _srcState: srcState, _stRows: stRows, _stDoc: stDoc, _bigCss: function(){return BIGDOC_CSS;}, _stResolve: stResolve, _invoiceDocBig: invoiceDocBig, _openInvoiceBig: openInvoiceBig, _statement: renderStatement, _icons: { paint: paintIcons, ensure: ensureLucide }, _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { repId = id; renderReports(); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: renderReps, late: renderLate, debts: renderDebts, aging: showAging, customers: showCustomers, _focus: function () { applyFocus(); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice, check: showCheck, _checkCounts: checkCounts, anomaly: showAnomaly, _anomalyScan: anomalyScan, _vdiff: vdiffCompare, selfcheck: runSelfCheck };
 })(window);
