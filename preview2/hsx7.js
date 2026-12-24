@@ -5534,31 +5534,51 @@
   function pdfFromNode(node, filename) {
     if (!node) return Promise.reject(new Error('مفيش مستند'));
     return loadJs(vendorBase() + 'html2canvas.min.js').then(function () {
-      return loadJs(vendorBase() + 'pdf-lib.min.js');
+      return loadJs(vendorBase() + 'jspdf.umd.min.js').catch(function () { return false; });
     }).then(function () {
-      if (!root.html2canvas || !root.PDFLib) throw new Error('مكتبة PDF ماتحمّلتش');
+      if (!root.html2canvas) throw new Error('مكتبة PDF ماتحمّلتش');
       return root.html2canvas(node, { scale: 2, backgroundColor: '#ffffff', useCORS: true }).then(function (canvas) {
-        var img = canvas.toDataURL('image/png');
-        var pdf = root.PDFLib.PDFDocument.create();
-        var png = root.PDFLib.PNGImage;
-        return pdf.embedPng(img).then(function (embedded) {
-          var A4 = [595.28, 841.89];
-          var scale = Math.min(A4[0] / embedded.width, A4[1] / embedded.height);
-          var w = embedded.width * scale, h = embedded.height * scale;
-          var page = pdf.addPage(A4);
-          page.drawImage(embedded, { x: (A4[0] - w) / 2, y: A4[1] - h, width: w, height: h });
-          return pdf.save();
-        }).then(function (bytes) {
-          var blob = new Blob([bytes], { type: 'application/pdf' });
-          var a = document.createElement('a');
-          a.href = URL.createObjectURL(blob); a.download = filename || 'document.pdf';
-          document.body.appendChild(a); a.click();
-          setTimeout(function () { try { URL.revokeObjectURL(a.href); a.remove(); } catch (e) { } }, 1500);
+        var J = (root.jspdf && (root.jspdf.jsPDF || root.jspdf)) || null;
+        if (J) {
+          var img = canvas.toDataURL('image/jpeg', 0.92);
+          var pdf = new J({ orientation: 'p', unit: 'pt', format: 'a4' });
+          var pw = pdf.internal.pageSize.getWidth(), ph = pdf.internal.pageSize.getHeight();
+          var margin = 20, w = pw - margin * 2, h = canvas.height * (w / canvas.width);
+          var pageH = ph - margin * 2;
+          var pages = Math.max(1, Math.ceil(h / pageH));
+          for (var i = 0; i < pages; i++) {
+            if (i > 0) pdf.addPage();
+            pdf.addImage(img, 'JPEG', margin, margin - i * pageH, w, h);
+          }
+          pdf.save(filename || 'document.pdf');
           return true;
+        }
+        /* احتياطي: pdf-lib لو النسخة اللي في vendor فيها embedPng */
+        return loadJs(vendorBase() + 'pdf-lib.min.js').then(function () {
+          if (!root.PDFLib || !root.PDFLib.PDFDocument) throw new Error('مكتبة PDF ماتحمّلتش');
+          var doc = root.PDFLib.PDFDocument.create();
+          if (typeof doc.embedPng !== 'function') throw new Error('مكتبة PDF ناقصة');
+          var png = canvas.toDataURL('image/png');
+          return doc.embedPng(png).then(function (embedded) {
+            var A4 = [595.28, 841.89];
+            var sc = Math.min(A4[0] / embedded.width, A4[1] / embedded.height);
+            var ww = embedded.width * sc, hh = embedded.height * sc;
+            var pg = doc.addPage(A4);
+            pg.drawImage(embedded, { x: (A4[0] - ww) / 2, y: A4[1] - hh, width: ww, height: hh });
+            return doc.save();
+          }).then(function (bytes) {
+            var blob = new Blob([bytes], { type: 'application/pdf' });
+            var a = document.createElement('a');
+            a.href = URL.createObjectURL(blob); a.download = filename || 'document.pdf';
+            document.body.appendChild(a); a.click();
+            setTimeout(function () { try { URL.revokeObjectURL(a.href); a.remove(); } catch (e) { } }, 1500);
+            return true;
+          });
         });
       });
     });
   }
+
 
   /* ---------- نسخة محفوظة واحدة فيها الأربعة ملفات (fflate) ----------
      بتضغط الباك + المبيعات + المديونات + الجرد في ملف واحد، والاسترجاع بيرجّعهم كلهم. */
