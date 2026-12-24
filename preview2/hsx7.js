@@ -518,7 +518,9 @@
       var contact = [party.mobile, party.phone].filter(Boolean).join(' · ');
       if (contact) bits.push('تليفون: ' + esc(contact));
       if (party.address) bits.push('العنوان: ' + esc(party.address));
-      if (party.delegate) bits.push('المندوب: ' + esc(party.delegate));
+      /* اسم المندوب مش كوده: من ملف المبيعات (اسم البائع) وإلا من جدول الموظفين. */
+      var __rn = repNameForCustomer(code);
+      if (__rn) bits.push('المندوب: ' + esc(__rn));
       if (bits.length) extra = '<div class="pc-meta">' + bits.join(' · ') + '</div>';
     }
 
@@ -3059,6 +3061,29 @@
     return /^\d+$/.test(c) ? ('كود ' + c + ' — مش في جدول الموظفين') : c;
   }
   function notesOf(v) { return String((v && (v.notes || v.note)) || '').trim(); }
+  /* اسم مندوب العميل: أكتر اسم بائع متكرر على فواتيره في ملف المبيعات،
+     وإلا اسم صاحب الكود في جدول الموظفين. مفيش كود عريان في الواجهة. */
+  function repNameForCustomer(code) {
+    var c = customerRow(code);
+    var nmv = c ? String(c.name || '').trim() : '';
+    if (nmv) {
+      var k = matchKey(nmv), cnt = {};
+      srcFileRows('sales').forEach(function (r) {
+        if (!r || matchKey(r.customer) !== k) return;
+        var sl = String(r.seller || '').trim();
+        if (sl) cnt[sl] = (cnt[sl] || 0) + 1;
+      });
+      var best = '', bestN = 0;
+      Object.keys(cnt).forEach(function (x) { if (cnt[x] > bestN) { bestN = cnt[x]; best = x; } });
+      if (best) return best;
+    }
+    var dl = c && String(c.delegate || '').trim();
+    if (dl && dl !== '0') {
+      var e = empList().filter(function (x) { return String(x.code == null ? '' : x.code).trim() === dl; })[0];
+      if (e && String(e.name || '').trim()) return String(e.name).trim();
+    }
+    return '';
+  }
   /* ملاحظة الفاتورة من أي مصدر متاح: الباك الأول، وبعده ملف المبيعات (عمود «ملاحظات»)
      مربوط برقم الفاتورة — عشان الملاحظة تظهر جنب الحركة في الكشف حتى لو مش في الباك. */
   var __noteMap = null, __noteFor = null;
