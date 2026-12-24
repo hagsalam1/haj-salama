@@ -1019,6 +1019,10 @@
       });
       var st = srcState().sales || {};
       out.sale = { src: 'salesFile', map: map, lines: used, file: st.file || '', at: st.at || '', unmatched: Object.keys(bad).length };
+    } else {
+      /* ملف مرفوع بس مفيهوش سطور أصناف — نقولها صريحة بدل «محتاج ملف المبيعات». */
+      var st2 = srcState().sales || {};
+      out.sale = { src: 'none', map: {}, lines: 0, uploaded: !!st2.file, file: st2.file || '', at: st2.at || '' };
     }
     return out;
   }
@@ -1196,6 +1200,8 @@
     }
     if (s.src === 'bak') return '<div class="hint" style="white-space:normal;margin:0 0 8px">مصدر سعر البيع: سطور فواتير البيع في الباك · ' + s.lines + ' سطر.</div>';
     if (s.src === 'salesFile') return '<div class="hint" style="white-space:normal;margin:0 0 8px">مصدر سعر البيع: ملف المبيعات' + (s.file ? ' «' + esc(s.file) + '»' : '') + (s.at ? ' — رفع ' + esc(String(s.at).slice(0, 16).replace('T', ' ')) : '') + ' · ' + s.lines + ' سطر صنف' + (s.unmatched ? ' · ' + s.unmatched + ' اسم في الملف مش متطابق مع الأصناف' : '') + '.</div>';
+    if (s.uploaded) return '<div class="note" style="white-space:normal;margin:0 0 8px"><b>ملف المبيعات «' + esc(s.file) + '» مرفوع بس مفيهوش سطور أصناف</b> — أسعار البيع بتتحسب من سطور فيها اسم الصنف والكمية والسعر، والملف ده فواتير بس. ارفع ملف فيه الأصناف، أو باك فيه سطور فواتير البيع.' +
+      '<div class="chips" style="margin-top:8px"><button type="button" class="chip" id="plUploadSales">ارفع ملف المبيعات</button></div></div>';
     return '<div class="note" style="white-space:normal;margin:0 0 8px"><b>محتاج ملف المبيعات</b> — الباك اللي مرفوع مفيهوش سطور أصناف في فواتير البيع، فمفيش سعر بيع يتحسب منه. ارفع ملف المبيعات (فيه اسم الصنف والكمية والسعر) وأسعار البيع هتتحدث منه.' +
       '<div class="chips" style="margin-top:8px"><button type="button" class="chip" id="plUploadSales">ارفع ملف المبيعات</button></div></div>';
   }
@@ -2884,7 +2890,6 @@
 
   function init() {
     if (root.HSX_TFQ) root.HSX_TFQ.load();
-    try { srcHydrate(); } catch (e) { }
     /* كل خطوة معزولة: لو واحدة فشلت (ودي كانت بتوقف التنقل كله) الباقي بيكمل. */
     [themeInit, periodLoad, installThemeBtn, installActions, ensurePapa, installEnvBadge, pullShared, installErrorLog, ensureBack, watchMore, headerUploadButton, installDrill].forEach(function (fn) {
       try { fn(); } catch (e) { try { logStep('init: ' + ((fn && fn.name) || 'step') + ' فشل — ' + (e && e.message || e), false); } catch (x) {} }
@@ -6312,5 +6317,8 @@
     });
   }
 
+  /* استرجاع صفوف الملفات المحفوظة — بعد ما كل التعريفات تخلص.
+     (كانت بتتنادى من init، وinit بتشتغل قبل تعريف اسم المخزن، فكانت بترجع فاضي.) */
+  try { setTimeout(function () { try { srcHydrate(); } catch (e) { } }, 0); } catch (e) { }
   root.HSX = { _salesItemLines: salesItemLines, _repFileAgg: repFileAgg, _plSrcInfo: function () { return __plSrc; }, _srcSet: function (id, rows, lines) { if (rows) __srcRows[id] = rows; if (lines) __srcLines[id] = lines; }, _srcGet: function () { return { rows: __srcRows, lines: __srcLines }; }, _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _stmtAsk: askStatement, _pack: packSources, _unpack: unpackSources, _compare: askCompare, _alerts: askAlerts, _ask: askData, _askPeriod: askPeriod, _findEntity: findEntity, _invMath: invMath, _stmtMath: stmtMath, _stockMath: stockMath, _sql: sqlQuery, _sqlInit: sqlInit, _pdf: pdfFromNode, _fuse: fuseSuggest, _readXlsx: readXlsxFast, match: renderMatch, _reconcile: reconcileNow, _srcIngest: srcIngest, _matchKey: matchKey, _srcState: srcState, _stRows: stRows, _stDoc: stDoc, _bigCss: function(){return BIGDOC_CSS;}, _stResolve: stResolve, _invoiceDocBig: invoiceDocBig, _openInvoiceBig: openInvoiceBig, _statement: renderStatement, _icons: { paint: paintIcons, ensure: ensureLucide }, _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { repId = id; renderReports(); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: renderReps, late: renderLate, debts: renderDebts, aging: showAging, customers: showCustomers, _focus: function () { applyFocus(); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice, check: showCheck, _checkCounts: checkCounts, anomaly: showAnomaly, _anomalyScan: anomalyScan, _vdiff: vdiffCompare, selfcheck: runSelfCheck };
 })(window);
