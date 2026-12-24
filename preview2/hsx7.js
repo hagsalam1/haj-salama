@@ -2871,21 +2871,30 @@
 
   /* طباعة/واتساب: أيقونتين في الشريط العلوي — مش عائمين فوق المحتوى (طلب المالك). */
   function installActions() {
-    if (document.getElementById('hsxPrint')) return;
+    if (document.getElementById('hsxShare')) return;
     var host = document.querySelector('.topbar-end');
     if (host) {
-      var pb = document.createElement('button');
-      pb.type = 'button'; pb.id = 'hsxPrint'; pb.className = 'icon-btn';
-      pb.setAttribute('aria-label', 'طباعة / PDF'); pb.title = 'طباعة / PDF';
-      pb.innerHTML = ico('printer');
-      pb.onclick = printScreen;
+      /* الهيدر فيه زرار طباعة أصلي (btnPrint) — بنخلي شغله هو الطباعة/PDF
+         بدل ما نضيف زرار طباعة تاني جنبه (مفيش أزرار مكررة). */
+      var legacyPrint = document.getElementById('btnPrint');
+      if (legacyPrint) {
+        legacyPrint.onclick = printScreen;
+        legacyPrint.setAttribute('aria-label', 'طباعة / PDF');
+        legacyPrint.title = 'طباعة / PDF';
+      } else {
+        var pb = document.createElement('button');
+        pb.type = 'button'; pb.id = 'hsxPrint'; pb.className = 'icon-btn';
+        pb.setAttribute('aria-label', 'طباعة / PDF'); pb.title = 'طباعة / PDF';
+        pb.innerHTML = ico('printer');
+        pb.onclick = printScreen;
+        host.insertBefore(pb, host.firstChild);
+      }
       var sb2 = document.createElement('button');
       sb2.type = 'button'; sb2.id = 'hsxShare'; sb2.className = 'icon-btn';
       sb2.setAttribute('aria-label', 'واتساب'); sb2.title = 'مشاركة على واتساب';
       sb2.innerHTML = ico('message-circle');
       sb2.onclick = shareWhatsApp;
       host.insertBefore(sb2, host.firstChild);
-      host.insertBefore(pb, host.firstChild);
       ensureLucide();
       return;
     }
