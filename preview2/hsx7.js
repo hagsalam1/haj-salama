@@ -3347,6 +3347,7 @@
     });
   }
   var custQ = '';
+  var custLimit = 120;
   function renderCustomers() {
     var v = ensureView('view-customers-x');
     var d = D() || {}, cs = (d && d.customers) || [];
@@ -3369,7 +3370,9 @@
       };
       shown = shown.slice().sort(function (a, b) { return rank(a) - rank(b) || String(a.code).localeCompare(String(b.code)); });
     }
-    shown = shown.slice(0, 120);
+    var __totalShown = shown.length;
+    var __limit = custLimit;
+    shown = shown.slice(0, __limit);
     var tot = rows.reduce(function (a, r) { return a + (r.balance === null ? 0 : r.balance); }, 0);
     var unknown = rows.filter(function (r) { return r.balance === null; }).length;
     var owing = rows.filter(function (r) { return r.balance !== null && r.balance > 0; }).length;
@@ -3405,10 +3408,16 @@
           '<div class="item-main"><div class="item-title">' + esc(r.name) + '</div>' +
           '<div class="item-sub">كود ' + esc(r.code) + (r.mobile ? (' · ' + esc(r.mobile)) : '') + '</div></div>' +
           '<div class="item-val ' + (r.balance > 0 ? 'c-bad' : '') + '">' + money(r.balance) + '<small>الرصيد</small></div></div>';
-      }).join('') + '</div>' : '<div class="empty">' + (rows.length ? 'لا يوجد عميل مطابق للبحث.' : 'ارفع نسخة .bak الأول عشان تظهر العملاء.') + '</div>');
+      }).join('') + '</div>' +
+        (__totalShown > __limit
+          ? ('<div class="chips" style="justify-content:center;margin:10px 0"><button type="button" class="chip" id="hsxCustMore">اعرض المزيد (' + (__totalShown - __limit) + ' فاضل)</button></div>' +
+             '<div class="hint" style="text-align:center">بيتعرض ' + __limit + ' من ' + __totalShown + '</div>')
+          : '') : '<div class="empty">' + (rows.length ? 'لا يوجد عميل مطابق للبحث.' : 'ارفع نسخة .bak الأول عشان تظهر العملاء.') + '</div>');
     wirePeriod(v, renderCustomers);
+    var mb = $('hsxCustMore');
+    if (mb) mb.onclick = function () { custLimit += 120; renderCustomers(); };
     var qi = $('hsxCustQ');
-    if (qi) qi.oninput = deb(function () { custQ = qi.value; renderCustomers(); var n = $('hsxCustQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250);
+    if (qi) qi.oninput = deb(function () { custQ = qi.value; custLimit = 120; renderCustomers(); var n = $('hsxCustQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250);
     Array.prototype.forEach.call(v.querySelectorAll('[data-hsx-cust]'), function (b) {
       b.onclick = function () { openParty('customer', b.dataset.hsxCust); };
     });
