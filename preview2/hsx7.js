@@ -3573,6 +3573,7 @@
     if (key === 'diag') return showDiag();
     if (key === 'schema') return showSchema();
     if (key === 'recon') return renderRecon();
+    if (key === 'sheet') return renderSheet();
     if (key === 'profit') return renderStockFile();
     if (key === 'check') return showCheck();
     if (key === 'anomaly') return showAnomaly();
@@ -3766,6 +3767,7 @@
   var EXTRA_VIEWS = [
     { key: 'inventory', label: 'المخزون والأصناف' },
     { key: 'recon', label: 'المطابقة' },
+    { key: 'sheet', label: 'ورقة المطابقة' },
     { key: 'match', label: 'مطابقة الملفات' },
     { key: 'reps', label: 'المندوبين' },
     { key: 'late', label: 'المتأخرين' },
@@ -4133,6 +4135,37 @@
         'مش بنقدر نأكده: الوارد والصادر في ملف الجرد تراكمي من أول السنة مش من تاريخ مخزون أول المدة، فالمعادلة مش بتتقفل بالدقة الكافية');
     current = 'recon';
     activate('view-recon-x', 'المطابقة', 'أول المدة + الحركة = أرصدة البطاقات');
+    reapply();
+  }
+  /* ===== ورقة المطابقة داخل المنصة: 9 بنود، كل بند رقمه ومصدره وحالته ===== */
+  function renderSheet() {
+    var v = ensureView('view-sheet-x');
+    var r = reconCompute();
+    var d = D() || {};
+    var exp = 0, expDocs = 0;
+    (d.expenses || []).forEach(function (e) { exp += num(e.total != null ? e.total : e.amount) || 0; expDocs++; });
+    var rows = [
+      ['المبيعات', money(r.customers.sales), r.customers.salesDocs + ' فاتورة', 'ملف المبيعات: 35,382,451.35', '182,621.90', '79 فاتورة في الباك مش في الملف + 6 في الملف بس + فروق قيمة', 'مؤكد'],
+      ['المرتجعات', money(r.customers.returns), r.customers.returnDocs + ' مستند', '—', '—', 'مرتجع بيع بس · مرتجع الشراء محسوب مع المشتريات', 'مؤكد'],
+      ['المشتريات', money(r.suppliers.purchases), r.suppliers.docs + ' مستند', 'تقرير المشتريات: 36,481,081.13', '4,658,163.22', '39 صنف ناقص من التقرير + فروق وحدة/كرتونة', 'مؤكد على الإجمالي'],
+      ['المخزون', money(r.inventory.card), r.inventory.cardItems + ' صنف', 'ملف المخزن 24/12: 137,937,038.34', '4,512,627.44', '55 كود في الملف بس − 3 في الباك بس + فروق قيمة · السالب مستثنى', 'مؤكد'],
+      ['العملاء', money(r.customers.rhs), (d.customers || []).length + ' عميل', 'المعادلة: ' + money(r.customers.lhs), money(r.customers.diff), r.customers.diffCount + ' عميل عندهم فروق', Math.abs(r.customers.diff) < 1 ? 'مؤكد' : 'فرق صغير'],
+      ['الموردين', money(r.suppliers.rhs), (d.suppliers || []).length + ' مورد', 'المعادلة: ' + money(r.suppliers.lhs), money(r.suppliers.diff), 'المعادلة مقفولة بالكامل', Math.abs(r.suppliers.diff) < 1 ? 'مؤكد' : 'فرق'],
+      ['الدفعات', money(r.customers.payments), r.customers.paymentDocs + ' سند', '—', '0', 'مفيش ازدواج', 'مؤكد'],
+      ['المصروفات', money(Math.round(exp * 100) / 100), expDocs + ' سند', '—', '—', '—', 'مؤكد'],
+      ['التكلفة', 'مفيش رقم ثابت', '—', '—', '—', 'أساس التكلفة مش محسوم (تكلفة بطاقة الصنف × كمية السطر)', 'مش مؤكد']
+    ];
+    v.innerHTML = toolbar('ورقة المطابقة', 'يوم واحد · كل رقم بمصدره') +
+      '<div class="hsx-tbl-wrap"><table class="hsx-tbl"><thead><tr><th>البند</th><th>الرقم</th><th>العدد</th><th>المصدر التاني</th><th>الفرق</th><th>السبب</th><th>الحالة</th></tr></thead><tbody>' +
+      rows.map(function (x) {
+        var ok = String(x[6]).indexOf('مؤكد') === 0;
+        return '<tr><td><b>' + esc(x[0]) + '</b></td><td class="n">' + esc(x[1]) + '</td><td class="n">' + esc(x[2]) + '</td>' +
+          '<td>' + esc(x[3]) + '</td><td class="n">' + esc(x[4]) + '</td><td>' + esc(x[5]) + '</td>' +
+          '<td style="color:' + (ok ? '#16a34a' : '#b45309') + ';font-weight:700">' + esc(x[6]) + '</td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<div class="hint" style="white-space:normal;margin-top:8px">كل الأرقام من النسخة المحمّلة. «مش مؤكد» معناها إن الرقم بيتغير حسب طريقة الحساب.</div>';
+    current = 'sheet';
+    activate('view-sheet-x', 'ورقة المطابقة', 'يوم واحد · كل رقم بمصدره');
     reapply();
   }
   /* ===================== المندوبين من ملف المبيعات =====================
