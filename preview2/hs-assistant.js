@@ -681,8 +681,11 @@
       var drows = '';
       try {
         if (res.rows && res.rows.length) {
-          var ks = Object.keys(res.rows[0]).slice(0, 6);
-          drows = '<table class="hsai-table"><thead><tr>' + ks.map(function (k) { return '<th>' + esc(k) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+          /* عناوين الأعمدة بالعربي — ممنوع تظهر أسماء الحقول الإنجليزية للمستخدم */
+          var LBL = { date: 'التاريخ', number: 'رقم الفاتورة', total: 'الإجمالي', amount: 'القيمة', balance: 'الرصيد', bal: 'الرصيد', name: 'الاسم', code: 'الكود', period: 'الفترة', value: 'القيمة', invoices: 'عدد الفواتير', type: 'النوع', debit: 'عليه', credit: 'دفع', rest: 'الباقي' };
+          var ks = Object.keys(res.rows[0]).filter(function (k) { return !!LBL[k]; });
+          if (ks.length < 2) throw new Error('skip');
+          drows = '<table class="hsai-table"><thead><tr>' + ks.map(function (k) { return '<th>' + esc(LBL[k]) + '</th>'; }).join('') + '</tr></thead><tbody>' +
             res.rows.slice(0, 25).map(function (r) { return '<tr>' + ks.map(function (k) { return '<td>' + esc(String(r[k] == null ? '' : r[k])) + '</td>'; }).join('') + '</tr>'; }).join('') +
             '</tbody></table>';
         }
