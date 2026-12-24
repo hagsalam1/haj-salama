@@ -1285,7 +1285,17 @@
     var day = String((s.meta && (s.meta.day || s.meta.period_to)) || '').slice(0, 10);
     if (!day) { var m = src.match(/(\d{4}-\d{2}-\d{2})/); if (m) day = m[1]; }
     var cust = (s.customers || []).length;
-    var inv = (s.invoices || []).length;
+    /* عدّاد الفواتير = فواتير حقيقية بس: بدون صفوف «رصيد سابق» و«سداد نقدي»،
+       ومرتجعات البيع مستندات لوحدها (مش فاتورة بيع). نفس تعريف شاشة التشخيص. */
+    var inv = (s.invoices || []).filter(function (v) {
+      if (!v) return false;
+      if (v.is_opening_row) return false;
+      var st = String(v.statement || '') + ' ' + String(v.type_label || '');
+      if (/رصيد سابق|رصيد افتتاحي/.test(st)) return false;
+      if (/سداد/.test(st)) return false;
+      if (/مرتجع/.test(st) && !/شراء/.test(st)) return false;
+      return true;
+    }).length;
     var bits = [src];
     if (day) bits.push('يوم البيانات ' + day);
     bits.push(cust.toLocaleString('en-US') + ' عميل');
