@@ -3666,17 +3666,8 @@
         '<div class="hsx-kpis"><div><span>إجمالي مبيعات البيع في الملف</span><b>' + money(saleAll) + '</b></div>' +
         '<div><span>مجموع مبيعات المناديب</span><b>' + money(tot.sales) + '</b></div>' +
         '<div><span>الفرق</span><b class="' + (Math.abs(diff) < 0.005 ? 'c-ok' : 'c-bad') + '">' + money(diff) + '</b></div></div></div>' +
-      '<div class="hsx-card"><canvas id="hsxRepChart" height="180"></canvas></div>' +
+      /* مفيش رسم بياني: المستخدم رافض الرسوم — أرقام وجداول بس. */
       (body ? '<div class="hsx-list">' + body + '</div>' : '<div class="empty">مفيش مندوبين في النسخة.</div>');
-    var chartRows = rows.filter(function (o) { return o.sales > 0; });
-    chartInto(v.querySelector('#hsxRepChart'), {
-      type: 'bar',
-      data: { labels: chartRows.map(function (o) { return o.name.slice(0, 12); }), datasets: [
-        { label: 'مبيعات', data: chartRows.map(function (o) { return Math.round(o.sales * 100) / 100; }), backgroundColor: '#22c55e' },
-        { label: 'محصّل', data: chartRows.map(function (o) { return Math.round(o.paid * 100) / 100; }), backgroundColor: '#0ea5e9' }
-      ] },
-      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: '#94a3b8' } } }, scales: { x: { ticks: { color: '#94a3b8' } }, y: { ticks: { color: '#94a3b8' } } } }
-    });
     wirePeriod(v, renderReps);
     wireToolbar(v, 'تحليل المندوبين', named.length + ' مندوب · إجمالي المبيعات ' + money(tot.sales) + ' · محصّل ' + money(tot.paid) + ' · متبقي ' + money(Math.round((tot.sales - tot.paid) * 100) / 100));
     current = 'reps';
