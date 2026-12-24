@@ -4695,7 +4695,7 @@
     ];
     var html = '<div class="hs-dash">' + cards.map(function (c) {
       return '<button type="button" class="hs-dash-card hs-dash-' + c.cls + '" data-hs-dash="' + c.go + '">' +
-        '<b>' + (c.n == null ? '—' : String(c.n)) + '</b><span>' + esc(c.t) + '</span><i>' + esc(c.s) + '</i></button>';
+        '<b>' + (c.n == null ? 'مش محسوب' : String(c.n)) + '</b><span>' + esc(c.t) + '</span><i>' + esc(c.s) + '</i></button>';
     }).join('') + '</div>';
     var box = document.createElement('div');
     box.innerHTML = html;
