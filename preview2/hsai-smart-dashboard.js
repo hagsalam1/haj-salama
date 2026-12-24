@@ -115,7 +115,7 @@
         })()
       });
     }
-    kpis.push({ label: 'الأسعار / هامش ضعيف', display: c(st.ctx.hasData ? a.prices.lowMargin.length : null), tone: 'slate', foot: a.prices.total + ' صنف مسعّر', source: 'قوائم الأسعار', period: periodLabel, formula: 'أصناف هامشها أقل من 10% بين الشراء والبيع', count: c(a.prices.total) });
+    /* كارت «هامش ضعيف» اتشال — المنصة مابتحسبش هامش/ربح. */
 
     var alerts = st.anomalies.filter(function (x) { return activeAlertFilter === 'all' || x.severity === activeAlertFilter; });
     var urgentCnt = st.anomalies.filter(function (x) { return x.severity === 'high'; }).length;
