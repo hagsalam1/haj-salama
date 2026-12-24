@@ -4127,10 +4127,10 @@
         'أول المدة ' + money(sp.open) + ' + مشتريات ' + money(sp.purchases) + ' − مدفوع ' + money(sp.paid) + ' = <b>' + money(sp.lhs) + '</b>',
         'أرصدة بطاقات الموردين = <b>' + money(sp.rhs) + '</b>',
         'خصم مسجل على الموردين ' + money(sp.discount)) +
-      card('المخزون', iOk === true, iOk === null ? 'محتاج ملف الجرد' : (iOk ? 'مطابق ✓' : 'فرق ' + money(iv.diff)),
-        'مخزون أول المدة ' + money(iv.open) + ' + (وارد − صادر) بالتكلفة ' + money(iv.flowValue) + ' = <b>' + (iOk === null ? '؟' : money(iv.lhs)) + '</b>',
-        'قيمة بطاقات الأصناف (كمية × تكلفة) = <b>' + money(iv.card) + '</b> · ' + iv.cardItems + ' صنف',
-        iOk === null ? 'الوارد والصادر مش في الباك — لازم ملف الجرد للمطابقة.' : ((iv.noCostRows ? (iv.noCostRows + ' صنف في الجرد من غير تكلفة بطاقة · ') : '') + 'الحركة بالفلوس من ' + iv.flowRows + ' صنف'));
+      card('المخزون', false, 'مش مؤكد',
+        'مخزون أول المدة ' + money(iv.open) + ' (' + iv.openItems + ' صنف) · قيمة البطاقات الحالية <b>' + money(iv.card) + '</b> (' + iv.cardItems + ' صنف)',
+        'الفرق بينهم ' + money(Math.round((iv.card - iv.open) * 100) / 100) + ' = وارد − صادر من أول المدة لحد النهارده',
+        'مش بنقدر نأكده: الوارد والصادر في ملف الجرد تراكمي من أول السنة مش من تاريخ مخزون أول المدة، فالمعادلة مش بتتقفل بالدقة الكافية');
     current = 'recon';
     activate('view-recon-x', 'المطابقة', 'أول المدة + الحركة = أرصدة البطاقات');
     reapply();
