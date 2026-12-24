@@ -2162,6 +2162,7 @@
           try { if (nd.meta) nd.meta.report = rep || null; } catch (e) {}
           if (root.HSX) root.HSX._stage = 'تحميل';
           root.HSBI_USE_DATA(nd, 'bak-file');
+          try { computeOnce(true); } catch (e) {}
           if (root.HSX) root.HSX._stage = 'خلص';
           var g = root.HSBI_GET_DATA();
           if (g) g.ext = raw.ext || g.ext || {};
@@ -2294,6 +2295,7 @@
           if (!nd || !nd.meta || nd.meta.ok !== true) throw new Error('النسخة ناقصة أو مش مقروءة.');
           nd._raw = raw;
           root.HSBI_USE_DATA(nd, 'local-file');
+          try { computeOnce(true); } catch (e) {}
           var g = root.HSBI_GET_DATA();
           if (g) g.ext = raw.ext || g.ext || {};
           if (root.HSAI_ENGINE) { try { root.HSAI_ENGINE.reset && root.HSAI_ENGINE.reset(); } catch (e) {} try { root.HSAI_ENGINE.invalidate && root.HSAI_ENGINE.invalidate(); } catch (e) {} }
@@ -2803,6 +2805,7 @@
           var nd = root.HSBI_DATASET.shape(r.raw, { filename: 'نسخة مشتركة' });
           nd._raw = r.raw;
           root.HSBI_USE_DATA(nd, 'shared-snapshot');
+          try { computeOnce(true); } catch (e) {}
           var g = root.HSBI_GET_DATA(); if (g) g.ext = r.raw.ext || g.ext || {};
           if (root.HSBI_UI && root.HSBI_UI.refresh) { try { root.HSBI_UI.refresh(); } catch (e) {} }
           logStep('اتحمّلت نسخة جديدة من المناديب (' + (r.meta && r.meta.by || '') + ')', true);
@@ -3605,6 +3608,8 @@
     try {
       if (!root.__hsxFocusTimer) {
         root.__hsxFocusTimer = setInterval(function () {
+          /* حساب واحد عند أول ما الداتا تبقى موجودة (بعد الاسترجاع من المتصفح مثلًا). */
+          try { if (!root.__HSX_CACHE && root.HSX_COMPUTE) root.HSX_COMPUTE.run(); } catch (e) {}
           var side = document.getElementById('sideNav');
           if (side && !side.querySelector('[data-hsx-focus]')) applyFocus();
           var bot = document.getElementById('bottomNav');
@@ -7442,6 +7447,77 @@
       setTimeout(function () { try { renderStockFile(); } catch (err) { } }, 60);
     }, true);
   } catch (e) { }
+  /* ===== طبقة حساب واحدة: بتتحسب مرة عند الرفع وكل الشاشات تقرا منها ===== */
+  function computeOnce(force) {
+    try {
+      if (root.__HSX_CACHE && !force) return root.__HSX_CACHE;
+      var d = D() || {};
+      if (!d || !(d.invoices || d.sourceInvoices || []).length) return null;
+      var t0 = (root.performance && performance.now) ? performance.now() : Date.now();
+      var inv = (d.sourceInvoices && d.sourceInvoices.length) ? d.sourceInvoices : (d.invoices || []);
+      var day = refDay();
+      function n(x) { var v = Number(x); return isFinite(v) ? v : 0; }
+      function r2(x) { return Math.round(x * 100) / 100; }
+      function isFuture(doc) { var dd = normDate(doc && doc.date); return !!(day && dd && dd > day); }
+      var cust = {}, sup = {};
+      var tot = { sales: 0, returns: 0, purchases: 0, purchReturns: 0, payments: 0, future: 0, futureDocs: 0 };
+      inv.forEach(function (doc) {
+        if (!doc) return;
+        var k = String(doc.kind || '');
+        /* مستندات بعد آخر يوم في النسخة: بنعدها للمعلومة، وبتتحسب في الرصيد
+           لأن كشف الحساب (المرجع) بيحسبها. */
+        if (isFuture(doc)) { tot.futureDocs++; tot.future += Math.abs(n(doc.total)); }
+        var ck = String(doc.customer_code == null ? '' : doc.customer_code).trim();
+        var net = n(doc.debtor) - n(doc.creditor);
+        /* رصيد العميل = مجموع (مدين − دائن) على كل مستنداته — نفس حساب كشف الحساب.
+           الدفعات مسجلة جوه «دائن» المستند، فمش بنطرحها تاني. */
+        if (ck) cust[ck] = (cust[ck] || 0) + net;
+        if (isOpeningRow(doc)) return;
+        if (k === 'sale') { tot.sales += n(doc.total); return; }
+        if (k === 'saleback') { tot.returns += Math.abs(n(doc.total)); return; }
+        if (k === 'purchase') {
+          if (isReturnDoc(doc)) tot.purchReturns += Math.abs(n(doc.total));
+          else tot.purchases += n(doc.total);
+          if (ck) sup[ck] = (sup[ck] || 0) - net;
+        }
+      });
+      (d.payments || []).forEach(function (p) {
+        if (!p) return;
+        tot.payments += n(p.amount);   /* للمجاميع بس — مش بيتخصم من رصيد العميل */
+      });
+      /* تطبيق الأرصدة على البطاقات: الكشف هو المرجع */
+      var changed = 0, diffs = [];
+      (d.customers || []).forEach(function (c) {
+        var ck = String(c.code == null ? '' : c.code).trim();
+        if (!(ck in cust)) return;
+        var was = n(c.balance), now = r2(cust[ck]);
+        if (Math.abs(was - now) > 0.5) { changed++; if (diffs.length < 200) diffs.push({ code: ck, name: c.name, card: was, ledger: now, diff: r2(now - was) }); }
+        c.balance = now;
+      });
+      (d.suppliers || []).forEach(function (x) {
+        var sk = String(x.code == null ? '' : x.code).trim();
+        if (!(sk in sup)) return;
+        var was = n(x.balance), now = r2(sup[sk]);
+        if (Math.abs(was - now) > 0.5) { changed++; if (diffs.length < 200) diffs.push({ code: sk, name: x.name, card: was, ledger: now, diff: r2(now - was), kind: 'supplier' }); }
+        x.balance = now;
+      });
+      var t1 = (root.performance && performance.now) ? performance.now() : Date.now();
+      root.__HSX_CACHE = {
+        at: Date.now(), day: day, ms: Math.round(t1 - t0),
+        totals: { sales: r2(tot.sales), returns: r2(tot.returns), purchases: r2(tot.purchases), purchReturns: r2(tot.purchReturns), payments: r2(tot.payments) },
+        future: { docs: tot.futureDocs, value: r2(tot.future) },
+        custTotal: r2((d.customers || []).reduce(function (a, c) { return a + n(c.balance); }, 0)),
+        supTotal: r2((d.suppliers || []).reduce(function (a, x) { return a + n(x.balance); }, 0)),
+        changed: changed, diffs: diffs
+      };
+      try { root.HSX_COMPUTE_LAST = root.__HSX_CACHE; } catch (e) {}
+      return root.__HSX_CACHE;
+    } catch (e) {
+      try { console.error('computeOnce', e); } catch (x) {}
+      return null;
+    }
+  }
+  root.HSX_COMPUTE = { run: computeOnce, last: function () { return root.__HSX_CACHE || null; } };
   /* ===== طبقة الربط: 3 معادلات لازم تتوازن (عملاء · موردين · مخزون) ===== */
   function reconCompute() {
     var d = D() || {};
