@@ -3544,6 +3544,19 @@
     reapply();
   }
   function showCustomers() { renderCustomers(); }
+  /* تفعيل شاشة بمفتاحها مهما كانت الحالة اللي قبلها. */
+  function forceView(viewId, label) {
+    try {
+      var el = document.getElementById(viewId);
+      if (!el) return;
+      Array.prototype.forEach.call(document.querySelectorAll('.view'), function (x) { if (x !== el) x.classList.remove('active'); });
+      el.classList.add('active');
+      try { root.__hsxActiveView = viewId; } catch (e) {}
+      var t = document.querySelector('.view-title, #viewTitle');
+      if (t && label) t.textContent = label;
+      window.scrollTo(0, 0);
+    } catch (e) {}
+  }
   function focusGo(key) {
     /* «المدير الذكي» (الرئيسية) كان بيقع على شاشة العملاء لأن مفيش فرع ليه هنا. */
     if (key === 'home') {
@@ -3567,17 +3580,19 @@
     if (key === 'vault') return showVault();
     if (key === 'users') return showUsers();
     if (key === 'messages') return showMessages();
-    if (key === 'backup') return showBackup();
+    if (key === 'backup') { showBackup(); return forceView('view-backup-x', 'النسخ الاحتياطي'); }
     if (key === 'upload') return showUpload();
     if (key === 'audit') return showAudit();
-    if (key === 'diag') return showDiag();
-    if (key === 'schema') return showSchema();
+    /* الشاشات دي بترسم في view بتاعتها بس مش بتفعّلها، فكانت بتفضل على شاشة
+       سابقة. بنفعّلها صريحًا بعد الرسم — مفتاح مباشر، مفيش اعتماد على الترتيب. */
+    if (key === 'diag') { showDiag(); return forceView('view-diag-x', 'التشخيص'); }
+    if (key === 'schema') { showSchema(); return forceView('view-schema-x', 'تشخيص النسخة'); }
     if (key === 'recon') return renderRecon();
     if (key === 'sheet') return renderSheet();
     if (key === 'profit') return renderStockFile();
     if (key === 'check') return showCheck();
     if (key === 'anomaly') return showAnomaly();
-    if (key === 'selfcheck') { current = 'selfcheck'; return runSelfCheck(); }
+    if (key === 'selfcheck') { current = 'selfcheck'; runSelfCheck(); return forceView('view-selfcheck-x', 'فحص الشاشات'); }
     return showCustomers();
   }
   function applyFocusWatch() {
@@ -3976,6 +3991,17 @@
     reapply();
   }
   /* قيمة المخزون من بطاقات الأصناف في الباك: كمية × تكلفة. */
+  /* تاريخ النسخة اللي الأرقام محسوبة منها — عشان الرقم يبقى مربوط بنسخته. */
+  function bakDayLabel() {
+    var d = D() || {}, meta = d.meta || {};
+    var src = String(meta.source || (d._raw && d._raw.meta && d._raw.meta.source) || '');
+    var m = src.match(/(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return m[3] + '/' + m[2];
+    var day = String(meta.day || '');
+    var m2 = day.match(/(\d{4})-(\d{2})-(\d{2})/);
+    if (m2) return m2[3] + '/' + m2[2];
+    return '';
+  }
   function bakStockTotal() {
     var t = 0, n = 0, q = 0;
     ((D() || {}).items || []).forEach(function (it) {
@@ -4011,7 +4037,7 @@
         '<div class="hint" style="white-space:normal;margin-top:6px">القيمة محسوبة من بطاقات الأصناف في الباك (كمية × تكلفة) — مش محتاجة ملف جرد. ملف الجرد اختياري، بيفيد في المطابقة بس.</div>' +
         '<div class="chips" style="margin-top:8px"><button type="button" class="chip" id="stkUpload">ارفع ملف الجرد (اختياري)</button></div></div>';
       v.innerHTML = toolbar('المخزون', 'قيمة المخزون من بطاقات الأصناف في الباك') +
-        kpiRow([{ label: 'قيمة المخزون', value: bakTot.items ? money(bakTot.value) : 'غير متاح', cls: 'kpi-v-big', sub: bakTot.items ? (bakTot.items.toLocaleString('en-US') + ' صنف') : 'بطاقات الأصناف مفيهاش تكلفة' }]) +
+        kpiRow([{ label: 'قيمة المخزون', value: bakTot.items ? money(bakTot.value) : 'غير متاح', cls: 'kpi-v-big', sub: bakTot.items ? (bakTot.items.toLocaleString('en-US') + ' صنف' + (bakDayLabel() ? ' · من نسخة ' + bakDayLabel() : '')) : 'بطاقات الأصناف مفيهاش تكلفة' }]) +
         detailBtn + (stockDetailsOpen ? body0 : '');
       current = 'stock'; activate('view-stock-x', 'المخزون', 'قيمة المخزون من الباك'); reapply();
       wire(); return;
@@ -4086,7 +4112,7 @@
         }).join('') + '</tbody></table></div>') : '') +
       negHtml;
     v.innerHTML = toolbar('المخزون', 'قيمة المخزون من الباك') +
-      kpiRow([{ label: 'قيمة المخزون', value: bakTot.items ? money(bakTot.value) : 'غير متاح', cls: 'kpi-v-big', sub: bakTot.items ? (bakTot.items.toLocaleString('en-US') + ' صنف') : 'بطاقات الأصناف مفيهاش تكلفة' }]) +
+      kpiRow([{ label: 'قيمة المخزون', value: bakTot.items ? money(bakTot.value) : 'غير متاح', cls: 'kpi-v-big', sub: bakTot.items ? (bakTot.items.toLocaleString('en-US') + ' صنف' + (bakDayLabel() ? ' · من نسخة ' + bakDayLabel() : '')) : 'بطاقات الأصناف مفيهاش تكلفة' }]) +
       '<div class="hint" style="margin:2px 0 0;white-space:normal">ملف الجرد: ' + all.length + ' صنف · الفرق ' + money(diffVal) + '</div>' +
       detailBtn + (stockDetailsOpen ? details : '');
     current = 'stock';
