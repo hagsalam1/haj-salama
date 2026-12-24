@@ -5106,7 +5106,8 @@
     '.bd-meta{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:14px;margin-bottom:14px}' +
     '.bd-meta b{color:#16324f}' +
     '.bd-big3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 0 16px}' +
-    '.bd-big4{grid-template-columns:repeat(4,1fr)}' +
+    '.bd-big4{grid-template-columns:repeat(5,1fr)}' +
+    '@media(max-width:640px){.bd-big4{grid-template-columns:repeat(2,1fr)}}' +
     '.bd-big3 div{border:2px solid #16324f;border-radius:10px;padding:10px 12px;text-align:center;background:#f6f9fd}' +
     '.bd-big3 span{display:block;font-size:14px;color:#475569;margin-bottom:4px}' +
     '.bd-big3 b{display:block;font-size:30px;line-height:1.15;color:#16324f}' +
