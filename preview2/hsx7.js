@@ -1956,7 +1956,18 @@
     v.innerHTML =
       (banner ? '<div class="card" style="margin-bottom:10px;border-color:#f59e0b"><div class="note note-warn">⚠ ' + esc(banner) + '</div></div>' : '') +
       box('النسخة النشطة', active) +
-      '<div class="card" style="margin-bottom:10px"><button type="button" id="hsxPublishBtn" style="width:100%;padding:12px;border-radius:12px;border:none;background:#0ea5e9;color:#04202e;font-weight:800">انشر النسخة للمناديب</button><div id="hsxPubMsg" class="hint" style="margin-top:8px"></div></div>' +
+      (function () {
+        var sb = srcStatusBlock({ upload: true });
+        return '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>ملفات المنصة</h2></div>' +
+          '<div class="note" style="margin-bottom:8px;white-space:normal">' + sb.summary + '</div>' + sb.cards + '</div>';
+      })() +
+      '<div class="card" style="margin-bottom:10px">' +
+      '<button type="button" id="hsxPublishBtn" style="width:100%;padding:12px;border-radius:12px;border:none;background:#0ea5e9;color:#04202e;font-weight:800">افتح للمندوبين</button>' +
+      '<div id="hsxPubMsg" class="hint" style="margin-top:8px"></div>' +
+      '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">' +
+      '<button type="button" class="chip" id="hsxRepLink">انسخ لينك المندوبين</button>' +
+      '<button type="button" class="chip" id="hsxRepWa">ابعت على واتساب</button>' +
+      '</div></div>' +
       '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>النسخة المحفوظة (الأرشيف)</h2></div>' +
       '<div class="hint" style="margin-bottom:8px">نسخة واحدة، باختيارك انت، ومش بتتمسح مع أي رفع جديد.</div>' +
       '<div id="hsxArchBox"><div class="hint">بيقرأ…</div></div>' +
@@ -2235,6 +2246,23 @@
         }
       };
       fr.readAsText(f);
+    };
+    function repsLink() { return location.origin + location.pathname.replace(/index\.html$/, ''); }
+    var rl = $('hsxRepLink');
+    if (rl) rl.onclick = function () {
+      var u = repsLink();
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(u);
+        else { var ta = document.createElement('textarea'); ta.value = u; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+        toast('اتنسخ لينك المندوبين');
+      } catch (e) { toast('مش قادر ينسخ — اللينك: ' + u, 'error'); }
+      var pm0 = $('hsxPubMsg'); if (pm0) pm0.textContent = 'لينك المندوبين: ' + u;
+    };
+    var rw = $('hsxRepWa');
+    if (rw) rw.onclick = function () {
+      var u = repsLink();
+      var msg = 'نسخة المنصة جاهزة — افتح اللينك ده على الموبايل: ' + u;
+      try { root.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank'); } catch (e) { toast('مش قادر يفتح واتساب', 'error'); }
     };
     var pb = $('hsxPublishBtn');
     if (pb) pb.onclick = function () {
@@ -3011,6 +3039,12 @@
     var d = D() || {}, m = (d && d.meta) || {}, e = (d && d.ext) || {};
     var ts = Array.isArray(m.tables_status) ? m.tables_status : (Array.isArray(d.tables_status) ? d.tables_status : []);
     var names = ts.map(function (t) { return String(t && t.table || ''); }).filter(Boolean);
+    /* الباك بيسجّل الجداول اللي قراها في meta.tables_found — بنعتمد عليها لو مفيش tables_status،
+       فأي جدول جديد في النسخة يظهر في «قيد المراجعة» بدل ما يختفي. */
+    if (!names.length) {
+      var tf = m.tables_found || (d.report && d.report.tables_found) || null;
+      if (tf && typeof tf === 'object') names = Object.keys(tf).filter(Boolean);
+    }
     var unknown = names.filter(function (n) { return !Object.prototype.hasOwnProperty.call(TABLE_MAP, n) && !Object.prototype.hasOwnProperty.call(TABLE_MAP, n.toLowerCase()); });
     var bad = ts.filter(function (t) { return t && (t.status === 'unreadable' || t.status === 'partial'); });
     return {
@@ -3019,6 +3053,26 @@
       tables: ts.length, names: names, unknown: unknown, bad: bad,
       extKeys: Object.keys(e).sort(),
       read: ts.filter(function (t) { return t && (t.status === 'ok' || t.status === 'read'); }).length
+    };
+  }
+  /* رصيد أول المدة كبند مستقل: عملاء · موردين · مخزون. الأرقام من نفس النسخة،
+     وكل حركة بعد كده بتتضاف عليه (مش بتستبدله). */
+  function openingsSummary() {
+    var d = D() || {}, m = (d && d.meta) || {}, rep0 = (m && m.report) || (d && d.report) || {};
+    var cust = 0, sup = 0, stock = 0;
+    (d.openings || []).forEach(function (o) { cust += num(o && (o.amount != null ? o.amount : o.balance)) || 0; });
+    if (!cust && rep0.openings_total != null) cust = num(rep0.openings_total) || 0;
+    (invoices() || []).forEach(function (v) {
+      if (!v) return;
+      if (String(v.kind) !== 'purchase') return;
+      if (String(v.statement || '').trim() !== 'رصيد سابق' && !v.is_opening_row) return;
+      sup += num(v.creditor) || 0;
+    });
+    (d.inventory_opening || []).forEach(function (o) { stock += num(o && o.amount) || 0; });
+    if (!stock && rep0.inventory_opening_total != null) stock = num(rep0.inventory_opening_total) || 0;
+    return {
+      cust: Math.round(cust * 100) / 100, sup: Math.round(sup * 100) / 100, stock: Math.round(stock * 100) / 100,
+      has: !!(cust || sup || stock)
     };
   }
   function renderSchema() {
@@ -3067,6 +3121,15 @@
           '<div class="item-sub" style="white-space:normal">' + esc(r[1]) + '</div>' +
           '<div class="item-sub" style="white-space:normal">' + esc(r[2]) + '</div></div><div class="item-val">مراجعة</div></div>';
       }).join('') : '<div class="empty">مفيش حاجة محتاجة مراجعة في النسخة الحالية.</div>') + '</div>' +
+      (function () {
+        var op = openingsSummary();
+        return '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>رصيد أول المدة</h2></div>' +
+          '<div class="kpi-big"><div class="kpi-big-c"><span class="kpi-l">عملاء</span><b class="kpi-v">' + money(op.cust) + '</b></div>' +
+          '<div class="kpi-big-c"><span class="kpi-l">موردين</span><b class="kpi-v">' + money(op.sup) + '</b></div>' +
+          '<div class="kpi-big-c"><span class="kpi-l">مخزون</span><b class="kpi-v">' + money(op.stock) + '</b></div></div>' +
+          '<div class="hint" style="white-space:normal">بند مستقل — كل حركة بعده بتتضاف على الرصيد، مش بتستبدله.' +
+          (op.has ? '' : ' مفيش أرصدة افتتاحية مقروءة في النسخة دي.') + '</div></div>';
+      })() +
       '<div class="card"><div class="sec-head"><h2>مفاتيح البيانات المقروءة (' + now.extKeys.length + ')</h2></div>' +
       '<p class="hint" style="white-space:normal">' + (now.extKeys.length ? now.extKeys.map(esc).join(' · ') : 'مفيش نسخة محمّلة.') + '</p></div>';
     var sv = $('hsxSchemaSave');
@@ -5895,6 +5958,38 @@
       });
     });
     return out;
+  }
+  /* بطاقات الملفات الأربعة (باك · مبيعات · مديونات · جرد) بحالتها + سطر «المنصة ناقصها».
+     بتستخدمها شاشة المطابقة وشاشة الرفع — نفس الأرقام ونفس الحالة في المكانين. */
+  function srcStatusBlock(opts) {
+    opts = opts || {};
+    var st = srcState();
+    var dd0 = D() || {};
+    if (!(st.bak && st.bak.at) && (dd0.invoices || []).length) {
+      st.bak = { file: (dd0.meta && (dd0.meta.source || dd0.meta.filename)) || 'النسخة النشطة', at: new Date().toISOString(), rows: (dd0.invoices || []).length, live: true };
+    }
+    var cards = SRC_SLOTS.map(function (sl) {
+      var e = st[sl.id] || {};
+      var stt = srcStatus(st, sl.id);
+      var line = e.live
+        ? ('✅ النسخة النشطة: «' + esc(e.file || '') + '» · ' + (e.rows || 0) + ' فاتورة · يوم البيانات ' + esc((dd0.meta && dd0.meta.day) || '—'))
+        : (e.at ? ('✅ مرفوع · ' + esc(String(e.at).slice(0, 16).replace('T', ' ')) + ' · ' + (e.rows || 0) + ' صف · ' + esc(e.file || '')) : '⬜ محتاج ترفعه');
+      return '<div class="hsx-card" style="margin-bottom:8px"><div class="hsx-card-h"><span>' + esc(sl.name) + ' <span class="tag ' + stt.cls + '">' + esc(stt.txt) + '</span></span>' +
+        (opts.upload ? '<label class="chip" style="cursor:pointer">ارفع<input type="file" data-src="' + sl.id + '" accept=".xlsx,.xls,.csv" style="display:none"></label>' : '') +
+        '</div>' +
+        '<div class="item-sub" style="white-space:normal">' + esc(sl.hint) + '</div>' +
+        '<div class="item-sub">' + line + '</div>' +
+        ((e.missing || []).length ? ('<div class="item-sub" style="white-space:normal;color:#b45309">⚠️ ناقصه: ' + esc((e.missing || []).join(' · ')) + '</div>') : '') +
+        '</div>';
+    }).join('');
+    var missingFiles = SRC_SLOTS.filter(function (sl) { return !(st[sl.id] && st[sl.id].at); });
+    var partialFiles = SRC_SLOTS.filter(function (sl) { return st[sl.id] && st[sl.id].at && (st[sl.id].missing || []).length; });
+    var summary = missingFiles.length
+      ? ('<b>المنصة ناقصها:</b> ' + missingFiles.map(function (sl) { return esc(sl.name); }).join(' · ') + (partialFiles.length ? (' — وكمان ناقص: ' + partialFiles.map(function (sl) { return esc(sl.name) + ' (' + esc((st[sl.id].missing || []).join(' · ')) + ')'; }).join(' · ')) : ''))
+      : (partialFiles.length
+        ? ('<b>كل الملفات مرفوعة</b> بس ناقصها أعمدة: ' + partialFiles.map(function (sl) { return esc(sl.name) + ' (' + esc((st[sl.id].missing || []).join(' · ')) + ')'; }).join(' · '))
+        : '<b>كل الملفات مرفوعة — الأرقام محدثة.</b>');
+    return { cards: cards, summary: summary, missing: missingFiles.length, partial: partialFiles.length };
   }
   function srcStatus(st, id) {
     var e = st[id];
