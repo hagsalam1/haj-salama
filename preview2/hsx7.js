@@ -3669,12 +3669,17 @@
         b2.dataset.hsxGo = v.key;
         b2.textContent = label;
         b2.onclick = function () {
+          var key = b2.dataset.hsxGo;
           try {
             var sh = document.getElementById('moreSheet'), bd = document.getElementById('moreBackdrop');
             if (sh) sh.hidden = true;
             if (bd) bd.hidden = true;
-            focusGo(b2.dataset.hsxGo);
-          } catch (e) { console.error('nav', b2.dataset.hsxGo, e); }
+            focusGo(key);
+          } catch (e) { console.error('nav', key, e); }
+          /* الشاشات بترسم غير متزامن، وأي إعادة رسم بتسبق كانت بترجّع الشاشة اللي
+             قبلها. بنأكد الانتقال بعد ما الرسم يهدى — نفس المفتاح، مفيش ضرر. */
+          setTimeout(function () { try { focusGo(key); } catch (e) {} }, 220);
+          setTimeout(function () { try { focusGo(key); } catch (e) {} }, 700);
         };
         g.appendChild(b2);
         added++;
@@ -3980,9 +3985,21 @@
     var all = stockRowsAll();
     var st = srcState().stock || {};
     if (!all.length) {
-      v.innerHTML = toolbar('المخزون (ملف الجرد)', 'جرد المخزون من ملف حساباتي') +
-        '<div class="note" style="white-space:normal">مفيش ملف جرد مرفوع. ارفع تقرير «المخزون» من حساباتي (اسم الصنف · وارد · صادر · الباقي · التصنيف) من زرار «جرد المخزون» في شاشة رفع الملفات.' +
-        '<div class="chips" style="margin-top:8px"><button type="button" class="chip" id="stkUpload">ارفع ملف الجرد</button></div></div>';
+      var bakVal = 0, bakQty = 0, bakItems = 0;
+      ((D() || {}).items || []).forEach(function (it) {
+        var q = num(it.qty) || 0, c = num(it.cost) || 0;
+        if (q > 0 && c > 0) { bakVal += q * c; bakQty += q; bakItems++; }
+      });
+      bakVal = Math.round(bakVal * 100) / 100;
+      v.innerHTML = toolbar('المخزون والأصناف', 'قيمة المخزون من بطاقات الأصناف في النسخة') +
+        kpiRow([
+          { label: 'قيمة المخزون الحالية', value: bakItems ? money(bakVal) : 'مفيش تكلفة في النسخة', cls: 'kpi-v-big', sub: bakItems ? (bakItems.toLocaleString('en-US') + ' صنف × تكلفة بطاقته') : 'بطاقات الأصناف مفيهاش تكلفة' },
+          { label: 'كمية المخزون', value: bakItems ? bakQty.toLocaleString('en-US') : '0', sub: 'مجموع كميات الأصناف' },
+          { label: 'أصناف', value: String(((D() || {}).items || []).length) }
+        ]) +
+        '<div class="note" style="white-space:normal;margin-top:8px">قيمة المخزون محسوبة من <b>بطاقات الأصناف في الباك</b> (كمية الصنف × تكلفته) — مش محتاجة ملف جرد. ' +
+        'ملف الجرد <b>اختياري</b>: بيفيد في مطابقة الوارد/الصادر والتصنيف فقط.' +
+        '<div class="chips" style="margin-top:8px"><button type="button" class="chip" id="stkUpload">ارفع ملف الجرد (اختياري)</button></div></div>';
       var b0 = v.querySelector('#stkUpload'); if (b0) b0.onclick = function () { try { focusGo('match'); } catch (e) { } };
       current = 'stock'; activate('view-stock-x', 'المخزون', 'جرد المخزون من ملف حساباتي'); reapply();
       return;
@@ -7244,5 +7261,21 @@
       setTimeout(function () { try { renderStockFile(); } catch (err) { } }, 60);
     }, true);
   } catch (e) { }
+  /* مصدر واحد للربح: كل الشاشات والمساعد بيقروا من هنا.
+     HSBI_NET_PROFIT.calc القديم كان بيطلع رقم تاني بفرق ~21 مليون. */
+  try {
+    if (root.HSBI_NET_PROFIT) {
+      root.HSBI_NET_PROFIT.calc = function () {
+        var p = profitNumbers();
+        return {
+          net: p.net, gross: p.gross, cost: p.cost, sales: p.sales, expenses: p.expenses,
+          noCost: p.noCostLines + p.unitDiff, noCostValue: Math.round((p.noCostValue + p.unitDiffValue) * 100) / 100,
+          noCostQty: p.noCostLines + p.unitDiff, incompleteCost: p.incomplete,
+          tier: p.incomplete ? 'est' : 'ok', source: 'hsx-profit'
+        };
+      };
+      root.HSBI_NET_PROFIT.__hsxSingleSource = true;
+    }
+  } catch (e) {}
   root.HSX = { _srcNorm: srcNormalize, _missing: srcMissingCols, _stockNormalize: stockNormalize, _stockRows: stockRowsAll, _salesItemLines: salesItemLines, _repFileAgg: repFileAgg, _plSrcInfo: function () { return __plSrc; }, _srcSet: function (id, rows, lines) { if (rows) __srcRows[id] = rows; if (lines) __srcLines[id] = lines; }, _srcGet: function () { return { rows: __srcRows, lines: __srcLines }; }, _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _stmtAsk: askStatement, _pack: packSources, _unpack: unpackSources, _compare: askCompare, _alerts: askAlerts, _ask: askData, _askPeriod: askPeriod, _findEntity: findEntity, _invMath: invMath, _stmtMath: stmtMath, _stockMath: stockMath, _sql: sqlQuery, _sqlInit: sqlInit, _pdf: pdfFromNode, _fuse: fuseSuggest, _readXlsx: readXlsxFast, match: renderMatch, _reconcile: reconcileNow, _srcIngest: srcIngest, _matchKey: matchKey, _srcState: srcState, _stRows: stRows, _stDoc: stDoc, _bigCss: function(){return BIGDOC_CSS;}, _stResolve: stResolve, _invoiceDocBig: invoiceDocBig, _openInvoiceBig: openInvoiceBig, _statement: renderStatement, _icons: { paint: paintIcons, ensure: ensureLucide }, _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { repId = id; renderReports(); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: renderReps, late: renderLate, debts: renderDebts, aging: showAging, customers: showCustomers, _focus: function () { applyFocus(); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice, check: showCheck, _checkCounts: checkCounts, _realInvoices: realInvoiceStats, _profit: profitNumbers, _paySplit: paySplit, anomaly: showAnomaly, _anomalyScan: anomalyScan, _vdiff: vdiffCompare, selfcheck: runSelfCheck };
 })(window);
