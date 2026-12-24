@@ -3706,7 +3706,7 @@
             setTimeout(function () { try { focusGo(key); } catch (e) {} }, 700);
           }
           /* ضمان أخير لكل الأزرار من غير استثناء: الشاشة اللي بالمفتاح ده لازم تكون هي الظاهرة. */
-          [900, 1600, 2600].forEach(function (t) {
+          (key === 'selfcheck' ? [900, 3000, 6000, 9000, 12000] : [900, 1600, 2600]).forEach(function (t) {
             setTimeout(function () {
               try {
                 var vid = __VIEW_IDS[key];
