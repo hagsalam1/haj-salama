@@ -3670,6 +3670,7 @@
         b2.textContent = label;
         b2.onclick = function () {
           var key = b2.dataset.hsxGo;
+          try { root.__hsxUserNav = Date.now(); } catch (e) {}
           try {
             var sh = document.getElementById('moreSheet'), bd = document.getElementById('moreBackdrop');
             if (sh) sh.hidden = true;
@@ -5480,6 +5481,7 @@
   }
   function runSelfCheck() {
     var C = root.HSXCHECK;
+    var __t0 = Date.now();
     var v = ensureView('view-selfcheck-x');
     if (!C || !C.run) { v.innerHTML = toolbar('فحص الشاشات', '') + '<div class="hint">محرك الفحص مش محمّل.</div>'; activate('view-selfcheck-x', 'فحص الشاشات', 'محرك مش محمّل'); return Promise.resolve({ ok: false }); }
     v.innerHTML = toolbar('فحص الشاشات', 'تفتيش آلي: NaN · undefined · خلايا فاضية · جداول فاضية') + '<div class="hint">بيفحص ' + selfCheckScreens().length + ' شاشة…</div>';
@@ -5495,8 +5497,10 @@
       v2.innerHTML = toolbar('فحص الشاشات', 'تفتيش آلي للشاشات') +
         '<div class="hsx-card" style="padding:12px;margin-bottom:10px;font-weight:800">' + esc(C.headline(r)) + '</div>' +
         '<table class="hsx-tbl"><thead><tr><th>الشاشة</th><th>صفوف</th><th>الحالة</th><th>أول الملاحظات</th></tr></thead><tbody>' + rows + '</tbody></table>';
-      /* لو المستخدم داس شاشة تانية أثناء الفحص، مانخطفش الشاشة منه. */
-      if (current === 'selfcheck') {
+      /* الفحص نفسه بيلف على كل الشاشات، فلازم نرجّع شاشة الفحص في الآخر —
+         إلا لو المستخدم داس شاشة تانية بنفسه بعد ما بدأ الفحص. */
+      if ((root.__hsxUserNav || 0) <= __t0) {
+        current = 'selfcheck';
         reapply();
         activate('view-selfcheck-x', 'فحص الشاشات', r.screens + ' شاشة');
       }
