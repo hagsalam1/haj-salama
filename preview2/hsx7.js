@@ -1550,8 +1550,10 @@
       })()],
       ['قيمة المخزون', (function () {
         var v = (d.inventory && d.inventory.valuation) || null;
-        if (!v) return 'غير محتسبة';
-        return 'تكلفة ' + money(v.cost) + ' · بيع ' + money(v.sale) + ' · ' + (v.items || 0) + ' صنف · ' + (v.converted_lines || 0) + ' سطر محوّل · سالب ' + (v.negatives_count || 0) + (v.negatives && v.negatives.length ? (' (أول مثال: ' + v.negatives[0].name + ' ' + v.negatives[0].qty + ')') : '');
+        if (!v) return 'مش محتسبة — النسخة دي مفيهاش جدول مخزون';
+        var costTxt = (v.cost == null) ? 'مفيش تكلفة في النسخة' : money(v.cost);
+        var saleTxt = (v.sale == null) ? 'مفيش سعر بيع' : money(v.sale);
+        return 'تكلفة ' + costTxt + ' · بيع ' + saleTxt + ' · ' + (v.items || 0) + ' صنف · ' + (v.converted_lines || 0) + ' سطر محوّل · سالب ' + (v.negatives_count || 0) + (v.negatives && v.negatives.length ? (' (أول مثال: ' + v.negatives[0].name + ' ' + v.negatives[0].qty + ')') : '');
       })()],
       ['حركة الخزنة', (function () {
         var k = d.kazna || (ext && ext.kazna_amounts) || null;
