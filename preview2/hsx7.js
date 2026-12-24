@@ -3678,8 +3678,11 @@
           } catch (e) { console.error('nav', key, e); }
           /* الشاشات بترسم غير متزامن، وأي إعادة رسم بتسبق كانت بترجّع الشاشة اللي
              قبلها. بنأكد الانتقال بعد ما الرسم يهدى — نفس المفتاح، مفيش ضرر. */
-          setTimeout(function () { try { focusGo(key); } catch (e) {} }, 220);
-          setTimeout(function () { try { focusGo(key); } catch (e) {} }, 700);
+          /* شاشات الفحص بتلف على كل الشاشات بنفسها — إعادة النداء بتعيد الفحص كله. */
+          if (key !== 'selfcheck') {
+            setTimeout(function () { try { focusGo(key); } catch (e) {} }, 220);
+            setTimeout(function () { try { focusGo(key); } catch (e) {} }, 700);
+          }
         };
         g.appendChild(b2);
         added++;
@@ -5492,9 +5495,11 @@
       v2.innerHTML = toolbar('فحص الشاشات', 'تفتيش آلي للشاشات') +
         '<div class="hsx-card" style="padding:12px;margin-bottom:10px;font-weight:800">' + esc(C.headline(r)) + '</div>' +
         '<table class="hsx-tbl"><thead><tr><th>الشاشة</th><th>صفوف</th><th>الحالة</th><th>أول الملاحظات</th></tr></thead><tbody>' + rows + '</tbody></table>';
-      current = 'selfcheck';
-      reapply();
-      activate('view-selfcheck-x', 'فحص الشاشات', r.screens + ' شاشة');
+      /* لو المستخدم داس شاشة تانية أثناء الفحص، مانخطفش الشاشة منه. */
+      if (current === 'selfcheck') {
+        reapply();
+        activate('view-selfcheck-x', 'فحص الشاشات', r.screens + ' شاشة');
+      }
       return { ok: true, total: r.total, withProblems: r.withProblems };
     });
   }
