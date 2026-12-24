@@ -4170,7 +4170,7 @@
       card('العملاء', cOk, cOk ? 'مطابق ✓' : 'فرق ' + money(c.diff),
         'أول المدة ' + money(c.open) + ' + مبيعات ' + money(c.sales) + ' − مرتجع ' + money(c.returns) + ' − دفعات ' + money(c.payments) + ' = <b>' + money(c.lhs) + '</b>',
         'أرصدة بطاقات العملاء = <b>' + money(c.rhs) + '</b>',
-        cOk ? '' : (c.diffCount + ' عميل عندهم فروق · صافي الفرق ' + money(c.diff)), cDetail) +
+        cOk ? '' : ('فرق إجمالي ' + money(c.diff) + ' على مستوى المحفظة — مش لكل عميل. ' + (c.rows - c.diffCount) + ' من ' + c.rows + ' عميل مطابق تمامًا.'), cDetail) +
       card('الموردين', sOk, sOk ? 'مطابق ✓' : 'فرق ' + money(sp.diff),
         'أول المدة ' + money(sp.open) + ' + مشتريات ' + money(sp.purchases) + ' − مدفوع ' + money(sp.paid) + ' = <b>' + money(sp.lhs) + '</b>',
         'أرصدة بطاقات الموردين = <b>' + money(sp.rhs) + '</b>',
@@ -5521,9 +5521,20 @@
     var ref = String((d.meta && (d.meta.day || d.meta.period_to)) || '').slice(0, 10) || new Date().toISOString().slice(0, 10);
     return A.scan({ invoices: invs, customers: d.customers || [], items: d.items || [] }, { ref: ref });
   }
-  var ANOM_LABEL = { line_mismatch: 'سطر مش مطابق (سعر×كمية)', no_lines: 'فاتورة من غير أصناف', total_mismatch: 'إجمالي مش مطابق لمجموع الأصناف', opening_unflagged: 'رصيد سابق من غير علامة الافتتاحي', future_date: 'فاتورة بتاريخ مستقبلي', qty_huge: 'كمية كبيرة (أكبر من 500)', zero_total: 'أصناف بإجمالي صفر', dup_number: 'رقم فاتورة مكرر', no_deletion_log: 'مفيش أثر حذف في النسخة' };
+  /* بند إضافي: مستندات شراء رأسها مختلف عن مجموع سطورها (بيتحسب من طبقة الحساب). */
+  function headLineFinding() {
+    var c = null; try { c = root.HSX_COMPUTE && root.HSX_COMPUTE.last(); } catch (e) { c = null; }
+    if (!c || !c.headLineDocs) return null;
+    return { kind: 'head_line_diff', title: 'مستندات شراء رأسها مختلف عن مجموع سطورها', count: c.headLineDocs,
+      value: Math.abs(c.headLineDiff || 0), note: 'المشتريات بتتحسب من السطور (' + money(c.totals.purchases) + ') والفرق عن الرؤوس ' + money(c.headLineDiff || 0) + '.' };
+  }
+  var ANOM_LABEL = { head_line_diff: 'مستند شراء رأس مختلف عن سطوره', line_mismatch: 'سطر مش مطابق (سعر×كمية)', no_lines: 'فاتورة من غير أصناف', total_mismatch: 'إجمالي مش مطابق لمجموع الأصناف', opening_unflagged: 'رصيد سابق من غير علامة الافتتاحي', future_date: 'فاتورة بتاريخ مستقبلي', qty_huge: 'كمية كبيرة (أكبر من 500)', zero_total: 'أصناف بإجمالي صفر', dup_number: 'رقم فاتورة مكرر', no_deletion_log: 'مفيش أثر حذف في النسخة' };
   function showAnomaly() {
     var r = anomalyScan();
+    try {
+      var hf = headLineFinding();
+      if (hf && r && Array.isArray(r.findings)) r.findings.push(hf);
+    } catch (e) {}
     var v = ensureView('view-anom-x');
     if (!r) { v.innerHTML = toolbar('فحص البيانات', 'كاشف المشاكل') + '<div class="hint">محرك الفحص مش محمّل.</div>'; activate('view-anom-x', 'فحص البيانات', 'محرك الفحص مش محمّل'); return { ok: false }; }
     var rows = Object.keys(r.byCode || {}).map(function (k) {
@@ -7459,6 +7470,22 @@
       function n(x) { var v = Number(x); return isFinite(v) ? v : 0; }
       function r2(x) { return Math.round(x * 100) / 100; }
       function isFuture(doc) { var dd = normDate(doc && doc.date); return !!(day && dd && dd > day); }
+      /* سطور الشراء من الباك الخام (هي مرجع تقرير حساباتي) لو موجودة. */
+      var rawPurchLines = null, rawPurchDiff = 0, rawPurchDocs = 0;
+      try {
+        var rawInv = (d._raw && d._raw.invoices) || null;
+        if (rawInv && rawInv.length) {
+          var pl = 0, pd = 0, pn = 0;
+          rawInv.forEach(function (doc) {
+            if (!doc || String(doc.kind) !== 'purchase' || isReturnDoc(doc)) return;
+            var ls = doc.lines || [], ls2 = 0, used = false;
+            ls.forEach(function (l) { var v = n(l.total); if (!v && n(l.qty) && n(l.price)) v = n(l.qty) * n(l.price); if (v) { ls2 += v; used = true; } });
+            if (!used) return;
+            pl += ls2; pd++; var dv = n(doc.total) - ls2; if (Math.abs(dv) > 0.5) { rawPurchDiff += dv; pn++; }
+          });
+          if (pd) { rawPurchLines = r2(pl); rawPurchDiff = r2(rawPurchDiff); rawPurchDocs = pn; }
+        }
+      } catch (e) {}
       var cust = {}, sup = {};
       var tot = { sales: 0, returns: 0, purchases: 0, purchReturns: 0, payments: 0, future: 0, futureDocs: 0 };
       inv.forEach(function (doc) {
@@ -7477,7 +7504,17 @@
         if (k === 'saleback') { tot.returns += Math.abs(n(doc.total)); return; }
         if (k === 'purchase') {
           if (isReturnDoc(doc)) tot.purchReturns += Math.abs(n(doc.total));
-          else tot.purchases += n(doc.total);
+          else {
+            /* المشتريات = سطور الشراء (هي اللي بتطابق تقرير حساباتي). فرق الرأس عن
+               السطور بيتسجل في «فحص البيانات» بدل ما يتحسب في الإجمالي. */
+            var ls2 = doc.lines || [], lsum2 = 0, lused2 = false;
+            ls2.forEach(function (l) { var v = n(l.total); if (!v && n(l.qty) && n(l.price)) v = n(l.qty) * n(l.price); if (v) { lsum2 += v; lused2 = true; } });
+            if (lused2) {
+              tot.purchases += lsum2;
+              var dv2 = Math.round((n(doc.total) - lsum2) * 100) / 100;
+              if (Math.abs(dv2) > 0.5) { tot.headLineDiff = (tot.headLineDiff || 0) + dv2; tot.headLineDocs = (tot.headLineDocs || 0) + 1; }
+            } else tot.purchases += n(doc.total);
+          }
           if (ck) sup[ck] = (sup[ck] || 0) - net;
         }
       });
@@ -7501,10 +7538,14 @@
         if (Math.abs(was - now) > 0.5) { changed++; if (diffs.length < 200) diffs.push({ code: sk, name: x.name, card: was, ledger: now, diff: r2(now - was), kind: 'supplier' }); }
         x.balance = now;
       });
+      /* البيانات اتغيرت (أرصدة مصححة) — لازم لقطة الشاشات تتلغي. */
+      try { if (root.HSX_SNAP_RESET) root.HSX_SNAP_RESET(); } catch (e) {}
       var t1 = (root.performance && performance.now) ? performance.now() : Date.now();
       root.__HSX_CACHE = {
         at: Date.now(), day: day, ms: Math.round(t1 - t0),
-        totals: { sales: r2(tot.sales), returns: r2(tot.returns), purchases: r2(tot.purchases), purchReturns: r2(tot.purchReturns), payments: r2(tot.payments) },
+        totals: { sales: r2(tot.sales), returns: r2(tot.returns), purchases: rawPurchLines != null ? rawPurchLines : r2(tot.purchases), purchReturns: r2(tot.purchReturns), payments: r2(tot.payments) },
+        headLineDiff: rawPurchLines != null ? rawPurchDiff : r2(tot.headLineDiff || 0),
+        headLineDocs: rawPurchLines != null ? rawPurchDocs : (tot.headLineDocs || 0),
         future: { docs: tot.futureDocs, value: r2(tot.future) },
         custTotal: r2((d.customers || []).reduce(function (a, c) { return a + n(c.balance); }, 0)),
         supTotal: r2((d.suppliers || []).reduce(function (a, x) { return a + n(x.balance); }, 0)),
@@ -7600,6 +7641,8 @@
       if (isReturnDoc(doc) || k === 'saleback') { cCred += Math.abs(n0(doc.creditor) || n0(doc.total)); return; }
       if (k === 'sale') cDeb += n0(doc.debtor) || n0(doc.total);
     });
+    /* الدفعات: نستخدم مجموع طبقة الحساب لو موجود (هو المرجع الموحد). */
+    try { var cc = root.HSX_COMPUTE && root.HSX_COMPUTE.last(); if (cc && cc.totals && cc.totals.payments != null) cPays = cc.totals.payments; } catch (e) {}
     var cLhs = r2(cOpen + cSales - cRet - cPays);
     var cRhs = r2((d.customers || []).reduce(function (a, c) { return a + n0(c.balance); }, 0));
     /* الموردين: أول المدة + المشتريات − مرتجع الشراء − المدفوع − الخصم = مستحق البطاقات */
