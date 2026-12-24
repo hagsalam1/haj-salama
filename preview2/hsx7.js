@@ -2027,13 +2027,7 @@
         return '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>ملفات المنصة</h2></div>' +
           '<div class="note" style="margin-bottom:8px;white-space:normal">' + sb.summary + '</div>' + sb.cards + '</div>';
       })() +
-      '<div class="card" style="margin-bottom:10px">' +
-      '<button type="button" id="hsxPublishBtn" style="width:100%;padding:12px;border-radius:12px;border:none;background:#0ea5e9;color:#04202e;font-weight:800">افتح للمندوبين</button>' +
-      '<div id="hsxPubMsg" class="hint" style="margin-top:8px"></div>' +
-      '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">' +
-      '<button type="button" class="chip" id="hsxRepLink">انسخ لينك المندوبين</button>' +
-      '<button type="button" class="chip" id="hsxRepWa">ابعت على واتساب</button>' +
-      '</div></div>' +
+      '' +
       '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>النسخة المحفوظة (الأرشيف)</h2></div>' +
       '<div class="hint" style="margin-bottom:8px">نسخة واحدة، باختيارك انت، ومش بتتمسح مع أي رفع جديد.</div>' +
       '<div id="hsxArchBox"><div class="hint">بيقرأ…</div></div>' +
@@ -2313,31 +2307,7 @@
       };
       fr.readAsText(f);
     };
-    function repsLink() { return location.origin + location.pathname.replace(/index\.html$/, ''); }
-    var rl = $('hsxRepLink');
-    if (rl) rl.onclick = function () {
-      var u = repsLink();
-      try {
-        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(u);
-        else { var ta = document.createElement('textarea'); ta.value = u; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
-        toast('اتنسخ لينك المندوبين');
-      } catch (e) { toast('مش قادر ينسخ — اللينك: ' + u, 'error'); }
-      var pm0 = $('hsxPubMsg'); if (pm0) pm0.textContent = 'لينك المندوبين: ' + u;
-    };
-    var rw = $('hsxRepWa');
-    if (rw) rw.onclick = function () {
-      var u = repsLink();
-      var msg = 'نسخة المنصة جاهزة — افتح اللينك ده على الموبايل: ' + u;
-      try { root.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank'); } catch (e) { toast('مش قادر يفتح واتساب', 'error'); }
-    };
-    var pb = $('hsxPublishBtn');
-    if (pb) pb.onclick = function () {
-      var pm = $('hsxPubMsg');
-      var st = publishStatus();
-      if (SNAPSHOT_UPLOAD_DISABLED) { if (pm) pm.textContent = 'رفع النسخة على Firebase مقفول — الملف بيفضل على جهازك.'; return; }
-      if (st && pm) pm.textContent = 'آخر نشر: ' + String(st.at || '').slice(0, 16).replace('T', ' ') + (st.ok ? (' · ' + st.parts + ' جزء · ' + Math.round((st.bytes || 0) / 1024) + ' كيلوبايت') : (' · فشل: ' + (st.error || '')));
-      publishNow(null, function (r) { if (pm) pm.textContent = r.ok ? 'تم النشر ✓' : ('فشل: ' + r.error); });
-    };
+    /* أزرار «افتح للمندوبين» والواتساب اتشالت بقرار المستخدم — المناديب بيفتحوا نفس اللينك. */
     if (dl) dl.onclick = function () {
       var raw = rawSnapshot();
       if (!raw) { say('جداول النسخة مش متاحة للنزول. افتح نسخة الأول.', 'warn'); return; }
