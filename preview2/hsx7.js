@@ -4755,6 +4755,7 @@
     '.bd-meta{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:14px;margin-bottom:14px}' +
     '.bd-meta b{color:#16324f}' +
     '.bd-big3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 0 16px}' +
+    '.bd-big4{grid-template-columns:repeat(4,1fr)}' +
     '.bd-big3 div{border:2px solid #16324f;border-radius:10px;padding:10px 12px;text-align:center;background:#f6f9fd}' +
     '.bd-big3 span{display:block;font-size:14px;color:#475569;margin-bottom:4px}' +
     '.bd-big3 b{display:block;font-size:30px;line-height:1.15;color:#16324f}' +
@@ -4777,8 +4778,15 @@
     '.bd-foot{margin-top:14px;font-size:11.5px;color:#64748b;display:flex;justify-content:space-between;gap:10px}' +
     '.bd-empty{padding:20px;text-align:center;color:#64748b}' +
     '@media print{@page{size:A4;margin:12mm}.bd-tbl thead{display:table-header-group}.bd-tbl tr{break-inside:avoid;page-break-inside:avoid}.bd-big3 b{font-size:26px}}' +
+    '@media (max-width:900px){.bd-big4{grid-template-columns:repeat(2,1fr)}}' +
     '@media (max-width:640px){.bd-big3{grid-template-columns:1fr}.bd-big3 b{font-size:26px}.bd-tbl{font-size:13.5px}.bd-tbl thead th,.bd-tbl tbody td{padding:7px 5px}}';
 
+  /* الشكل الجديد هو الافتراضي — والقديم يوصل له بضغطة، والاختيار محفوظ في المتصفح. */
+  var DOC_STYLE_KEY = 'hsx-doc-style-v1';
+  function docStyle() {
+    try { var v = root.localStorage.getItem(DOC_STYLE_KEY); return v === 'old' ? 'old' : 'new'; } catch (e) { return 'new'; }
+  }
+  function docStyleSet(v) { try { root.localStorage.setItem(DOC_STYLE_KEY, v === 'old' ? 'old' : 'new'); } catch (e) { } }
   function bigDocCss() {
     if (document.getElementById('hsxBigDocCss')) return;
     var st = document.createElement('style'); st.id = 'hsxBigDocCss'; st.textContent = BIGDOC_CSS;
@@ -4814,6 +4822,8 @@
     var paid = isBuy ? num(v.debtor) : num(v.creditor);
     var disc = num(v.discount);
     var rem = (total !== null && paid !== null) ? Math.round((total - paid) * 100) / 100 : null;
+    var prior = priorBalance(v);
+    var dueAll = Math.round((prior + (total || 0) - (paid || 0)) * 100) / 100;
     var body = lines.map(function (l, i) {
       var q = num(l.qty), pr = num(l.price), qb = num(l.qty_base);
       var cnt = (qb !== null && q !== null && q > 0 && qb > q) ? (Math.round((qb / q) * 1000) / 1000) : null;
@@ -4833,19 +4843,37 @@
         '<span><b>التاريخ:</b> ' + esc(isoToDmy(normDate(v.date)) || '—') + '</span>' +
         '<span><b>عدد الأصناف:</b> ' + lines.length + '</span>' +
       '</div>' +
-      '<div class="bd-big3">' +
-        '<div><span>إجمالي الفاتورة</span><b>' + money(total) + '</b></div>' +
-        '<div class="pay"><span>المدفوع</span><b>' + money(paid) + '</b></div>' +
-        '<div class="due"><span>' + (rem != null && rem < 0 ? 'مدفوع زيادة' : 'الباقي') + '</span><b>' + money(rem) + '</b></div>' +
+      /* الترتيب المتفق عليه: الإجمالي ← رصيد سابق ← سداد ← الباقي (رصيد سابق + الإجمالي − السداد). */
+      '<div class="bd-big3 bd-big4">' +
+        '<div><span>' + (isBuy ? 'إجمالي المشتريات' : 'إجمالي الفاتورة') + '</span><b>' + money(total) + '</b></div>' +
+        '<div><span>رصيد سابق' + (prior < 0 ? ' (له)' : '') + '</span><b>' + money(prior < 0 ? -prior : prior) + '</b></div>' +
+        '<div class="pay"><span>سداد</span><b>' + money(paid) + '</b></div>' +
+        '<div class="due"><span>' + (isBuy ? 'علينا' : 'باقي عليه') + '</span><b>' + money(dueAll < 0 ? 0 : dueAll) + '</b></div>' +
       '</div>' +
+      (dueAll < 0 ? ('<div class="hint" style="margin:-6px 0 12px;font-size:13px">دفع زيادة ' + money(-dueAll) + '</div>') : '') +
       '<table class="bd-tbl"><thead><tr><th>#</th><th>الصنف</th><th>الوحدة</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>' +
         (body || '<tr><td colspan="6" class="bd-empty">سطور الأصناف غير متاحة في هذه النسخة.</td></tr>') +
       '</tbody></table>' +
       (disc ? ('<div class="bd-meta" style="margin-top:10px"><span><b>الخصم:</b> ' + money(disc) + '</span></div>') : '') +
-      '<div class="bd-rest"><div class="lbl">' + (rem != null && rem < 0 ? 'مدفوع زيادة' : 'الباقي') + '</div><div class="val">' + money(rem) + ' جنيه</div>' +
-        (wordsLine(rem) ? '<div class="wr">' + wordsLine(rem) + '</div>' : '') + '</div>' +
+      '<div class="bd-rest"><div class="lbl">' + (isBuy ? 'علينا' : 'باقي عليه') + '</div><div class="val">' + money(dueAll < 0 ? 0 : dueAll) + ' جنيه</div>' +
+        (dueAll < 0 ? ('<div class="wr">دفع زيادة ' + money(-dueAll) + '</div>') : (wordsLine(dueAll) ? '<div class="wr">' + wordsLine(dueAll) + '</div>' : '')) + '</div>' +
       '<div class="bd-foot"><span>' + esc(companyName()) + '</span><span>طُبعت من منصة الحاج سلامة · ' + esc(new Date().toLocaleDateString('ar-EG')) + '</span></div>' +
       '</div>';
+  }
+  /* رصيد الطرف قبل الفاتورة دي — من حركاته اللي تاريخها قبل تاريخ الفاتورة. */
+  function priorBalance(v) {
+    var isBuy = String(v.kind || '') === 'purchase' || String(v.kind || '') === 'purchaseback';
+    var code = isBuy ? v.supplier_code : v.customer_code;
+    var d = normDate(v.date) || '';
+    if (!code || !d) return 0;
+    var mv = partyMoves(isBuy ? 'supplier' : 'customer', code);
+    var sum = 0;
+    (mv.rows || []).forEach(function (m) {
+      var md = String(m.date || '');
+      if (!md || md >= d) return;
+      sum += (m.amount || 0) - (m.paid || 0);
+    });
+    return Math.round(sum * 100) / 100;
   }
   function openInvoiceBig(v) {
     bigDocCss();
@@ -4855,7 +4883,9 @@
     ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(2,6,23,.78);overflow:auto;display:flex;align-items:flex-start;justify-content:center;padding:0';
     ov.innerHTML = '<div style="background:#fff;width:100%;max-width:1000px;min-height:100%;margin:0 auto;padding:14px 16px 28px">' +
       '<div style="display:flex;gap:8px;justify-content:space-between;align-items:center;margin-bottom:10px;position:sticky;top:0;background:#fff;padding:6px 0;z-index:2;border-bottom:1px solid #e2e8f0">' +
-        '<button type="button" class="chip" id="hsxInvOvPrint">طباعة / PDF</button>' +
+        '<div style="display:flex;gap:8px">' +
+          '<button type="button" class="chip" id="hsxInvOvPrint">طباعة / PDF</button>' +
+        '</div>' +
         '<button type="button" class="chip chip-quiet" id="hsxInvOvClose">إغلاق ✕</button>' +
       '</div>' + invoiceDocBig(v) + '</div>';
     document.body.appendChild(ov);
@@ -4869,7 +4899,9 @@
       ov.remove();
       document.removeEventListener('keydown', esc2);
       window.removeEventListener('popstate', popH);
-      if (!viaPop && pushed) { pushed = false; try { history.back(); } catch (e) { } }
+      /* مش بنعمل history.back() من الإغلاق: ممكن يخرج من المنصة لو النافذة اتفتحت على طول.
+         بنحوّل المستوى الحالي لمستوى قائمة عادي، فالرجوع بعد كده ما يفتحش الفاتورة تاني. */
+      if (!viaPop && pushed) { pushed = false; try { history.replaceState({ hsx: { level: 'list' } }, '', location.href); } catch (e) { } }
     }
     function esc2(e) { if (e.key === 'Escape') close(false); }
     function popH() { close(true); }
@@ -4955,14 +4987,14 @@
         '<span><b>عدد الحركات:</b> ' + data.rows.length + '</span>' +
       '</div>' +
       '<div class="bd-big3">' +
-        '<div class="due"><span>' + (isSup ? 'طلباتنا منه' : 'إجمالي اللي عليه') + '</span><b>' + money(data.debit) + '</b></div>' +
-        '<div class="pay"><span>' + (isSup ? 'اللي دفعناه' : 'اللي دفعه') + '</span><b>' + money(data.credit) + '</b></div>' +
-        '<div><span>' + (isSup ? (data.rest < 0 ? 'لنا عنده' : 'الباقي علينا') : (data.rest < 0 ? 'له علينا' : 'الباقي عليه')) + '</span><b>' + money(data.rest) + '</b></div>' +
+        '<div class="due"><span>' + (isSup ? 'إجمالي المشتريات' : 'إجمالي اللي عليه') + '</span><b>' + money(data.debit) + '</b></div>' +
+        '<div class="pay"><span>' + (isSup ? 'سداد' : 'اللي دفعه') + '</span><b>' + money(data.credit) + '</b></div>' +
+        '<div><span>' + (isSup ? 'علينا' : (data.rest < 0 ? 'له علينا' : 'الباقي عليه')) + '</span><b>' + money(data.rest < 0 ? 0 : data.rest) + '</b></div>' +
       '</div>' +
       '<table class="bd-tbl"><thead><tr><th>التاريخ</th><th>النوع</th><th>البيان / الرقم</th><th>' + (isSup ? 'طلباتنا منه' : 'عليه') + '</th><th>' + (isSup ? 'اللي دفعناه' : 'له') + '</th><th>الرصيد بعد الحركة</th></tr></thead>' +
       '<tbody>' + (body || '<tr><td colspan="6" class="bd-empty">مفيش حركات في الفترة المختارة.</td></tr>') + '</tbody>' +
       '<tfoot><tr><td colspan="3">الإجمالي</td><td class="n">' + money(data.debit) + '</td><td class="n">' + money(data.credit) + '</td><td class="n">' + money(data.rest) + '</td></tr></tfoot></table>' +
-      '<div class="bd-rest"><div class="lbl">الباقي</div><div class="val">' + money(data.rest) + ' جنيه</div>' +
+      '<div class="bd-rest"><div class="lbl">' + (isSup ? 'علينا' : 'الباقي') + '</div><div class="val">' + money(data.rest < 0 ? 0 : data.rest) + ' جنيه</div>' +
         (wordsLine(data.rest) ? '<div class="wr">' + wordsLine(data.rest) + '</div>' : '') + '</div>' +
       '<div class="bd-foot"><span>' + esc(companyName()) + '</span><span>طُبع من منصة الحاج سلامة · ' + esc(new Date().toLocaleDateString('ar-EG')) + '</span></div>' +
       '</div>';
