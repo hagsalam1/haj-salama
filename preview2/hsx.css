@@ -358,3 +358,18 @@ html[data-theme="light"] .hsai-msg, html[data-theme="light"] .hsai-in input, htm
 .hsai-home-in input { flex: 1 1 auto; background: var(--card, #111a2e); color: var(--text, #f1f5f9); border: 1px solid var(--line, #1e2b45); border-radius: 12px; padding: 10px 12px; font-family: inherit; font-size: 13.5px; }
 .hsai-home-log { display: flex; flex-direction: column; gap: 8px; min-height: 220px; }
 html[data-theme="light"] .hsai-home-in input { background: #fff; color: #10233a; }
+
+/* ===== إصلاحات عرض (v57) ===== */
+/* ١) شيت «المزيد من الشاشات» على الثيم الغامق */
+.sheet { background: #0f172a; color: #e2e8f0; border-top: 1px solid #1e293b; }
+.sheet .sheet-title { color: #e2e8f0; }
+.more-grid .more-btn, .sheet .more-btn { background: #111c33; color: #e2e8f0; border: 1px solid #1e293b; }
+.more-grid .more-btn:hover, .sheet .more-btn:hover { background: #16233d; }
+html[data-theme="light"] .sheet { background: #fff; color: #0b1120; }
+html[data-theme="light"] .more-grid .more-btn { background: #f1f5f9; color: #0b1120; border-color: #d7dee8; }
+
+/* ٢) زرار تبديل «أسعار البيع/الشراء»: التاب النشط كان غامق على غامق */
+.segmented .seg-btn { color: #cbd5e1; }
+.segmented .seg-btn.active { background: #16324f !important; color: #fff !important; font-weight: 800; }
+html[data-theme="light"] .segmented .seg-btn { color: #334155; }
+html[data-theme="light"] .segmented .seg-btn.active { background: #16324f !important; color: #fff !important; }
