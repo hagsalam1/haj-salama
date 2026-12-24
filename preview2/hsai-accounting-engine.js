@@ -407,9 +407,9 @@
         if (r) {
           return {
             allowed: true,
-            netSales: round2(r.net),
+            netSales: round2(r.sales),
             costOfGoods: r.cost == null ? null : round2(r.cost),
-            grossProfit: r.gross == null ? null : round2(r.gross),
+            grossProfit: null, /* مفيش ربح في المنصة */
             noCostQty: round2(r.noCostQty || 0),
             coveredQty: round2(r.coveredQty || 0),
             incompleteCost: r.tier === 'low',

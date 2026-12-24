@@ -29,7 +29,6 @@
     { id: 'purchases', label: 'المشتريات والموردون', short: 'المشتريات', sub: 'المشتريات · البحث في الموردين · كشوف الحساب' },
     { id: 'prices',    label: 'قائمة الأسعار',     short: 'الأسعار',  sub: 'أسعار البيع وأسعار الشراء للأصناف' },
     { id: 'inventory', label: 'المخازن والأصناف',  short: 'المخازن',  sub: 'الرصيد من جدول الحركة · الناقص / السالب / الراكد' },
-    { id: 'profit',    label: 'الأرباح والخزينة',  short: 'الأرباح',  sub: 'الربح من تكلفة كتالوج الأصناف والخزينة' },
     { id: 'control',   label: 'الرقابة والنسخ',    short: 'الرقابة',  sub: 'التنبيهات · النسخة الأساسية واليومية' },
     { id: 'followup',  label: 'التقارير',           short: 'التقارير', sub: 'متأخرين في الدفع · وقفوا الشراء · ما اشتغلوش خالص · أعلى المديونيات · تحليل المندوبين' }
   ];
@@ -518,13 +517,10 @@
       if (!s.wh || !s.wh.ok) return 'بيانات حركة المخزون غير متاحة في النسخة الحالية.';
       return 'الناقص: ' + (s.wh.missing || []).length + ' صنف · رصيد سالب: ' + (s.wh.neg || []).length + ' صنف · الراكد: ' + (s.wh.stale || []).length + ' صنف. افتح «المخازن» للتفاصيل.';
     }
-    if (/ربح|مكسب|صافي|تكلف/.test(txt)) {
-      if (role === 'rep') return 'بيانات الأرباح والتكاليف متاحة للمالك والمدير فقط.';
-      if (!s.profit || s.profit.gross == null) return 'مجمل الربح غير مكتمل حاليًا لعدم توفر سطور تكلفة كافية.';
-      var tier = s.profit.tier;
-      return 'صافي المبيعات: ' + money(s.profit.net) + ' · التكلفة (كتالوج الأصناف): ' + money(s.profit.cost) + ' · مجمل الربح: ' + money(s.profit.gross) +
-        (tier === 'low' ? ' (غير مكتمل — الرقم مبالغ فيه لأن تكلفة سطور مش محسوبة).' : (tier === 'est' ? ' (تقديري — تكلفة كتالوج الأصناف الحالية).' : ' (بتكلفة كتالوج الأصناف الحالية).')) +
-        (s.profit.cov && s.profit.cov.pct != null ? (' تغطية التكلفة ' + s.profit.cov.pct + '% · ' + (s.profit.cov.unavailable || 0) + ' سطر غير متاح.') : '');
+    if (/ربح|مكسب|صافي|تكلف|مصروف/.test(txt)) {
+      if (role === 'rep') return 'بيانات التكاليف متاحة للمالك والمدير فقط.';
+      var exA = (window.HSBI_EXPENSES && window.HSBI_EXPENSES.periodTotal) ? window.HSBI_EXPENSES.periodTotal() : null;
+      return 'مفيش حساب ربح في المنصة — كل رقم لوحده: المبيعات ' + money(s.salesTotal) + ' · تكلفة البضاعة ' + money(s.profit ? s.profit.cost : null) + ' · المصروفات ' + money(exA && exA.rows ? exA.total : null) + '.';
     }
     /* ===== أسئلة الأصناف: من نفس دالة التحليل (مصدر واحد) ===== */
     if (/أكثر.*(مبيع|بييع)|اكتر.*(مبيع|بييع)|مبيعات الأصناف|أعلى مبيع/.test(txt)) {
@@ -535,12 +531,7 @@
       return 'أكثر مبيعًا بالكمية: ' + q3 + '. وبالقيمة: ' + v3 + '. (الكمية بوحدتها — مفيش جمع بين وحدات مختلفة).';
     }
     if (/أكثر.*ربح|أعلى ربح|أربح صنف|خاسر|خسارة/.test(txt)) {
-      if (role === 'rep') return 'بيانات الأرباح والتكاليف متاحة للمالك والمدير فقط.';
-      var ip = null; try { ip = window.HSBI_ITEMS.analyze({ staleDays: 180 }); } catch (e) { ip = null; }
-      if (!ip) return 'تحليل الأصناف محتاج سطور فواتير في النسخة.';
-      var p3 = ip.topProfit.slice(0, 3).map(function (o) { return o.name + ' (' + money(o.profit) + ')'; }).join(' · ');
-      var l3 = ip.losers.slice(0, 3).map(function (o) { return o.name + ' (' + money(o.profit) + ')'; }).join(' · ');
-      return 'أكثر ربحًا: ' + p3 + '.' + (ip.losers.length ? (' الخاسر (' + ip.losers.length + ' صنف): ' + l3 + '.') : ' مفيش أصناف خاسرة.');
+      return 'الربح مش بيتحسب في المنصة. أقدر أقولك الأكثر مبيعًا بالكمية أو بالقيمة — اسأل «أكتر صنف اتباع».';
     }
     if (/راكد|بايظ|واقف/.test(txt)) {
       var ir = null; try { ir = window.HSBI_ITEMS.analyze({ staleDays: Number(state.staleDays) || 180 }); } catch (e) { ir = null; }
@@ -619,7 +610,6 @@
         '<div class="chips" style="margin-bottom:0">' +
           '<button type="button" class="chip" data-ask="مين أكتر عميل مديون؟">العملاء المديونين</button>' +
           '<button type="button" class="chip" data-ask="علينا كام للموردين؟">الموردين</button>' +
-          (role !== 'rep' ? '<button type="button" class="chip" data-ask="مجمل الربح كام؟">مجمل الربح</button>' : '') +
         '</div>' +
         (state.askReply ? '<div class="assistant-reply">' + esc(state.askReply) + '</div>' : '') +
       '</div>' +
@@ -635,7 +625,6 @@
         (supUnknown ? '<div class="item-sub" style="white-space:normal;padding:0 2px 6px;color:#b45309">جزئي · ' + supUnknown + ' مورد رصيده غير متاح</div>' : '') +
         ((s.custTotals && s.custTotals.net != null && supDue != null) ? '<div class="ledger-row"><span>الصافي العام (مديونية العملاء − مستحق الموردين)</span><b class="c-ok">' + money(Math.round((Number(s.custTotals.net) - Number(supDue)) * 100) / 100) + '</b></div>' +
           '<div class="item-sub" style="white-space:normal;padding:0 2px 6px">' + money(s.custTotals.net) + ' − ' + money(supDue) + ' = ' + money(Math.round((Number(s.custTotals.net) - Number(supDue)) * 100) / 100) + '</div>' : '') +
-        (role !== 'rep' ? '<div class="ledger-row"><span>مجمل الربح (من التكلفة المسجلة)</span><b class="c-ok">' + num(s.profit ? s.profit.gross : null) + '</b></div>' : '') +
         '<div class="ledger-row"><span>تنبيهات تحتاج مراجعة</span><b class="c-warn">' + num(alertCnt, 'count') + '</b></div>' +
         '<div class="ledger-row"><span>حالة النسخة</span><b>' + (s.has ? esc(s.meta.source || 'نشطة') : 'غير محمّلة') + '</b></div>' +
       '</div>';
@@ -906,7 +895,6 @@
           '<div class="item-main"><div class="item-title">' + esc(p.name) + (i.underCost ? ' <span class="tag tag-bad">تحت التكلفة</span>' : '') + '</div>' +
           '<div class="item-sub">كود ' + esc(p.code) + ' · ' + esc(p.unit) + ' · بيع ' + saleTxt + ' · شراء ' + buyTxt +
           (i.diff == null ? '' : (' · الفرق ' + money(i.diff))) + '</div>' +
-          ((i.onCost == null && i.onSale == null) ? '' : ('<div class="item-sub" style="color:#94a3b8">' + (i.onCost != null ? ('ربح على التكلفة ' + i.onCost + '%') : 'ربح على التكلفة غير متاح') + ' · ' + (i.onSale != null ? ('هامش على البيع ' + i.onSale + '%') : 'هامش على البيع غير متاح') + '</div>')) +
           (flags.length ? ('<div class="item-sub" style="white-space:normal;color:#b45309">' + flags.join(' · ') + '</div>') : '') + '</div>' +
           '<div class="item-val ' + (i.underCost ? 'c-bad' : (mode === 'sale' ? 'c-info' : 'c-warn')) + '">' + num(val) + '<small>' + (mode === 'buy' ? 'سعر الشراء' : 'سعر البيع') + '</small></div>' +
         '</div>';
@@ -917,12 +905,12 @@
     Array.prototype.forEach.call(el.querySelectorAll('[data-pm]'), function (b) { b.onclick = function () { state.priceMode = b.dataset.pm; renderPrices(snap()); }; });
     var csv = $('priceCsv');
     if (csv) csv.onclick = function () {
-      var head = ['الكود', 'الصنف', 'الوحدة', 'سعر البيع', 'سعر الشراء', 'الفرق', 'ربح على التكلفة %', 'هامش على البيع %', 'تحت التكلفة'];
+      var head = ['الكود', 'الصنف', 'الوحدة', 'سعر البيع', 'سعر الشراء', 'الفرق', 'تحت التكلفة'];
       var lines = [head.join(',')];
       rows.forEach(function (p) {
         var i = info(p);
         var cell = function (v) { var t = v == null ? '' : String(v); return '"' + t.replace(/"/g, '""') + '"'; };
-        lines.push([cell(p.code), cell(p.name), cell(p.unit), cell(i.sale), cell(i.buy), cell(i.diff), cell(i.onCost), cell(i.onSale), cell(i.underCost ? 'نعم' : '')].join(','));
+        lines.push([cell(p.code), cell(p.name), cell(p.unit), cell(i.sale), cell(i.buy), cell(i.diff), cell(i.underCost ? 'نعم' : '')].join(','));
       });
       var blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
       var a = document.createElement('a');
@@ -953,34 +941,19 @@
     }
     var list = '';
     if (mode === 'qty') list = a.topQty.map(function (o) { return row(o, num(o.qty) + ' <small>' + esc(o.unit) + '</small>', 'قيمة ' + money(o.value)); }).join('');
-    else if (mode === 'value') list = a.topValue.map(function (o) { return row(o, money(o.value), num(o.qty) + ' ' + esc(o.unit) + ' · ربح ' + money(o.profit)); }).join('');
-    else if (mode === 'profit') list = a.topProfit.map(function (o) { return row(o, money(o.profit), 'قيمة ' + money(o.value) + ' · تكلفة ' + money(o.cost)); }).join('');
-    else if (mode === 'loss') list = a.losers.map(function (o) { return row(o, '<span class="c-bad">' + money(o.profit) + '</span>', 'قيمة ' + money(o.value) + ' · تكلفة ' + money(o.cost)); }).join('');
+    else if (mode === 'value') list = a.topValue.map(function (o) { return row(o, money(o.value), num(o.qty) + ' ' + esc(o.unit)); }).join('');
     else if (mode === 'stale') list = a.stagnant.slice(0, 60).map(function (o) { return row(o, num(o.qty) + ' <small>' + esc(o.unit) + '</small>', (o.lastSale ? ('آخر بيع ' + esc(o.lastSale) + (o.days != null ? (' · ' + o.days + ' يوم') : '')) : 'مفيش بيع مسجّل')); }).join('');
     else if (mode === 'zero') list = a.zeroStock.slice(0, 60).map(function (o) { return row(o, '0 <small>' + esc(o.unit) + '</small>', o.soldQty > 0 ? ('كان بيتباع — إجمالي مبيعات ' + num(o.soldQty)) : 'مبيعش قبل كده'); }).join('');
 
-    /* مطابقة مفسّرة: فرق المبيعات (فواتير − سطور) + فرق التكلفة. ممنوع رقمين
-       متعارضين على نفس الشاشة من غير سبب مكتوب. */
-    var dS = (prof && prof.net != null) ? Math.round((prof.net - a.salesValue) * 100) / 100 : null;
-    var dC = (prof && prof.cost != null) ? Math.round((prof.cost - a.cost) * 100) / 100 : null;
-    var diff = (prof && prof.gross != null) ? Math.round((a.profit - prof.gross) * 100) / 100 : null;
     return '<div class="strip">' +
         '<div class="strip-item"><span>مبيعات السطور</span><b>' + money(a.salesValue) + '</b></div>' +
         '<div class="strip-item"><span>التكلفة</span><b>' + money(a.cost) + '</b></div>' +
-        '<div class="strip-item"><span>الربح</span><b class="' + (a.profit >= 0 ? 'c-ok' : 'c-bad') + '">' + money(a.profit) + '</b></div>' +
-        '<div class="strip-item"><span>الهامش</span><b>' + (a.margin == null ? 'غير متاح' : a.margin + '%') + '</b></div>' +
       '</div>' +
       '<div class="item-sub" style="white-space:normal">' + num(a.soldCount, 'count') + ' صنف اتباع من ' + num(a.items, 'count') + ' · ' + num(a.neverSold, 'count') + ' مبيعش خالص · ' + num(a.notInCatalog, 'count') + ' كود مش في الكتالوج · ' + num(a.lines, 'count') + ' سطر</div>' +
       '<div class="item-sub" style="white-space:normal;color:#64748b">أرصدة المخزون: ' +
         (a.balOk ? 'من جدول المخزون في البرنامج' : 'محسوبة من الافتتاحي + حركة السطور (جدول المخزون مش مقروء في النسخة دي)') +
         ' · ' + num(a.zeroStock.length, 'count') + ' صنف رصيده صفر · ' + num(a.negative.length, 'count') + ' صنف رصيده سالب' +
         (a.negative.length ? ' (بيانات ناقصة — مش كميات حقيقية)' : '') + '</div>' +
-      '<div class="item-sub" style="white-space:normal;color:' + (diff && Math.abs(diff) > 0.5 ? '#b45309' : '#475569') + '">' +
-        'مطابقة مع كارت الربح (نفس اللحظة): ربح الأصناف ' + money(a.profit) + ' · ربح الكارت ' + money(prof ? prof.gross : null) +
-        (diff == null ? ' · غير متاح' : (Math.abs(diff) <= 0.5 ? ' · مطابق' :
-          ' · الفرق ' + money(diff) + ' = فرق التكلفة ' + money(dC) + ' − فرق المبيعات ' + money(dS) +
-          ' (الفرق من مبيعات الفواتير مقابل مبيعات السطور، ومن سطور من غير تكلفة كتالوج: ' + num(a.noCostLines, 'count') + ')')) +
-      '</div>' +
       '<div class="chips">' + tabs.map(function (t) { return '<button type="button" class="chip' + (mode === t[0] ? ' active' : '') + '" data-ia="' + t[0] + '">' + t[1] + (t[0] === 'loss' ? ' (' + a.losers.length + ')' : (t[0] === 'stale' ? ' (' + a.stagnantCount + ')' : (t[0] === 'zero' ? ' (' + a.zeroStock.length + ')' : ''))) + '</button>'; }).join('') + '</div>' +
       (mode === 'stale' ? '<div class="search" style="display:flex;gap:8px;align-items:center"><label for="itemsStaleDays" style="font-size:12px">مدة الركود (يوم)</label><input type="number" id="itemsStaleDays" value="' + days + '" min="30" step="30" style="max-width:110px"></div>' : '') +
       (list ? '<div class="list">' + list + '</div>' : '<div class="empty">مفيش صفوف في القسم ده على النسخة الحالية.</div>');
@@ -1091,16 +1064,13 @@
     }
     var p = s.profit;
     var exP2 = (window.HSBI_EXPENSES && window.HSBI_EXPENSES.periodTotal) ? window.HSBI_EXPENSES.periodTotal() : null;
-    var afterExp2 = (p && p.net != null && exP2 && exP2.rows) ? p.net - exP2.total : null;
     el.innerHTML =
-      (p && p.incompleteCost ? '<div class="note note-warn">توجد أصناف بكمية <b class="num">' + esc(p.noCostQty) + '</b> بدون تكلفة شراء — الربح غير مكتمل.</div>' : '') +
       '<div class="ledger-box">' +
-        '<div class="ledger-row"><span>صافي المبيعات (قبل المصروفات)</span><b class="c-info">' + num(p ? p.net : s.salesTotal) + '</b></div>' +
+        '<div class="ledger-row"><span>المبيعات (بعد المرتجعات)</span><b class="c-info">' + num(p ? p.net : s.salesTotal) + '</b></div>' +
         '<div class="ledger-row"><span>تكلفة المبيعات (كتالوج الأصناف — بوحدة كل سطر)</span><b class="c-warn">' + num(p ? p.cost : null) + '</b></div>' +
         '<div class="item-sub" style="white-space:normal;color:#b45309"><b>تقديري</b> — التكلفة بأسعار كتالوج الأصناف موحّدة على وحدة السطر' +
         (p && p.cov ? (' · سطور بالكرتونة: ' + (p.cov.cartonLines || 0) + ' · بالقطعة/الكيلو: ' + (p.cov.pieceLines || 0) + ' · وحدة غير معروفة (مستبعدة): ' + (p.cov.unknownUnit || 0)) : '') + '</div>' +
         ((p && p.cov && p.cov.pct != null) ? '<div class="item-sub" style="white-space:normal;color:' + (p.tier === 'ok' ? '#475569' : '#b45309') + '">تغطية التكلفة ' + p.cov.pct + '% · ' + (p.cov.unavailable || 0) + ' سطر غير متاح' + (p.cov.suspicious ? (' · مشكوك فيها: ' + p.cov.suspicious) : '') + '</div>' : '') +
-        '<div class="ledger-row"><span>مجمل الربح' + (p && p.tier === 'low' ? ' (غير مكتمل)' : (p && p.tier === 'est' ? ' (تقديري)' : '')) + '</span><b class="c-ok">' + num(p ? p.gross : null) + '</b></div>' +
         '<div class="item-sub" style="white-space:normal">التكلفة بتكلفة كتالوج الأصناف الحالية — مش تكلفة وقت الفاتورة.</div>' +
         (function () {
           /* كل رقم هنا مقروء من تقرير القراءة نفسه — مفيش رقم مثبّت في الكود. */
@@ -1116,11 +1086,9 @@
           if (!parts.length) return '';
           return '<div class="item-sub" style="white-space:normal;color:#b45309">' + parts.join(' · ') + '</div>';
         })() +
-        (p && p.sanity ? '<div class="note warn"><b>التكلفة غير مكتملة — محتاج مراجعة.</b> التكلفة المحسوبة أكبر من المبيعات، فمش بنعرض رقم ربح.</div>' : '') +
         '<div class="ledger-row"><span>التحصيلات</span><b>' + num(s.receiptsTotal) + '</b></div>' +
         '<div class="ledger-row"><span>المرتجعات</span><b class="c-ret">' + num(s.returnsTotal) + '</b></div>' +
-        '<div class="ledger-row"><span>المصروفات (على الفترة)</span><b>' + num(exP2 && exP2.rows ? exP2.total : null) + '</b></div>' +
-        '<div class="ledger-row"><span>صافي المبيعات (بعد المصروفات)</span><b class="c-ok">' + num(afterExp2) + '</b></div>' +
+        '<div class="ledger-row"><span>المصروفات (على الفترة — معلومة، مش بتتخصم)</span><b>' + num(exP2 && exP2.rows ? exP2.total : null) + '</b></div>' +
       '</div>';
   }
 

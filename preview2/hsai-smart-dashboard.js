@@ -84,7 +84,7 @@
       { label: 'العملاء المتوقفون', display: c(st.ctx.hasData ? a.customers.stoppedCount : null), tone: 'purple', foot: 'أكثر من 45 يومًا', source: 'تواريخ فواتير العملاء', period: 'حتى ' + (a.sales.refDate || '—'), formula: 'عملاء غير نقديين بدون فاتورة منذ > 45 يومًا', count: c(a.customers.total) },
       { label: 'أصناف ناقصة / سالبة', display: a.inventory.available ? c(a.inventory.missing.length + a.inventory.negative.length) : 'غير متاح في هذه النسخة', tone: 'teal', foot: a.inventory.available ? ('سالب: ' + a.inventory.negative.length) : 'غير متاح', source: 'حركة المخزون (HSBI_WAREHOUSE)', period: a.inventory.ref || periodLabel, formula: 'الأصناف عند الصفر/الحد الأدنى + الرصيد السالب', count: c(a.inventory.totalItems), note: a.inventory.valueNote }
     ];
-    if (!P || P.can('profits', role)) {
+    if (false) { /* المستخدم طلب مفيش ربح خالص — الكارت متشال */
       kpis.push({
         label: 'مجمل الربح',
         /* نفس نداء الشاشة بالحرف (HSBI_NET_PROFIT.calc) — مش من كاش المحرك،

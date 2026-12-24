@@ -50,7 +50,6 @@
         ['نسبة التحصيل', a.sales.collectionRatio != null ? (a.sales.collectionRatio + '%') : 'غير متاح'],
         ['إجمالي مديونيات العملاء', a.customers.totalClosing == null ? 'غير متاح' : m(a.customers.totalClosing)],
         ['مستحق للموردين (علينا)', m(a.suppliers.totalDue)],
-        ['مجمل الربح', a.profit && a.profit.allowed && a.profit.grossProfit != null ? (m(a.profit.grossProfit) + (a.profit.incompleteCost ? ' (غير مكتمل)' : '')) : 'غير متاح'],
         ['الأصناف الناقصة', c(a.inventory.available ? a.inventory.missing.length : null)],
         ['الأصناف ذات الرصيد السالب', c(a.inventory.available ? a.inventory.negative.length : null)],
         ['الأصناف الراكدة', c(a.inventory.available ? a.inventory.stale.length : null)],

@@ -2213,10 +2213,9 @@
             ['الأصناف', rep.items],
             ['أرصدة افتتاحية', rep.openings],
             ['الموردين', rep.suppliers],
-            ['صافي المبيعات', np ? money(np.net) : NA],
+            ['المبيعات (بعد المرتجعات)', np ? money(np.sales) : NA],
             ['مديونيات العملاء', tot ? money(tot.closing) : NA],
-            ['مستحقات الموردين', money(Math.round(sup * 100) / 100)],
-            ['مجمل الربح', np && np.gross != null ? money(Math.round(np.gross)) : NA]
+            ['مستحقات الموردين', money(Math.round(sup * 100) / 100)]
           ].concat(tableCounts.map(function (t) { return ['صفوف: ' + t[0], t[1]]; }));
           card.innerHTML = '<div class="sec-head"><h2>نتيجة قراءة الملف</h2></div><div class="ledger-box">' +
             rows.map(function (r) { return '<div class="ledger-row"><span>' + esc(r[0]) + '</span><b>' + (r[1] === null || r[1] === undefined || r[1] === '' ? NA : esc(r[1])) + '</b></div>'; }).join('') +
@@ -3330,7 +3329,7 @@
       return { text: 'أصناف رصيدها صفر: ' + a.zeroStock.length + ' · أصناف رصيدها سالب: ' + a.negative.length + '\n' + top(a.zeroStock, function (o) { return (o.soldQty ? ('كان بيتباع ' + num2(o.soldQty)) : 'مبيعش قبل كده'); }, ''), source: 'أرصدة المخزون' };
     }
     if (/(أكتر|اكتر|أكثر|اكثر).*(ربح|هامش)|(ربح).*(صنف)/.test(t)) {
-      return { text: 'أعلى 10 أصناف ربحًا:\n' + top(a.topProfit, function (o) { return money2(o.profit); }, ''), source: 'ربح الأصناف من سطور الفواتير' };
+      return { text: 'الربح مش بيتحسب في المنصة. الأرقام المتاحة: المبيعات وتكلفة البضاعة والمصروفات، كل واحد لوحده.', source: 'المنصة' };
     }
     if (/(أكتر|اكتر|أكثر|اكثر).*(صنف|بضاعة|منتج)/.test(t) || /(صنف).*(مبيع)/.test(t)) {
       return { text: 'أكثر 10 أصناف مبيعًا (كمية):\n' + top(a.topQty, function (o) { return num2(o.qty) + ' ' + (o.unit || ''); }, '') + '\n\nبالقيمة:\n' + top(a.topValue.slice(0, 5), function (o) { return money2(o.value); }, ''), source: 'سطور فواتير البيع' };
@@ -3572,7 +3571,7 @@
     if (key === 'audit') return showAudit();
     if (key === 'diag') return showDiag();
     if (key === 'schema') return showSchema();
-    if (key === 'profit') return renderProfitScreen();
+    if (key === 'profit') return renderStockFile();
     if (key === 'check') return showCheck();
     if (key === 'anomaly') return showAnomaly();
     if (key === 'selfcheck') { current = 'selfcheck'; return runSelfCheck(); }
@@ -3764,7 +3763,6 @@
 
   var EXTRA_VIEWS = [
     { key: 'inventory', label: 'المخزون والأصناف' },
-    { key: 'profit', label: 'صافي الربح' },
     { key: 'match', label: 'مطابقة الملفات' },
     { key: 'reps', label: 'المندوبين' },
     { key: 'late', label: 'المتأخرين' },
@@ -3954,34 +3952,22 @@
       incomplete: (noCostLines + unitDiff) > 0
     };
   }
+  /* شاشة الأرقام: مبيعات · تكلفة البضاعة · المصروفات — كل رقم لوحده، مفيش حساب ربح. */
   function renderProfitScreen() {
     var v = ensureView('view-profit-x');
     var p = profitNumbers();
     var d = D() || {};
     var hasData = !!(d && (d.invoices || []).length);
-    var tagIncomplete = p.incomplete
-      ? '<div class="hint" style="white-space:normal;margin:6px 0;color:#f0b429">التكلفة غير مكتملة: ' + p.unitDiff.toLocaleString('en-US') + ' سطر وحدته مختلفة عن وحدة بطاقة الصنف' +
-        (p.noCostLines ? (' · ' + p.noCostLines.toLocaleString('en-US') + ' سطر من غير تكلفة') : '') +
-        ' — إجمالي اللي مش داخل في التكلفة ' + money(p.unitDiffValue + p.noCostValue) + '. الربح تحت ناقص بقيمتهم.</div>'
-      : '';
-    v.innerHTML = toolbar(p.incomplete ? 'صافي الربح (تقديري)' : 'صافي الربح', 'المبيعات − تكلفة البضاعة − المصروفات') +
+    v.innerHTML = toolbar('الأرقام', 'المبيعات · تكلفة البضاعة · المصروفات') +
       (hasData ? '' : '<div class="empty">ارفع نسخة البيانات الأول.</div>') +
       kpiRow([
         { label: 'المبيعات', value: money(p.sales), cls: 'kpi-v-big', sub: p.salesCount.toLocaleString('en-US') + ' فاتورة بيع (رأس الفاتورة)' },
         { label: 'تكلفة البضاعة', value: money(p.cost), sub: p.costLines.toLocaleString('en-US') + ' سطر × تكلفة الصنف' },
-        { label: 'المصروفات', value: money(p.expenses), cls: 'c-warn', sub: p.expensesCount.toLocaleString('en-US') + ' سند' },
-        { label: p.incomplete ? 'صافي الربح (تقديري)' : 'صافي الربح', value: money(p.net), cls: 'kpi-v-big ' + (p.incomplete ? 'c-warn' : (p.net >= 0 ? 'c-ok' : 'c-bad')), sub: 'مجمل ' + money(p.gross) + (p.incomplete ? ' · التكلفة غير مكتملة — الرقم تقديري' : '') }
+        { label: 'المصروفات', value: money(p.expenses), sub: p.expensesCount.toLocaleString('en-US') + ' سند' }
       ]) +
-      tagIncomplete +
-      '<div class="hsx-card" style="padding:10px;margin:8px 0">' +
-        '<div style="display:flex;flex-wrap:wrap;gap:8px">' +
-          '<span class="tag tag-info">مجمل الربح: ' + money(p.gross) + '</span>' +
-          '<span class="tag tag-mute">صافي الربح = ' + money(p.gross) + ' − ' + money(p.expenses) + ' = ' + money(p.net) + '</span>' +
-        '</div>' +
-        '<div class="hint" style="white-space:normal;margin-top:6px">المبيعات من رأس الفاتورة (زي الأرصدة)، والتكلفة من سطور الفواتير × تكلفة بطاقة الصنف، والمصروفات من سندات المصروفات في النسخة.</div>' +
-      '</div>';
+      '<div class="hint" style="white-space:normal;margin-top:6px">كل رقم هنا مستقل: مفيش حساب ربح بينهم.</div>';
     current = 'profit';
-    activate('view-profit-x', 'صافي الربح', 'المبيعات − تكلفة البضاعة − المصروفات');
+    activate('view-profit-x', 'الأرقام', 'المبيعات · تكلفة البضاعة · المصروفات');
     reapply();
   }
   function renderStockFile() {
@@ -5369,7 +5355,7 @@
           '<span class="tag tag-mute">وحدة مختلفة: ' + pf.unitDiff.toLocaleString('en-US') + ' سطر</span>' +
           '<span class="tag tag-mute">من غير صنف/تكلفة: ' + pf.noCostLines.toLocaleString('en-US') + ' سطر</span>' +
         '</div>' +
-        '<div class="hint" style="white-space:normal;margin-top:6px">السطور دي مش داخلة في تكلفة الربح — الربح يطلع أعلى من الحقيقة بقيمتهم. التحويل محتاج عدد الوحدات في الكرتونة من الباك الأصلي.</div>' +
+        '<div class="hint" style="white-space:normal;margin-top:6px">السطور دي مش داخلة في تكلفة البضاعة — التكلفة تطلع أقل من الحقيقة بقيمتهم. التحويل محتاج عدد الوحدات في الكرتونة من الباك الأصلي.</div>' +
       '</div>') : '';
     v.innerHTML = toolbar('فحص النسخة', 'أي مسار اشتغل · عدد صفوف كل جدول · تحذير لأي جدول فاضي') +
       '<div class="chips" style="margin-bottom:8px"><button type="button" class="chip" id="goAudit">تدقيق الاكتمال</button></div>' +
@@ -7277,7 +7263,8 @@
       root.HSBI_NET_PROFIT.calc = function () {
         var p = profitNumbers();
         return {
-          net: p.net, gross: p.gross, cost: p.cost, sales: p.sales, expenses: p.expenses,
+          /* المستخدم طلب مفيش ربح خالص: net/gross فاضيين، والمبيعات والتكلفة والمصروفات بتفضل أرقام مستقلة. */
+          net: null, gross: null, cost: p.cost, sales: p.sales, expenses: p.expenses,
           noCost: p.noCostLines + p.unitDiff, noCostValue: Math.round((p.noCostValue + p.unitDiffValue) * 100) / 100,
           noCostQty: p.noCostLines + p.unitDiff, incompleteCost: p.incomplete,
           tier: p.incomplete ? 'est' : 'ok', source: 'hsx-profit'

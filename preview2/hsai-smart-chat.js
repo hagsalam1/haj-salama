@@ -252,18 +252,13 @@
     /* 13. Profits & Margins */
     else if (/(ربح|أرباح|ارباح|مكسب|هامش|تكلف)/.test(q)) {
       if (P && !P.can('profits', role)) {
-        answer = 'بيانات الأرباح والتكاليف متاحة للمالك والمدير فقط.';
-      } else if (!a.profit || a.profit.grossProfit == null) {
-        answer = 'بيانات التكلفة غير مكتملة في النسخة، لذلك لا يمكن احتساب مجمل الربح بشكل موثوق.';
+        answer = 'بيانات التكاليف متاحة للمالك والمدير فقط.';
       } else {
         var pr0 = null;
         try { pr0 = (root.HSBI_NET_PROFIT && root.HSBI_NET_PROFIT.calc) ? root.HSBI_NET_PROFIT.calc() : null; } catch (e) { pr0 = null; }
-        var pct0 = pr0 && pr0.cov ? pr0.cov.pct : null;
-        answer = 'تحليل الربح (بتكلفة كتالوج الأصناف الحالية):\n• صافي المبيعات: ' + m(pr0 ? pr0.net : a.profit.netSales) +
-          '\n• تكلفة البضاعة المباعة: ' + m(pr0 ? pr0.cost : a.profit.costOfGoods) +
-          '\n• مجمل الربح: ' + m(pr0 ? pr0.gross : a.profit.grossProfit) +
-          (pr0 && pr0.tier === 'low' ? '\nتنبيه: الربح غير مكتمل — الرقم مبالغ فيه لأن تكلفة سطور مش محسوبة.' : '') +
-          (pct0 != null ? ('\nتغطية التكلفة: ' + pct0 + '% · ' + ((pr0.cov.unavailable) || 0) + ' سطر غير متاح.') : '');
+        answer = 'مفيش حساب ربح في المنصة — الأرقام كل واحد لوحده:\n• المبيعات: ' + m(pr0 ? pr0.sales : (a.sales && a.sales.salesTotal)) +
+          '\n• تكلفة البضاعة: ' + m(pr0 ? pr0.cost : (a.profit ? a.profit.costOfGoods : null)) +
+          '\n• المصروفات: ' + m(pr0 ? pr0.expenses : null);
       }
     }
     /* 14. Month comparison */
