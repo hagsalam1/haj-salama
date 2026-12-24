@@ -106,6 +106,7 @@
       v.classList.toggle('active', on);
       v.style.display = on ? 'block' : '';
     });
+    try { root.__hsxActiveView = id; } catch (e) {}
     var t = $('pageTitle') || document.querySelector('.topbar h1');
     var s = $('pageSub') || document.querySelector('.topbar p');
     if (t && arguments[1]) t.textContent = arguments[1];
@@ -3591,6 +3592,15 @@
           watchMoreGrid();
           /* علامة الشاشة المفتوحة على أزرارنا (app.js بيحط active على أزراره القديمة) */
           try { syncFocusActive(); } catch (e) {}
+          /* شاشاتنا بنعملها بالكود وملهاش data-view، فـ app.js لما يعيد الرسم بيشيل
+             عنها active فبتختفي. بنرجّعها طول ما مفيش شاشة تانية مفتوحة. */
+          try {
+            var av = root.__hsxActiveView ? document.getElementById(root.__hsxActiveView) : null;
+            if (av && !av.classList.contains('active')) {
+              var other = Array.prototype.some.call(document.querySelectorAll('.view.active'), function (x) { return x !== av; });
+              if (!other) { av.classList.add('active'); av.style.display = 'block'; }
+            }
+          } catch (e) {}
           /* لو التطبيق فتح على شاشة مش من الستة (زي الرفع) وبقى فيه بيانات → العملاء */
           try {
             var dd = D();
