@@ -569,6 +569,18 @@
     });
   }
 
+  /* أولوية البيانات: أي سؤال عن عميل/مورد/صنف/فترة بيتحوّل لاستعلام حقيقي على الباك
+     (sql.js) وبيرجع بالرقم والمصدر. لو المحرك مش لاقي السؤال، بنكمل بالراوتر القديم. */
+  function tryData(q) {
+    try {
+      if (!root.HSX || typeof root.HSX._ask !== 'function') return Promise.resolve(null);
+      return root.HSX._ask(q).then(function (r) {
+        if (!r || !r.ok) return null;
+        return { ok: true, kind: 'data', text: r.answer, rows: r.rows || [], sources: r.sources || [], sql: r.sql || '' };
+      }).catch(function () { return null; });
+    } catch (e) { return Promise.resolve(null); }
+  }
+
   function ask(q) {
     /* 1. حماية أمنية محلية فورية قبل أي نداء */
     if (P() && typeof P().isWriteRequest === 'function' && P().isWriteRequest(q)) {
@@ -580,15 +592,17 @@
         if (aiRes && (aiRes.ok || aiRes.kind === 'blocked' || aiRes.kind === 'denied' || aiRes.kind === 'toolFail' || aiRes.kind === 'exportAsync')) {
           return aiRes;
         }
-        var local = run(q);
-        if (aiRes && aiRes.message) local.warning = aiRes.message;
-        return local;
+        return tryData(q).then(function (d) {
+          if (d) return d;
+          var local = run(q);
+          if (aiRes && aiRes.message) local.warning = aiRes.message;
+          return local;
+        });
       });
     }
-    /* 3. بدون خادم: اعمل فورًا بالراوتر المحلي بدون أخطاء */
-    var local = run(q);
+    /* 3. بدون خادم: بيانات حقيقية الأول، وبعدها الراوتر المحلي */
     CTX.turns.push({ role: 'user', text: q, at: new Date().toISOString() });
-    return Promise.resolve(local);
+    return tryData(q).then(function (d) { return d || run(q); });
   }
 
   root.HSAI_ROUTE = route;
