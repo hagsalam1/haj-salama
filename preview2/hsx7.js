@@ -719,12 +719,12 @@
       '<span><b>النوع:</b> ' + esc(isBuy ? 'فاتورة شراء' : (v.kind === 'saleback' ? 'مرتجع بيع' : 'فاتورة بيع')) + '</span>' +
       '<span><b>عدد السطور:</b> ' + lines.length + '</span>' +
       (repByNotes(v) ? '<span><b>المندوب:</b> ' + esc(repByNotes(v)) + '</span>' : '') + '</div>' +
-      (noteOfInvoice(v) ? '<div class="note"><b>ملاحظة:</b> ' + esc(noteOfInvoice(v)) + '</div>' : '') +
       (rows ? '<table><thead><tr><th>#</th><th>الصنف</th><th>الكمية</th><th>الوحدة</th><th>عدد</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>' + rows + '</tbody></table>'
         : '<div>سطور الأصناف غير متاحة في هذه النسخة لهذه الفاتورة.</div>') +
-      '<div class="tot"><div><span>إجمالي الفاتورة</span><b>' + money(total) + '</b></div>' +
-      '<div><span>المدفوع</span><b>' + money(paid) + '</b></div>' +
-      '<div class="big"><span>المتبقي</span><b>' + money(total != null && paid != null ? total - paid : null) + '</b></div></div>' +
+      (noteOfInvoice(v) ? '<div class="note"><b>ملاحظات:</b> ' + esc(noteOfInvoice(v)) + '</div>' : '') +
+      '<div class="tot"><div><span>فاتورة</span><b>' + money(total) + '</b></div>' +
+      '<div><span>سداد</span><b>' + money(paid) + '</b></div>' +
+      '<div class="big"><span>' + (isBuy ? 'الباقي للمورد' : 'باقي') + '</span><b>' + money(total != null && paid != null ? total - paid : null) + '</b></div></div>' +
       /* المبلغ كتابة: سطر واحد بس، وبيختفي خالص لو الإجمالي صفر أو مش رقم. */
       (total != null && total > 0 && root.HSX_TFQ ? root.HSX_TFQ.line(total) : '') +
       (String(v.notes || '').trim() ? '<div class="f"><b>ملاحظة:</b> ' + esc(v.notes) + '</div>' : '') +
@@ -5094,6 +5094,7 @@
      نفس الشكل في الشاشة والطباعة: لوجو + اسم الشركة + تليفون، عنوان، ثلاثة أرقام
      كبيرة، جدول مريح، والباقي مكتوب بالحروف. صفر مصطلحات محاسبية. */
   var BIGDOC_CSS = '.bd{font-family:Cairo,"Segoe UI",Tahoma,Arial,sans-serif;color:#111;background:#fff;direction:rtl}' +
+    '.bd-note{margin:10px 0 12px;padding:8px 12px;background:#fff8e1;border:1px solid #f0d58c;border-radius:8px;font-size:13px;color:#7c2d12}' +
     '.bd *{box-sizing:border-box}' +
     '.bd-head{display:flex;justify-content:space-between;align-items:center;gap:14px;border-bottom:3px solid #16324f;padding-bottom:10px;margin-bottom:14px}' +
     '.bd-brand{display:flex;align-items:center;gap:10px}' +
@@ -5193,20 +5194,21 @@
         '<span><b>التاريخ:</b> ' + esc(isoToDmy(normDate(v.date)) || '—') + '</span>' +
         '<span><b>عدد الأصناف:</b> ' + lines.length + '</span>' +
       '</div>' +
-      /* الترتيب المتفق عليه: الإجمالي ← رصيد سابق ← سداد ← الباقي (رصيد سابق + الإجمالي − السداد). */
-      '<div class="bd-big3 bd-big4">' +
-        '<div><span>' + (isBuy ? 'إجمالي المشتريات' : 'إجمالي الفاتورة') + '</span><b>' + money(total) + '</b></div>' +
-        '<div><span>رصيد سابق' + (im.prior < 0 ? ' (له)' : '') + '</span><b>' + money(im.prior < 0 ? -im.prior : im.prior) + '</b></div>' +
-        '<div><span>الإجمالي</span><b>' + money(im.sum) + '</b></div>' +
-        '<div class="pay"><span>سداد</span><b>' + money(paid) + '</b></div>' +
-        '<div class="due"><span>' + (isBuy ? 'علينا' : 'باقي عليه') + '</span><b>' + money(dueAll < 0 ? 0 : dueAll) + '</b></div>' +
-      '</div>' +
-      (overAll > 0 ? ('<div class="hint" style="margin:-6px 0 12px;font-size:13px;color:#15803d">دفع زيادة ' + money(overAll) + '</div>') : '') +
+      /* الترتيب المتفق عليه: الأصناف ← الملاحظات ← الأرقام الخمسة (فاتورة · قديم · إجمالي · سداد · باقي). */
       '<table class="bd-tbl"><thead><tr><th>#</th><th>الصنف</th><th>الوحدة</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>' +
         (body || '<tr><td colspan="6" class="bd-empty">سطور الأصناف غير متاحة في هذه النسخة.</td></tr>') +
       '</tbody></table>' +
       (disc ? ('<div class="bd-meta" style="margin-top:10px"><span><b>الخصم:</b> ' + money(disc) + '</span></div>') : '') +
-      '<div class="bd-rest"><div class="lbl">' + (isBuy ? 'علينا' : 'باقي عليه') + '</div><div class="val">' + money(dueAll < 0 ? 0 : dueAll) + ' جنيه</div>' +
+      (noteOfInvoice(v) ? ('<div class="bd-note"><b>ملاحظات:</b> ' + esc(noteOfInvoice(v)) + '</div>') : '') +
+      '<div class="bd-big3 bd-big4">' +
+        '<div><span>فاتورة</span><b>' + money(total) + '</b></div>' +
+        '<div><span>قديم</span><b>' + money(im.prior < 0 ? -im.prior : im.prior) + '</b></div>' +
+        '<div><span>إجمالي</span><b>' + money(im.sum) + '</b></div>' +
+        '<div class="pay"><span>سداد</span><b>' + money(paid) + '</b></div>' +
+        '<div class="due"><span>' + (isBuy ? 'الباقي للمورد' : 'باقي') + '</span><b>' + money(dueAll < 0 ? 0 : dueAll) + '</b></div>' +
+      '</div>' +
+      (overAll > 0 ? ('<div class="hint" style="margin:-6px 0 12px;font-size:13px;color:#15803d">دفع زيادة ' + money(overAll) + '</div>') : '') +
+      '<div class="bd-rest"><div class="lbl">' + (isBuy ? 'الباقي للمورد' : 'باقي') + '</div><div class="val">' + money(dueAll < 0 ? 0 : dueAll) + ' جنيه</div>' +
         (dueAll < 0 ? ('<div class="wr">دفع زيادة ' + money(-dueAll) + '</div>') : (wordsLine(dueAll) ? '<div class="wr">' + wordsLine(dueAll) + '</div>' : '')) + '</div>' +
       '<div class="bd-foot"><span>' + esc(companyName()) + '</span><span>طُبعت من منصة الحاج سلامة · ' + esc(new Date().toLocaleDateString('ar-EG')) + '</span></div>' +
       '</div>';
