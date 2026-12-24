@@ -2921,10 +2921,40 @@
     if (sb3) sb3.onclick = shareWhatsApp;
   }
 
+  /* حقول الإدخال من غير اسم للقارئ الصوتي (pa11y) — بنسمّيها مرة واحدة عند التشغيل. */
+  function ensureInputLabels() {
+    var known = {
+      hsaiChatInput: 'اسأل المدير الذكي',
+      hsaiQ: 'سؤال للمدير الذكي',
+      hsxCustQ: 'بحث في العملاء',
+      hsxTestEmail: 'بريد الدخول',
+      hsxTestPass: 'كلمة السر'
+    };
+    function label(root0) {
+      if (!root0 || !root0.querySelectorAll) return;
+      Array.prototype.forEach.call(root0.querySelectorAll('input, textarea'), function (el) {
+        if (!el) return;
+        /* حقل بريد لازم autocomplete عشان الاسم للقارئ الصوتي */
+        if (el.type === 'email' && !el.getAttribute('autocomplete')) el.setAttribute('autocomplete', 'email');
+        if (el.getAttribute('aria-label') || el.getAttribute('aria-labelledby') || el.getAttribute('title')) return;
+        var id = el.id || '';
+        var ph = String(el.getAttribute('placeholder') || '').trim();
+        var nm = known[id] || (el.type === 'password' ? 'كلمة السر' : (ph || (el.type === 'search' ? 'بحث' : 'حقل إدخال')));
+        el.setAttribute('aria-label', nm);
+      });
+    }
+    label(document);
+    /* الحقول اللي بتظهر بعدين (الدرج/النوافذ/شاشة الدخول) */
+    try {
+      var mo = new MutationObserver(function () { label(document); });
+      mo.observe(document.body, { childList: true, subtree: true });
+    } catch (e) {}
+  }
+
   function init() {
     if (root.HSX_TFQ) root.HSX_TFQ.load();
     /* كل خطوة معزولة: لو واحدة فشلت (ودي كانت بتوقف التنقل كله) الباقي بيكمل. */
-    [themeInit, periodLoad, installThemeBtn, installActions, ensurePapa, installEnvBadge, pullShared, installErrorLog, ensureBack, watchMore, headerUploadButton, installDrill].forEach(function (fn) {
+    [ensureInputLabels, themeInit, periodLoad, installThemeBtn, installActions, ensurePapa, installEnvBadge, pullShared, installErrorLog, ensureBack, watchMore, headerUploadButton, installDrill].forEach(function (fn) {
       try { fn(); } catch (e) { try { logStep('init: ' + ((fn && fn.name) || 'step') + ' فشل — ' + (e && e.message || e), false); } catch (x) {} }
     });
     window.addEventListener('scroll', function () { if (current) saveScroll(); }, { passive: true });
