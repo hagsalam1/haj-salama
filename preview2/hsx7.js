@@ -2286,6 +2286,26 @@
       };
       if (nm) nm.textContent = 'الملف المختار: ' + f.name;
     }
+    /* خانات رفع الملفات (مبيعات · مديونات · مخزون · دفعات · مشتريات · باك):
+       قبل كده الخانة كانت بتعرض «محتاج ترفعه» للأبد لأن مفيش onchange كان متوصل
+       على الـinput جوه شاشة الرفع. دلوقتي أي ملف بيتقرا لوحده وبيتسجل في خانته. */
+    Array.prototype.forEach.call(document.querySelectorAll('#view-upload-x input[data-src], #view-match-x input[data-src]'), function (sinp) {
+      sinp.onchange = function () {
+        var sf = sinp.files && sinp.files[0];
+        if (!sf) return;
+        var sid = sinp.dataset.src || '';
+        if (sid === 'bak' || /\.bak$/i.test(sf.name || '')) { showPick(sf); try { readBak(sf); } catch (e) { } return; }
+        say('بيقرأ «' + sf.name + '»…');
+        srcIngest(sid, sf).then(function (res) {
+          say('اتقرأ «' + sf.name + '» — ' + res.rows + ' صف' + (res.lines ? (' · ' + res.lines + ' سطر أصناف') : '') + ' · الأرقام اتحدثت.');
+          toast('اتقرأ: ' + sf.name + ' — ' + res.rows + ' صف');
+          try { if (typeof renderUpload === 'function') renderUpload(); } catch (e) { }
+          try { root.dispatchEvent(new Event('hsbi-local-data')); root.dispatchEvent(new Event('hsbi-refresh')); } catch (e) { }
+          try { computeOnce(true); } catch (e) { }
+          try { if (typeof rerenderCurrent === 'function') rerenderCurrent(); } catch (e) { }
+        }).catch(function (e) { say('مش قادر يقرا الملف: ' + String(e && e.message || e), 'warn'); toast('مش قادر يقرا الملف', 'error'); });
+      };
+    });
     renderArchiveBox();
     var archBtn = $('hsxArchSave');
     if (archBtn) archBtn.onclick = archivePick;
@@ -2296,8 +2316,8 @@
       if (!signedIn()) { say('النسخة هتتحمل على الجهاز محليًا — مش هتتنشر للمناديب لحد ما تسجل دخول من «المزيد».', 'warn'); }
       logStep('اختار ملف: ' + name + ' (' + Math.round((f.size || 0) / 1024) + ' كيلوبايت)');
       showPick(f);
-      /* ملف .bak: زرار «قراءة الملف» هو اللي بيبدأ (عشان مايحصلش قراءتين). JSON: بيتقرا على طول. */
-      if (/\.bak$/i.test(name)) return;
+      /* ملف .bak: بيبدأ القراءة لوحده أول ما تختار الملف — الزرار تحت للطوارئ بس. */
+      if (/\.bak$/i.test(name)) { try { readBak(f); } catch (e) { } return; }
       if (!/\.json$/i.test(name)) {
         say('الملف «' + name + '» مش نسخة. الملفات المقبولة: نسخة JSON من زر «نزّل نسخة» تحت، أو نسخة قاعدة البيانات .bak.', 'warn');
         return;
@@ -6452,7 +6472,7 @@
         ? ('✅ النسخة النشطة: «' + esc(e.file || '') + '» · ' + (e.rows || 0) + ' فاتورة · يوم البيانات ' + esc((dd0.meta && dd0.meta.day) || '—'))
         : (e.at ? ('✅ مرفوع · ' + esc(String(e.at).slice(0, 16).replace('T', ' ')) + ' · ' + (e.rows || 0) + ' صف · ' + esc(e.file || '')) : '⬜ محتاج ترفعه');
       return '<div class="hsx-card" style="margin-bottom:8px"><div class="hsx-card-h"><span>' + esc(sl.name) + ' <span class="tag ' + stt.cls + '">' + esc(stt.txt) + '</span></span>' +
-        (opts.upload ? '<label class="chip" style="cursor:pointer">ارفع<input type="file" data-src="' + sl.id + '" accept=".xlsx,.xls,.csv" style="display:none"></label>' : '') +
+        (opts.upload ? '<label class="chip" style="cursor:pointer">ارفع<input type="file" data-src="' + sl.id + '" accept="' + (sl.id === 'bak' ? '.bak,.json,.xlsx,.xls,.csv' : '.xlsx,.xls,.csv') + '" style="display:none"></label>' : '') +
         '</div>' +
         '<div class="item-sub" style="white-space:normal">' + esc(sl.hint) + '</div>' +
         '<div class="item-sub">' + line + '</div>' +
@@ -7155,7 +7175,7 @@
       var e = st[sl.id] || {};
       var s = srcStatus(st, sl.id);
       return '<div class="hsx-card" style="margin-bottom:8px"><div class="hsx-card-h"><span>' + esc(sl.name) + ' <span class="tag ' + s.cls + '">' + esc(s.txt) + '</span></span>' +
-        '<label class="chip" style="cursor:pointer">ارفع<input type="file" data-src="' + sl.id + '" accept=".xlsx,.xls,.csv" style="display:none"></label></div>' +
+        '<label class="chip" style="cursor:pointer">ارفع<input type="file" data-src="' + sl.id + '" accept="' + (sl.id === 'bak' ? '.bak,.json,.xlsx,.xls,.csv' : '.xlsx,.xls,.csv') + '" style="display:none"></label></div>' +
         '<div class="item-sub" style="white-space:normal">' + esc(sl.hint) + '</div>' +
         '<div class="item-sub">' + (e.live ? ('✅ النسخة النشطة: «' + esc(e.file || '') + '» · ' + (e.rows || 0) + ' فاتورة · يوم البيانات ' + esc((D() && D().meta && D().meta.day) || '—'))
           : (e.at ? ('✅ مرفوع · ' + esc(String(e.at).slice(0, 16).replace('T', ' ')) + ' · ' + (e.rows || 0) + ' صف · ' + esc(e.file || '')) : '⬜ محتاج ترفعه')) + '</div>' +
