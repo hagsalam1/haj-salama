@@ -8032,6 +8032,10 @@
      مين المستبعد، فبنبني القائمة مرة واحدة من الملفات ونحفظها على الجهاز، وبعد كده
      الباك لوحده بيطبقها. أي ملف جديد يترفع بيبني القائمة من جديد. */
   var EXCL_KEY = 'hsx-excluded-v1';
+  /* مستندات الشراء المستبعدة — اتحددت مرة واحدة من ملفات 24/12 (8 بقاعدة «مجموع السطور ≠ الرأس» + 7 سليمة). */
+  var EXCL_PURCH = ['278', '367', '420', '773', '861', '906', '1062', '1106', '401', '442', '817', '1151', '1264', '1377', '1900'];
+  /* الـ18 سداد نقدي المستبعدة — بأرقام المستند (invoice_id) من DuckDB، مجموعهم 13,640.00. */
+  var EXCL_PAY_IDS = [1938, 1980, 2179, 2315, 2763, 3195, 3687, 3668, 5125, 5686, 6971, 7272, 7701, 8056, 8074, 9183, 9325, 11490];
   function exclLoad() { try { return JSON.parse(localStorage.getItem(EXCL_KEY) || 'null'); } catch (e) { return null; } }
   function exclSave(x) { try { localStorage.setItem(EXCL_KEY, JSON.stringify(x)); } catch (e) {} }
   function exclBuild(d) {
@@ -8104,8 +8108,8 @@
         if (s.is_opening_row || st === 'رصيد سابق') return;
         if (/سداد/.test(st)) {
           if (cr > 0) {
-            var pk = dd2(s.date) + '|' + mm2(cr);
-            if (xPay[pk] > 0) { xPay[pk]--; out.excluded++; return; }
+            /* الاستبعاد برقم المستند (invoice_id) — المفتاح الفريد، مش التاريخ والمبلغ. */
+            if (EXCL_PAY_IDS.indexOf(Number(s.id)) >= 0) { out.excluded++; return; }
           }
           cash += cr; if (cr > 0) cashN++; return;
         }
@@ -8127,16 +8131,40 @@
       out.link = { deletedN: deletedN, deletedVal: r2(deletedVal) };
     }
     if (B) {
-      /* المشتريات = رؤوس «فاتورة شراء» (الإجمالي − الخصم) بدون المرتجعات والسداد والرصيد السابق. */
-      var p = 0, pn = 0;
+      /* المشتريات = مجموع سطور فواتير الشراء اللي رأسها موجود في جدول الشراء،
+         ناقص المستندات المستبعدة (الممسوحة في حساباتي). */
+      var headSet = {}, pn = 0;
       B.forEach(function (b) {
         if (!b) return;
         var st = String(b.statement == null ? '' : b.statement).replace(/\s+/g, ' ').trim();
-        if (/مرتجع/.test(st)) return;
-        if (!/فاتورة شراء/.test(st)) return;
-        p += n(b.total) - n(b.discount); pn++;
+        if (/مرتجع/.test(st) || !/فاتورة شراء/.test(st)) return;
+        headSet[String(b.number == null ? '' : b.number).trim()] = 1; pn++;
       });
-      out.purchases = r2(p); out.purchasesN = pn;
+      var xP = {};
+      EXCL_PURCH.forEach(function (k) { xP[k] = 1; });
+      ((excl && excl.purch) || []).forEach(function (k) { xP[String(k)] = 1; });
+      var Lb = ((ex.invoice_lines || {}).buy) || null;
+      var pl = 0, plN = 0, skipped = 0;
+      if (Lb && Lb.length) {
+        Lb.forEach(function (l) {
+          if (!l) return;
+          var k = String(l.number == null ? '' : l.number).trim();
+          if (!headSet[k]) return;
+          if (xP[k]) { skipped++; return; }
+          pl += n(l.total); plN++;
+        });
+        out.purchases = r2(pl); out.purchasesN = plN; out.purchExcluded = skipped;
+      } else {
+        var p2 = 0, pn2 = 0;
+        Object.keys(headSet).forEach(function (k) { if (xP[k]) return; p2++; });
+        B.forEach(function (b) {
+          if (!b) return;
+          var k = String(b.number == null ? '' : b.number).trim();
+          if (!headSet[k] || xP[k]) return;
+          p2 += n(b.total) - n(b.discount);
+        });
+        out.purchases = r2(p2); out.purchasesN = pn2 || pn;
+      }
     }
     return out;
   }
