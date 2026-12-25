@@ -1347,6 +1347,11 @@
     return line;
   }
   function render() {
+    /* v199: قبل ما الجلسة تتأكد مفيش رسم ولا أرقام في الصفحة. */
+    if (window.__HSX_LOCKED) {
+      try { var __vs = document.querySelectorAll('[id^="view-"]'); for (var __i = 0; __i < __vs.length; __i++) __vs[__i].innerHTML = ''; } catch (eL) {}
+      return;
+    }
     var s = snap();
     var r = getRole();
     var rp = $('rolePill');
@@ -1365,6 +1370,11 @@
   }
 
   function init() {
+    /* v199: مفيش بناء شاشات قبل تأكيد الجلسة — نستنى إشارة الفتح. */
+    if (window.__HSX_LOCKED) {
+      try { window.addEventListener('hsx-unlock', function () { try { init(); } catch (e) {} }, { once: true }); } catch (eL) {}
+      return;
+    }
     renderNav();
     render();
     var off = function () { if ($('offlineBar')) $('offlineBar').hidden = navigator.onLine; };

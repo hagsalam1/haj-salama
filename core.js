@@ -3230,7 +3230,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
           if (root.HSBI_HAS_DATA && root.HSBI_OWNER_AREA) {
             const up = document.getElementById('t-upload');
             const visible = up && !up.classList.contains('hide');
-            if (visible || tries > 6) {
+            if ((visible || tries > 6) && !root.__HSX_LOCKED) {
               root.HSBI_OWNER_AREA('home');
               /* بنرسم بطاقاتنا بعد التحويل مباشرة، عشان اللي يشوفه بعد إعادة الفتح هو نفس الشكل المعتمد. */
               try { if (root.HSBI_HOME_V2 && root.HSBI_HOME_V2.render) root.HSBI_HOME_V2.render(root.HSBI_GET_DATA()); } catch (e) { }

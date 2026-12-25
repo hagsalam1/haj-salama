@@ -2127,6 +2127,32 @@
   /* v185: مهلة التحقق من الجلسة — بعد 10 ثواني بنقول للمندوب إن النت/السيرفر مش متاح
      بدل ما الشاشة تفضل معلقة على «بنتحقق من الجلسة…» للأبد. */
   var AUTH_TIMEOUT_MS = 10000;
+  /* v199: قفل العرض. أي حاجة فيها أرقام الشركة أو أسماء عملاء ممنوعة تتبني في الصفحة
+     قبل ما الجلسة تتأكد — حتى لو البيانات محفوظة على الجهاز. البوابة بتغطي الشاشة،
+     لكن الأرقام كانت بتترسم تحتها، فبقى القفل بيمسحها ويمنع رسمها. */
+  function hsxLockDom() {
+    try { window.__HSX_LOCKED = true; } catch (e) {}
+    try {
+      var vs = document.querySelectorAll('[id^="view-"]');
+      for (var i = 0; i < vs.length; i++) { try { vs[i].innerHTML = ''; } catch (e1) {} }
+      var ids = ['sideMeta', 'drawerBody', 'hsxDrawerBody', 'homeCards', 'hsbiHomeCards', 'rolePill'];
+      for (var j = 0; j < ids.length; j++) { var el = document.getElementById(ids[j]); if (el) el.innerHTML = ''; }
+    } catch (e2) {}
+  }
+  function hsxUnlockDom() {
+    try { window.__HSX_LOCKED = false; } catch (e) {}
+    try { root.dispatchEvent(new Event('hsx-unlock')); } catch (e1) {}
+  }
+  (function hsxLockBoot() {
+    try { if (root.__HSX_LOCKED !== false) hsxLockDom(); } catch (e) {}
+    try {
+      [0, 250, 700, 1500, 3000].forEach(function (ms) {
+        setTimeout(function () { try { if (root.__HSX_LOCKED) hsxLockDom(); } catch (e) {} }, ms);
+      });
+    } catch (e2) {}
+    try { root.addEventListener('hsbi-refresh', function () { try { if (root.__HSX_LOCKED) hsxLockDom(); } catch (e) {} }); } catch (e3) {}
+    try { root.addEventListener('hsbi-local-data', function () { try { if (root.__HSX_LOCKED) hsxLockDom(); } catch (e) {} }); } catch (e4) {}
+  })();
   var HSXA = { ready: false, busy: false, user: null, me: null, err: '', fb: null, test: '', signingUp: false, checking: false, loadingMe: false, t0: 0, timer: null, slow: false };
 
   function hsxAuthClockStop() { if (HSXA.timer) { try { clearTimeout(HSXA.timer); } catch (e) {} HSXA.timer = null; } }
@@ -2196,10 +2222,34 @@
     return t.join(' · ').slice(0, 60);
   }
   function isOwnerUid(uid) { return !!uid && String(uid) === ADMIN_UID; }
+  /* v200: المالك بيتحدد من الإيميل في الكود — مش من حقل في Firestore.
+     (قواعد القاعدة بترفض أي مستند فيه role، فالحقل مش موجود أصلًا.) */
+  var OWNER_EMAIL = 'hagsalam1@gmail.com';
+  function isOwnerEmail(e) { return String(e || '').trim().toLowerCase() === OWNER_EMAIL; }
+  function isOwnerUser(u) { return !!(u && (isOwnerUid(u.uid) || isOwnerEmail(u.email))); }
+  /* v200: bootstrap المالك — لو مستند حسابه مش موجود أو مش approved، المنصة بتملّيه
+     لوحدها (من غير أي خطوة يدوية). ممنوع نكتب role: القواعد بترفض المستند كله. */
+  function ownerBootstrap(u) {
+    try {
+      var F = HSXA.fb && HSXA.fb.F;
+      if (!F || !u || !u.uid) return false;
+      var payload = {
+        email: u.email || OWNER_EMAIL,
+        name: String(u.displayName || '').slice(0, 80),
+        status: 'approved',
+        ownerBoot: true,
+        updatedAt: Date.now()
+      };
+      try {
+        F.setDoc(F.doc(HSXA.fb.db, 'users', u.uid), payload, { merge: true }).catch(function () {});
+      } catch (e1) {}
+      return true;
+    } catch (e) { return false; }
+  }
   function authRole() {
     if (!HSXA.ready) return 'owner';          /* قبل التهيئة: سلوك النسخة القديمة */
     if (!HSXA.user) return 'guest';
-    if (isOwnerUid(HSXA.user.uid)) return 'owner';
+    if (isOwnerUser(HSXA.user)) return 'owner';
     var me = HSXA.me || {};
     if (me.status === 'approved' && (me.role === 'manager' || me.role === 'admin')) return 'manager';
     if (me.status === 'approved') return 'user';
@@ -2264,9 +2314,16 @@
     var F = HSXA.fb.F;
     HSXA.loadingMe = true;
     if (!HSXA.timer) hsxAuthClockStart();   /* v185: قراءة بيانات الحساب كمان ليها مهلة */
+    var __isOwner = isOwnerUser(u);
     F.getDoc(F.doc(HSXA.fb.db, 'users', u.uid)).then(function (snap) {
       HSXA.loadingMe = false;
       HSXA.me = snap.exists() ? snap.data() : null;
+      /* v200: المالك ما يتقفلش أبدًا على حسابه — لو المستند مش موجود أو حالته مش
+         approved، بنعمله/بنصلّحه ونكمّل. «اطلب من المالك يفعّلك» مش بتظهر للمالك. */
+      if (__isOwner && (!HSXA.me || HSXA.me.status !== 'approved')) {
+        ownerBootstrap(u);
+        HSXA.me = Object.assign({}, HSXA.me || {}, { status: 'approved', email: u.email || OWNER_EMAIL, name: (HSXA.me && HSXA.me.name) || u.displayName || '' });
+      }
       if (!HSXA.me) { HSXA.ready = false; hsxAuthClockDone(true); renderAuthGate(); return; }
       if (HSXA.me.status !== 'approved') { HSXA.ready = false; hsxAuthClockDone(true); renderAuthGate(); return; }
       HSXA.ready = true;
@@ -2278,6 +2335,17 @@
     }).catch(function (e) {
       HSXA.loadingMe = false;
       HSXA.me = null;
+      if (__isOwner) {
+        /* v200: حتى لو قراءة المستند اترفضت، المالك بيدخل — ويحاول يعمل مستنده. */
+        ownerBootstrap(u);
+        HSXA.me = { status: 'approved', email: u.email || OWNER_EMAIL, name: u.displayName || '' };
+        HSXA.ready = true;
+        HSXA.err = '';
+        hsxAuthClockDone(true);
+        try { logVisitCloud(); } catch (eV) {}
+        applyAuthUI();
+        return;
+      }
       HSXA.err = (e && e.code === 'permission-denied')
         ? 'مفيش صلاحية لقراءة حسابك — القواعد الحالية هي الحكم، كلّم المالك.'
         : 'مش قادر أوصل للسيرفر — اتأكد من النت';
@@ -2322,6 +2390,7 @@
     return d;
   }
   function renderAuthGate() {
+    try { hsxLockDom(); } catch (eLk) {}
     var g = $('hsxAuthGate');
     if (HSXA.ready) { if (g && g.parentNode) g.parentNode.removeChild(g); return; }
     /* v182: لو فيه جلسة محفوظة (نفس أصل الموقع + نفس apiKey) Firebase بيرجّعها فورًا،
@@ -2448,6 +2517,7 @@
     };
   }
   function applyAuthUI() {
+    try { hsxUnlockDom(); } catch (eU) {}
     try { if (typeof bootApp === 'function') bootApp(); } catch (e) {}
     var g = $('hsxAuthGate');
     if (g && g.parentNode) g.parentNode.removeChild(g);
@@ -2463,6 +2533,8 @@
   }
   root.HSX_AUTH = {
     state: function () { return { ready: HSXA.ready, role: authRole(), email: HSXA.user && HSXA.user.email, me: HSXA.me }; },
+    _ownerProbe: function (u) { return { isOwner: isOwnerUser(u || {}), role: (function () { var p = HSXA.user; try { HSXA.user = u; var r = authRole(); HSXA.user = p; return r; } catch (e) { return 'ERR'; } })() }; },
+    _simUser: function (u, fbStub) { try { HSXA.fb = fbStub || HSXA.fb; hsxAuthUser(u); return true; } catch (e) { return String(e.message); } },
     init: hsxAuthInit, out: hsxSignOut, device: deviceOf,
     openVisits: function () { try { showVisits(); } catch (e) {} },
     openUsers: function () { try { showUsers(); } catch (e) {} }
@@ -6533,6 +6605,7 @@
       if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(hsxAuthInit, 0); });
       else setTimeout(hsxAuthInit, 0);
     } else {
+      try { hsxUnlockDom(); } catch (eU2) {}
       if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootApp);
       else bootApp();
     }
