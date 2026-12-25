@@ -2036,9 +2036,286 @@
       return raw;
     });
   }
+  /* ===================== v173: الدخول الحقيقي (نفس مشروع المنصة القديمة) =====================
+     نفس firebaseConfig ونفس Firebase Auth بتاع https://hagsalam1.github.io/haj-salama/
+     مفيش أي تغيير على المشروع ولا على قواعد Firestore.
+     الكتابة الوحيدة من هنا: مستند users/{uid} وقت التسجيل، وسطر في سجل الدخول company/data/visits. */
+  var FBCFG = {
+    apiKey: 'AIzaSyCT9k-dwBJ85S6nnidcxqScwVQND_KyWpA',
+    authDomain: 'haj-salama-accounts.firebaseapp.com',
+    projectId: 'haj-salama-accounts',
+    storageBucket: 'haj-salama-accounts.firebasestorage.app',
+    messagingSenderId: '503430747305',
+    appId: '1:503430747305:web:17fc3bea52bfc09ebe45b8'
+  };
+  var ADMIN_UID = 'frjHQvIvlYWFnkAbEwxOfzxOdOz2';   /* حساب المالك — زي المنصة القديمة */
+  /* مفتاح الربط: false = النسخة دي ما بتكلّمش Firebase خالص (ولا قراءة).
+     بيتحوّل لـtrue بس بعد موافقة المالك على الربط. */
+  var AUTH_LIVE = true;
+  var HSXA = { ready: false, busy: false, user: null, me: null, err: '', fb: null, test: '', signingUp: false };
+
+  function authMsg(c) {
+    return ({
+      'auth/invalid-credential': 'البريد أو كلمة السر غير صحيحة',
+      'auth/invalid-email': 'البريد الإلكتروني غير صحيح',
+      'auth/user-disabled': 'الحساب ده متوقف',
+      'auth/user-not-found': 'مفيش حساب بالبريد ده',
+      'auth/wrong-password': 'كلمة السر غلط',
+      'auth/email-already-in-use': 'البريد ده مسجل قبل كده — ادخل بيه',
+      'auth/weak-password': 'كلمة السر لازم 6 حروف/أرقام على الأقل',
+      'auth/too-many-requests': 'محاولات كتير — استنى شوية وجرّب تاني',
+      'auth/network-request-failed': 'مفيش إنترنت أو الاتصال اتقطع',
+      'auth/operation-not-allowed': 'الدخول بالبريد مش مفعّل في المشروع'
+    })[c] || ('تعذّر الدخول (' + String(c || 'خطأ') + ')');
+  }
+  function deviceOf(ua) {
+    ua = String(ua || '');
+    var t = [];
+    if (/Android/i.test(ua)) t.push('Android');
+    else if (/iPhone|iPad|iPod/i.test(ua)) t.push('iPhone');
+    else if (/Windows/i.test(ua)) t.push('Windows');
+    else if (/Mac OS X/i.test(ua)) t.push('Mac');
+    else if (/Linux/i.test(ua)) t.push('Linux');
+    else t.push('جهاز');
+    var b = /EdgA?\//.test(ua) ? 'Edge' : /OPR\/|Opera/i.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '';
+    if (b) t.push(b);
+    var m = ua.match(/Android[^;]*;\s*([^;)]+?)(?:\s+Build|\))/i);
+    if (m && m[1]) t.push(m[1].trim());
+    return t.join(' · ').slice(0, 60);
+  }
+  function isOwnerUid(uid) { return !!uid && String(uid) === ADMIN_UID; }
+  function authRole() {
+    if (!HSXA.ready) return 'owner';          /* قبل التهيئة: سلوك النسخة القديمة */
+    if (!HSXA.user) return 'guest';
+    if (isOwnerUid(HSXA.user.uid)) return 'owner';
+    var me = HSXA.me || {};
+    if (me.status === 'approved' && (me.role === 'manager' || me.role === 'admin')) return 'manager';
+    if (me.status === 'approved') return 'user';
+    return 'pending';
+  }
+  /* اختبار محلي بس: على localhost/127.0.0.1 يمكن ?hsxauth=owner|manager|viewer.
+     على أي دومين تاني الرابط ده مالوش أي تأثير. */
+  function authLocalTest() {
+    try {
+      var host = String(location.hostname || '');
+      if (host !== 'localhost' && host !== '127.0.0.1') return false;
+      var m = String(location.search || '').match(/[?&]hsxauth=([a-z-]+)/);
+      if (!m) return false;
+      HSXA.test = m[1];
+      HSXA.user = { uid: HSXA.test === 'owner' ? ADMIN_UID : ('test-' + HSXA.test), email: HSXA.test + '@test.local', displayName: 'اختبار ' + HSXA.test };
+      HSXA.me = {
+        status: HSXA.test === 'pending' ? 'pending' : 'approved',
+        role: HSXA.test === 'manager' ? 'manager' : '',
+        name: 'اختبار ' + HSXA.test, email: HSXA.user.email
+      };
+      HSXA.ready = HSXA.me.status === 'approved';
+      try { if (HSXA.ready) loginRecord(HSXA.user.email, 'دخول', 'اختبار محلي'); } catch (e) {}
+      return true;
+    } catch (e) { return false; }
+  }
+  function hsxAuthInit() {
+    if (HSXA.ready || HSXA.busy) return;
+    if (authLocalTest()) { if (HSXA.ready) applyAuthUI(); else renderAuthGate(); return; }
+    if (!AUTH_LIVE) { renderAuthGate(); return; }   /* الربط متوقف لحد موافقة المالك */
+    HSXA.busy = true;
+    Promise.all([
+      import('https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js'),
+      import('https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js'),
+      import('https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore-lite.js')
+    ]).then(function (mods) {
+      var app = mods[0].initializeApp(FBCFG);
+      var auth = mods[1].getAuth(app);
+      var db = mods[2].getFirestore(app);
+      HSXA.fb = { app: app, auth: auth, db: db, A: mods[1], F: mods[2] };
+      HSXA.busy = false;
+      mods[1].onAuthStateChanged(auth, function (u) { hsxAuthUser(u); });
+    }).catch(function (e) {
+      HSXA.busy = false;
+      HSXA.err = 'مش قادر أوصل لخدمة الدخول — اتأكد من الإنترنت وجرّب تاني.';
+      hsxLogErr('hsxAuthInit', e);
+      renderAuthGate();
+    });
+  }
+  function hsxAuthUser(u) {
+    HSXA.user = u || null;
+    HSXA.me = null;
+    if (!u) { HSXA.ready = false; renderAuthGate(); return; }
+    var F = HSXA.fb.F;
+    F.getDoc(F.doc(HSXA.fb.db, 'users', u.uid)).then(function (snap) {
+      HSXA.me = snap.exists() ? snap.data() : null;
+      if (!HSXA.me) { HSXA.ready = false; renderAuthGate(); return; }
+      if (HSXA.me.status !== 'approved') { HSXA.ready = false; renderAuthGate(); return; }
+      HSXA.ready = true;
+      /* آخر ظهور + عدّاد الزيارات — نفس المنصة القديمة */
+      try { F.setDoc(F.doc(HSXA.fb.db, 'users', u.uid), { lastSeen: Date.now(), visits: (Number(HSXA.me.visits) || 0) + 1 }, { merge: true }); } catch (e) {}
+      logVisitCloud();
+      applyAuthUI();
+    }).catch(function (e) {
+      HSXA.me = null;
+      HSXA.err = (e && e.code === 'permission-denied')
+        ? 'مفيش صلاحية لقراءة حسابك — القواعد الحالية هي الحكم، كلّم المالك.'
+        : 'تعذّر تحميل بيانات الحساب.';
+      hsxLogErr('hsxAuthUser', e);
+      renderAuthGate();
+    });
+  }
+  /* سجل الدخول — في مكان منفصل عن بيانات العملاء والفواتير (company/data/visits) */
+  function logVisitCloud() {
+    try {
+      if (!HSXA.fb || !HSXA.user) return;
+      var F = HSXA.fb.F;
+      var role = authRole();
+      F.addDoc(F.collection(HSXA.fb.db, 'company', 'data', 'visits'), {
+        uid: HSXA.user.uid,
+        name: (HSXA.me && HSXA.me.name) || HSXA.user.email || '',
+        email: HSXA.user.email || '',
+        role: role === 'owner' ? 'owner' : role === 'manager' ? 'manager' : 'user',
+        at: Date.now(),
+        dev: deviceOf(navigator.userAgent || '')
+      }).catch(function () {});
+    } catch (e) { hsxLogErr('logVisitCloud', e); }
+  }
+  function hsxSignOut() {
+    try {
+      if (HSXA.test) { HSXA.ready = false; HSXA.user = null; HSXA.me = null; HSXA.test = ''; renderAuthGate(); return; }
+      if (!HSXA.fb) return;
+      HSXA.fb.A.signOut(HSXA.fb.auth).then(function () { HSXA.ready = false; HSXA.user = null; HSXA.me = null; renderAuthGate(); });
+    } catch (e) { hsxLogErr('hsxSignOut', e); }
+  }
+  function authGateShell(inner) {
+    var old = $('hsxAuthGate');
+    if (old) old.parentNode.removeChild(old);
+    var d = document.createElement('div');
+    d.id = 'hsxAuthGate';
+    d.dir = 'rtl';
+    d.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#0b1220;color:#e2e8f0;display:flex;align-items:center;justify-content:center;padding:18px;overflow:auto';
+    d.innerHTML = '<div style="width:100%;max-width:420px;background:#111c2e;border:1px solid #24344d;border-radius:16px;padding:22px;box-shadow:0 18px 50px rgba(0,0,0,.45)">' + inner + '</div>';
+    document.body.appendChild(d);
+    return d;
+  }
+  function renderAuthGate() {
+    var g = $('hsxAuthGate');
+    if (HSXA.ready) { if (g && g.parentNode) g.parentNode.removeChild(g); return; }
+    var u = HSXA.user;
+    if (u && HSXA.me === null) {
+      /* داخل بجوجل/إيميل بس مفيش مستند — ممنوع نعمل مستند من غير تسجيل صريح */
+      authGateShell(
+        '<div style="text-align:center"><div style="width:46px;height:46px;line-height:46px;margin:0 auto 6px;border-radius:14px;background:#1e293b;color:#93c5fd;font-weight:900;font-size:20px">…</div>' +
+        '<h2 style="margin:8px 0 4px;font-size:18px">الحساب مش مفعّل على المنصة</h2>' +
+        '<p style="color:#94a3b8;font-size:13px;line-height:1.7;margin:0 0 14px">البريد: ' + esc(u.email || '') + '<br>مفيش مستند حساب لسه. اطلب من المالك يفعّلك، أو اعمل حساب جديد من الشاشة اللي جاية.</p>' +
+        '<button type="button" id="hsxGateOut" class="chip">خروج</button></div>');
+      wireGateButtons();
+      return;
+    }
+    if (u && HSXA.me && HSXA.me.status !== 'approved') {
+      authGateShell(
+        '<div style="text-align:center"><div style="width:46px;height:46px;line-height:46px;margin:0 auto 6px;border-radius:14px;background:#1e293b;color:#fbbf24;font-weight:900;font-size:20px">!</div>' +
+        '<h2 style="margin:8px 0 4px;font-size:18px">حسابك مستني موافقة المالك</h2>' +
+        '<p style="color:#94a3b8;font-size:13px;line-height:1.7;margin:0 0 14px">' + esc((HSXA.me && HSXA.me.name) || u.email || '') + '<br>' +
+        (HSXA.me.status === 'rejected' ? 'الحساب مرفوض. كلّم المالك لو ده مش صح.' : 'لما المالك يوافق هتقدر تدخل على طول.') + '</p>' +
+        '<button type="button" id="hsxGateOut" class="chip">خروج</button></div>');
+      wireGateButtons();
+      return;
+    }
+    var err = HSXA.err ? ('<div class="note note-warn" style="margin:0 0 10px;white-space:normal">' + esc(HSXA.err) + '</div>') : '';
+    authGateShell(
+      '<div style="text-align:center;margin-bottom:14px"><div style="width:46px;height:46px;line-height:46px;margin:0 auto 6px;border-radius:14px;background:#10b981;color:#04140d;font-weight:900;font-size:17px">ح س</div>' +
+      '<h1 style="margin:6px 0 2px;font-size:19px">الحاج سلامة للمجمدات</h1>' +
+      '<div style="color:#94a3b8;font-size:12.5px">ادخل بحسابك في المنصة</div></div>' +
+      err +
+      '<div id="hsxAuthMsg" class="note" style="display:none;margin:0 0 10px;white-space:normal"></div>' +
+      '<label style="display:block;font-size:12px;color:#94a3b8;margin-bottom:4px">البريد الإلكتروني</label>' +
+      '<input id="hsxAuthEmail" type="email" inputmode="email" autocomplete="username" style="width:100%;padding:12px;border-radius:10px;border:1px solid #2b3b55;background:#0b1220;color:#e2e8f0;margin-bottom:10px;font-size:15px">' +
+      '<label style="display:block;font-size:12px;color:#94a3b8;margin-bottom:4px">كلمة السر</label>' +
+      '<input id="hsxAuthPw" type="password" autocomplete="current-password" style="width:100%;padding:12px;border-radius:10px;border:1px solid #2b3b55;background:#0b1220;color:#e2e8f0;margin-bottom:10px;font-size:15px">' +
+      '<div id="hsxAuthNameWrap" style="display:none">' +
+      '<label style="display:block;font-size:12px;color:#94a3b8;margin-bottom:4px">الاسم</label>' +
+      '<input id="hsxAuthName" type="text" style="width:100%;padding:12px;border-radius:10px;border:1px solid #2b3b55;background:#0b1220;color:#e2e8f0;margin-bottom:10px;font-size:15px">' +
+      '<label style="display:block;font-size:12px;color:#94a3b8;margin-bottom:4px">الموبايل (اختياري)</label>' +
+      '<input id="hsxAuthPhone" type="tel" inputmode="tel" style="width:100%;padding:12px;border-radius:10px;border:1px solid #2b3b55;background:#0b1220;color:#e2e8f0;margin-bottom:10px;font-size:15px">' +
+      '</div>' +
+      '<button type="button" id="hsxAuthGo" style="width:100%;padding:13px;border-radius:10px;border:0;background:#10b981;color:#04140d;font-weight:800;font-size:15px">دخول</button>' +
+      '<button type="button" id="hsxAuthSwap" style="width:100%;margin-top:10px;padding:10px;border-radius:10px;border:1px solid #2b3b55;background:transparent;color:#93c5fd;font-size:13px">طلب حساب جديد</button>');
+    wireGateButtons();
+  }
+  function wireGateButtons() {
+    var out = $('hsxGateOut'); if (out) out.onclick = hsxSignOut;
+    var swap = $('hsxAuthSwap');
+    var go = $('hsxAuthGo');
+    var nameWrap = $('hsxAuthNameWrap');
+    var mode = 'in';
+    function say(t, kind) {
+      var m = $('hsxAuthMsg'); if (!m) return;
+      m.style.display = 'block';
+      m.className = 'note' + (kind === 'warn' ? ' note-warn' : '');
+      m.textContent = t;
+    }
+    if (swap) swap.onclick = function () {
+      mode = mode === 'in' ? 'up' : 'in';
+      if (nameWrap) nameWrap.style.display = mode === 'up' ? 'block' : 'none';
+      swap.textContent = mode === 'up' ? 'رجوع للدخول' : 'طلب حساب جديد';
+      go.textContent = mode === 'up' ? 'تسجيل' : 'دخول';
+      var h = document.querySelector('#hsxAuthGate h1');
+      if (h) h.textContent = mode === 'up' ? 'حساب جديد' : 'الحاج سلامة للمجمدات';
+    };
+    if (!go) return;
+    go.onclick = function () {
+      var email = String(($('hsxAuthEmail') || {}).value || '').trim();
+      var pw = String(($('hsxAuthPw') || {}).value || '');
+      if (!email || email.indexOf('@') < 1) { say('اكتب بريد إلكتروني صح', 'warn'); return; }
+      if (pw.length < 6) { say('كلمة السر 6 حروف على الأقل', 'warn'); return; }
+      if (!AUTH_LIVE) { say('الاتصال بحسابات المنصة متوقف لحد ما المالك يوافق على الربط — الشاشة جاهزة ومستنية التفعيل.', 'warn'); return; }
+      if (!HSXA.fb) { say('خدمة الدخول لسه بتحمّل — استنى ثانية وجرّب', 'warn'); return; }
+      var A = HSXA.fb.A, F = HSXA.fb.F;
+      go.disabled = true;
+      if (mode === 'in') {
+        A.signInWithEmailAndPassword(HSXA.fb.auth, email, pw).catch(function (e) {
+          go.disabled = false; say(authMsg(e && e.code), 'warn');
+        });
+        return;
+      }
+      var nm = String(($('hsxAuthName') || {}).value || '').trim();
+      var ph = String(($('hsxAuthPhone') || {}).value || '').trim();
+      if (nm.length < 2) { go.disabled = false; say('اكتب الاسم', 'warn'); return; }
+      HSXA.signingUp = true;
+      A.createUserWithEmailAndPassword(HSXA.fb.auth, email, pw).then(function (cr) {
+        return F.setDoc(F.doc(HSXA.fb.db, 'users', cr.user.uid), {
+          email: cr.user.email || email, name: nm.slice(0, 80), phone: ph.slice(0, 20),
+          status: 'pending', role: '', createdAt: Date.now()
+        });
+      }).then(function () {
+        HSXA.signingUp = false;
+        HSXA.me = { status: 'pending', name: nm, email: email };
+        renderAuthGate();
+      }).catch(function (e) {
+        HSXA.signingUp = false; go.disabled = false;
+        say(authMsg(e && e.code), 'warn');
+      });
+    };
+  }
+  function applyAuthUI() {
+    var g = $('hsxAuthGate');
+    if (g && g.parentNode) g.parentNode.removeChild(g);
+    try {
+      var side = $('sideNav'), bot = $('bottomNav');
+      if (side) { var f1 = side.querySelectorAll('[data-hsx-focus]'); for (var i = 0; i < f1.length; i++) f1[i].parentNode.removeChild(f1[i]); }
+      if (bot) { var f2 = bot.querySelectorAll('[data-hsx-focus]'); for (var j = 0; j < f2.length; j++) f2[j].parentNode.removeChild(f2[j]); }
+    } catch (e) {}
+    try { applyFocus(); } catch (e) {}
+    headerUploadButton();
+    try { if (typeof rerenderCurrent === 'function') setTimeout(function () { try { rerenderCurrent(); } catch (e) {} }, 60); } catch (e) {}
+  }
+  root.HSX_AUTH = {
+    state: function () { return { ready: HSXA.ready, role: authRole(), email: HSXA.user && HSXA.user.email, me: HSXA.me }; },
+    init: hsxAuthInit, out: hsxSignOut, device: deviceOf,
+    openVisits: function () { try { showVisits(); } catch (e) {} },
+    openUsers: function () { try { showUsers(); } catch (e) {} }
+  };
+
   /* ===== v159: حارس صلاحية المالك + بصمة SHA-256 للنسخة المحفوظة الدائمة ===== */
   function hsxIsOwner() {
     try {
+      if (HSXA.ready || HSXA.test) return authRole() === 'owner';
       var a = root.HSBI_TEST_AUTH;
       if (a && a.enabled && a.user) {
         var r = String(a.role || a.user.role || '').toLowerCase();
@@ -2049,6 +2326,15 @@
       if (cr === 'rep' || cr === 'delegate' || cr === 'viewer' || cr === 'مندوب') return false;
       return true;
     } catch (e) { return true; }
+  }
+  function hsxIsManager() { var r = authRole(); return r === 'owner' || r === 'manager'; }
+  /* الشاشات اللي مالهاش لازمة تترسم لغير المالك: مش مخفية بالـCSS — مش بتتبني أصلاً. */
+  var HSX_OWNER_ONLY = { upload: 1, visits: 1, users: 2 };
+  function hsxCanSee(key) {
+    var need = HSX_OWNER_ONLY[key];
+    if (!need) return true;
+    if (need === 2) return hsxIsManager();
+    return hsxIsOwner();
   }
   function hsxSha256Hex(buf) {
     try {
@@ -2266,11 +2552,7 @@
     v.innerHTML =
       (banner ? '<div class="card" style="margin-bottom:10px;border-color:#f59e0b"><div class="note note-warn">⚠ ' + esc(banner) + '</div></div>' : '') +
       box('النسخة النشطة', active) +
-      (function () {
-        var sb = srcStatusBlock({ upload: true });
-        return '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>ملفات المنصة</h2></div>' +
-          '<div class="note" style="margin-bottom:8px;white-space:normal">' + sb.summary + '</div>' + sb.cards + '</div>';
-      })() +
+      srcUploadPanel() +
       '' +
       '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>النسخة المحفوظة (الأرشيف)</h2></div>' +
       '<div class="hint" style="margin-bottom:8px">نسخة واحدة، باختيارك انت، ومش بتتمسح مع أي رفع جديد.</div>' +
@@ -2289,6 +2571,7 @@
       '<button type="button" class="chip" id="hsxDl">نزّل نسخة (JSON)</button></div>';
 
     var inp = $('hsxUpInput'), msg = $('hsxUpMsg'), dl = $('hsxDl');
+    try { wireSrcUploadPanel(v); } catch (e) { hsxLogErr('wireSrcUploadPanel', e); }
     /* say كانت مستخدمة قبل تعريفها → ReferenceError. دلوقتي معرّفة قبل أي استخدام. */
     function say(text, kind) {
       var m = $('hsxUpMsg');
@@ -2741,14 +3024,149 @@
       '<p class="hint">' + lines.map(esc).join('<br>') + '</p></div>';
     activate(id, title, sub);
   }
+  /* ===== v173: شاشة المستخدمين (موافقة/رفض/إيقاف/مسح) — زي المنصة القديمة ===== */
+  function usersFbReady() { return !!(HSXA.fb && HSXA.fb.F && HSXA.fb.db); }
   function showUsers() {
-    if (root.HSBI_TEST_AUTH && root.HSBI_TEST_AUTH.enabled && root.HSBI_TEST_AUTH.users) { root.HSBI_TEST_AUTH.users(); return; }
-    emptyScreen('users', 'view-users-x', 'المستخدمين', 'حسابات المستخدمين والصلاحيات',
-      'الحسابات كانت على النسخة السحابية. النسخة المحلية دي مفيش فيها حسابات.',
-      ['مفيش أي حساب مستخدم محفوظ على الجهاز.',
-       'الأرقام والبيانات كلها محسوبة على الجهاز من النسخة النشطة، ومفيش أي صلاحيات أو أدوار بتتطبق هنا.',
-       'لو المنصة رجعت للسحابة، شاشة الحسابات هتظهر فيها تاني زي الأول.']);
+    var v = ensureView('view-users-x');
+    v.innerHTML = toolbar('المستخدمين', 'حسابات المنصة · الموافقة والصلاحيات') +
+      '<div id="hsxUsersBox"><div class="hint" style="margin:10px 0">بيقرأ الحسابات…</div></div>';
+    current = 'users';
+    reapply();
+    activate('view-users-x', 'المستخدمين', 'حسابات المنصة · الموافقة والصلاحيات');
+    var boxEl = $('hsxUsersBox');
+    if (!hsxIsManager()) { if (boxEl) boxEl.innerHTML = '<div class="note note-warn">الشاشة دي للمالك والمدير فقط.</div>'; return; }
+    if (!usersFbReady()) { if (boxEl) boxEl.innerHTML = '<div class="note note-warn">محتاج تسجيل دخول حقيقي عشان الحسابات تظهر.</div>'; return; }
+    var F = HSXA.fb.F;
+    F.getDocs(F.collection(HSXA.fb.db, 'users')).then(function (snap) {
+      var rows = [];
+      snap.forEach(function (d) { rows.push(Object.assign({ uid: d.id }, d.data() || {})); });
+      rows.sort(function (a, b) {
+        var pa = a.status === 'pending' ? 0 : 1, pb = b.status === 'pending' ? 0 : 1;
+        if (pa !== pb) return pa - pb;
+        return (Number(b.lastSeen) || 0) - (Number(a.lastSeen) || 0);
+      });
+      if (!boxEl) return;
+      boxEl.innerHTML = rows.length ? rows.map(function (u) {
+        var st = u.status || 'pending';
+        var tag = st === 'approved' ? '<span class="tag tag-ok">مفعّل</span>'
+          : st === 'pending' ? '<span class="tag tag-warn">مستني موافقة</span>'
+            : st === 'rejected' ? '<span class="tag tag-warn">مرفوض</span>' : '<span class="tag tag-mute">موقوف</span>';
+        var isOwn = isOwnerUid(u.uid);
+        var roleTag = isOwn ? ' <span class="tag tag-info">مالك</span>' : (u.role === 'manager' || u.role === 'admin' ? ' <span class="tag tag-info">مدير</span>' : '');
+        var btns = [];
+        if (!isOwn) {
+          if (st !== 'approved') btns.push('<button type="button" class="chip" data-uact="approve" data-uid="' + esc(u.uid) + '">موافقة</button>');
+          if (st === 'pending') btns.push('<button type="button" class="chip chip-quiet" data-uact="reject" data-uid="' + esc(u.uid) + '">رفض</button>');
+          if (st === 'approved') btns.push('<button type="button" class="chip chip-quiet" data-uact="disable" data-uid="' + esc(u.uid) + '">إيقاف</button>');
+          if (hsxIsOwner()) btns.push('<button type="button" class="chip chip-quiet" data-uact="role" data-uid="' + esc(u.uid) + '">' + (u.role === 'manager' ? 'شيل المدير' : 'خلّيه مدير') + '</button>');
+          btns.push('<button type="button" class="chip chip-quiet" data-uact="delete" data-uid="' + esc(u.uid) + '">مسح</button>');
+        }
+        return '<div class="hsx-card" style="margin-bottom:8px"><div class="hsx-card-h"><span>' + esc(u.name || u.email || u.uid) + roleTag + ' ' + tag + '</span></div>' +
+          '<div class="item-sub">' + esc(u.email || '') + (u.phone ? (' · ' + esc(u.phone)) : '') + '</div>' +
+          '<div class="item-sub">دخل ' + (Number(u.visits) || 0) + ' مرة · آخر ظهور ' + (u.lastSeen ? esc(String(new Date(Number(u.lastSeen)).toISOString()).slice(0, 16).replace('T', ' ')) : '—') + '</div>' +
+          (btns.length ? '<div class="chips" style="margin-top:6px">' + btns.join('') + '</div>' : '') + '</div>';
+      }).join('') : '<div class="note">مفيش حسابات لسه.</div>';
+      Array.prototype.forEach.call(boxEl.querySelectorAll('[data-uact]'), function (b) {
+        b.onclick = function () { userAct(b.dataset.uid, b.dataset.uact); };
+      });
+    }).catch(function (e) {
+      if (boxEl) boxEl.innerHTML = '<div class="note note-warn">مش قادر أقرأ الحسابات: ' + esc(String(e && (e.code || e.message) || e)) + ' — القواعد الحالية هي الحكم.</div>';
+      hsxLogErr('showUsers', e);
+    });
   }
+  function userAct(uid, act) {
+    if (!usersFbReady() || !uid) return;
+    if (isOwnerUid(uid)) { toast('حساب المالك ما يتغيّرش من هنا', 'error'); return; }
+    var F = HSXA.fb.F, ref = F.doc(HSXA.fb.db, 'users', uid);
+    var p;
+    if (act === 'approve') p = F.setDoc(ref, { status: 'approved', approvedAt: Date.now(), approvedBy: (HSXA.user && HSXA.user.uid) || '' }, { merge: true });
+    else if (act === 'reject') p = F.setDoc(ref, { status: 'rejected' }, { merge: true });
+    else if (act === 'disable') p = F.setDoc(ref, { status: 'disabled' }, { merge: true });
+    else if (act === 'delete') { if (!root.confirm || root.confirm('تمسح الحساب ده من قايمة المستخدمين؟')) p = F.deleteDoc(ref); else return; }
+    else if (act === 'role') {
+      if (!hsxIsOwner()) { toast('الترقية لمدير للمالك فقط', 'error'); return; }
+      var cur = (HSXA.me && HSXA.me.uid === uid) ? HSXA.me.role : null;
+      p = F.setDoc(ref, { role: 'manager' }, { merge: true });
+    }
+    if (!p) return;
+    p.then(function () { toast('اتحفظ'); showUsers(); })
+      .catch(function (e) { toast('مش قادر: ' + String(e && (e.code || e.message) || e), 'error'); });
+  }
+
+  /* ===== v173: تبويب «الدخول» — سطر لكل دخول + عدد المرات وآخر دخول (للمالك) ===== */
+  var __visitsCache = null, __visitsFor = '';
+  function fmtWhen(ms) {
+    try { return String(new Date(Number(ms)).toISOString()).slice(0, 16).replace('T', ' '); } catch (e) { return '—'; }
+  }
+  function showVisits() {
+    var v = ensureView('view-visits-x');
+    v.innerHTML = toolbar('الدخول', 'مين دخل · إمتى · من أنهي جهاز') + '<div id="hsxVisitsBox"><div class="hint" style="margin:10px 0">بيقرأ سجل الدخول…</div></div>';
+    current = 'visits';
+    reapply();
+    activate('view-visits-x', 'الدخول', 'مين دخل · إمتى · من أنهي جهاز');
+    var boxEl = $('hsxVisitsBox');
+    if (!hsxIsOwner()) { if (boxEl) boxEl.innerHTML = '<div class="note note-warn">تبويب الدخول للمالك فقط.</div>'; return; }
+    if (!usersFbReady()) {
+      /* من غير دخول حقيقي: بنعرض السجل المحلي بنفس الجدول بدل صفحة فاضية */
+      var local = (root.HSX_LOGIN && root.HSX_LOGIN.list && root.HSX_LOGIN.list()) || [];
+      var mapped = local.map(function (r) {
+        return { uid: r.email, name: r.email, email: r.email, role: '', at: Date.parse(r.at) || 0, dev: r.device || '', action: r.action };
+      }).filter(function (r) { return r.action === 'دخول' || !r.action; });
+      if (!boxEl) return;
+      boxEl.innerHTML = '<div class="note" style="margin-bottom:8px;white-space:normal">سجل محلي على الجهاز ده (' + mapped.length + ' دخول). سجل السحابة لكل الأجهزة بيظهر بعد تسجيل دخول حقيقي.</div>';
+      if (mapped.length) renderVisitsList(boxEl, mapped, '');
+      return;
+    }
+    var F = HSXA.fb.F;
+    F.getDocs(F.query(F.collection(HSXA.fb.db, 'company', 'data', 'visits'), F.orderBy('at', 'desc'), F.limit(1000)))
+      .then(function (snap) {
+        var list = [];
+        snap.forEach(function (d) { list.push(d.data() || {}); });
+        __visitsCache = list;
+        renderVisitsList(boxEl, list, '');
+      }).catch(function (e) {
+        if (boxEl) boxEl.innerHTML = '<div class="note note-warn">مش قادر أقرأ سجل الدخول: ' + esc(String(e && (e.code || e.message) || e)) + '</div>';
+        hsxLogErr('showVisits', e);
+      });
+  }
+  function renderVisitsList(boxEl, list, uidFilter) {
+    if (!boxEl) return;
+    if (uidFilter) {
+      var mine = list.filter(function (v) { return v.uid === uidFilter; });
+      var nm = (mine[0] && (mine[0].name || mine[0].email)) || '';
+      boxEl.innerHTML = '<button type="button" class="chip" id="hsxVisitsBack">→ رجوع</button>' +
+        '<div class="sec-head" style="margin-top:8px"><h2>' + esc(nm) + ' — ' + mine.length + ' دخول</h2></div>' +
+        '<div class="hsx-tbl-wrap"><table class="hsx-tbl"><thead><tr><th>الوقت</th><th>الجهاز</th><th>الدور</th></tr></thead><tbody>' +
+        (mine.map(function (v) {
+          return '<tr><td>' + esc(fmtWhen(v.at)) + '</td><td>' + esc(v.dev || '—') + '</td><td>' + esc(v.role || '—') + '</td></tr>';
+        }).join('') || '<tr><td colspan="3" class="empty">مفيش دخول مسجّل.</td></tr>') +
+        '</tbody></table></div>';
+      var bk = $('hsxVisitsBack'); if (bk) bk.onclick = function () { renderVisitsList(boxEl, list, ''); };
+      return;
+    }
+    var m = {};
+    list.forEach(function (v) {
+      var k = v.uid || 'unknown';
+      if (!m[k]) m[k] = { uid: k, name: '', email: '', role: '', c: 0, last: 0, dev: '' };
+      m[k].c++;
+      if ((Number(v.at) || 0) > m[k].last) { m[k].last = Number(v.at) || 0; m[k].dev = v.dev || ''; }
+      if (v.name) m[k].name = v.name;
+      if (v.email) m[k].email = v.email;
+      if (v.role) m[k].role = v.role;
+    });
+    var L = Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return b.last - a.last; });
+    boxEl.innerHTML = '<div class="note" style="margin-bottom:8px">إجمالي ' + list.length + ' دخول · ' + L.length + ' حساب</div>' +
+      '<div class="hsx-tbl-wrap"><table class="hsx-tbl"><thead><tr><th>الحساب</th><th>مرات الدخول</th><th>آخر دخول</th><th>الجهاز</th></tr></thead><tbody>' +
+      (L.map(function (u) {
+        return '<tr data-visit="' + esc(u.uid) + '" style="cursor:pointer"><td><b>' + esc(u.name || u.email || u.uid) + '</b>' + (u.role === 'owner' ? ' <span class="tag tag-info">مالك</span>' : u.role === 'manager' ? ' <span class="tag tag-info">مدير</span>' : '') + '</td>' +
+          '<td class="n">' + u.c + '</td><td>' + esc(fmtWhen(u.last)) + '</td><td>' + esc(u.dev || '—') + '</td></tr>';
+      }).join('') || '<tr><td colspan="4" class="empty">لسه مفيش تسجيل دخول.</td></tr>') +
+      '</tbody></table></div>';
+    Array.prototype.forEach.call(boxEl.querySelectorAll('[data-visit]'), function (tr) {
+      tr.onclick = function () { renderVisitsList(boxEl, list, tr.getAttribute('data-visit')); };
+    });
+  }
+
 
   /* ===== ملاحظات العملاء: تُكتب من كارت العميل، تتحفظ على الجهاز بالاسم والوقت،
      وتظهر في «الرسائل» للمالك/المدير بعدّاد غير مقروء. ===== */
@@ -3011,7 +3429,8 @@
   } catch (e) {}
   function showSuppliers() { current = 'suppliers'; activate('view-suppliers', 'الموردين', 'كل الموردين وأرصدتهم وكشوفهم'); renderSuppliers(); reapply(); }
   function showPrices() { current = 'prices'; activate('view-prices-x', 'قائمة الأسعار', 'أسعار من فواتير البيع والشراء'); renderPrices(); reapply(); }
-  function showUpload() { current = 'upload'; renderUpload(); reapply(); }
+  function showUpload() {
+    if (!hsxIsOwner()) { toast('رفع النسخة للمالك فقط', 'error'); return; } current = 'upload'; renderUpload(); reapply(); }
   function showBackup() { current = 'backup'; renderBackup(); reapply(); }
   function showVault() { current = 'vault'; renderVault(); reapply(); }
 
@@ -3071,6 +3490,7 @@
   function addMoreEntry() { return 0; }
   function watchMore() { try { watchMoreGrid(); } catch (e) {} }
   function headerUploadButton() {
+    if (!hsxIsOwner()) { var _ex = $('hsxUpHeader'); if (_ex && _ex.parentNode) _ex.parentNode.removeChild(_ex); return; }
     if ($('hsxUpHeader')) return;
     var print = document.getElementById('btnPrint');
     var host = (print && print.parentElement) || document.querySelector('.topbar-end') || null;
@@ -4120,6 +4540,7 @@
     if (key === 'aging') return showAging();
     if (key === 'vault') return showVault();
     if (key === 'users') return showUsers();
+    if (key === 'visits') return showVisits();
     if (key === 'messages') return showMessages();
     if (key === 'backup') { showBackup(); return forceView('view-backup-x', 'النسخ الاحتياطي'); }
     if (key === 'upload') return showUpload();
@@ -4271,6 +4692,7 @@
       EXTRA_VIEWS.forEach(function (v) {
         var label = String(v.label).trim();
         if (!label || seen[label]) return;
+        if (!hsxCanSee(v.key)) return;
         seen[label] = 1;
         var b2 = document.createElement('button');
         b2.type = 'button';
@@ -4359,6 +4781,14 @@
         b.onclick = function () { focusGo(v.key); };
         side.appendChild(b);
       });
+      /* رفع النسخة في التنقل نفسه — للمالك بس. */
+      if (hsxIsOwner()) {
+        var ubn = document.createElement('button');
+        ubn.type = 'button'; ubn.className = 'snav-btn'; ubn.dataset.hsxFocus = '1'; ubn.dataset.focusKey = 'upload';
+        ubn.textContent = 'رفع النسخة';
+        ubn.onclick = function () { try { showUpload(); } catch (e) {} };
+        side.appendChild(ubn);
+      }
       /* على الشاشات الكبيرة الشريط الجانبي هو المدخل — لازم «المزيد» يبقى فيه كمان. */
       var smore = document.createElement('button');
       smore.type = 'button';
@@ -4433,6 +4863,7 @@
     { key: 'schema', label: 'تشخيص النسخة' },
     { key: 'vault', label: 'الخزنة' },
     { key: 'users', label: 'المستخدمين' },
+    { key: 'visits', label: 'الدخول' },
     { key: 'messages', label: 'الرسائل' },
     { key: 'upload', label: 'رفع نسخة' },
     { key: 'backup', label: 'النسخ الاحتياطي' }
@@ -5835,6 +6266,12 @@
      بدري كان بيرمي ويعدّي تركيب التنقل. */
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
+
+  /* v173: بوابة الدخول — بعد init عشان الشاشات تترسم الأول، وبعدين تتقفل لو مفيش حساب مفعّل. */
+  try {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(hsxAuthInit, 0); });
+    else setTimeout(hsxAuthInit, 0);
+  } catch (e) {}
 
   /* ===================== قسم التقارير =====================
      سبعة تقارير من نفس البيانات المتحققة اللي الشاشات بتقراها. كل تقرير
@@ -7522,8 +7959,155 @@
     }
     return body.map(function (r) { return r; });
   }
+  /* ===================== v173: لوحة رفع الملفات — أزرار كبيرة + تقدّم حقيقي =====================
+     التقدّم بيتبع البايتات اللي FileReader قراها فعلاً (load / total)، والعدّاد بالميجا،
+     والسرعة من فرق البايتات على الزمن. مفيش نسبة مزوّقة ولا مؤقت بيدور. */
+  function srcUploadPanel() {
+    var st = srcState();
+    var sb = srcStatusBlock({});
+    var rows = SRC_SLOTS.map(function (sl) {
+      var e = st[sl.id] || {};
+      var stt = srcStatus(sb && st, sl.id);
+      var last = e.at
+        ? ('آخر رفع: ' + esc(String(e.at).slice(0, 16).replace('T', ' ')) + ' · ' + (e.rows || 0) + ' صف · ' + esc(e.file || ''))
+        : 'لسه ما اترفعش على الجهاز ده';
+      return '<div class="hsx-card" style="margin-bottom:10px;padding:12px" data-slot="' + sl.id + '">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">' +
+          '<div style="flex:1;min-width:200px">' +
+            '<div style="font-weight:800;font-size:15px;margin-bottom:2px">' + esc(sl.name) +
+              ' <span class="tag ' + stt.cls + '" data-stag="' + sl.id + '">' + esc(stt.txt) + '</span></div>' +
+            '<div class="item-sub" style="white-space:normal">' + esc(sl.hint) + '</div>' +
+            '<div class="item-sub" data-sline="' + sl.id + '">' + last + '</div>' +
+          '</div>' +
+          '<button type="button" class="hsx-upbtn" data-src="' + sl.id + '" style="min-width:200px;padding:15px 20px;font-size:15.5px;font-weight:800;border-radius:12px;border:0;background:#10b981;color:#04140d;cursor:pointer">ارفع ' + esc(sl.name) + '</button>' +
+        '</div>' +
+        '<div data-sprog="' + sl.id + '" hidden style="margin-top:12px">' +
+          '<div style="height:10px;background:#1e293b;border-radius:6px;overflow:hidden"><div data-sfill="' + sl.id + '" style="height:100%;width:0%;background:#10b981;transition:width .15s"></div></div>' +
+          '<div class="hint" data-scnt="' + sl.id + '" style="margin-top:6px;font-weight:700">0%</div>' +
+        '</div>' +
+        '<div class="hint" data-sstat="' + sl.id + '" style="margin-top:6px"></div>' +
+        '</div>';
+    }).join('');
+    return '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>ملفات المنصة</h2></div>' +
+      '<div class="note" style="margin-bottom:10px;white-space:normal">' + sb.summary + '</div>' + rows + '</div>';
+  }
+  function upProg(id, o) {
+    var box = document.querySelector('[data-sprog="' + id + '"]');
+    var fill = document.querySelector('[data-sfill="' + id + '"]');
+    var cnt = document.querySelector('[data-scnt="' + id + '"]');
+    var stat = document.querySelector('[data-sstat="' + id + '"]');
+    if (box) box.hidden = false;
+    var pct = o.total ? Math.min(100, Math.round((o.loaded / o.total) * 1000) / 10) : 0;
+    if (fill) fill.style.width = (o.phase === 'parse' ? 100 : pct) + '%';
+    if (fill) fill.style.background = o.phase === 'error' ? '#ef4444' : (o.phase === 'done' ? '#22c55e' : '#10b981');
+    var mb = function (b) { return (b / 1048576).toFixed(1); };
+    if (cnt) {
+      if (o.phase === 'read') {
+        cnt.textContent = 'اتحمّل ' + mb(o.loaded) + ' من ' + mb(o.total) + ' ميجا · ' + pct + '%' +
+          (o.speed ? (' · ' + (o.speed / 1048576).toFixed(1) + ' ميجا/ث') : '');
+      } else if (o.phase === 'parse') {
+        cnt.textContent = 'الملف اتحمّل بالكامل (' + mb(o.total) + ' ميجا) · بيقرأ الصفوف…';
+      } else if (o.phase === 'done') {
+        cnt.textContent = 'تم · ' + mb(o.total) + ' ميجا · ' + (o.rows || 0) + ' صف';
+      } else if (o.phase === 'error') {
+        cnt.textContent = 'فشل · ' + mb(o.loaded || 0) + ' من ' + mb(o.total || 0) + ' ميجا';
+      }
+    }
+    if (stat) {
+      if (o.phase === 'error') { stat.textContent = 'السبب: ' + (o.error || 'خطأ غير معروف'); stat.style.color = '#f87171'; }
+      else if (o.phase === 'done') { stat.textContent = '✅ اتقرأ ' + (o.rows || 0) + ' صف' + (o.lines ? (' · ' + o.lines + ' سطر أصناف') : '') + ' — الأرقام اتحدّثت.'; stat.style.color = '#4ade80'; }
+      else if (o.phase === 'parse') { stat.textContent = '⏳ بيقرأ الصفوف من الملف…'; stat.style.color = '#93c5fd'; }
+      else if (o.phase === 'read') { stat.textContent = '⬆️ جاري الرفع…'; stat.style.color = '#93c5fd'; }
+      else stat.textContent = '';
+    }
+  }
+  function readWithProgress(file, as, onProg) {
+    return new Promise(function (res, rej) {
+      var fr = new FileReader();
+      var lastT = Date.now(), lastB = 0, speed = 0;
+      fr.onprogress = function (e) {
+        if (!e.lengthComputable) return;
+        var now = Date.now(), dt = (now - lastT) / 1000;
+        if (dt >= 0.2) { speed = (e.loaded - lastB) / dt; lastT = now; lastB = e.loaded; }
+        onProg({ phase: 'read', loaded: e.loaded, total: e.total, speed: speed });
+      };
+      fr.onload = function () { res(fr.result); };
+      fr.onerror = function () { rej(new Error('الجهاز مش قادر يقرا الملف (ممكن يكون مفتوح في برنامج تاني)')); };
+      if (as === 'buf') fr.readAsArrayBuffer(file); else fr.readAsText(file, 'utf-8');
+    });
+  }
+  function srcIngestProg(id, file, onProg) {
+    var nm = String(file.name || '').toLowerCase();
+    var total = file.size || 0;
+    if (/\.(csv|txt)$/.test(nm)) {
+      return readWithProgress(file, 'text', onProg).then(function (text) {
+        onProg({ phase: 'parse', loaded: total, total: total });
+        var out = [];
+        if (root.Papa && root.Papa.parse) out = (root.Papa.parse(String(text || ''), { skipEmptyLines: true }).data || []);
+        else out = String(text || '').split(/\r?\n/).filter(Boolean).map(function (l) { return l.split(','); });
+        return srcApplyRows(id, file, out);
+      });
+    }
+    if (/\.xlsx$/.test(nm)) {
+      return readWithProgress(file, 'buf', onProg).then(function (buf) {
+        onProg({ phase: 'parse', loaded: total, total: total });
+        return loadJs(vendorBase() + 'xlsx.mini.min.js').then(function () {
+          if (!root.XLSX) throw new Error('قارئ الإكسل ماتحمّلتش');
+          var wb = root.XLSX.read(new Uint8Array(buf), { type: 'array' });
+          var ws = wb.Sheets[wb.SheetNames[0]];
+          return root.XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, blankrows: false });
+        }).then(function (rows) { return srcApplyRows(id, file, rows); });
+      });
+    }
+    /* .xls أو غيره: القارئ القديم (بيفتح الملف بنفسه) */
+    onProg({ phase: 'parse', loaded: total, total: total });
+    return srcIngest(id, file);
+  }
+  function wireSrcUploadPanel(v) {
+    Array.prototype.forEach.call(v.querySelectorAll('.hsx-upbtn[data-src]'), function (btn) {
+      btn.onclick = function () {
+        var id = btn.dataset.src;
+        var inp = document.createElement('input');
+        inp.type = 'file';
+        inp.accept = id === 'bak' ? '.bak,.json,.xlsx,.xls,.csv' : '.xlsx,.xls,.csv';
+        inp.onchange = function () {
+          var f = inp.files && inp.files[0];
+          if (!f) return;
+          btn.disabled = true;
+          var label = btn.textContent;
+          btn.textContent = 'بيتحمّل…';
+          upProg(id, { phase: 'read', loaded: 0, total: f.size || 0 });
+          var t0 = Date.now();
+          var done = function (o) {
+            upProg(id, o);
+            btn.disabled = false;
+            btn.textContent = label;
+            if (o.phase === 'done') {
+              try { __sqlDb = null; __sqlFor = null; __sqlP = null; } catch (e) {}
+              if (id === 'bak' && root.HSX && root.HSX._reload) { try { root.HSX._reload(); } catch (e) {} }
+              setTimeout(function () { try { renderUpload(); } catch (e) {} }, 1200);
+            }
+          };
+          var ingest = (id === 'bak')
+            ? srcIngest(id, f).then(function (r) { return r; })
+            : srcIngestProg(id, f, function (p) { upProg(id, p); }).then(function (r) { return r; });
+          ingest.then(function (r) {
+            done({ phase: 'done', loaded: f.size || 0, total: f.size || 0, rows: r.rows, lines: r.lines });
+          }).catch(function (e) {
+            done({ phase: 'error', loaded: 0, total: f.size || 0, error: String(e && e.message || e).slice(0, 160) });
+          });
+        };
+        inp.click();
+      };
+    });
+  }
+
   function srcIngest(id, file) {
-    return parseRowsFromFile(file).then(function (rows) {
+    return parseRowsFromFile(file).then(function (rows) { return srcApplyRows(id, file, rows); });
+  }
+  /* v173: نفس الحفظ، بس الصفوف بتيجي جاهزة من القارئ اللي بيعرض التقدّم. */
+  function srcApplyRows(id, file, rows) {
+    return Promise.resolve().then(function () {
       if (!rows || rows.length < 2) throw new Error('الملف فاضي أو مفيهوش صفوف');
       var norm = (id === 'stock') ? stockNormalize(rows) : srcNormalize(id, rows);
       __srcRows[id] = norm;
