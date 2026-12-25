@@ -2363,6 +2363,7 @@
           if (!nd || !nd.meta || nd.meta.ok !== true) throw new Error('النسخة ناقصة أو مش مقروءة.');
           nd._raw = raw;
           root.HSBI_USE_DATA(nd, 'local-file');
+          try { impRecordImport(name, root.HSBI_GET_DATA() || nd, nd.report || null); } catch (e) { }
           try { computeOnce(true); } catch (e) {}
           var g = root.HSBI_GET_DATA();
           if (g) g.ext = raw.ext || g.ext || {};
@@ -2881,6 +2882,7 @@
           var nd = root.HSBI_DATASET.shape(r.raw, { filename: 'نسخة مشتركة' });
           nd._raw = r.raw;
           root.HSBI_USE_DATA(nd, 'shared-snapshot');
+          try { impRecordImport((nd.meta && nd.meta.filename) || 'نسخة مشتركة', root.HSBI_GET_DATA() || nd, nd.report || null); } catch (e) { }
           try { computeOnce(true); } catch (e) {}
           var g = root.HSBI_GET_DATA(); if (g) g.ext = r.raw.ext || g.ext || {};
           if (root.HSBI_UI && root.HSBI_UI.refresh) { try { root.HSBI_UI.refresh(); } catch (e) {} }
@@ -3137,9 +3139,24 @@
     return out;
   }
   /* بيتنادى مع كل استيراد ناجح: بصمة الشكل بتتسجل لوحدها + سطر في سجل التدقيق. */
+  /* أسماء الجداول: من ميتا النسخة، وإلا من تقرير الاستخراج، وإلا من مفاتيح ext نفسها.
+     عشان أي استيراد (باك أو JSON أو نسخة مشتركة) يسجّل عدده الصح مش صفر. */
+  function impTableNames(d, report) {
+    var m = (d && d.meta) || {};
+    var tf = m.tables_found || (report && report.tables_found) || null;
+    var names = tf ? Object.keys(tf) : [];
+    if (!names.length && Array.isArray(m.tables_status) && m.tables_status.length) {
+      names = m.tables_status.map(function (t) { return String((t && t.table) || ''); }).filter(Boolean);
+    }
+    if (!names.length) {
+      var e = (d && d.ext) || {};
+      names = Object.keys(e).filter(function (k) { return Object.prototype.hasOwnProperty.call(TABLE_MAP, k) && Array.isArray(e[k]); });
+    }
+    return names;
+  }
   function impRecordImport(fileName, d, report) {
     var m = (d && d.meta) || {};
-    var names = Object.keys(m.tables_found || (report && report.tables_found) || {});
+    var names = impTableNames(d, report);
     var prev = schemaPrev();
     var prevNames = (prev && Array.isArray(prev.names)) ? prev.names : [];
     var rec = {
@@ -3180,6 +3197,7 @@
       var tf = m.tables_found || (d.report && d.report.tables_found) || null;
       if (tf && typeof tf === 'object') names = Object.keys(tf).filter(Boolean);
     }
+    if (!names.length) names = impTableNames(d, d.report);
     /* مفيش tables_status؟ بنبني القايمة من tables_found — عشان الشاشة ما تقولش «غير متاح». */
     if (!ts.length && names.length) {
       var tf2 = m.tables_found || (d.report && d.report.tables_found) || {};
