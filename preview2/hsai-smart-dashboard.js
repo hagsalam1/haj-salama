@@ -78,12 +78,39 @@
          فمكانش بيظهر. بقى قيمته في وش الكارت. */
       { label: 'صافي مديونية العملاء', display: (!st.ctx.hasData || a.customers.totalNet == null) ? 'غير متاح' : m(a.customers.totalNet), tone: 'purple', foot: 'مدين − دائن لكل العملاء', source: 'دفتر العملاء (HSAI_ACCOUNTING)', period: periodLabel, formula: 'Σ(مدين − دائن) لكل العملاء = مجموع الأرصدة الموجبة + أرصدة الدائنين (سالبة)', count: c(a.customers.completeCount), note: a.customers.partial ? (a.customers.unknownCount + ' عميل رصيده غير متاح — الرقم على المكتمل فقط') : '' },
       /* صافي الموردين = مجموع أرصدة الجدول (موجب + سالب). الموجب لوحده كان
-         بيتعرض كأنه «علينا» وهو 1,074,365.93 مش 946,350.04. */
+         بيتعرض كأنه «علينا» وهو رقم أكبر من الصافي الحقيقي. */
       { label: 'مستحق للموردين (الصافي)', display: m(st.ctx.hasData ? (a.suppliers.totalNet != null ? a.suppliers.totalNet : a.suppliers.totalDue) : null), tone: 'amber', foot: a.suppliers.rows.length + ' مورد', source: 'جدول الموردين (HSBI_SUPPLIERS)', period: periodLabel, formula: 'Σ أرصدة الموردين كما هي في الجدول', count: c(a.suppliers.rows.length), note: [(a.suppliers.totalForUs > 0 ? ('منهم ' + m(a.suppliers.totalForUs) + ' لصالحنا عند موردين') : ''), (a.suppliers.unknown > 0 ? ('جزئي · ' + a.suppliers.unknown + ' مورد رصيده غير متاح') : '')].filter(Boolean).join(' · ') },
       { label: 'الصافي العام', display: (!st.ctx.hasData || a.customers.totalNet == null) ? 'غير متاح' : m((function () { var s = (a.suppliers.totalNet != null ? a.suppliers.totalNet : a.suppliers.totalDue) || 0; return Math.round((Number(a.customers.totalNet || 0) - s) * 100) / 100; })()), tone: 'purple', foot: 'مديونية العملاء − مستحق الموردين', source: 'دفتر العملاء + جدول الموردين', period: periodLabel, formula: m(a.customers.totalNet) + ' − ' + m(a.suppliers.totalNet != null ? a.suppliers.totalNet : a.suppliers.totalDue) + ' = الصافي العام', count: c(a.suppliers.rows.length) },
       { label: 'العملاء المتوقفون', display: c(st.ctx.hasData ? a.customers.stoppedCount : null), tone: 'purple', foot: 'أكثر من 45 يومًا', source: 'تواريخ فواتير العملاء', period: 'حتى ' + (a.sales.refDate || '—'), formula: 'عملاء غير نقديين بدون فاتورة منذ > 45 يومًا', count: c(a.customers.total) },
       { label: 'أصناف ناقصة / سالبة', display: a.inventory.available ? c(a.inventory.missing.length + a.inventory.negative.length) : 'غير متاح في هذه النسخة', tone: 'teal', foot: a.inventory.available ? ('سالب: ' + a.inventory.negative.length) : 'غير متاح', source: 'حركة المخزون (HSBI_WAREHOUSE)', period: a.inventory.ref || periodLabel, formula: 'الأصناف عند الصفر/الحد الأدنى + الرصيد السالب', count: c(a.inventory.totalItems), note: a.inventory.valueNote }
     ];
+    /* v189: الأرقام المعتمدة هي أرقام المحرك (bakLedger) — مفيش حساب موازي على الرئيسية. */
+    try {
+      var __LT = (root.HSX && root.HSX._totals) ? root.HSX._totals() : null;
+      var __CT = (root.HSX && root.HSX._custTotals) ? root.HSX._custTotals() : null;
+      var __supNet = (a.suppliers && (a.suppliers.totalNet != null ? a.suppliers.totalNet : a.suppliers.totalDue)) || 0;
+      kpis.forEach(function (k) {
+        if (__LT && k.label === 'إجمالي المبيعات' && __LT.sales != null) {
+          k.display = m(__LT.sales); k.count = c(__LT.salesN);
+          k.foot = Number(__LT.salesN).toLocaleString('en-US') + ' فاتورة بيع (بدون صفوف سداد نقدي)';
+        }
+        if (__LT && k.label === 'إجمالي التحصيلات' && __LT.payments != null) {
+          k.display = m(__LT.payments); k.count = c(__LT.paymentsN); k.note = '';
+          k.foot = __LT.sales ? ('نسبة التحصيل ' + (Math.round(__LT.payments / __LT.sales * 10000) / 100) + '%') : k.foot;
+        }
+        if (__CT && k.label === 'مديونيات العملاء') {
+          k.display = m(__CT.positive); k.count = c(__CT.count); k.note = '';
+          k.foot = __CT.debtors + ' مدين · ' + __CT.negCount + ' دائن';
+        }
+        if (__CT && k.label === 'صافي مديونية العملاء') {
+          k.display = m(__CT.net); k.count = c(__CT.count); k.note = '';
+        }
+        if (__CT && k.label === 'الصافي العام') {
+          k.display = m(Math.round((Number(__CT.net || 0) - __supNet) * 100) / 100);
+          k.formula = m(__CT.net) + ' − ' + m(__supNet) + ' = الصافي العام';
+        }
+      });
+    } catch (eLed) {}
     if (false) { /* المستخدم طلب مفيش ربح خالص — الكارت متشال */
       kpis.push({
         label: 'مجمل الربح',
@@ -235,5 +262,11 @@
     });
   }
 
+  /* v189: أي تغيير في البيانات (ملف/نسخة/مزامنة) يعيد رسم الرئيسية فورًا — ممنوع رقم قديم يفضل معروض. */
+  try {
+    root.addEventListener('hsbi-refresh', function () {
+      try { var el = document.getElementById('view-home'); if (el && el.offsetParent !== null) render(el); } catch (e) {}
+    });
+  } catch (e) {}
   root.HSAI_DASHBOARD = Object.freeze({ render: render });
 })(typeof window !== 'undefined' ? window : globalThis);

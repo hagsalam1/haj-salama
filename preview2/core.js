@@ -118,7 +118,7 @@
 
 /* ===== numfmt.js ===== */
 /* numfmt.js — دالة تنسيق الأرقام الوحيدة في المنصة.
-   القاعدة: الأعداد الصحيحة من غير كسور (12,500) والكسور بقرشين (12,500.25).
+   القاعدة: الأعداد الصحيحة من غير كسور والكسور بقرشين.
    أي شاشة بتعرض فلوس أو أعداد بتستخدم HSBI_FMT_MONEY / HSBI_FMT_INT من هنا. */
 (function (root) {
   'use strict';
@@ -128,8 +128,8 @@
     if (n === null || n === undefined || n === '') return '\u2014';
     var v = Number(n);
     if (!isFinite(v)) return '\u2014';
-    /* القاعدة: منزلتين للفلوس، والأصفار الزايدة بتتشال (12,500 و12,500.25).
-       قبل كده كان بيقرّب لـ0 منازل فـ3,196,045.50 كان يطلع 3,196,046 — نفس الرقم
+    /* القاعدة: منزلتين للفلوس، والأصفار الزايدة بتتشال.
+       قبل كده كان بيقرّب لـ0 منازل فكان الرقم يطلع مختلف في خانة الجنيه — نفس الرقم
        بشكلين مختلفين على شاشتين. التقريب الصحيح للأعداد الصحيحة بقى في int(). */
     var r;
     if (Dec) {
@@ -138,8 +138,8 @@
     if (r === 0) return '0';
     var parts = r.toFixed(2).split('.');
     var whole = Number(parts[0]).toLocaleString('en-US');
-    /* مبلغ فيه كسور بيتعرض بقرشين (3,196,045.50 · 6,476.25)، والمبلغ الصحيح
-       بيتعرض من غير كسور (12,500). */
+    /* مبلغ فيه كسور بيتعرض بقرشين، والمبلغ الصحيح
+       بيتعرض من غير كسور. */
     return (parts[1] === '00') ? whole : whole + '.' + parts[1];
   }
 
@@ -1432,7 +1432,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
          لو الافتتاحي مش موجود خالص بنعلّم المورد «بدون رصيد أول المدة» — ما بنخترعش صفر. */
       var known = (s.openingKnown != null) ? !!s.openingKnown : (s.opening != null);
       /* رصيد المورد من الجدول زي ما هو — الجدول هو اللي بيحسبه، وإعادة حسابه من
-         الفواتير كانت بتطلع رقم تالت (944,535.10 بدل 946,350.04). */
+         الفواتير كانت بتطلع رقم تالت. */
       var tb = (s.balance != null) ? Number(s.balance) : (s.bal != null ? Number(s.bal) : null);
       if (tb != null && isFinite(tb)) it.tableBalance = Math.round(tb * 100) / 100;
       if (known && s.opening != null && isFinite(Number(s.opening))) { it.opening = Number(s.opening); it.openingKnown = true; }
@@ -1551,7 +1551,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
        صفر فكل سطر بعد كده بيطلع رصيد ناقص الافتتاحي من غير ما حد يعرف. */
     /* رصيد أول المدة: عمود الافتتاحي لو موجود، وإلا **رصيد بطاقة المورد** من جدول
        الموردين (هو اللي القايمة بتعرضه). من غير كده كان الكشف يبدأ من صفر
-       والقايمة تقول 225,872 على نفس المورد في نفس اللحظة — رقمين لشخص واحد. */
+       والقايمة تقول رصيد مختلف على نفس المورد في نفس اللحظة — رقمين لشخص واحد. */
     var startVal = null, startFrom = '';
     if (sup) {
       var __tb0 = (sup.tableBalance != null ? sup.tableBalance : sup.balance);
@@ -2666,7 +2666,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       var __iname = String(r.item_name == null ? '' : r.item_name).trim();
       var __u = String(r.unit == null ? '' : r.unit).trim();
       /* إزاحة عمود: خانة الوحدة فيها رقم، وخانة «اسم الصنف» فيها الوحدة
-         الحقيقية (1,078 سطر بيع) — بناخد الوحدة من مكانها الصح. */
+         الحقيقية — بناخد الوحدة من مكانها الصح. */
       if (/^[\d\s.,\-\/]+$/.test(__u) && unitWord(__iname)) { __u = __iname; cov.shift++; }
       if (isSettlementItem(__names[__code]) || isSettlementItem(__iname) || allUnitsNumeric(__code)) {
         cov.settlement++; cov.settlementValue = Math.round((cov.settlementValue + (num(r.total) || 0)) * 100) / 100;

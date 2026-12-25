@@ -7,7 +7,7 @@
 
 المحتوى:
   index.html              الهيكل وتحميل السكربتات
-  hsx7.js / hsx7.min.js   الملف الأساسي (الشاشات + الحساب في bakLedger)
+  hsx7.js                 الملف الأساسي (الشاشات + الحساب في bakLedger)
   bak-engine.js           قارئ ملفات SQL Server .bak
   core.js / app.js        الأساس (تسجيل الدخول، الأدوار، التنقل)
   hsx.css / styles.css    التنسيق والوضع الليلي وRTL

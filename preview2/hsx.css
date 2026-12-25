@@ -27,7 +27,7 @@
 .tag-cash { background: #ecfeff !important; color: #0e7490 !important; border: 1px solid #a5f3fc !important; font-weight: 700; }
 .row-cash { background: #f2feff !important; border-inline-start: 3px solid #06b6d4 !important; }
 
-/* سطر صغير جوه كارت اللوحة (زي «منهم 128,015.89 لصالحنا عند موردين»). */
+/* سطر صغير جوه كارت اللوحة (زي سطر «منهم … لصالحنا عند موردين»). */
 .ai-kpi-note { display: block; font-size: 11px; line-height: 1.5; color: #b45309; margin-top: 2px; }
 
 /* ===== شاشات التحليل: كروت وأرقام كبيرة (نفس هوية المنصة، بدون شكل جديد) ===== */

@@ -177,8 +177,7 @@
     }
     if (has && Array.isArray(D.allPayments || D.payments)) {
       /* التحصيل = Σ الدائن في كل صفوف البيع **بما فيها «سداد نقدي»** — الصفوف دي
-         شايلة فلوس فعلًا (5,363,328.02)، واستبعادها كان بينقص الإجمالي عن مجموع
-         جدول المدفوعات (33,339,129.07) بنفس الفرق. */
+         شايلة فلوس فعلًا، واستبعادها كان بينقص الإجمالي عن مجموع جدول المدفوعات بنفس الفرق. */
       var cashReceipts = 0;
       (D.invoices || []).forEach(function (v) {
         if (v && v.kind === 'sale' && String(v.statement || '').trim() === 'سداد نقدي') cashReceipts += Number(v.creditor) || 0;
@@ -230,6 +229,21 @@
     }
 
     var __out = { has: has, D: D, meta: (D && D.meta) || {}, custTotals: custTotals, customers: customers, suppliers: suppliers, invoices: invoices, salesTotal: salesTotal, returnsTotal: returnsTotal, receiptsTotal: receiptsTotal, wh: wh, profit: profit, smart: smart, policy: policy, prices: prices };
+    /* v189: الرئيسية تقرا نفس أرقام المحرك — مفيش حساب موازي جوه app.js. */
+    try {
+      var __LT = (window.HSX && window.HSX._totals) ? window.HSX._totals() : null;
+      if (__LT) {
+        /* v198: الجسر للمحرك مشروط بوجود الرقم نفسه، مش بعدّاد — عشان الشاشة ما تعرضش
+           رقم حساب موازي لو العدّاد لسه صفر لحظة الرسم. */
+        if (__LT.sales != null) { salesTotal = __LT.sales; __out.salesTotal = salesTotal; }
+        if (__LT.payments != null) { receiptsTotal = __LT.payments; __out.receiptsTotal = receiptsTotal; }
+        if (__LT.returns != null) { __out.returnsTotal = __LT.returns; }
+      }
+      if (window.HSX && window.HSX._custTotals) {
+        var __CT = window.HSX._custTotals();
+        if (__CT) { custTotals = Object.assign({}, custTotals || {}, __CT); __out.custTotals = custTotals; }
+      }
+    } catch (eTot) {}
     Object.defineProperty(__out, 'profit', {
       configurable: true,
       get: function () {
@@ -572,6 +586,8 @@
          عشان فتح الرئيسية يبان في أقل من ثانية والكروت تتعبّى بعده. */
       var runDash = function () {
         try {
+          /* v189: اللوحة بترسم بعد ما المحرك يخلص — مفيش رقم من طبقة قديمة. */
+          try { if (window.HSX && window.HSX._totals && !window.HSX._totals() && window.HSX._force) window.HSX._force(); } catch (eF) {}
           window.HSAI_DASHBOARD.render(el);
           window.__hsDashDone = true;
           window.__hsDashData = (s.D || null);
@@ -725,13 +741,17 @@
       }
       return !!v.is_opening_row;
     };
-    var realInvCount = saleInv.filter(function (v) {
-      if (v.kind !== 'sale') return false;
-      if (isCashSettleRow(v)) return false;
-      if (isOpenRow(v)) return false;
-      if (cutoff && String(v.date || '') > cutoff) return false;
-      return true;
-    }).length;
+    /* v190: عدد فواتير البيع من المحرك — نفس رقم شاشة المبيعات. */
+    var realInvCount = (function () {
+      try { var t = (window.HSX && window.HSX._totals) ? window.HSX._totals() : null; if (t && t.salesN) return Number(t.salesN); } catch (e0) {}
+      return saleInv.filter(function (v) {
+        if (v.kind !== 'sale') return false;
+        if (isCashSettleRow(v)) return false;
+        if (isOpenRow(v)) return false;
+        if (cutoff && String(v.date || '') > cutoff) return false;
+        return true;
+      }).length;
+    })();
     var invRows = saleInv.filter(function (v) {
       if (!v) return false;
       if (q && !qHit('invoices', q, v.number, [v.customer_name, v.customer_code, v.number, v.statement])) return false;
@@ -774,6 +794,20 @@
           : '<button type="button" class="chip' + (flt === 'all' ? ' active' : '') + '" data-sf="all">الكل</button>' +
             '<button type="button" class="chip' + (flt === 'return' ? ' active' : '') + '" data-sf="return">مرتجعات فقط</button>') +
       '</div>' +
+      /* v193: العملاء اللي مش في ملف المديونات — قسم ظاهر، ومش داخلين في الإجمالي. */
+      (state.salesMode === 'customers' ? (function () {
+        try {
+          var nf = (window.HSX && window.HSX._custNotInFile) ? window.HSX._custNotInFile() : null;
+          if (!nf || !nf.rows.length) return '';
+          return '<div class="card" style="margin:8px 0;padding:10px">' +
+            '<div class="item-title" style="justify-content:space-between"><span>مش في ملف المديونات (' + nf.rows.length + ' عميل · ' + money(nf.sum) + ')</span></div>' +
+            '<div class="item-sub" style="white-space:normal;margin:4px 0 8px">أرصدتهم من الباك، ومعروضين هنا للمعلومة — <b>مش داخلين في الإجمالي</b>.</div>' +
+            nf.rows.map(function (x) {
+              return '<div class="item-row" style="display:flex;justify-content:space-between;gap:8px"><span>' + esc(x.name) + ' <small style="opacity:.7">كود ' + esc(x.code) + '</small></span><b>' + money(x.bal) + '</b></div>';
+            }).join('') +
+          '</div>';
+        } catch (e) { return ''; }
+      })() : '') +
       (state.salesMode === 'customers'
         ? (custRows.length ? '<div class="list">' + custRows.slice(0, 50).map(function (c) {
             var tag = c.balance == null ? '<span class="tag tag-mute">غير مكتمل</span>'
@@ -829,6 +863,8 @@
       totNet += Number(x.balance) || 0;
       if (Number(x.balance) < 0) totForUs += -Number(x.balance);
     });
+    /* v191: إجمالي المشتريات من المحرك — نفس رقم شاشة المشتريات. */
+    try { var __t = (window.HSX && window.HSX._totals) ? window.HSX._totals() : null; if (__t && __t.purchases) totBuy = Number(__t.purchases); } catch (e0) {}
     totNet = Math.round(totNet * 100) / 100;
     totForUs = Math.round(totForUs * 100) / 100;
     var rows = s.suppliers.filter(function (x) {
@@ -844,6 +880,16 @@
         '<div class="strip-item"><span>علينا (الصافي)</span><b class="c-bad">' + num(s.suppliers.length ? totNet : null) + '</b></div>' +
       '</div>' +
       (totForUs ? '<div class="item-sub" style="white-space:normal;margin:-4px 2px 8px">منهم ' + money(totForUs) + ' لصالحنا عند موردين</div>' : '') +
+      /* v197: سطور الشراء اليتيمة في قسم منفصل — مش داخلة في أي حساب. */
+      (function () {
+        try {
+          var ps = (window.HSX && window.HSX._purchSplit) ? window.HSX._purchSplit() : null;
+          if (!ps || (!ps.linkedN && !ps.orphN)) return '';
+          return '<div class="item-sub" style="white-space:normal;margin:0 2px 8px">' +
+            '<b>سطور مش مربوطة بفاتورة: ' + ps.orphN + ' سطر · ' + money(ps.orphTotal) + '</b> (' + ps.orphNums + ' رقم مستند) — مش داخلة في أي حساب.' +
+            '<br>السطور المربوطة بفواتير: ' + ps.linkedN + ' سطر · ' + money(ps.linkedTotal) + '</div>';
+        } catch (e) { return ''; }
+      })() +
       '<div class="search">' + ICONS.search + '<input type="search" id="supQ" value="' + esc(state.supQ) + '" placeholder="ابحث باسم المورد أو الكود..."></div>' +
       '<div class="chips">' +
         '<button type="button" class="chip' + (flt === 'all' ? ' active' : '') + '" data-pf="all">الكل (' + s.suppliers.length + ')</button>' +
