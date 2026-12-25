@@ -444,3 +444,207 @@ html[data-theme="light"] .segmented .seg-btn.active { background: #16324f !impor
   #hsxUpHeader { padding: 0 6px; font-size: 11.5px; }
   #hsxUpHeader span { display: none; }
 }
+
+/* ===== v162: تحسينات بصرية خفيفة دون تغيير هوية المنصة الأصلية ===== */
+.pc-b b,
+.hsx-tbl td.n,
+.kpi-v,
+.ledger-row b {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+.pc-card {
+  transition: border-color 0.16s ease, transform 0.12s ease, box-shadow 0.16s ease;
+}
+.pc-card[data-inv],
+.hsx-tbl tr[data-inv] {
+  cursor: pointer;
+}
+.pc-card[data-inv]:hover {
+  border-color: rgba(56, 189, 248, 0.45);
+}
+.pc-card[data-inv]:active {
+  transform: scale(0.995);
+}
+.chip:focus-visible,
+.icon-btn:focus-visible,
+input:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+@media (max-width: 480px) {
+  .pc-boxes {
+    gap: 6px;
+  }
+  .pc-b {
+    padding: 8px 6px;
+  }
+  .pc-b b {
+    font-size: 14px;
+  }
+  .pc-eq {
+    font-size: 12px;
+    line-height: 1.6;
+  }
+  .chips {
+    gap: 6px;
+  }
+  .chip {
+    padding: 7px 11px;
+    font-size: 12.5px;
+  }
+}
+
+/* =========================================================================
+   v164 EXECUTIVE & MOBILE DESIGN SYSTEM (ADDITIVE — ZERO ORIGINAL DELETED)
+   Preserves original dark-navy & gold identity (#0c1824 / #d4a843).
+   Tuned for 360px / 390px / 430px (Redmi Note 13), desktop, and print.
+   ========================================================================= */
+:root {
+  --hsx-bg-deep: #0b1622;
+  --hsx-card: #122233;
+  --hsx-card-elev: #172b40;
+  --hsx-gold: #d4a843;
+  --hsx-gold-soft: rgba(212, 168, 67, 0.14);
+  --hsx-ok: #22c55e;
+  --hsx-warn: #f59e0b;
+  --hsx-bad: #ef4444;
+  --hsx-info: #38bdf8;
+  --hsx-border-subtle: rgba(255, 255, 255, 0.08);
+}
+
+/* Smooth numeric alignment across all ledgers, KPIs, and invoices */
+.hsx-tbl td, .hsx-tbl th, .pc-b b, .kpi b, .hsx-amt {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Refined executive KPI cards */
+.hsx-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+.hsx-kpi-card {
+  background: var(--hsx-card);
+  border: 1px solid var(--hsx-border-subtle);
+  border-radius: 14px;
+  padding: 12px 14px;
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.hsx-kpi-card:hover {
+  transform: translateY(-1px);
+  border-color: rgba(212, 168, 67, 0.45);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+}
+
+/* Calm semantic status badges */
+.hsx-badge-ok { background: rgba(34, 197, 94, 0.16); color: #86efac; border-radius: 999px; padding: 2px 9px; font-size: 11.5px; }
+.hsx-badge-warn { background: rgba(245, 158, 11, 0.16); color: #fcd34d; border-radius: 999px; padding: 2px 9px; font-size: 11.5px; }
+.hsx-badge-bad { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border-radius: 999px; padding: 2px 9px; font-size: 11.5px; }
+.hsx-badge-info { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; border-radius: 999px; padding: 2px 9px; font-size: 11.5px; }
+
+/* Sticky headers & smooth horizontal scroll for large financial tables */
+.hsx-tbl-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 12px;
+  border: 1px solid var(--hsx-border-subtle);
+}
+.hsx-tbl thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--hsx-card-elev);
+}
+
+/* Smart Manager evidence-based alert cards */
+.hsx-alert-card {
+  background: var(--hsx-card);
+  border: 1px solid var(--hsx-border-subtle);
+  border-right: 4px solid var(--hsx-gold);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+.hsx-alert-card[data-sev="high"] { border-right-color: var(--hsx-bad); }
+.hsx-alert-card[data-sev="medium"] { border-right-color: var(--hsx-warn); }
+.hsx-alert-card[data-sev="info"] { border-right-color: var(--hsx-info); }
+
+/* Mobile precision: 360px / 390px / 430px (Redmi Note 13) */
+@media (max-width: 430px) {
+  .hsx-tbl th, .hsx-tbl td { padding: 8px 7px; font-size: 12.5px; white-space: nowrap; }
+  .hsx-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .hsx-kpi-card { padding: 10px 11px; }
+  button, .chip, .btn { min-height: 36px; }
+}
+@media (max-width: 360px) {
+  .pc-b b { font-size: 13px; }
+  .pc-b small { font-size: 11px; }
+  .chip { padding: 6px 9px; font-size: 12px; }
+}
+
+/* Clean invoice & statement print stylesheet */
+@media print {
+  body { background: #fff !important; color: #000 !important; }
+  #sideNav, #bottomNav, .no-print, button { display: none !important; }
+  .hsx-tbl-wrap { overflow: visible !important; border: 1px solid #999 !important; }
+  .hsx-tbl th, .hsx-tbl td { color: #000 !important; border-color: #bbb !important; background: #fff !important; }
+}
+
+/* =========================================================================
+   v165 REFINEMENT LAYER (ADDITIVE — ZERO ORIGINAL DELETED)
+   ========================================================================= */
+html, body { max-width: 100%; overflow-x: hidden; }
+.hsx-conf-pill {
+  display: inline-block;
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--hsx-gold-soft, rgba(212, 168, 67, 0.14));
+  color: var(--hsx-gold, #d4a843);
+  margin-inline-start: 6px;
+}
+.hsx-alert-meta { font-size: 12px; opacity: 0.85; margin-top: 4px; line-height: 1.5; }
+@media print {
+  @page { margin: 12mm; }
+  html, body { direction: rtl; overflow: visible !important; }
+  .hsx-tbl thead { display: table-header-group; }
+  .hsx-tbl tr, .pc-card, .hsx-alert-card { break-inside: avoid; page-break-inside: avoid; }
+}
+
+/* =========================================================================
+   v166 WORLD-CLASS ERP REFINEMENT (ADDITIVE — ZERO ORIGINAL DELETED)
+   Delegate Quick Cards, Smart Agent Chat UI, Unified Global Search.
+   ========================================================================= */
+.hsx-agent-bubble {
+  background: var(--hsx-card, #122233);
+  border: 1px solid var(--hsx-border-subtle, rgba(255,255,255,0.08));
+  border-radius: 14px;
+  padding: 12px 14px;
+  line-height: 1.65;
+  margin-bottom: 8px;
+}
+.hsx-agent-bubble.user {
+  background: var(--hsx-gold-soft, rgba(212,168,67,0.14));
+  border-color: rgba(212,168,67,0.35);
+}
+.hsx-delegate-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+  margin: 10px 0;
+}
+.hsx-delegate-actions button {
+  min-height: 44px;
+  border-radius: 12px;
+  font-weight: 600;
+  border: 1px solid var(--hsx-border-subtle, rgba(255,255,255,0.12));
+  background: var(--hsx-card-elev, #172b40);
+  color: inherit;
+}
+.hsx-search-group-title {
+  font-size: 12px;
+  color: var(--hsx-gold, #d4a843);
+  margin: 10px 0 4px;
+  font-weight: 700;
+}

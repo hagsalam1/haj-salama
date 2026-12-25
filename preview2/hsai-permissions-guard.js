@@ -17,15 +17,33 @@
     rep:     { executive: false, profits: false, allReps: false, sensitiveAlerts: false, backupMeta: false, chat: true,  reports: false }
   };
 
-  function currentRole() {
+  /* v169: مصدر واحد للدور.
+     قبل كده كان في مصدرين: hsxIsOwner() بيقرا HSBI_TEST_AUTH ويرفض المندوب صح،
+     وcurrentRole() بيرجّع 'local' دايمًا → can('profits') = true للمندوب.
+     دلوقتي الاتنين بيقروا من نفس الدالة دي، وهي بتحول أي تسمية للدور الرسمي. */
+  function resolveRole() {
+    var raw = '';
     try {
-      if (typeof root.HSBI_SESSION_ROLE === 'function') {
-        var r = root.HSBI_SESSION_ROLE();
-        if (ROLE_CAPABILITIES[r]) return r;
-      }
+      var a = root.HSBI_TEST_AUTH;
+      if (a && a.enabled && a.user) raw = String(a.role || a.user.role || '');
     } catch (e) {}
-    return 'local';
+    if (!raw) {
+      try { if (typeof root.HSBI_SESSION_ROLE_RAW === 'function') raw = String(root.HSBI_SESSION_ROLE_RAW() || ''); } catch (e) {}
+    }
+    if (!raw) { try { raw = String((root.HSBI && root.HSBI.role) || ''); } catch (e) {} }
+    var r = String(raw || '').trim().toLowerCase();
+    if (!r) return 'local';
+    if (/^(rep|delegate|viewer|sales|مندوب)$/.test(r)) return 'rep';
+    if (/^(owner|admin|مالك)$/.test(r)) return 'owner';
+    if (/^(manager|مدير)$/.test(r)) return 'manager';
+    if (/^(local|guest|anon|عرض محلي)$/.test(r)) return 'local';
+    return ROLE_CAPABILITIES[r] ? r : 'local';
   }
+  root.HSBI_ROLE_RESOLVE = resolveRole;
+  /* app.js وأي شاشة بتقرا HSBI_SESSION_ROLE — بقت من نفس المصدر بدل ما يكون ليها واحد لوحدها. */
+  root.HSBI_SESSION_ROLE = resolveRole;
+
+  function currentRole() { return resolveRole(); }
 
   function currentRepId() {
     try {

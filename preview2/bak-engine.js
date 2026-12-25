@@ -394,6 +394,7 @@
       const invoiceHunt = [];
       const expenseDiag = [];
       const itemPrices = [];
+      const inventoryRows = []; /* v161: فك جدول inventory مباشرة من الباك (fixedLen === 8) */
       const fixturePerTable = {};
       for (const name of tableMeta.keys()) tables[name] = [];
       pageIdx = 0;
@@ -488,9 +489,33 @@
                   else if (itemDiag.length < 8) itemDiag.push({ table: tname, hit: false, d: d });
                 }
               }
-              if (rLen >= 49) {
+              if (rLen >= 4) {
                 const rdv = new DataView(page.buffer, page.byteOffset + sl.sOff, rLen);
-                if (rdv.getUint16(2, true) === 49) {
+                const fixedLen = rdv.getUint16(2, true);
+                if (/^inventory$/i.test(tname) && fixedLen === 8) {
+                  const invCode = readVarSlot(page, sl.sOff, sl.endOff, 0, 'cp1256');
+                  const invName = readVarSlot(page, sl.sOff, sl.endOff, 1, 'cp1256');
+                  const invCat  = readVarSlot(page, sl.sOff, sl.endOff, 2, 'cp1256');
+                  const invIn   = Number(String(readVarSlot(page, sl.sOff, sl.endOff, 3, 'cp1256') || '0').replace(/,/g, ''));
+                  const invOut  = Number(String(readVarSlot(page, sl.sOff, sl.endOff, 4, 'cp1256') || '0').replace(/,/g, ''));
+                  const invBal  = Number(String(readVarSlot(page, sl.sOff, sl.endOff, 5, 'cp1256') || '0').replace(/,/g, ''));
+                  const invUnit = Number(String(readVarSlot(page, sl.sOff, sl.endOff, 6, 'cp1256') || '0').replace(/,/g, ''));
+                  const invVal  = Number(String(readVarSlot(page, sl.sOff, sl.endOff, 7, 'cp1256') || '0').replace(/,/g, ''));
+                  if (invCode != null && String(invCode).trim() !== '') {
+                    inventoryRows.push({
+                      code: String(invCode).trim(),
+                      name: String(invName || '').trim(),
+                      category: String(invCat || '').trim(),
+                      in_qty: Number.isFinite(invIn) ? invIn : 0,
+                      out_qty: Number.isFinite(invOut) ? invOut : 0,
+                      remaining_qty: Number.isFinite(invBal) ? invBal : 0,
+                      unit_price: Number.isFinite(invUnit) ? invUnit : 0,
+                      total_value: Number.isFinite(invVal) ? invVal : 0,
+                    });
+                  }
+                  continue;
+                }
+                if (rLen >= 49 && fixedLen === 49) {
                   const code = readVarSlot(page, sl.sOff, sl.endOff, 0, 'cp1256');
                   const name = readVarSlot(page, sl.sOff, sl.endOff, 1, 'cp1256');
                   /* كل سلوتات الصنف النصية (الأسعار والوحدات بتتخزن نص في الجدول ده). */
@@ -986,6 +1011,7 @@
         invoice_line_hunt: invoiceHunt,
         expense_stats: expenseDiag,
         item_prices: itemPrices,
+        inventory_table: inventoryRows,
         acceptance_item_102: (function () {
           const it = itemPrices.filter(function (x) { return String(x.code) === '102'; })[0];
           if (!it) return { found: false };
@@ -1578,7 +1604,10 @@
         number: code(h.number), date: h.date || '', kind: back ? 'saleback' : 'sale',
         customer_code: code(h.customer_code), customer_name: h.customer_name || '',
         total: n(h.total), discount: n(h.discount), debtor: n(h.debtor), creditor: n(h.creditor),
-        is_opening_row: !!h.is_opening_row, lines: []
+        is_opening_row: !!h.is_opening_row,
+        /* v169: نوع السطر ووصفه محفوظين — «سداد نقدي» و«رصيد سابق» مش فواتير بيع،
+           وقبل كده كانوا بيتحسبوا معاها في العدّاد. */
+        statement: h.statement || '', type_raw: h.type || '', lines: []
       });
     });
     (ex.buy_invoices || []).forEach(function (h) {
@@ -1587,7 +1616,10 @@
         number: code(h.number), date: h.date || '', kind: 'purchase',
         supplier_code: code(h.supplier_code || h.customer_code), supplier_name: h.supplier_name || h.customer_name || '',
         total: n(h.total), discount: n(h.discount), debtor: n(h.debtor), creditor: n(h.creditor),
-        is_opening_row: !!h.is_opening_row, lines: []
+        is_opening_row: !!h.is_opening_row,
+        /* v169.1: نوع المستند محفوظ — «payment» سداد مورد و«buyback» مرتجع شراء،
+           مش فاتورة شراء. قبل كده كانوا كلهم kind=purchase بلا تمييز. */
+        statement: h.statement || '', type_raw: h.type || '', lines: []
       });
     });
 
@@ -1595,9 +1627,12 @@
     var byKey = new Map();
     invs.forEach(function (v) { byKey.set(v.kind + '|' + v.number, v); });
     var L = ex.invoice_lines || {};
-    function attach(list, kind) {
+    function attach(list, kind, opts) {
+      opts = opts || {};
+      var stat = { lines: 0, linked: 0, missing: 0, missing_numbers: [] };
       (list || []).forEach(function (r) {
         if (!r) return;
+        stat.lines++;
         var num = code(r.num != null ? r.num : r.number);
         var k = kind + '|' + num;
         var head = byKey.get(k);
@@ -1605,12 +1640,34 @@
           item_code: code(r.item_code), item_name: r.item_name || '', unit: r.unit || '',
           qty: n(r.qty), price: n(r.price), total: n(r.total)
         };
-        if (head) { head.lines.push(line); report.lines++; }
+        if (opts.isReturn) line.is_return = true;
+        if (head) { head.lines.push(line); report.lines++; stat.linked++; }
+        else {
+          stat.missing++;
+          if (stat.missing_numbers.length < 60) stat.missing_numbers.push(num);
+        }
       });
+      return stat;
     }
-    attach(L.sale, 'sale');
-    attach(L.returns, 'saleback');
-    attach(L.buy, 'purchase');
+    var stSale = attach(L.sale, 'sale');
+    var stBuy = attach(L.buy, 'purchase');
+    /* v169.1: كل مرتجع بيرجع لمستنده من نفس نوعه.
+       قبل كده كل سطور المرتجعات (120) كانت بتتطابق مع رؤوس البيع بالرقم بس،
+       فسطور مرتجع الشراء (buyback) كانت بتتلزق في مستند بيع بنفس الرقم،
+       أو تفضل مش مربوطة خالص. المستخدم كان بيفتح المرتجع فيلاقي بنود ناقصة
+       أو بنود مش بتاعته. */
+    var __isBuyBack = function (r) { return /buy|شراء/i.test(String((r && (r.statement || r.type_raw || r.type)) || '')); };
+    var __ret = (L.returns || []);
+    var stSaleBack = attach(__ret.filter(function (r) { return !__isBuyBack(r); }), 'saleback', { isReturn: true });
+    var stBuyBack = attach(__ret.filter(__isBuyBack), 'purchase', { isReturn: true });
+    report.return_link = {
+      total: __ret.length,
+      saleback: stSaleBack,
+      purchase: stBuyBack,
+      linked: stSaleBack.linked + stBuyBack.linked,
+      missing: stSaleBack.missing + stBuyBack.missing
+    };
+    report.lines_attached = { sale: stSale.linked, purchase: stBuy.linked };
     raw.invoices = invs;
     report.invoices = invs.length;
 
@@ -1643,6 +1700,7 @@
       return { item_code: code(r.item_code), item_name: r.item_name || '', qty: n(r.qty), price: n(r.price), amount: amt == null ? null : Math.round(amt * 100) / 100 };
     }).filter(Boolean);
     raw.inventory_opening = invOpenRows;
+    raw.inventory_table = ex.inventory_table || [];
     report.inventory_opening_rows = invOpenRows.length;
     report.inventory_opening_total = Math.round(invOpenRows.reduce(function (a, x) { return a + (x.amount || 0); }, 0) * 100) / 100;
     report.notes.push('سطور الافتتاحي في جدول الحركة (' + invOpenRows.length + ' سطر · ' + report.inventory_opening_total + ') اتحسبت مخزون أول المدة، مش أرصدة عملاء.');
@@ -1665,6 +1723,7 @@
       { table: 'customers', file: (ex.counts && ex.counts.customers) || null, read: custRows.length },
       { table: 'supplier', file: (ex.counts && ex.counts.supplier) || null, read: (ex.suppliers || []).length },
       { table: 'item', file: (ex.counts && ex.counts.item) || null, read: (ex.item_prices || []).length },
+      { table: 'inventory', file: (ex.counts && ex.counts.inventory) || null, read: (ex.inventory_table || []).length },
       { table: 'invoice_sale', file: (ex.counts && ex.counts.invoice_sale) || null, read: (ex.sale_invoices || []).length },
       { table: 'invoice_buy', file: (ex.counts && ex.counts.invoice_buy) || null, read: (ex.buy_invoices || []).length },
       { table: 'customerPayment', file: (ex.counts && ex.counts.customerPayment) || null, read: (ex.customerPayment || []).length }
@@ -1719,7 +1778,14 @@
         code: code(it.code), name: it.name || '', unit: it.unit1 || it.unit2 || '',
         price: n(it.sell_piece != null ? it.sell_piece : it.sell_carton),
         cost: n(it.buy_piece != null ? it.buy_piece : it.buy_carton),
-        qty: n(it.opening)
+        qty: n(it.opening),
+        /* v169: بطاقة الصنف كاملة — الوحدة الأساسية والكبيرة ومعامل التحويل.
+           المعامل بيستخدم في تحويل سطور الكرتونة للوحدة الأساسية قبل أي حساب تكلفة. */
+        unit1: it.unit1 || '', unit2: it.unit2 || '',
+        pack: n(it.pack) > 1 ? n(it.pack) : null,
+        buy_piece: n(it.buy_piece), buy_carton: n(it.buy_carton),
+        sell_piece: n(it.sell_piece), sell_carton: n(it.sell_carton),
+        category: it.category || ''
       };
     });
     report.items = raw.items.length;
