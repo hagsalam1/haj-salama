@@ -8611,7 +8611,7 @@
       /* المشتريات من رؤوس «فاتورة شراء» في النسخة — ملف المشتريات (لو مرفوع) بيبقى تفصيل إضافي بس. */
       var exB = (D() || {}).ext || {};
       var Bk = exB.buy_invoices || [];
-      if (!(src.purch || []).length && Bk.length) {
+      if (Bk.length) {
         Bk.forEach(function (b) {
           if (!b) return;
           var st = String(b.statement == null ? '' : b.statement).replace(/\s+/g, ' ').trim();
@@ -8632,7 +8632,7 @@
       /* الدفعات من النسخة: مدفوع الفواتير الحية + سطور «سداد نقدي» + المرتجعات. */
       var exP = (D() || {}).ext || {};
       var Sp = exP.sale_invoices || [];
-      if (!(src.payments || []).length && Sp.length) {
+      if (Sp.length) {
         var nmBy = {};
         ((D() || {}).customers || []).forEach(function (c) { nmBy[String(c.code == null ? '' : c.code).trim()] = c.name; });
         var liveSet = null;
