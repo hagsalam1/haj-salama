@@ -2199,6 +2199,7 @@
           if (root.HSX) root.HSX._stage = 'خلص';
           var g = root.HSBI_GET_DATA();
           if (g) g.ext = raw.ext || g.ext || {};
+          try { impRecordImport(file.name, g || nd, rep); } catch (e) { }
           if (root.HSAI_ENGINE) { try { root.HSAI_ENGINE.reset && root.HSAI_ENGINE.reset(); } catch (e) {} try { root.HSAI_ENGINE.invalidate && root.HSAI_ENGINE.invalidate(); } catch (e) {} }
           if (root.HSBI_UI && root.HSBI_UI.refresh) { try { root.HSBI_UI.refresh(); } catch (e) {} }
           var tot = null;
@@ -3122,6 +3123,40 @@
      الشاشة دي بتقارن بصمة الشكل بالاستيراد اللي قبله، وبتسمّي كل جدول جديد أو
      مختفي، وبتحوّل أي جدول/حقل غير معروف لقائمة «قيد المراجعة» — مش تخمين. */
   var SCHEMA_KEY = 'hsx-schema-v1';
+  /* سجل الاستيراد الدائم: سطر لكل نسخة بتتقرا، بيفضل بعد ما الصفحة تتقفل. */
+  var IMP_AUDIT_KEY = 'hsx-import-audit-v1';
+  function impAuditAll() { try { var a = JSON.parse(root.localStorage.getItem(IMP_AUDIT_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+  function impAuditAdd(rec) { try { var a = impAuditAll(); a.unshift(rec); root.localStorage.setItem(IMP_AUDIT_KEY, JSON.stringify(a.slice(0, 60))); } catch (e) { } }
+  function impTableCounts(d) {
+    var m = (d && d.meta) || {}, tf = m.tables_found || (d && d.report && d.report.tables_found) || {};
+    var out = {};
+    Object.keys(tf).forEach(function (k) {
+      var v = tf[k];
+      out[k] = (typeof v === 'number') ? v : (v && typeof v === 'object' && typeof v.rows === 'number' ? v.rows : null);
+    });
+    return out;
+  }
+  /* بيتنادى مع كل استيراد ناجح: بصمة الشكل بتتسجل لوحدها + سطر في سجل التدقيق. */
+  function impRecordImport(fileName, d, report) {
+    var m = (d && d.meta) || {};
+    var names = Object.keys(m.tables_found || (report && report.tables_found) || {});
+    var prev = schemaPrev();
+    var prevNames = (prev && Array.isArray(prev.names)) ? prev.names : [];
+    var rec = {
+      at: new Date().toISOString(),
+      file: String(fileName || m.filename || m.source || ''),
+      day: m.day || m.period_to || '',
+      fingerprint: m.schema_fingerprint || (report && report.schema_fingerprint) || '',
+      tables: names.length,
+      counts: impTableCounts(d),
+      added: prev ? names.filter(function (n) { return prevNames.indexOf(n) === -1; }) : [],
+      gone: prev ? prevNames.filter(function (n) { return names.indexOf(n) === -1; }) : [],
+      unknownCodes: (report && report.unknown_codes) || 0
+    };
+    impAuditAdd(rec);
+    if (names.length || rec.fingerprint) schemaSave({ fingerprint: rec.fingerprint, names: names, day: rec.day, file: rec.file, at: rec.at });
+    return rec;
+  }
   function schemaPrev() { try { var o = JSON.parse(root.localStorage.getItem(SCHEMA_KEY) || 'null'); return o && typeof o === 'object' ? o : null; } catch (e) { return null; } }
   function schemaSave(rec) { try { root.localStorage.setItem(SCHEMA_KEY, JSON.stringify(rec)); } catch (e) {} }
   /* الجداول المعروفة في القارئ — أي اسم برّاها بيتسجّل «قيد المراجعة» ومش بيتحسب. */
@@ -3137,13 +3172,18 @@
   };
   function schemaNow() {
     var d = D() || {}, m = (d && d.meta) || {}, e = (d && d.ext) || {};
-    var ts = Array.isArray(m.tables_status) ? m.tables_status : (Array.isArray(d.tables_status) ? d.tables_status : []);
+    var ts = Array.isArray(m.tables_status) ? m.tables_status.slice() : (Array.isArray(d.tables_status) ? d.tables_status.slice() : []);
     var names = ts.map(function (t) { return String(t && t.table || ''); }).filter(Boolean);
     /* الباك بيسجّل الجداول اللي قراها في meta.tables_found — بنعتمد عليها لو مفيش tables_status،
        فأي جدول جديد في النسخة يظهر في «قيد المراجعة» بدل ما يختفي. */
     if (!names.length) {
       var tf = m.tables_found || (d.report && d.report.tables_found) || null;
       if (tf && typeof tf === 'object') names = Object.keys(tf).filter(Boolean);
+    }
+    /* مفيش tables_status؟ بنبني القايمة من tables_found — عشان الشاشة ما تقولش «غير متاح». */
+    if (!ts.length && names.length) {
+      var tf2 = m.tables_found || (d.report && d.report.tables_found) || {};
+      ts = names.map(function (n) { var v = tf2[n]; var rows = (typeof v === 'number') ? v : (v && typeof v.rows === 'number' ? v.rows : null); return { table: n, status: 'ok', read: rows, file: rows }; });
     }
     var unknown = names.filter(function (n) { return !Object.prototype.hasOwnProperty.call(TABLE_MAP, n) && !Object.prototype.hasOwnProperty.call(TABLE_MAP, n.toLowerCase()); });
     var bad = ts.filter(function (t) { return t && (t.status === 'unreadable' || t.status === 'partial'); });
@@ -3203,8 +3243,38 @@
           '<div class="item-sub" style="white-space:normal">' + esc(r[1]) + '</div>' +
           '<div class="item-sub" style="white-space:normal">' + esc(r[2]) + '</div></div><div class="item-val">مراجعة</div></div>';
       }).join('') : '<div class="empty">مفيش حاجة محتاجة مراجعة في النسخة الحالية.</div>') + '</div>' +
+      '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>سجل الاستيراد (' + impAuditAll().length + ')</h2>' +
+      '<button type="button" class="chip" id="hsxAuditDl">نزّل السجل (CSV)</button></div>' +
+      (function () {
+        var log = impAuditAll();
+        if (!log.length) return '<div class="empty">لسه مفيش استيراد متسجل على الجهاز ده.</div>';
+        return '<div class="ledger-box">' + log.map(function (r) {
+          var when = String(r.at || '').slice(0, 16).replace('T', ' ');
+          var tbls = r.counts ? Object.keys(r.counts).length : (r.tables || 0);
+          return '<div class="ledger-row"><span>' + esc(when) + ' · ' + esc(r.file || '') + (r.day ? (' · ' + esc(r.day)) : '') +
+            '</span><b>' + esc(r.fingerprint || '') + '</b></div>' +
+            '<div class="item-sub" style="white-space:normal;margin:-4px 0 6px">جداول: ' + tbls +
+            (r.added && r.added.length ? (' · <b class="c-ok">جديدة: ' + esc(r.added.join(' · ')) + '</b>') : '') +
+            (r.gone && r.gone.length ? (' · <b class="c-bad">اختفت: ' + esc(r.gone.join(' · ')) + '</b>') : '') +
+            ' · أكواد غير معروفة: ' + (r.unknownCodes || 0) + '</div>';
+        }).join('') + '</div>';
+      })() + '</div>' +
       '<div class="card"><div class="sec-head"><h2>مفاتيح البيانات المقروءة (' + now.extKeys.length + ')</h2></div>' +
       '<p class="hint" style="white-space:normal">' + (now.extKeys.length ? now.extKeys.map(esc).join(' · ') : 'مفيش نسخة محمّلة.') + '</p></div>';
+    var adl = $('hsxAuditDl');
+    if (adl) adl.onclick = function () {
+      var log = impAuditAll();
+      var rows2 = log.map(function (r) {
+        var counts = r.counts || {};
+        var ckeys = Object.keys(counts);
+        return [String(r.at || ''), String(r.file || ''), String(r.day || ''), String(r.fingerprint || ''),
+          String(r.tables || ckeys.length), String((r.added || []).join(' ')), String((r.gone || []).join(' ')),
+          String(r.unknownCodes || 0),
+          ckeys.map(function (k) { return k + '=' + (counts[k] == null ? '' : counts[k]); }).join(' ')];
+      });
+      xlsxDownload({ title: 'سجل الاستيراد', file: 'سجل-الاستيراد.csv', headers: ['الوقت', 'الملف', 'يوم البيانات', 'بصمة الشكل', 'عدد الجداول', 'جداول جديدة', 'جداول اختفت', 'أكواد غير معروفة', 'عدد كل جدول'], rows: rows2 })
+        .then(function (ok) { if (!ok) toast('تنزيل السجل مش متاح دلوقتي', 'error'); });
+    };
     var sv = $('hsxSchemaSave');
     if (sv) sv.onclick = function () {
       var n = schemaNow();
@@ -8388,7 +8458,7 @@
     reapply();
   }
 
-  root.HSX = { _plRows: function (m) { return priceListRows(m || 'sale').map(function (r) { return { code: r.code, name: r.name, unit: r.unit, price: r.unitPrice, card: (function () { var c = priceAudit().card[r.code]; return c ? num(c.sell) : null; })() }; }); }, _cardFloor: function () { var pr = salePrices(); var changed = pr.filter(function (r) { return r.fromCard; }); return { total: pr.length, changed: changed.length, sample: changed.slice(0, 8).map(function (r) { return { code: r.code, name: r.name, shown: r.price, card: r.cardPrice }; }) }; }, _saleAudit: function () {
+  root.HSX = { _impAudit: function () { return impAuditAll(); }, _schemaNow: function () { return schemaNow(); }, _plRows: function (m) { return priceListRows(m || 'sale').map(function (r) { return { code: r.code, name: r.name, unit: r.unit, price: r.unitPrice, card: (function () { var c = priceAudit().card[r.code]; return c ? num(c.sell) : null; })() }; }); }, _cardFloor: function () { var pr = salePrices(); var changed = pr.filter(function (r) { return r.fromCard; }); return { total: pr.length, changed: changed.length, sample: changed.slice(0, 8).map(function (r) { return { code: r.code, name: r.name, shown: r.price, card: r.cardPrice }; }) }; }, _saleAudit: function () {
     var cardByCode = {};
     try { ((ext() && ext().item_prices) || []).forEach(function (c) { if (c && c.code != null) cardByCode[normCode(c.code)] = c; }); } catch (e) { }
     var raw = {}, unitsByCode = {}, divided = [];
