@@ -599,7 +599,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     /* تاريخ غير صالح (زي 2026-13-40) ميتحسبش «مستقبلي»: لازم iso() ترجّع تاريخ سليم. */
     const futureInvoices=invoices.filter(v=>{const d=iso(v.date);return d&&cutoff&&d>cutoff;});
     const invalidDateInvoices=invoices.filter(v=>!iso(v.date));
-    const eligible=invoices.filter(v=>{const d=iso(v.date);return d&&(!cutoff||d<=cutoff);});
+    /* v174 (قرار المالك: «زي حساباتي بالظبط»): أي مستند تاريخه بعد يوم النسخة
+       بيتحسب في الأرقام والأرصدة زي أي مستند تاني. futureInvoices بتفضل للتنبيه بس. */
+    const eligible=invoices.filter(v=>{const d=iso(v.date);return !!d;});
     const periodEnd=cutoff||eligible.reduce((x,v)=>v.date>x?v.date:x,'');
     /* الفترة = كل اللي في الملف. أول تاريخ موجود فعلًا في الفواتير والحركات والمدفوعات، مش نافذة 90 يوم. */
     const _dates=[];
@@ -608,7 +610,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     for(const p2 of (Array.isArray(raw.payments)?raw.payments:[])){const d=iso(p2.date);if(d&&(!cutoff||d<=cutoff))_dates.push(d);}
     for(const b of (Array.isArray(raw.buyInvoices)?raw.buyInvoices:[])){const d=iso(b.date);if(d&&(!cutoff||d<=cutoff))_dates.push(d);}
     const periodFrom=_dates.length?_dates.reduce((x,d)=>d<x?d:x,_dates[0]):'';
-    const isWin=r=>{const d=iso(r.date)||r.date;return d&&(!periodFrom||d>=periodFrom)&&(!periodEnd||d<=periodEnd);};
+    /* الحد الأعلى اتشال: المستندات اللي بعد يوم النسخة داخلة (v174). */
+    const isWin=r=>{const d=iso(r.date)||r.date;return d&&(!periodFrom||d>=periodFrom);};
     const rows=eligible.filter(isWin).sort((a,b)=>b.date.localeCompare(a.date)||String(b.number).localeCompare(String(a.number),'en',{numeric:true}));
     /* عدّادات مبنية على المصفوفة النهائية نفسها: أي رأس اتضاف واترمى بعد كده (تاريخ
        غير صالح أو بعد تاريخ النسخة) بيتعدّ لوحده، والمجموع لازم يساوي rows.length. */
@@ -635,7 +638,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     const recNoDate=invoices.filter(v=>v&&v.recovered&&!iso(v.date)).length;
     const recFuture=invoices.filter(v=>v&&v.recovered&&iso(v.date)&&cutoff&&v.date>cutoff).length;
     const recInRows=rows.filter(v=>v&&v.recovered).length;
-    const movements=(raw.movements||[]).filter(isWin), sourcePayments=Array.isArray(raw.payments)?raw.payments:[], invalidDatePayments=sourcePayments.filter(r=>!iso(r.date)), futurePayments=sourcePayments.filter(r=>iso(r.date)&&periodEnd&&r.date>periodEnd), payAll=sourcePayments.filter(r=>iso(r.date)&&(!periodEnd||r.date<=periodEnd)), payments=payAll.filter(isWin);
+    const movements=(raw.movements||[]).filter(isWin), sourcePayments=Array.isArray(raw.payments)?raw.payments:[], invalidDatePayments=sourcePayments.filter(r=>!iso(r.date)), futurePayments=sourcePayments.filter(r=>iso(r.date)&&periodEnd&&r.date>periodEnd), payAll=sourcePayments.filter(r=>iso(r.date)), payments=payAll.filter(isWin);
     const byDay=new Map(), lastPurchase=new Map(), lastPayment=new Map(), ledger=Object.create(null);
     for(const v of rows){
       if(v.kind!=='sale'&&v.kind!=='saleback')continue;
