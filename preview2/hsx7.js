@@ -2199,7 +2199,8 @@
           if (root.HSX) root.HSX._stage = 'خلص';
           var g = root.HSBI_GET_DATA();
           if (g) g.ext = raw.ext || g.ext || {};
-          try { impRecordImport(file.name, g || nd, rep); } catch (e) { }
+          /* السجل بيتكتب بعد ما الداتاسيت يكتمل — مش لحظة التحميل، عشان الأرقام تكون هي هي اللي على الشاشة. */
+          try { setTimeout(function () { try { impRecordImport(file.name, root.HSBI_GET_DATA() || g || nd, (nd && nd.report) || rep || null); } catch (e) { } }, 1500); } catch (e) { }
           if (root.HSAI_ENGINE) { try { root.HSAI_ENGINE.reset && root.HSAI_ENGINE.reset(); } catch (e) {} try { root.HSAI_ENGINE.invalidate && root.HSAI_ENGINE.invalidate(); } catch (e) {} }
           if (root.HSBI_UI && root.HSBI_UI.refresh) { try { root.HSBI_UI.refresh(); } catch (e) {} }
           var tot = null;
@@ -3149,6 +3150,41 @@
   }
   /* أسماء الجداول: من ميتا النسخة، وإلا من تقرير الاستخراج، وإلا من مفاتيح ext نفسها.
      عشان أي استيراد (باك أو JSON أو نسخة مشتركة) يسجّل عدده الصح مش صفر. */
+  function impHash(str) { var h = 5381; for (var i = 0; i < str.length; i++) { h = ((h << 5) + h + str.charCodeAt(i)) >>> 0; } return ('0000000' + h.toString(16)).slice(-8); }
+  /* مصدر واحد للحقيقة: عدد الجداول وأسماؤها والبصمة بتتحسب مرة واحدة من البيانات
+     المحمّلة نفسها، وبتتخزن على الداتاسيت — كل الشاشات بتقرأ من هنا. */
+  function impComputeMeta(d) {
+    d = d || (root.HSBI_GET_DATA ? root.HSBI_GET_DATA() : null) || D() || {};
+    if (d.__impMeta && d.__impMeta.names && d.__impMeta.names.length) return d.__impMeta;
+    var m = d.meta || {}, e = d.ext || {}, rep = d.report || {};
+    var tf = m.tables_found || rep.tables_found || {};
+    var counts = {};
+    Object.keys(tf).forEach(function (k) {
+      if (!isRealTable(k)) return;
+      var v = tf[k];
+      counts[k] = (typeof v === 'number') ? v : (v && typeof v.rows === 'number' ? v.rows : null);
+    });
+    Object.keys(e).forEach(function (k) { if (isRealTable(k) && counts[k] == null && Array.isArray(e[k])) counts[k] = e[k].length; });
+    (Array.isArray(m.tables_status) ? m.tables_status : []).forEach(function (t) {
+      var k = String((t && t.table) || '');
+      if (isRealTable(k) && counts[k] == null) counts[k] = (t.read != null ? t.read : t.file);
+    });
+    var names = Object.keys(counts).sort();
+    var fp = m.schema_fingerprint || rep.schema_fingerprint || '';
+    if (!fp && names.length) {
+      fp = impHash(names.join('|') + '#' + names.map(function (n) {
+        var arr = e[n]; var row = (Array.isArray(arr) && arr[0]) ? arr[0] : null;
+        return n + ':' + (row ? Object.keys(row).length : 0);
+      }).join('|'));
+    }
+    var meta = {
+      names: names, counts: counts, fingerprint: fp, day: m.day || m.period_to || '',
+      file: m.filename || m.source || '', at: new Date().toISOString(),
+      tables: names.length, read: names.length, loaded: !!((d.invoices || []).length || (d.customers || []).length)
+    };
+    try { d.__impMeta = meta; } catch (err) { }
+    return meta;
+  }
   function impTableNames(d, report) {
     var m = (d && d.meta) || {};
     var tf = m.tables_found || (report && report.tables_found) || null;
@@ -3163,23 +3199,28 @@
     return names.filter(isRealTable);
   }
   function impRecordImport(fileName, d, report) {
-    var m = (d && d.meta) || {};
-    var names = impTableNames(d, report);
+    d = d || (root.HSBI_GET_DATA ? root.HSBI_GET_DATA() : null) || {};
+    var meta = impComputeMeta(d);
+    if (!meta.names.length) return null;   /* لسه ما اتحسبش — منسجلش صفر */
+    var token = String(fileName || meta.file || '') + '|' + String(meta.day || '');
+    if (d.__impAudited === token) return null;
+    var names = meta.names;
     var prev = schemaPrev();
     var prevNames = (prev && Array.isArray(prev.names)) ? prev.names : [];
     var rec = {
       at: new Date().toISOString(),
-      file: String(fileName || m.filename || m.source || ''),
-      day: m.day || m.period_to || '',
-      fingerprint: m.schema_fingerprint || (report && report.schema_fingerprint) || '',
+      file: String(fileName || meta.file || ''),
+      day: meta.day || '',
+      fingerprint: meta.fingerprint || '',
       tables: names.length,
-      counts: impTableCounts(d),
+      counts: meta.counts || {},
       added: prev ? names.filter(function (n) { return prevNames.indexOf(n) === -1; }) : [],
       gone: prev ? prevNames.filter(function (n) { return names.indexOf(n) === -1; }) : [],
       unknownCodes: (report && report.unknown_codes) || 0
     };
     impAuditAdd(rec);
-    if (names.length || rec.fingerprint) schemaSave({ fingerprint: rec.fingerprint, names: names, day: rec.day, file: rec.file, at: rec.at });
+    try { d.__impAudited = token; } catch (e) { }
+    schemaSave({ fingerprint: rec.fingerprint, names: names, day: rec.day, file: rec.file, at: rec.at });
     return rec;
   }
   function schemaPrev() { try { var o = JSON.parse(root.localStorage.getItem(SCHEMA_KEY) || 'null'); return o && typeof o === 'object' ? o : null; } catch (e) { return null; } }
@@ -3197,6 +3238,7 @@
   };
   function schemaNow() {
     var d = D() || {}, m = (d && d.meta) || {}, e = (d && d.ext) || {};
+    var IM = impComputeMeta(d);
     var ts = Array.isArray(m.tables_status) ? m.tables_status.slice() : (Array.isArray(d.tables_status) ? d.tables_status.slice() : []);
     var names = ts.map(function (t) { return String(t && t.table || ''); }).filter(Boolean);
     /* الباك بيسجّل الجداول اللي قراها في meta.tables_found — بنعتمد عليها لو مفيش tables_status،
@@ -3216,9 +3258,9 @@
     var unknown = names.filter(function (n) { return !isRealTable(n); });
     var bad = ts.filter(function (t) { return t && (t.status === 'unreadable' || t.status === 'partial'); });
     return {
-      fingerprint: m.schema_fingerprint || (d.report && d.report.schema_fingerprint) || null,
-      day: m.day || m.period_to || null, file: m.filename || m.source || null,
-      tables: ts.length, names: names, unknown: unknown, bad: bad,
+      fingerprint: IM.fingerprint || m.schema_fingerprint || (d.report && d.report.schema_fingerprint) || null,
+      day: IM.day || m.day || m.period_to || null, file: IM.file || m.filename || m.source || null,
+      tables: IM.tables, names: IM.names.length ? IM.names : names, unknown: unknown, bad: bad,
       extKeys: Object.keys(e).sort(),
       loaded: !!((d.invoices || []).length || (d.customers || []).length),
       read: ts.filter(function (t) { return t && (t.status === 'ok' || t.status === 'read'); }).length
