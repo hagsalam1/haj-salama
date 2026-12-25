@@ -6032,7 +6032,8 @@
   function linkLine() {
     var s = linkStats(), parts = [];
     if (s.sales) {
-      parts.push('مبيعات: ' + s.sales.matched.toLocaleString('en-US') + ' فاتورة مطابقة' +
+      if (!s.sales.fileN) parts.push('ملف المبيعات مش مرفوع (فواتير البيع في النسخة: ' + s.sales.bakN.toLocaleString('en-US') + ')');
+      else parts.push('مبيعات: ' + s.sales.matched.toLocaleString('en-US') + ' فاتورة مطابقة' +
         (s.sales.bakOnly ? (' · ' + s.sales.bakOnly + ' في النسخة مش في الملف') : '') +
         (s.sales.fileOnly ? (' · ' + s.sales.fileOnly + ' في الملف مش في النسخة') : ''));
     }
@@ -6051,16 +6052,9 @@
   function exclLine() {
     var c = null; try { c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } catch (e) { c = null; }
     var lv = c && c.totals && c.totals.exclLive;
-    var live = lv ? (' · مطبّق فعليًا: مبيعات ' + lv.sales + ' · دفعات ' + lv.pay + ' · مشتريات ' + lv.purch) : '';
-    var x = c && c.totals && c.totals.excl;
-    if (x) {
-      var when = String(x.at || '').slice(0, 10) || '—';
-      return '<div class="hint" style="white-space:normal;margin-bottom:10px">مستندات مستبعدة (ممسوحة من حساباتي): مبيعات ' + x.sales + ' · دفعات ' + x.pay + ' — محفوظة من ملفات ' + esc(when) + live + '</div>';
-    }
-    var hasFile = false;
-    try { var g = root.HSX._srcGet().rows || {}; hasFile = !!((g.sales || []).length); } catch (e2) { hasFile = false; }
-    if (hasFile) return '';
-    return '<div class="hint" style="white-space:normal;margin-bottom:10px">قوائم المستبعدين محفوظة في النسخة (مبيعات 78 · دفعات 18) وبتتطبق على كل رفع باك.' + live + '</div>';
+    if (!lv) return '';
+    var pay = 'دفعات ' + lv.pay + (lv.pay ? (' (18 سداد نقدي + ' + Math.max(0, lv.pay - 18) + ' مدفوعة فواتير ممسوحة)') : '');
+    return '<div class="hint" style="white-space:normal;margin-bottom:10px">قوائم المستبعدين المطبّقة على النسخة: مبيعات ' + lv.sales + ' · ' + pay + ' · مشتريات ' + lv.purch + ' — محفوظة في المنصة وبتتطبق على كل رفع باك.</div>';
   }
   function showAnomaly() {
     var r = anomalyScan();
