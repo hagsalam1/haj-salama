@@ -1244,7 +1244,7 @@
     if (!body) body = '<tr><td colspan="' + nCols + '" class="pl-empty">مفيش أصناف بأسعار في النسخة الحالية.</td></tr>';
     var head = isBuy
       ? '<th>الصنف</th><th>الوحدة</th><th>سعر آخر شراء</th><th>تاريخ آخر شراء</th><th>رقم الفاتورة</th><th>المورد</th>'
-      : '<th>الصنف</th><th>الوحدة</th><th>أعلى سعر بيع</th><th>آخر سعر بيع</th><th>تاريخ آخر بيع</th><th>عدد المرات</th><th>بين أعلى وآخر سعر</th>' + (showCarton ? '<th>سعر الكرتونة</th>' : '');
+      : '<th>الصنف</th><th>الوحدة</th><th>سعر البيع</th><th>آخر سعر بيع</th><th>تاريخ آخر بيع</th><th>عدد المرات</th><th>بين أعلى وآخر سعر</th>' + (showCarton ? '<th>سعر الكرتونة</th>' : '');
     return '<div class="pl-sheet">' +
       '<div class="pl-head">' +
         '<div class="pl-brand"><span class="pl-logo"><img src="' + logoUrl() + '" alt=""></span>' +
@@ -1254,7 +1254,7 @@
       '<div class="pl-redline"></div>' +
       '<table class="pl-tbl"><thead><tr>' + head + '</tr></thead>' +
       '<tbody>' + body + '</tbody></table>' +
-      '<div class="pl-foot"><span>الحاج سلامة للمجمدات</span><span>الأسعار بالجنيه المصري — ' + esc(month) + ' · ' + (isBuy ? 'سعر آخر فاتورة شراء' : 'أعلى سعر بيع فعلي من الفواتير') + '</span></div>' +
+      '<div class="pl-foot"><span>الحاج سلامة للمجمدات</span><span>الأسعار بالجنيه المصري — ' + esc(month) + ' · ' + (isBuy ? 'سعر آخر فاتورة شراء' : 'سعر البيع المعتمد لكل صنف') + '</span></div>' +
       '</div>';
   }
   function priceListPrint() {
@@ -1324,7 +1324,7 @@
         return '<button type="button" class="chip' + (plSection === s.id ? ' active' : '') + '" data-pl-sec="' + s.id + '">' + esc(s.name) + ' (' + counts[s.id] + ')</button>';
       }).join('');
     var isBuy = plMode === 'buy';
-    v.innerHTML = toolbar(isBuy ? 'قائمة أسعار الشراء' : 'قائمة أسعار البيع', (isBuy ? 'سعر آخر فاتورة شراء لكل صنف' : 'أعلى سعر بيع لكل صنف من كل فواتير البيع') + ' · ' + monthLabel(PERIOD.to || refDay()) + ' · ' + periodTitle()) +
+    v.innerHTML = toolbar(isBuy ? 'قائمة أسعار الشراء' : 'قائمة أسعار البيع', (isBuy ? 'سعر آخر فاتورة شراء لكل صنف' : 'سعر البيع لكل صنف (سعر البطاقة) مع آخر سعر مسجل') + ' · ' + monthLabel(PERIOD.to || refDay()) + ' · ' + periodTitle()) +
       '<div style="margin-bottom:8px">' +
         '<select class="chip" id="hsxPlMode" aria-label="نوع السعر">' +
           '<option value="sale"' + (!isBuy ? ' selected' : '') + '>أسعار البيع</option>' +
@@ -1381,7 +1381,7 @@
     var cb = v.querySelector('#plCsv'); if (cb) cb.onclick = function () {
       var lines = [isBuy0
         ? ['الصنف', 'الوحدة', 'سعر آخر شراء', 'تاريخ آخر شراء', 'رقم الفاتورة', 'المورد', 'القسم'].join(',')
-        : ['الصنف', 'الوحدة', 'أعلى سعر بيع', 'آخر سعر بيع', 'تاريخ آخر بيع', 'عدد المرات', 'بين أعلى وآخر سعر', 'القسم'].join(',')];
+        : ['الصنف', 'الوحدة', 'سعر البيع', 'آخر سعر بيع', 'تاريخ آخر بيع', 'عدد المرات', 'بين أعلى وآخر سعر', 'القسم'].join(',')];
       shown.forEach(function (r) {
         var row = isBuy0
           ? [r.name, r.unit, r.unitPrice == null ? '' : r.unitPrice, r.buyDate, r.buyNumber, r.buySupplier, r.section.name]
@@ -1399,9 +1399,9 @@
     var plSel = v.querySelector('#hsxPlMode');
     if (plSel) plSel.onchange = function () { plMode = plSel.value; renderPrices(); };
     wirePeriod(v, renderPrices);
-    wireToolbar(v, isBuy ? 'قائمة أسعار الشراء' : 'قائمة أسعار البيع', (isBuy ? 'آخر فاتورة شراء' : 'أعلى سعر بيع') + ' · ' + monthLabel(PERIOD.to || refDay()) + ' · ' + rows.length + ' صنف');
+    wireToolbar(v, isBuy ? 'قائمة أسعار الشراء' : 'قائمة أسعار البيع', (isBuy ? 'آخر فاتورة شراء' : 'سعر البيع') + ' · ' + monthLabel(PERIOD.to || refDay()) + ' · ' + rows.length + ' صنف');
     current = 'prices';
-    activate('view-prices-x', isBuy ? 'قائمة أسعار الشراء' : 'قائمة أسعار البيع', (isBuy ? 'سعر آخر فاتورة شراء' : 'أعلى سعر بيع من الفواتير') + ' · ' + monthLabel(PERIOD.to || refDay()));
+    activate('view-prices-x', isBuy ? 'قائمة أسعار الشراء' : 'قائمة أسعار البيع', (isBuy ? 'سعر آخر فاتورة شراء' : 'سعر البيع من بطاقة الصنف') + ' · ' + monthLabel(PERIOD.to || refDay()));
     reapply();
   }
   function showPricesAudit() { priceAuditView(); }
