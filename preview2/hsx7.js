@@ -8184,9 +8184,8 @@
         return;
       }
       if (s.kind === 'saleback') { sb += s.creditor; if (s.creditor > 0) sbN++; return; }
-      /* sale */
-      if (saleFileNums && !saleFileNums[s.num]) { deletedN++; deletedVal += (s.total - s.disc); return; }
-      if (!saleFileNums && xSales[s.num]) { deletedN++; deletedVal += (s.total - s.disc); out.excluded++; return; }
+      /* sale: حيّة = كل فواتير البيع في النسخة ما عدا قائمة المستبعدين (طرح، مش تقاطع مع أي ملف). */
+      if (xSales[s.num]) { deletedN++; deletedVal += (s.total - s.disc); out.excluded++; return; }
       out.sales += (s.total - s.disc); out.salesN++;
       out.paid += s.creditor;
       if (s.creditor > 0) out.paymentsN++;
@@ -8774,7 +8773,7 @@
         '<div class="chips" style="margin:0 0 8px"><button type="button" class="chip" id="ledXls">تصدير Excel</button></div>' +
         '<div class="hsx-tbl-wrap"><table class="hsx-tbl"><thead><tr><th>المستند</th><th>التاريخ</th><th>المورد</th><th>الإجمالي</th></tr></thead><tbody>' +
         (shown.slice(0, 400).map(function (r) {
-          return '<tr><td>' + esc(r.number || 'غير مسجل') + '</td><td>' + esc(r.date || 'بدون تاريخ') + '</td><td>' + esc(r.party) + '</td><td class="n"><b>' + money(r.total) + '</b></td></tr>';
+          return '<tr data-inv="' + esc(r.number || '') + '" style="cursor:pointer"><td>' + esc(r.number || 'غير مسجل') + '</td><td>' + esc(r.date || 'بدون تاريخ') + '</td><td>' + esc(r.party) + '</td><td class="n"><b>' + money(r.total) + '</b></td></tr>';
         }).join('') || '<tr><td colspan="4" class="empty">مفيش مستندات شراء في النسخة.</td></tr>') +
         '</tbody></table></div>' +
         (shown.length > 400 ? '<div class="hint">بيتعرض أول 400 صف من ' + shown.length + ' — التصدير بياخد الكل.</div>' : '');
@@ -8805,7 +8804,7 @@
         ? '<thead><tr><th>رقم الفاتورة</th><th>التاريخ</th><th>العميل</th><th>المندوب</th><th>الإجمالي</th><th>المدفوع</th><th>المتبقي</th></tr></thead>'
         : '<thead><tr><th>رقم المستند</th><th>التاريخ</th><th>المورد</th><th>الإجمالي</th><th>المدفوع</th><th>المتبقي</th></tr></thead>');
     var body = shown.slice(0, 400).map(function (r) {
-      if (kind === 'pay') return '<tr><td>' + esc(r.date) + '</td><td>' + esc(r.party || 'عميل غير مسجل') + '</td><td>' + esc(r.who || 'دفعة') + '</td><td class="n"><b>' + money(r.total) + '</b></td></tr>';
+      if (kind === 'pay') return '<tr data-inv="' + esc(r.number || '') + '" style="cursor:pointer"><td>' + esc(r.date) + '</td><td>' + esc(r.party || 'عميل غير مسجل') + '</td><td>' + esc(r.who || 'دفعة') + '</td><td class="n"><b>' + money(r.total) + '</b></td></tr>';
       if (kind === 'sales') return '<tr data-inv="' + esc(r.number) + '" style="cursor:pointer"><td>' + esc(r.number) + '</td><td>' + esc(r.date) + '</td><td>' + esc(r.party) + '</td><td>' + esc(r.who || 'بدون مندوب') + '</td><td class="n">' + money(r.total) + '</td><td class="n c-ok">' + money(r.paid) + '</td><td class="n c-bad">' + money(r.rest) + '</td></tr>';
       return '<tr data-inv="' + esc(r.number) + '" style="cursor:pointer"><td>' + esc(r.number) + '</td><td>' + esc(r.date) + '</td><td>' + esc(r.party) + '</td><td class="n">' + money(r.total) + '</td><td class="n">' + (r.paid == null ? 'غير مسجل' : money(r.paid)) + '</td><td class="n">' + (r.rest == null ? 'غير مسجل' : money(r.rest)) + '</td></tr>';
     }).join('');
