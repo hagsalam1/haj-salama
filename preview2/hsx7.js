@@ -5922,6 +5922,20 @@
       value: Math.abs(c.headLineDiff || 0), note: 'المشتريات بتتحسب من السطور (' + money(c.totals.purchases) + ') والفرق عن الرؤوس ' + money(c.headLineDiff || 0) + '.' };
   }
   var ANOM_LABEL = { head_line_diff: 'مستند شراء رأس مختلف عن سطوره', line_mismatch: 'سطر مش مطابق (سعر×كمية)', no_lines: 'فاتورة من غير أصناف', total_mismatch: 'إجمالي مش مطابق لمجموع الأصناف', opening_unflagged: 'رصيد سابق من غير علامة الافتتاحي', future_date: 'فاتورة بتاريخ مستقبلي', qty_huge: 'كمية كبيرة (أكبر من 500)', zero_total: 'أصناف بإجمالي صفر', dup_number: 'رقم فاتورة مكرر', no_deletion_log: 'مفيش أثر حذف في النسخة' };
+  /* جداول موجودة في النسخة وفيها بيانات، ومش مستخدمة في أي رقم معروض.
+     بنقولها بصوت عالي بدل ما تسقط بصمت. الأعداد من كتالوج الباك نفسه — مش أرقام مكتوبة في الكود. */
+  var UNUSED_LABEL = { kazna_move: 'حركة الخزنة', halek: 'هالك', inventory: 'مخزون', solf: 'صلف' };
+  function unusedTablesLine() {
+    var d = D() || {};
+    var c = (d.ext && d.ext.counts) || (d.report && d.report.counts) || null;
+    if (!c) return '';
+    var parts = Object.keys(UNUSED_LABEL).map(function (k) {
+      var n = Number(c[k]) || 0;
+      return n > 0 ? (UNUSED_LABEL[k] + ' ' + n.toLocaleString('en-US')) : '';
+    }).filter(Boolean);
+    if (!parts.length) return '';
+    return '<div class="hint" style="white-space:normal;margin-bottom:10px">جداول في النسخة مش مستخدمة في الأرقام: ' + parts.join(' · ') + '</div>';
+  }
   function showAnomaly() {
     var r = anomalyScan();
     try {
@@ -5947,6 +5961,7 @@
         '<div style="font-weight:800;margin-bottom:6px">' + esc(root.HSXANOMALY.headline(r)) + '</div>' +
         '<div class="hint">آخر يوم في النسخة: ' + esc(r.ref || '—') + ' · زمن الفحص: ' + r.ms + ' مللي ثانية · الإجمالي: ' + r.total + ' ملاحظة</div>' +
       '</div>' +
+      unusedTablesLine() +
       '<table class="hsx-tbl"><thead><tr><th>النوع</th><th>العدد</th><th>المبلغ</th></tr></thead><tbody>' + tbl + '</tbody></table>' +
       (top ? '<h3 style="margin:14px 0 6px;font-size:14px">أول 20 ملاحظة</h3><table class="hsx-tbl"><thead><tr><th>النوع</th><th>رقم الفاتورة</th><th>العميل</th><th>التاريخ</th><th>المبلغ</th></tr></thead><tbody>' + top + '</tbody></table>' : '') +
       '<div class="hint" style="white-space:normal;margin-top:8px">الفحص ده بيعرض اللي في حساباتي زي ما هو — <b>مبنحذفش ومبنعدّلش</b>. أي رقم غريب بيظهر هنا بالرقم والعميل عشان تراجعه بنفسك.</div>';
