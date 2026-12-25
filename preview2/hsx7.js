@@ -784,7 +784,11 @@
       });
       /* تعادل: بنعرض سعر آخر فاتورة بدل اختيار صامت، وبنقول إن فيه تعادل. */
       if (tie && it.lastPrice != null) best = it.lastPrice;
-      return { code: it.code, name: it.name, unit: it.unit, price: best, hits: bestN, distinct: distinct, tie: tie, count: it.count, last: it.last, number: it.lastNumber };
+      /* سعر البطاقة حد أدنى: القائمة بتتبعت للعميل، فمينفعش يقل عن سعر الصنف المسجل. */
+      var card = cardByCode[it.code], fromCard = false;
+      var cardP = card ? num(card.sell_piece) : null;
+      if (cardP != null && cardP > 0 && (best == null || cardP > best + 0.0005)) { best = cardP; fromCard = true; }
+      return { code: it.code, name: it.name, unit: it.unit, price: best, hits: bestN, distinct: distinct, tie: tie, count: it.count, last: it.last, number: it.lastNumber, cardPrice: cardP, fromCard: fromCard };
     }).sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'ar'); });
   }
   /* سعر آخر فاتورة شراء لكل صنف (الأحدث بالتاريخ) — من سطر الفاتورة نفسه. */
@@ -8372,7 +8376,7 @@
     reapply();
   }
 
-  root.HSX = { _saleAudit: function () {
+  root.HSX = { _cardFloor: function () { var pr = salePrices(); var changed = pr.filter(function (r) { return r.fromCard; }); return { total: pr.length, changed: changed.length, sample: changed.slice(0, 8).map(function (r) { return { code: r.code, name: r.name, shown: r.price, card: r.cardPrice }; }) }; }, _saleAudit: function () {
     var cardByCode = {};
     try { ((ext() && ext().item_prices) || []).forEach(function (c) { if (c && c.code != null) cardByCode[normCode(c.code)] = c; }); } catch (e) { }
     var raw = {}, unitsByCode = {}, divided = [];
