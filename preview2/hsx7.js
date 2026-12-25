@@ -3701,6 +3701,8 @@
   }
   var custQ = '';
   var custLimit = 120;
+  /* فلتر الأرصدة: الكل · عليهم فلوس · رصيدهم صفر · ليهم فلوس. */
+  var custFilter = 'all';
   function renderCustomers() {
     var v = ensureView('view-customers-x');
     var d = D() || {}, cs = (d && d.customers) || [];
@@ -3710,6 +3712,10 @@
     });
     var q = custQ.trim();
     var shown = rows.filter(function (r) { return !q || matchQ(q, [r.name, r.code, r.mobile]); });
+    /* تناغم: كل العملاء موجودين من الباك — الفلتر بيختار بس مش بيخفي حد. */
+    if (custFilter === 'debt') shown = shown.filter(function (r) { return r.balance !== null && r.balance > 0.005; });
+    else if (custFilter === 'zero') shown = shown.filter(function (r) { return r.balance !== null && Math.abs(r.balance) <= 0.005; });
+    else if (custFilter === 'credit') shown = shown.filter(function (r) { return r.balance !== null && r.balance < -0.005; });
     /* الكود المطابق بالحرف الأول، بعده اللي بيبدأ بالكود، بعده اللي فيه الكود، وبعدهم الاسم */
     if (q) {
       var qq = String(q).trim();
@@ -3765,6 +3771,12 @@
       })() +
       '<div class="hint" style="white-space:normal;margin:6px 0">الرصيد = رصيد أول المدة + المبيعات − المدفوعات − المرتجعات. اضغط أي عميل يفتح كشف الحساب كامل.</div>' +
       '<div class="search"><input type="search" id="hsxCustQ" value="' + esc(custQ) + '" placeholder="ابحث بالاسم أو الكود أو الموبايل..." autocomplete="off"><\/div>' +
+      '<div class="chips" style="margin:6px 0">' +
+        ['all:الكل', 'debt:عليهم فلوس', 'zero:رصيدهم صفر', 'credit:ليهم فلوس'].map(function (p2) {
+          var k2 = p2.split(':')[0], lb2 = p2.split(':')[1];
+          return '<button type="button" class="chip' + (custFilter === k2 ? ' active' : '') + '" data-cust-filter="' + k2 + '">' + lb2 + '</button>';
+        }).join('') +
+      '</div>' +
       (shown.length ? '<div class="list">' + shown.map(function (r) {
         return '<button type="button" class="item-row" data-hsx-cust="' + esc(r.code) + '">' +
           '<div class="item-main"><div class="item-title">' + esc(r.name) + '</div>' +
@@ -3776,6 +3788,9 @@
              '<div class="hint" style="text-align:center">بيتعرض ' + __limit + ' من ' + __totalShown + '</div>')
           : '') : '<div class="empty">' + (rows.length ? 'لا يوجد عميل مطابق للبحث.' : 'ارفع نسخة .bak الأول عشان تظهر العملاء.') + '</div>');
     wirePeriod(v, renderCustomers);
+    Array.prototype.forEach.call(v.querySelectorAll('[data-cust-filter]'), function (b2) {
+      b2.onclick = function () { custFilter = b2.getAttribute('data-cust-filter'); custLimit = 120; renderCustomers(); };
+    });
     var mb = $('hsxCustMore');
     if (mb) mb.onclick = function () { custLimit += 120; renderCustomers(); };
     var qi = $('hsxCustQ');
@@ -4270,6 +4285,20 @@
     })();
     if (fRows0 && fRows0.length) { rows = fRows0; }
     var bd = (function () { try { return D() || {}; } catch (e) { return {}; } })();
+    /* التناغم: الباك بيقول مين موجود، والملف بيقول الكميات. أي صنف في الباك مش في الملف
+       بيظهر برصيد «مش في الملف» بدل ما يختفي من الشاشة. */
+    if (rows.length) {
+      var seenCode = {};
+      rows.forEach(function (r) { var k = normCode(r && (r.code != null ? r.code : r.item)); if (k) seenCode[k] = 1; });
+      var missing = 0;
+      (bd.items || []).forEach(function (it) {
+        var k = normCode(it && it.code);
+        if (!k || seenCode[k]) return;
+        seenCode[k] = 1; missing++;
+        rows.push({ code: it.code == null ? '' : String(it.code), item: it.name || '', name: it.name || '', unit: it.unit || '—', category: it.category || 'بدون تصنيف', inQty: null, outQty: null, bal: null, value: 0, notInFile: true });
+      });
+      try { bd.meta = Object.assign({}, bd.meta, { stock_not_in_file: missing }); } catch (e0) {}
+    }
     var bItems = (bd.items || []).filter(function (it) { return it && (Number(it.qty) || Number(it.cost)); });
     if (!(fRows0 && fRows0.length) && bItems.length) {
       return bItems.map(function (it) {
@@ -6008,6 +6037,18 @@
     if (!parts.length) return '';
     return '<div class="hint" style="white-space:normal;margin-bottom:10px">ربط الملفات بالنسخة: ' + parts.join(' · ') + '</div>';
   }
+  function exclLine() {
+    var c = null; try { c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } catch (e) { c = null; }
+    var x = c && c.totals && c.totals.excl;
+    if (x) {
+      var when = String(x.at || '').slice(0, 10) || '—';
+      return '<div class="hint" style="white-space:normal;margin-bottom:10px">مستندات مستبعدة (ممسوحة من حساباتي): مبيعات ' + x.sales + ' · دفعات ' + x.pay + ' — محفوظة من ملفات ' + esc(when) + '</div>';
+    }
+    var hasFile = false;
+    try { var g = root.HSX._srcGet().rows || {}; hasFile = !!((g.sales || []).length); } catch (e2) { hasFile = false; }
+    if (hasFile) return '';
+    return '<div class="hint" style="white-space:normal;margin-bottom:10px">محتاج ملف المبيعات مرة واحدة عشان يتحدد المستبعد — بعد كده الباك لوحده كفاية.</div>';
+  }
   function showAnomaly() {
     var r = anomalyScan();
     try {
@@ -6035,6 +6076,7 @@
       '</div>' +
       unusedTablesLine() +
       linkLine() +
+      exclLine() +
       '<table class="hsx-tbl"><thead><tr><th>النوع</th><th>العدد</th><th>المبلغ</th></tr></thead><tbody>' + tbl + '</tbody></table>' +
       (top ? '<h3 style="margin:14px 0 6px;font-size:14px">أول 20 ملاحظة</h3><table class="hsx-tbl"><thead><tr><th>النوع</th><th>رقم الفاتورة</th><th>العميل</th><th>التاريخ</th><th>المبلغ</th></tr></thead><tbody>' + top + '</tbody></table>' : '') +
       '<div class="hint" style="white-space:normal;margin-top:8px">الفحص ده بيعرض اللي في حساباتي زي ما هو — <b>مبنحذفش ومبنعدّلش</b>. أي رقم غريب بيظهر هنا بالرقم والعميل عشان تراجعه بنفسك.</div>';
@@ -7985,17 +8027,68 @@
     }, true);
   } catch (e) { }
   /* ===== طبقة حساب واحدة: بتتحسب مرة عند الرفع وكل الشاشات تقرا منها ===== */
+  /* ===== قائمة المستبعدين المحفوظة =====
+     حساباتي بيستبعد مستندات (ممسوحة) ومفيش في الباك علامة تدل عليها. الملفات بتقول
+     مين المستبعد، فبنبني القائمة مرة واحدة من الملفات ونحفظها على الجهاز، وبعد كده
+     الباك لوحده بيطبقها. أي ملف جديد يترفع بيبني القائمة من جديد. */
+  var EXCL_KEY = 'hsx-excluded-v1';
+  function exclLoad() { try { return JSON.parse(localStorage.getItem(EXCL_KEY) || 'null'); } catch (e) { return null; } }
+  function exclSave(x) { try { localStorage.setItem(EXCL_KEY, JSON.stringify(x)); } catch (e) {} }
+  function exclBuild(d) {
+    d = d || {};
+    var ex = d.ext || {}, out = { sales: [], pay: {}, at: new Date().toISOString(), src: {} };
+    function srcRows(id) { try { return (root.HSX._srcGet().rows || {})[id] || []; } catch (e) { return []; } }
+    function dd(x) { return String(x == null ? '' : x).replace(/\//g, '-').slice(0, 10); }
+    function mm(x) { return Math.round((Number(x) || 0) * 100) / 100; }
+    var S = ex.sale_invoices || [];
+    /* 1) فواتير البيع اللي في النسخة ومش في تقرير المبيعات = ممسوحة. */
+    var sf = srcRows('sales');
+    if (S.length && sf.length) {
+      var fset = {};
+      sf.forEach(function (r) { var k = String(r.number == null ? '' : r.number).trim(); if (k) fset[k] = 1; });
+      S.forEach(function (s) {
+        if (String(s.type == null ? '' : s.type) !== 'sale') return;
+        var k = String(s.number == null ? '' : s.number).trim();
+        if (k && !fset[k] && out.sales.indexOf(k) < 0) out.sales.push(k);
+      });
+      out.src.sales = sf.length;
+    }
+    /* 2) سطور الدفعات اللي في النسخة ومش في تقرير الدفعات = مستبعدة (بالمبلغ والتاريخ). */
+    var pf = srcRows('payments');
+    if (S.length && pf.length) {
+      var fpay = {};
+      pf.forEach(function (r) { var k = dd(r.date) + '|' + mm(r.amount); fpay[k] = (fpay[k] || 0) + 1; });
+      var seen = {};
+      S.forEach(function (s) {
+        var cr = mm(s.creditor);
+        if (cr <= 0) return;
+        var k = dd(s.date) + '|' + cr;
+        seen[k] = (seen[k] || 0) + 1;
+        if (seen[k] > (fpay[k] || 0)) out.pay[k] = (out.pay[k] || 0) + 1;
+      });
+      out.src.pay = pf.length;
+    }
+    if (!out.sales.length && !Object.keys(out.pay).length) return null;
+    return out;
+  }
   /* ===== قواعد الحساب من الباك — مصدر واحد لكل رقم =====
      كل رقم ليه قاعدة مكتوبة، ومصدره جدول جوه النسخة، مش ملف مرفوع.
      الملفات بتقول «إيه الصح» بس: مين فاتورة ممسوحة · رصيد العميل · كمية الصنف. */
-  function bakLedger(d, saleFileNums) {
+  function bakLedger(d, saleFileNums, excl) {
     d = d || {};
     var ex = d.ext || {};
     function n(x) { var v = Number(x); return isFinite(v) ? v : 0; }
     function r2(x) { return Math.round(x * 100) / 100; }
     var S = (ex.sale_invoices && ex.sale_invoices.length) ? ex.sale_invoices : null;
     var B = (ex.buy_invoices && ex.buy_invoices.length) ? ex.buy_invoices : null;
-    var out = { sales: 0, salesN: 0, paid: 0, payments: 0, paymentsN: 0, purchases: 0, purchasesN: 0, custBal: {}, link: null };
+    var out = { sales: 0, salesN: 0, paid: 0, payments: 0, paymentsN: 0, purchases: 0, purchasesN: 0, custBal: {}, link: null, excluded: 0 };
+    var xSales = {}, xPay = {};
+    if (excl) {
+      (excl.sales || []).forEach(function (k) { xSales[k] = 1; });
+      Object.keys(excl.pay || {}).forEach(function (k) { xPay[k] = excl.pay[k]; });
+    }
+    function dd2(x) { return String(x == null ? '' : x).replace(/\//g, '-').slice(0, 10); }
+    function mm2(x) { return Math.round((Number(x) || 0) * 100) / 100; }
     if (S) {
       var cash = 0, cashN = 0, sb = 0, sbN = 0, deletedN = 0, deletedVal = 0, bal = {};
       S.forEach(function (s) {
@@ -8009,11 +8102,19 @@
         /* رصيد العميل = مجموع (مدين − دائن) على كل مستنداته — نفس حساب كشف الحساب. */
         if (ck) bal[ck] = (bal[ck] || 0) + (n(s.debtor) - cr);
         if (s.is_opening_row || st === 'رصيد سابق') return;
-        if (/سداد/.test(st)) { cash += cr; if (cr > 0) cashN++; return; }
+        if (/سداد/.test(st)) {
+          if (cr > 0) {
+            var pk = dd2(s.date) + '|' + mm2(cr);
+            if (xPay[pk] > 0) { xPay[pk]--; out.excluded++; return; }
+          }
+          cash += cr; if (cr > 0) cashN++; return;
+        }
         if (/مرتجع/.test(st) || ty === 'saleback') { sb += cr; if (cr > 0) sbN++; return; }
         if (ty !== 'sale') return;
-        /* الفاتورة حية لو رقمها في تقرير المبيعات؛ اللي مش في التقرير = ممسوحة. */
+        /* الفاتورة حية لو رقمها في تقرير المبيعات؛ اللي مش في التقرير = ممسوحة.
+           ولو مفيش ملف، بنستخدم قائمة المستبعدين المحفوظة. */
         if (saleFileNums && !saleFileNums[num]) { deletedN++; deletedVal += net; return; }
+        if (!saleFileNums && xSales[num]) { deletedN++; deletedVal += net; out.excluded++; return; }
         out.sales += net; out.salesN++;
         out.paid += cr;
         if (cr > 0) out.paymentsN++;
@@ -8205,8 +8306,9 @@
         tot.payments += n(p.amount);   /* للمجاميع بس — مش بيتخصم من رصيد العميل */
       });
       /* ===== الباك هو المصدر لكل رقم (قواعد bakLedger) ===== */
-      var L = null;
-      try { L = bakLedger(d, saleFileNums); } catch (eL) { L = null; }
+      var L = null, EX = null;
+      try { var builtX = exclBuild(d); if (builtX) { exclSave(builtX); EX = builtX; } else { EX = exclLoad(); } } catch (eX) { EX = null; }
+      try { L = bakLedger(d, saleFileNums, EX); } catch (eL) { L = null; }
       if (L && L.salesN) { tot.sales = L.sales; tot.paidInvoices = L.paid; }
       if (L && L.paymentsN) tot.payments = L.payments;
       if (L && L.purchasesN) tot.purchases = L.purchases;
@@ -8290,7 +8392,7 @@
         at: Date.now(), day: day, ms: Math.round(t1 - t0),
         /* المشتريات من رؤوس المستندات (total − discount) — سطور الشراء في الملف
            مش موثوقة (مجموعها أعلى من الرؤوس بملايين). */
-        totals: { sales: r2(tot.sales), returns: r2(tot.returns), purchases: (L && L.purchasesN ? L.purchases : (tot.purchasesFromFile != null ? tot.purchasesFromFile : (buyTyped ? buyTyped.purchases : r2(tot.purchases)))), purchReturns: buyTyped ? buyTyped.returns : r2(tot.purchReturns), payments: (L && L.paymentsN ? L.payments : (tot.paymentsFromFile != null ? tot.paymentsFromFile : r2(tot.payments))), purchasesFromFileN: tot.purchasesFromFileN || 0, purchasesFile: tot.purchasesFromFile != null ? tot.purchasesFromFile : null, paymentsFile: tot.paymentsFromFile != null ? tot.paymentsFromFile : null, paymentsN: L ? L.paymentsN : 0, purchasesN: L ? L.purchasesN : 0, salesN: L ? L.salesN : 0, custNoDocBal: tot.custNoDocBal || 0, link: L ? L.link : null, paidInvoices: r2(tot.paidInvoices || 0), salesExcluded: tot.salesExcluded || 0, salesExcludedValue: r2(tot.salesExcludedValue || 0), salesFromFile: !!saleFileNums, purchasesFromLines: rawPurchLines, buyTyped: buyTyped },
+        totals: { sales: r2(tot.sales), returns: r2(tot.returns), purchases: (L && L.purchasesN ? L.purchases : (tot.purchasesFromFile != null ? tot.purchasesFromFile : (buyTyped ? buyTyped.purchases : r2(tot.purchases)))), purchReturns: buyTyped ? buyTyped.returns : r2(tot.purchReturns), payments: (L && L.paymentsN ? L.payments : (tot.paymentsFromFile != null ? tot.paymentsFromFile : r2(tot.payments))), purchasesFromFileN: tot.purchasesFromFileN || 0, purchasesFile: tot.purchasesFromFile != null ? tot.purchasesFromFile : null, paymentsFile: tot.paymentsFromFile != null ? tot.paymentsFromFile : null, paymentsN: L ? L.paymentsN : 0, purchasesN: L ? L.purchasesN : 0, salesN: L ? L.salesN : 0, custNoDocBal: tot.custNoDocBal || 0, link: L ? L.link : null, excl: EX ? { sales: (EX.sales || []).length, pay: Object.keys(EX.pay || {}).reduce(function (a, k) { return a + (EX.pay[k] || 0); }, 0), at: EX.at || '' } : null, paidInvoices: r2(tot.paidInvoices || 0), salesExcluded: tot.salesExcluded || 0, salesExcludedValue: r2(tot.salesExcludedValue || 0), salesFromFile: !!saleFileNums, purchasesFromLines: rawPurchLines, buyTyped: buyTyped },
         headLineDiff: rawPurchLines != null ? rawPurchDiff : r2(tot.headLineDiff || 0),
         headLineDocs: rawPurchLines != null ? rawPurchDocs : (tot.headLineDocs || 0),
         future: { docs: tot.futureDocs, value: r2(tot.future) },
