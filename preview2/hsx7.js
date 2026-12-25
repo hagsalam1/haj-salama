@@ -3139,6 +3139,14 @@
     return out;
   }
   /* بيتنادى مع كل استيراد ناجح: بصمة الشكل بتتسجل لوحدها + سطر في سجل التدقيق. */
+  /* جدول حقيقي = اسم من أسماء حساباتي المعروفة (مفاتيح TABLE_MAP).
+     أي اسم تاني (invoice_lines_sale · catalog · invoice_summary · fixture_records …)
+     ده مخرج من المستخرج بتاعنا، مش جدول في النسخة — ميتعرضش ولا بيتحسب. */
+  function isRealTable(name) {
+    var n = String(name || '').trim();
+    if (!n) return false;
+    return Object.prototype.hasOwnProperty.call(TABLE_MAP, n) || Object.prototype.hasOwnProperty.call(TABLE_MAP, n.toLowerCase());
+  }
   /* أسماء الجداول: من ميتا النسخة، وإلا من تقرير الاستخراج، وإلا من مفاتيح ext نفسها.
      عشان أي استيراد (باك أو JSON أو نسخة مشتركة) يسجّل عدده الصح مش صفر. */
   function impTableNames(d, report) {
@@ -3150,9 +3158,9 @@
     }
     if (!names.length) {
       var e = (d && d.ext) || {};
-      names = Object.keys(e).filter(function (k) { return Object.prototype.hasOwnProperty.call(TABLE_MAP, k) && Array.isArray(e[k]); });
+      names = Object.keys(e).filter(function (k) { return Array.isArray(e[k]); });
     }
-    return names;
+    return names.filter(isRealTable);
   }
   function impRecordImport(fileName, d, report) {
     var m = (d && d.meta) || {};
@@ -3201,9 +3209,11 @@
     /* مفيش tables_status؟ بنبني القايمة من tables_found — عشان الشاشة ما تقولش «غير متاح». */
     if (!ts.length && names.length) {
       var tf2 = m.tables_found || (d.report && d.report.tables_found) || {};
-      ts = names.map(function (n) { var v = tf2[n]; var rows = (typeof v === 'number') ? v : (v && typeof v.rows === 'number' ? v.rows : null); return { table: n, status: 'ok', read: rows, file: rows }; });
+      ts = names.filter(isRealTable).map(function (n) { var v = tf2[n]; var rows = (typeof v === 'number') ? v : (v && typeof v.rows === 'number' ? v.rows : null); return { table: n, status: 'ok', read: rows, file: rows }; });
     }
-    var unknown = names.filter(function (n) { return !Object.prototype.hasOwnProperty.call(TABLE_MAP, n) && !Object.prototype.hasOwnProperty.call(TABLE_MAP, n.toLowerCase()); });
+    names = names.filter(isRealTable);
+    /* مفيش جدول حقيقي غير معروف بعد الفلترة — «قيد المراجعة» بيفضل فاضي بالحقيقة. */
+    var unknown = names.filter(function (n) { return !isRealTable(n); });
     var bad = ts.filter(function (t) { return t && (t.status === 'unreadable' || t.status === 'partial'); });
     return {
       fingerprint: m.schema_fingerprint || (d.report && d.report.schema_fingerprint) || null,
@@ -3245,7 +3255,7 @@
       ['جداول اختفت', gone.length ? gone.join(' · ') : (prev ? 'مفيش' : 'أول استيراد')]
     ];
     var review = [];
-    if (now.unknown.length) review.push(['جداول مش معروفة للقارئ', now.unknown.join(' · '), 'اتقرت كبيانات خام ومش داخلة في أي حساب.']);
+    if (now.unknown.length) review.push(['جداول في حساباتي مش معروفة للقارئ', now.unknown.join(' · '), 'اتقرت كبيانات خام ومش داخلة في أي حساب — محتاجة تأكيد إن القارئ يفهمها.']);
     if (now.bad.length) review.push(['جداول مش مقروءة بالكامل', now.bad.map(function (t) { return t.table; }).join(' · '), 'الأرقام اللي جواها ناقصة — أي إجمالي بيعتمد عليها لازم يتحسب ناقص.']);
     if (now.fingerprint && !prev) review.push(['أول استيراد', now.fingerprint, 'البصمة دي بقت المرجع — أي تغيير بعد كده هيظهر فوق.']);
     v.innerHTML =
@@ -3260,7 +3270,7 @@
         return '<div class="item-row"><div class="item-main"><div class="item-title">' + esc(r[0]) + '</div>' +
           '<div class="item-sub" style="white-space:normal">' + esc(r[1]) + '</div>' +
           '<div class="item-sub" style="white-space:normal">' + esc(r[2]) + '</div></div><div class="item-val">مراجعة</div></div>';
-      }).join('') : '<div class="empty">مفيش حاجة محتاجة مراجعة في النسخة الحالية.</div>') + '</div>' +
+      }).join('') : '<div class="empty">مفيش حاجة محتاجة مراجعة — كل جداول حساباتي في النسخة معروفة للقارئ.</div>') + '</div>' +
       '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>سجل الاستيراد (' + impAuditAll().length + ')</h2>' +
       '<button type="button" class="chip" id="hsxAuditDl">نزّل السجل (CSV)</button></div>' +
       (function () {
