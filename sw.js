@@ -1,0 +1,89 @@
+/* Only deploy-manifest shell files are cached. Not accounts, data, uploads or reports.
+   Uses safe update lifecycle (SKIP_WAITING message) so old and new assets are never mixed. */
+const BASE = new URL(self.registration.scope);
+const PREFIX = 'hsbi-shell:' + BASE.pathname + ':';
+const CACHE = PREFIX + 'haj-salama-his-p2-v198-candidate';
+const INDEX = new URL('index.html', BASE).href;
+const SHELL_FILES = [
+  'index.html', 'styles.css', 'hsx.min.css', 'app.min.js', 'core.min.js', 'bak-engine.js', 'hsx7.js', 'hsx-followup.css', 'hsx-followup.js', 'vendor/tafqeet.min.js',
+  'hsai-permissions-guard.js', 'hsai-data-adapter.js', 'hsai-accounting-engine.js',
+  'hsai-analytics-modules.js', 'hsai-anomaly-detector.js', 'hsai-decision-engine.js',
+  'hsai-report-engine.js', 'hsai-ai-provider.js', 'hsai-reconciliation.js',
+  'hsai-smart-chat.js', 'hsai-smart-engine.js', 'hsai-smart-dashboard.js',
+  'hs-tools.js', 'hs-assistant.js', 'hs-actions.js', 'vendor/zod.umd.js',
+  'logo.jpg', 'manifest.webmanifest'
+];
+const SHELL_PATHS = new Set(SHELL_FILES.map(p => new URL(p, BASE).pathname));
+
+/* الملفات اللي الصفحة محتاجاها عشان تفتح: بتتكاش قبل التفعيل.
+   الباقي (موديولات الذكاء والمطابقة) بيتكاش في الخلفية بعد التفعيل،
+   عشان أول تحميل ما يستناش 15 ملف إضافي. */
+const CORE_FILES = ['index.html', 'styles.css', 'hsx.min.css', 'app.min.js', 'core.min.js', 'bak-engine.js', 'hsx7.js', 'hsx-followup.css', 'hsx-followup.js', 'vendor/tafqeet.min.js', 'hs-tools.js', 'hs-assistant.js', 'hs-actions.js', 'logo.jpg', 'manifest.webmanifest'];
+self.addEventListener('install', event => {
+  event.waitUntil((async () => {
+    const c = await caches.open(CACHE);
+    await c.addAll(CORE_FILES.map(p => new Request(new URL(p, BASE).href, { cache: 'reload', credentials: 'omit' })));
+  })());
+  /* الباقي في الخلفية: مش بيعطّل التفعيل، ولو فشل مش بيكسر حاجة. */
+  event.waitUntil((async () => {
+    const c = await caches.open(CACHE);
+    const rest = SHELL_FILES.filter(p => CORE_FILES.indexOf(p) < 0);
+    for (const p of rest) {
+      try { await c.add(new Request(new URL(p, BASE).href, { cache: 'reload', credentials: 'omit' })); } catch (e) {}
+    }
+  })());
+});
+
+self.addEventListener('message', event => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
+
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    for (const k of await caches.keys()) if (k.startsWith(PREFIX) && k !== CACHE) await caches.delete(k);
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', event => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== BASE.origin) return;
+  if (req.mode === 'navigate' || url.pathname === new URL(INDEX, BASE).pathname) {
+    event.respondWith((async () => {
+      try {
+        const res = await fetch(req, { cache: 'reload' });
+        if (res && res.ok) { const c = await caches.open(CACHE); c.put(INDEX, res.clone()); return res; }
+        throw 0;
+      } catch (e) {
+        return (await (await caches.open(CACHE)).match(INDEX)) ||
+          new Response('المنصة مش متاحة من غير اتصال لأن النسخة المحلية لسه ما اتحفظتش.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+      }
+    })());
+    return;
+  }
+  /* ملفات الشل (js/css/html): الشبكة أولًا ولو فشلت الكاش — عشان أي إصلاح يوصل من أول فتحة.
+     الصور تفضل من الكاش. */
+  const isShell = SHELL_PATHS.has(url.pathname) || /\.(js|css|html|json)$/i.test(url.pathname);
+  const isImage = /\.(png|jpg|jpeg|webp|svg|ico)$/i.test(url.pathname);
+  if (isShell && !isImage) {
+    event.respondWith((async () => {
+      try {
+        const res = await fetch(req, { cache: 'no-cache' });
+        if (res && res.ok) { const c = await caches.open(CACHE); c.put(req, res.clone()); return res; }
+        throw 0;
+      } catch (e) {
+        const hit = await (await caches.open(CACHE)).match(req, { ignoreSearch: true });
+        if (hit) return hit;
+        return new Response('', { status: 504 });
+      }
+    })());
+    return;
+  }
+  if (SHELL_PATHS.has(url.pathname)) {
+    event.respondWith((async () => (await (await caches.open(CACHE)).match(req, { ignoreSearch: true })) || fetch(req))());
+  }
+});
