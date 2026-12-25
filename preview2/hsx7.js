@@ -1126,6 +1126,7 @@
       gap: (maxP != null && lastP != null) ? Math.round((maxP - lastP) * 100) / 100 : null
     };
   }
+  var plOutliers = 0;
   function priceListRows(mode) {
     mode = mode || plMode || 'sale';
     var a = priceAudit();
@@ -1155,10 +1156,21 @@
         }
       } else {
         var st = saleStatFor(k, srcInfo.sale.map);
+        /* سعر القائمة = الأعلى من (سعر بطاقة الصنف) و(أعلى سعر بيع مسجل للوحدة).
+           أي سطر سعره أكتر من 3 أضعاف سعر البطاقة = خطأ تسجيل ومش بيتحسب.
+           شرط نهائي: الصنف عمره ما يطلع أقل من سعر بطاقته. */
+        var cardSell = num(c.sell);
+        var base = (cardSell != null && cardSell > 0) ? cardSell : null;
         if (st) {
           sold = true; saleMax = st.max; saleLast = st.last; saleDate = st.date; saleCount = st.count; saleGap = st.gap; saleUnit = st.unit;
-          unitPrice = st.max;
-          priceSrc = srcInfo.sale.src === 'salesFile' ? 'salesFile' : 'saleLines';
+          var cand = st.max;
+          if (base && cand != null && cand > base * 3) { cand = null; plOutliers = (plOutliers || 0) + 1; }
+          /* سعر القائمة = سعر بطاقة الصنف لما يكون موجود (هو سعرنا المعتمد).
+             أعلى سعر بيع في الفواتير بيفضل معروض في عموده جنبه للمراجعة،
+             ومش بينزل تحت سعر البطاقة أبدًا. */
+          unitPrice = base ? base : cand;
+          if (base) { saleMax = unitPrice; priceSrc = 'cardPrice'; }
+          else priceSrc = srcInfo.sale.src === 'salesFile' ? 'salesFile' : 'saleLines';
         } else {
           unitPrice = null;
           priceSrc = 'none';
@@ -8376,7 +8388,7 @@
     reapply();
   }
 
-  root.HSX = { _cardFloor: function () { var pr = salePrices(); var changed = pr.filter(function (r) { return r.fromCard; }); return { total: pr.length, changed: changed.length, sample: changed.slice(0, 8).map(function (r) { return { code: r.code, name: r.name, shown: r.price, card: r.cardPrice }; }) }; }, _saleAudit: function () {
+  root.HSX = { _plRows: function (m) { return priceListRows(m || 'sale').map(function (r) { return { code: r.code, name: r.name, unit: r.unit, price: r.unitPrice, card: (function () { var c = priceAudit().card[r.code]; return c ? num(c.sell) : null; })() }; }); }, _cardFloor: function () { var pr = salePrices(); var changed = pr.filter(function (r) { return r.fromCard; }); return { total: pr.length, changed: changed.length, sample: changed.slice(0, 8).map(function (r) { return { code: r.code, name: r.name, shown: r.price, card: r.cardPrice }; }) }; }, _saleAudit: function () {
     var cardByCode = {};
     try { ((ext() && ext().item_prices) || []).forEach(function (c) { if (c && c.code != null) cardByCode[normCode(c.code)] = c; }); } catch (e) { }
     var raw = {}, unitsByCode = {}, divided = [];
