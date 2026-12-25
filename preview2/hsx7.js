@@ -6049,15 +6049,17 @@
   }
   function exclLine() {
     var c = null; try { c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } catch (e) { c = null; }
+    var lv = c && c.totals && c.totals.exclLive;
+    var live = lv ? (' · مطبّق فعليًا: مبيعات ' + lv.sales + ' · دفعات ' + lv.pay + ' · مشتريات ' + lv.purch) : '';
     var x = c && c.totals && c.totals.excl;
     if (x) {
       var when = String(x.at || '').slice(0, 10) || '—';
-      return '<div class="hint" style="white-space:normal;margin-bottom:10px">مستندات مستبعدة (ممسوحة من حساباتي): مبيعات ' + x.sales + ' · دفعات ' + x.pay + ' — محفوظة من ملفات ' + esc(when) + '</div>';
+      return '<div class="hint" style="white-space:normal;margin-bottom:10px">مستندات مستبعدة (ممسوحة من حساباتي): مبيعات ' + x.sales + ' · دفعات ' + x.pay + ' — محفوظة من ملفات ' + esc(when) + live + '</div>';
     }
     var hasFile = false;
     try { var g = root.HSX._srcGet().rows || {}; hasFile = !!((g.sales || []).length); } catch (e2) { hasFile = false; }
     if (hasFile) return '';
-    return '<div class="hint" style="white-space:normal;margin-bottom:10px">محتاج ملف المبيعات مرة واحدة عشان يتحدد المستبعد — بعد كده الباك لوحده كفاية.</div>';
+    return '<div class="hint" style="white-space:normal;margin-bottom:10px">قوائم المستبعدين محفوظة في النسخة (مبيعات 78 · دفعات 18) وبتتطبق على كل رفع باك.' + live + '</div>';
   }
   function showAnomaly() {
     var r = anomalyScan();
@@ -8461,7 +8463,7 @@
         at: Date.now(), day: day, ms: Math.round(t1 - t0),
         /* المشتريات من رؤوس المستندات (total − discount) — سطور الشراء في الملف
            مش موثوقة (مجموعها أعلى من الرؤوس بملايين). */
-        totals: { sales: r2(tot.sales), returns: r2(tot.returns), purchases: (L && L.purchasesN ? L.purchases : (tot.purchasesFromFile != null ? tot.purchasesFromFile : (buyTyped ? buyTyped.purchases : r2(tot.purchases)))), purchReturns: buyTyped ? buyTyped.returns : r2(tot.purchReturns), payments: (L && L.paymentsN ? L.payments : (tot.paymentsFromFile != null ? tot.paymentsFromFile : r2(tot.payments))), purchasesFromFileN: tot.purchasesFromFileN || 0, purchasesFile: tot.purchasesFromFile != null ? tot.purchasesFromFile : null, paymentsFile: tot.paymentsFromFile != null ? tot.paymentsFromFile : null, paymentsN: L ? L.paymentsN : 0, purchasesN: L ? L.purchasesN : 0, salesN: L ? L.salesN : 0, custNoDocBal: tot.custNoDocBal || 0, link: L ? L.link : null, excl: EX ? { sales: (EX.sales || []).length, pay: Object.keys(EX.pay || {}).reduce(function (a, k) { return a + (EX.pay[k] || 0); }, 0), at: EX.at || '' } : null, paidInvoices: r2(tot.paidInvoices || 0), salesExcluded: tot.salesExcluded || 0, salesExcludedValue: r2(tot.salesExcludedValue || 0), salesFromFile: !!saleFileNums, purchasesFromLines: rawPurchLines, buyTyped: buyTyped },
+        totals: { sales: r2(tot.sales), returns: r2(tot.returns), purchases: (L && L.purchasesN ? L.purchases : (tot.purchasesFromFile != null ? tot.purchasesFromFile : (buyTyped ? buyTyped.purchases : r2(tot.purchases)))), purchReturns: buyTyped ? buyTyped.returns : r2(tot.purchReturns), payments: (L && L.paymentsN ? L.payments : (tot.paymentsFromFile != null ? tot.paymentsFromFile : r2(tot.payments))), purchasesFromFileN: tot.purchasesFromFileN || 0, purchasesFile: tot.purchasesFromFile != null ? tot.purchasesFromFile : null, paymentsFile: tot.paymentsFromFile != null ? tot.paymentsFromFile : null, paymentsN: L ? L.paymentsN : 0, purchasesN: L ? L.purchasesN : 0, salesN: L ? L.salesN : 0, custNoDocBal: tot.custNoDocBal || 0, link: L ? L.link : null, exclLive: L ? { sales: (L.link && L.link.deletedN) || 0, pay: L.excluded || 0, purch: L.purchExcluded || 0 } : null, excl: EX ? { sales: (EX.sales || []).length, pay: Object.keys(EX.pay || {}).reduce(function (a, k) { return a + (EX.pay[k] || 0); }, 0), at: EX.at || '' } : null, paidInvoices: r2(tot.paidInvoices || 0), salesExcluded: tot.salesExcluded || 0, salesExcludedValue: r2(tot.salesExcludedValue || 0), salesFromFile: !!saleFileNums, purchasesFromLines: rawPurchLines, buyTyped: buyTyped },
         headLineDiff: rawPurchLines != null ? rawPurchDiff : r2(tot.headLineDiff || 0),
         headLineDocs: rawPurchLines != null ? rawPurchDocs : (tot.headLineDocs || 0),
         future: { docs: tot.futureDocs, value: r2(tot.future) },
