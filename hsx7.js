@@ -2783,7 +2783,6 @@
       (banner ? '<div class="card" style="margin-bottom:10px;border-color:#f59e0b"><div class="note note-warn">⚠ ' + esc(banner) + '</div></div>' : '') +
       box('النسخة النشطة', active) +
       srcUploadPanel() +
-      exclCfgCard() +
       snapUploadCard() +
       '' +
       '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>النسخة المحفوظة (الأرشيف)</h2></div>' +
@@ -2804,7 +2803,6 @@
 
     var inp = $('hsxUpInput'), msg = $('hsxUpMsg'), dl = $('hsxDl');
     try { wireSrcUploadPanel(v); } catch (e) { hsxLogErr('wireSrcUploadPanel', e); }
-    try { wireExclCard(v); } catch (e) { hsxLogErr('wireExclCard', e); }
     try { wireSnapCard(v); } catch (e) { hsxLogErr('wireSnapCard', e); }
     /* say كانت مستخدمة قبل تعريفها → ReferenceError. دلوقتي معرّفة قبل أي استخدام. */
     function say(text, kind) {
@@ -8462,7 +8460,6 @@
         return loadJs(vendorBase() + 'fflate.min.js').then(function () {
           var un = root.fflate.unzipSync(all);
           var payload = JSON.parse(root.fflate.strFromU8(un['sources.json']));
-          try { if (payload.cfg && !HSX_EXCL_READY) applyExclCfg(payload.cfg); } catch (eCfg) {}
           /* v187: الحزمة بقت تشيل ملخص الباك كمان — من غير كده الحساب التاني كان بيشوف
              الملفات وبس، فالمبيعات والدفعات والعملاء بيفضلوا أصفار. */
           try {
@@ -8737,38 +8734,9 @@
     onProg({ phase: 'parse', loaded: total, total: total });
     return srcIngest(id, file);
   }
-  /* v195: المالك بيرفع ملف إعدادات الاستبعاد (JSON) مرة واحدة — بيتخزن على الجهاز
-     وبيتحاول يترفع للسحابة، والحزمة بتحمله معاها لباقي الحسابات. */
-  function exclCfgCard() {
-    if (!hsxIsOwner()) return '';
-    return '<div class="hsx-card" style="padding:10px;margin:8px 0">' +
-      '<div style="font-weight:800;margin-bottom:6px">إعدادات الاستبعاد (ملف خاص)</div>' +
-      '<div class="hint" style="white-space:normal;margin-bottom:8px">قوائم الاستبعاد مابقتش في الكود. ارفع ملف الإعدادات مرة واحدة: بيتخزن على الجهاز، وبيتحاول يترفع للسحابة، وبيتنقل مع حزمة البيانات لباقي الحسابات.</div>' +
-      '<div class="item-sub" id="hsxExclState">' + (HSX_EXCL_READY ? ('محمّلة · ' + EXCL_SALES.length + ' فاتورة بيع · ' + EXCL_PAY_IDS.length + ' إيصال') : 'لسه ما وصلتش') + '</div>' +
-      '<input type="file" id="hsxExclFile" accept=".json,application/json" style="display:none">' +
-      '<button type="button" class="chip" id="hsxExclBtn" style="margin-top:8px;font-weight:800">ارفع ملف الإعدادات</button>' +
-      '<div class="hint" id="hsxExclMsg" style="margin-top:6px"></div></div>';
-  }
-  function wireExclCard(v) {
-    var b = v.querySelector('#hsxExclBtn'), inp = v.querySelector('#hsxExclFile'), msg = v.querySelector('#hsxExclMsg');
-    if (!b || !inp) return;
-    b.onclick = function () { inp.click(); };
-    inp.onchange = function () {
-      var f = inp.files && inp.files[0];
-      if (!f) return;
-      var rd = new FileReader();
-      rd.onload = function () {
-        try {
-          var cfg = JSON.parse(String(rd.result || '{}'));
-          if (!applyExclCfg(cfg)) throw new Error('ملف مش صالح');
-          if (msg) msg.textContent = '✅ الإعدادات اتحمّلت على الجهاز';
-          try { loadExclCfgCloud(); } catch (e) {}
-          hsxExclGate();
-        } catch (e) { if (msg) msg.textContent = '❌ ' + String(e && e.message || e); }
-      };
-      rd.readAsText(f);
-    };
-  }
+  /* v201: كارت «إعدادات الاستبعاد» اتشال خلاص — مفيش ملف إعدادات أصلًا. */
+  function exclCfgCard() { return ''; }
+  function wireExclCard() { }
   function wireSrcUploadPanel(v) {
     Array.prototype.forEach.call(v.querySelectorAll('.hsx-upbtn[data-src]'), function (btn) {
       btn.onclick = function () {
@@ -9114,7 +9082,7 @@
   }
   function packSources() {
     var st = srcState();
-    var payload = { v: 1, at: new Date().toISOString(), files: {}, rows: {}, lines: {}, bak: packBak(), cfg: (HSX_EXCL_READY ? { sales: EXCL_SALES, payIds: EXCL_PAY_IDS, payKeys: EXCL_PAY_KEYS, buyLines: EXCL_BUY_LINES, buyItems: EXCL_BUY_ITEMS } : null) };
+    var payload = { v: 1, at: new Date().toISOString(), files: {}, rows: {}, lines: {}, bak: packBak(), cfg: null };
     SRC_SLOTS.forEach(function (sl) {
       if (st[sl.id]) payload.files[sl.id] = st[sl.id];
       if (__srcRows[sl.id]) payload.rows[sl.id] = __srcRows[sl.id];
@@ -9742,121 +9710,19 @@
      مين المستبعد، فبنبني القائمة مرة واحدة من الملفات ونحفظها على الجهاز، وبعد كده
      الباك لوحده بيطبقها. أي ملف جديد يترفع بيبني القائمة من جديد. */
   var EXCL_KEY = 'hsx-excluded-v1';
-  /* فواتير البيع الممسوحة — 78 رقم، اتحددت مرة واحدة بمقارنة تقرير المبيعات بالنسخة. */
-  /* v195: قوائم الاستبعاد مابقتش في الكود المنشور — بتتحمّل وقت التشغيل من
-     مستند إعدادات خاص (Firestore) أو من حزمة المزامنة، وبتتخزن على الجهاز.
-     من غيرها مفيش أي رقم بيتعرض: «البيانات لسه ما وصلتش» أسلم من رقم غلط. */
+  /* v201: خلاص مفيش ملف إعدادات استبعاد ومفيش شاشة حجب. الاستبعاد بقى قاعدة
+     بتتحسب وقت التشغيل (فاتورة الباك اللي مش في ملف المبيعات)، فمفيش حاجة تتحمّل
+     من الجهاز ولا من السحابة، ومفيش أي شاشة تقفل المنصة. */
   var EXCL_SALES = [], EXCL_PAY_IDS = [], EXCL_PAY_KEYS = [], EXCL_BUY_LINES = [], EXCL_BUY_ITEMS = [];
-  var HSX_EXCL_READY = false;
-  var HSX_EXCL_KEY = 'hsx-excl-cfg-v1';
-  function applyExclCfg(cfg) {
-    if (!cfg || typeof cfg !== 'object') return false;
-    try {
-      EXCL_SALES = Array.isArray(cfg.sales) ? cfg.sales.map(String) : [];
-      EXCL_PAY_IDS = Array.isArray(cfg.payIds) ? cfg.payIds.slice() : [];
-      EXCL_PAY_KEYS = Array.isArray(cfg.payKeys) ? cfg.payKeys.map(String) : [];
-      EXCL_BUY_LINES = Array.isArray(cfg.buyLines) ? cfg.buyLines.map(function (p) { return [String(p[0]), String(p[1])]; }) : [];
-      EXCL_BUY_ITEMS = Array.isArray(cfg.buyItems) ? cfg.buyItems.map(String) : [];
-      HSX_EXCL_READY = true;
-      try {
-        var __snap = JSON.stringify({ sales: EXCL_SALES, payIds: EXCL_PAY_IDS, payKeys: EXCL_PAY_KEYS, buyLines: EXCL_BUY_LINES, buyItems: EXCL_BUY_ITEMS });
-        root.localStorage.setItem(HSX_EXCL_KEY, __snap);
-        root.localStorage.setItem(HSX_EXCL_KEY + '-bak', __snap);
-      } catch (e0) {}
-      try { root.__HSX_CACHE = null; } catch (e1) {}
-      try { if (typeof computeOnce === 'function') computeOnce(true); } catch (e2) {}
-      try { root.dispatchEvent(new Event('hsbi-refresh')); } catch (e3) {}
-      return true;
-    } catch (e) { return false; }
-  }
-  function loadExclCfgLocal() {
-    /* v198: الإعدادات بتتقرا من المفتاح الأساسي، ولو غاب/اتلف بتتقرا من نسخة احتياطية.
-       الهدف: الجهاز اللي عليه الإعدادات ما يشوفش «البيانات لسه ما وصلتش» أبدًا. */
-    var keys = [HSX_EXCL_KEY, HSX_EXCL_KEY + '-bak'];
-    for (var i = 0; i < keys.length; i++) {
-      try {
-        var t = root.localStorage.getItem(keys[i]);
-        if (!t) continue;
-        var cfg = JSON.parse(t);
-        if (applyExclCfg(cfg)) return true;
-      } catch (e) {}
-    }
-    return false;
-  }
-  var __exclCloudState = 'idle';   /* idle | trying | done */
-  function exclCloudTry() {
-    if (__exclCloudState === 'trying') return;
-    __exclCloudState = 'trying';
-    var done = function () { __exclCloudState = 'done'; try { hsxExclGate(); } catch (e) {} };
-    try { setTimeout(function () { if (__exclCloudState === 'trying') done(); }, 6000); } catch (eT) {}
-    try {
-      loadExclCfgCloud().then(done).catch(done);
-    } catch (e) { done(); }
-  }
+  var HSX_EXCL_READY = true;
+  function applyExclCfg() { return false; }
+  function loadExclCfgLocal() { return false; }
+  function loadExclCfgCloud() { return Promise.resolve(false); }
   function hsxExclGate() {
-    var hasData = false;
-    try { var d0 = D(); hasData = !!(d0 && d0.meta && d0.meta.ok === true); } catch (e0) {}
-    var old = $('hsxExclGate');
-    /* v198: البوابة بتصلّح نفسها. قبل ما تظهر بتحاول تقرا الإعدادات من الجهاز تاني
-       (ولو موجودة بتطبّقها وتشيل نفسها فورًا)، ولو مش موجودة بتحاول السحابة الأول
-       من غير ما تعرض حاجة — مش بتظهر غير لما يبقى مفيش إعدادات فعلًا. */
-    if (!HSX_EXCL_READY) { try { loadExclCfgLocal(); } catch (eL) {} }
-    if (!hasData || HSX_EXCL_READY) { if (old && old.parentNode) old.parentNode.removeChild(old); return; }
-    if (__exclCloudState !== 'done') { exclCloudTry(); return; }
-    if (old) return;
-    var d = document.createElement('div');
-    d.id = 'hsxExclGate';
-    d.dir = 'rtl';
-    d.style.cssText = 'position:fixed;inset:0;z-index:99998;background:#0b1220;color:#e2e8f0;display:flex;align-items:center;justify-content:center;padding:18px';
-    d.innerHTML = '<div style="width:100%;max-width:420px;background:#111c2e;border:1px solid #24344d;border-radius:16px;padding:22px;text-align:center">' +
-      '<div style="width:46px;height:46px;line-height:46px;margin:0 auto 8px;border-radius:14px;background:#1e293b;color:#fbbf24;font-weight:900;font-size:20px">!</div>' +
-      '<h2 style="margin:8px 0 4px;font-size:18px">البيانات لسه ما وصلتش</h2>' +
-      '<p style="color:#94a3b8;font-size:13px;line-height:1.7;margin:0 0 14px">إعدادات الحساب (قوائم الاستبعاد) لسه ما نزلتش على الجهاز. مفيش أي رقم هيتعرض قبل ما توصل — الرقم الغلط أسوأ من مفيش رقم.</p>' +
-      '<button type="button" id="hsxExclRetry" style="width:100%;padding:13px;border-radius:10px;border:0;background:#10b981;color:#04140d;font-weight:800;font-size:15px">حاول تاني</button></div>';
-    document.body.appendChild(d);
-    var b = $('hsxExclRetry');
-    if (b) b.onclick = function () { b.disabled = true; b.textContent = 'بيحاول…'; hsxExclBoot(); };
+    try { var a = $('hsxExclGate'); if (a && a.parentNode) a.parentNode.removeChild(a); } catch (e1) {}
+    try { var b = $('hsxCfgBanner'); if (b && b.parentNode) b.parentNode.removeChild(b); } catch (e2) {}
   }
-  try { root.addEventListener('hsbi-refresh', function () { try { hsxExclGate(); } catch (e) {} }); } catch (e) {}
-  /* v198: قراءة الإعدادات من الجهاز لحظة تحميل الملف — من غير أي آثار جانبية —
-     عشان البوابة ما تظهرش أبدًا على جهاز فيه الإعدادات. */
-  (function preloadExclCfg() {
-    var keys = [HSX_EXCL_KEY, HSX_EXCL_KEY + '-bak'];
-    for (var i = 0; i < keys.length; i++) {
-      try {
-        var t = root.localStorage.getItem(keys[i]);
-        if (!t) continue;
-        var cfg = JSON.parse(t);
-        if (!cfg || typeof cfg !== 'object') continue;
-        EXCL_SALES = Array.isArray(cfg.sales) ? cfg.sales.map(String) : [];
-        EXCL_PAY_IDS = Array.isArray(cfg.payIds) ? cfg.payIds.slice() : [];
-        EXCL_PAY_KEYS = Array.isArray(cfg.payKeys) ? cfg.payKeys.map(String) : [];
-        EXCL_BUY_LINES = Array.isArray(cfg.buyLines) ? cfg.buyLines.map(function (p2) { return [String(p2[0]), String(p2[1])]; }) : [];
-        EXCL_BUY_ITEMS = Array.isArray(cfg.buyItems) ? cfg.buyItems.map(String) : [];
-        HSX_EXCL_READY = true;
-        __exclCloudState = 'done';
-        return;
-      } catch (e) {}
-    }
-  })();
-  function hsxExclBoot() {
-    if (HSX_EXCL_READY) { hsxExclGate(); return Promise.resolve(true); }
-    var ok = loadExclCfgLocal();
-    if (ok) { __exclCloudState = 'done'; hsxExclGate(); return Promise.resolve(true); }
-    __exclCloudState = 'trying';
-    var done = function (got) { __exclCloudState = 'done'; hsxExclGate(); return got; };
-    try { setTimeout(function () { if (__exclCloudState === 'trying' && !HSX_EXCL_READY) done(false); }, 6000); } catch (eT) {}
-    return loadExclCfgCloud().then(done).catch(function () { return done(false); });
-  }
-  function loadExclCfgCloud() {
-    var fb = (typeof snapFb === 'function') ? snapFb() : null;
-    if (!fb || !HSXA.ready) return Promise.resolve(false);
-    var F = fb.F;
-    return F.getDoc(F.doc(fb.db, 'company', 'config', 'exclusions')).then(function (snap) {
-      if (!snap.exists()) return false;
-      return applyExclCfg(snap.data());
-    }).catch(function () { return false; });
-  }
+  function hsxExclBoot() { hsxExclGate(); return Promise.resolve(true); }
   function exclLoad() { try { return JSON.parse(localStorage.getItem(EXCL_KEY) || 'null'); } catch (e) { return null; } }
   function exclSave(x) { try { localStorage.setItem(EXCL_KEY, JSON.stringify(x)); } catch (e) { hsxLogErr('exclSave', e); } }
   function exclBuild(d) {
@@ -9912,8 +9778,10 @@
     function dd(x) { return String(x == null ? '' : x).replace(/\//g, '-').slice(0, 10); }
     var out = { sales: 0, salesN: 0, paid: 0, payments: 0, paymentsN: 0, purchases: 0, purchasesN: 0, custBal: {}, link: null, excluded: 0, source: '' };
     var xSales = {}, xPay = {}, xPayDateAmt = {};
-    var __effExcl = excl || exclLoad();
-    EXCL_SALES.forEach(function (k) { xSales[String(k)] = 1; });
+    /* v201: مفيش قائمة مستبعدين مكتوبة ومفيش ملف إعدادات. القاعدة بتتحسب وقت التشغيل:
+       أي فاتورة بيع في الباك مش موجودة في ملف المبيعات اللي اترفع = مستبعدة.
+       (لو ملف المبيعات لسه ما اترفعش: مفيش استبعاد — كل فواتير الباك بتتحسب.) */
+    var __effExcl = null;
     if (__effExcl) {
       (__effExcl.sales || []).forEach(function (k) { xSales[String(k)] = 1; });
       /* v186: ممنوع استبعاد دفعات مشتقة من ملف الدفعات — صفوف الملف موجودة كلها في الباك،
@@ -9925,6 +9793,8 @@
     EXCL_PAY_IDS.forEach(function (id) { xPay['id:' + id] = 1; });
     var __sfm = {}, __pfm = {};
     try { __sfm = (typeof salesFileMap === 'function') ? salesFileMap() : {}; } catch (e) { __sfm = {}; }
+    var __sfmReady = false;
+    try { __sfmReady = Object.keys(__sfm).length > 0; } catch (eSfm) { __sfmReady = false; }
     try { __pfm = (typeof purchFileMap === 'function') ? purchFileMap() : {}; } catch (e) { __pfm = {}; }
     var xLine = {}, xItem = {};
     EXCL_BUY_LINES.forEach(function (p2) { xLine[p2[0] + '|' + p2[1]] = 1; });
@@ -10002,8 +9872,11 @@
       }
       if (s.kind === 'saleback') { sb += s.creditor; if (s.creditor > 0) sbN++; return; }
       /* sale: حيّة = كل فواتير البيع في النسخة ما عدا قائمة المستبعدين (طرح، مش تقاطع مع أي ملف). */
-      if (xSales[s.num] && !__isAfterSnapshot(s.date)) { deletedN++; deletedVal += (s.total - s.disc); out.excluded++; return; }
-      if (xSales[s.num] && __isAfterSnapshot(s.date)) { futureCounted++; }
+      /* v201: القاعدة وقت التشغيل — الباك ناقص ملف المبيعات. */
+      if (__sfmReady && !__sfm[s.num]) {
+        if (__isAfterSnapshot(s.date)) futureCounted++;
+        else { deletedN++; deletedVal += (s.total - s.disc); out.excluded++; return; }
+      }
       /* v181: لو الفاتورة موجودة في ملف المبيعات، رقمها من الملف (تصحيح)، والصفوف بتفضل من الباك. */
       var __f = __sfm[s.num];
       /* v184: إجمالي الملف صافي (بعد الخصم) — كان بيتخصم مرتين. */
@@ -10803,6 +10676,10 @@
       return;
     }
     var perBar = '<div class="chips" style="margin:0 0 8px;align-items:center">' + periodChips() + '</div>';
+    var __noSalesFile = !((__srcRows.sales || []).length);
+    var __salesNote = (kind === 'sales' && __noSalesFile)
+      ? '<div class="note" style="white-space:normal;margin:0 0 8px">ارفع ملف المبيعات عشان الأرقام تطابق حساباتي — دلوقتي كل فواتير الباك محسوبة (مفيش استبعاد).</div>'
+      : '';
     var __tt = null; try { __tt = (root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last() || {}).totals || null; } catch (e) { __tt = null; }
     var kpi = kpiRow(kind === 'pay' ? [
       { label: 'عدد الدفعات', value: (__tt && __tt.paymentsN ? Number(__tt.paymentsN).toLocaleString('en-US') : String(shown.length)) },
@@ -10846,7 +10723,7 @@
       note = 'المشتريات = رؤوس «فاتورة شراء» (الإجمالي − الخصم) من جدول فواتير الشراء في النسخة، بدون المرتجعات والسداد والرصيد السابق — ' + ((cT && cT.totals && cT.totals.purchasesN) || shown.length) + ' مستند.';
     }
     if (!note && kind === 'pay') note = 'الدفعات = المدفوع على الفواتير الحية + سطور «سداد نقدي» + المرتجعات من النسخة.';
-    v.innerHTML = toolbar(title, sub) + kpi +
+    v.innerHTML = toolbar(title, sub) + __salesNote + kpi +
       (note ? '<div class="note" style="white-space:normal">' + esc(note) + '</div>' : '') +
       perBar +
       '<div class="search"><input type="search" id="ledQ" value="' + esc(LED_Q[kind] || '') + '" placeholder="ابحث بالاسم أو رقم الفاتورة أو التاريخ..."></div>' +
