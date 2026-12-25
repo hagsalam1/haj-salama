@@ -3200,7 +3200,22 @@
   }
   function empList() {
     var d = D() || {};
-    var a = (Array.isArray(d.employees) && d.employees.length) ? d.employees : ((ext() && ext().employees) || []);
+    var base = (Array.isArray(d.employees) && d.employees.length) ? d.employees : ((ext() && ext().employees) || []);
+    var a = (base || []).slice();
+    /* الباك مش دايمًا فيه جدول الموظفين — بنكمّل الأكواد اللي جاية على الفواتير
+       وكرت العميل، عشان مفيش «undefined» ولا جدول فاضي في «فحص النسخة». */
+    var seen = Object.create(null);
+    a.forEach(function (e) { var c = String((e && e.code) == null ? '' : e.code).trim(); if (c) seen[c] = 1; });
+    function addEmp(code, name) {
+      var c = String(code == null ? '' : code).trim();
+      if (!c || c === '0') return;
+      var nm = String(name == null ? '' : name).trim();
+      if (/^(undefined|null|nan|NaN)$/i.test(nm)) nm = '';
+      if (!seen[c]) { a.push({ code: c, name: nm || ('مندوب كود ' + c), __derived: true }); seen[c] = 1; return; }
+      if (nm) a.forEach(function (e) { if (String((e && e.code) == null ? '' : e.code).trim() === c && !String(e.name || '').trim()) e.name = nm; });
+    }
+    (d.invoices || []).concat(d.futureInvoices || []).forEach(function (v) { if (v) addEmp(v.delegate_code, v.delegate_name || v.delegate); });
+    (d.customers || []).forEach(function (c) { if (c && c.delegate) addEmp(c.delegate, ''); });
     return a.filter(function (e) { return e && String(e.name || '').trim(); });
   }
   function repByNotes(v) {
@@ -4983,6 +4998,20 @@
         return its.length ? n : null;
       })();
       out.neg = rows.length ? rows.filter(function (r) { var q = num(r.bal != null ? r.bal : (r.balance != null ? r.balance : r.qty)); return q != null && q < -0.0005; }).length : null;
+      try {
+        var tt = (root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last()) || {};
+        var t2 = tt.totals || {};
+        out.salesTotal = Number(t2.sales) || 0;
+        out.invCount = Number(t2.invoicesCount) || 0;
+        if ((__srcRows.sales || []).length) out.invCount = (__srcRows.sales || []).length;
+        if (!out.invCount) {
+          var n = 0; (D().invoices || []).forEach(function (v) { if (v && String(v.kind || 'sale') === 'sale') n++; });
+          out.invCount = n;
+        }
+        var staleN = 0, allRows = stockRowsAll() || [];
+        allRows.forEach(function (r) { var q = num(r.outQ != null ? r.outQ : r.out); if (q != null && q === 0) staleN++; });
+        out.stale = allRows.length ? staleN : null;
+      } catch (e) { }
       out.ready = true;
     } catch (e) { out.err = String(e && e.message || e); }
     return out;
@@ -4993,8 +5022,9 @@
     if (old) old.remove();
     var st = homeDashStats();
     var cards = [
+      { n: money(st.salesTotal || 0), t: 'إجمالي المبيعات', s: (st.invCount || 0).toLocaleString('en-US') + ' فاتورة', go: 'sales', cls: 'up' },
       { n: st.up, t: 'أسعار شراء زادت', s: st.upAvg ? ('متوسط الزيادة ' + st.upAvg + '%') : 'من آخر فاتورتين', go: 'prices', cls: 'up' },
-      { n: st.losing, t: 'أصناف بتخسر', s: 'سعر البيع ≤ سعر الشراء', go: 'prices', cls: 'bad' },
+      { n: st.stale == null ? '—' : st.stale, t: 'أصناف راكدة', s: 'صادر = 0 · من ملف المخزون', go: 'stock', cls: 'warn' },
       { n: st.debtUp, t: 'مديونيتهم زادت', s: 'آخر ٣٠ يوم', go: 'customers', cls: 'warn' },
       { n: st.short, t: 'أصناف ناقصة / سالبة', s: st.short == null ? 'ارفع ملف الجرد' : ('سالب: ' + (st.neg || 0) + ' · من ملف المخزون'), go: 'stock', cls: 'bad' }
     ];
@@ -5540,7 +5570,7 @@
       { key: 'lines', name: 'سطور الفواتير', rows: lines, zeroOk: false },
       { key: 'payments', name: 'الدفعات', rows: (d.sourcePayments && d.sourcePayments.length) ? d.sourcePayments.length : ((d.allPayments || d.payments || []).length + (d.futurePayments || []).length), zeroOk: false },
       /* جدول المناديب بييجي من .bak بس — على مسار JSON غيابه طبيعي، مش تحذير */
-      { key: 'employees', name: 'المناديب', rows: (d.employees || []).length, zeroOk: !(d.ext && (d.ext.totalTables || d.ext.employees)) },
+      { key: 'employees', name: 'المناديب', rows: (function () { try { return empList().length; } catch (e) { return (d.employees || []).length; } })(), zeroOk: false },
       { key: 'expenses', name: 'المصروفات', rows: (d.expenses || []).length, zeroOk: true },
       { key: 'item_prices', name: 'أسعار الأصناف (ext)', rows: Array.isArray(ex.item_prices) ? ex.item_prices.length : 0, zeroOk: true }
     ];
@@ -6788,13 +6818,32 @@
       }).filter(function (x) { return x.amount; });
     }
     if (id === 'purch') {
+      /* ملف المشتريات اللي بيطلع من البرنامج تقرير أصناف: إجمالي · كمية · صنف · كود. */
       var bS = pick(map, ['اسم المورد', 'المورد', 'supplier']),
-          bT = pick(map, ['الاجمالي', 'الإجمالي', 'total']),
+          bT = pick(map, ['اجمالى السعر', 'الاجمالي', 'الإجمالي', 'total', 'اجمالي']),
           bD = pick(map, ['التاريخ', 'date']),
-          bNo = pick(map, ['رقم الفاتورة', 'الفاتورة', 'number']);
+          bNo = pick(map, ['رقم الفاتورة', 'الفاتورة', 'number']),
+          bI = pick(map, ['الصنف', 'اسم الصنف', 'item']),
+          bQ = pick(map, ['الكمية', 'كمية', 'qty']),
+          bC = pick(map, ['الكود', 'كود الصنف', 'code']);
+      /* تقرير الأصناف: الإجمالي (عمود 3) · الكمية (8) · الصنف (14) · الكود (21).
+         بنقرا أقرب خلية مش فاضية حوالين العمود لأن العناوين مش على نفس سطر القيم. */
+      var near = function (r, idx) {
+        for (var d = 0; d <= 2; d++) {
+          var a = r[idx + d], b = r[idx - d];
+          if (a != null && String(a).trim() !== '') return a;
+          if (b != null && String(b).trim() !== '') return b;
+        }
+        return null;
+      };
       return body.map(function (r) {
-        return { supplier: String(bS >= 0 ? r[bS] : '') || '', total: num2(bT >= 0 ? r[bT] : 0), date: String(bD >= 0 ? r[bD] : '') || '', number: String(bNo >= 0 ? r[bNo] : '') || '' };
-      });
+        var total = num2(near(r, 3)), qty = num2(near(r, 8));
+        var item = String(near(r, 14) == null ? '' : near(r, 14)).trim();
+        var code = String(near(r, 21) == null ? '' : near(r, 21)).trim();
+        if (/^[\d\-\s]*$/.test(item)) item = '';
+        if (!/^\d+$/.test(code)) code = '';
+        return { supplier: '', total: total, date: '', number: code, item: item, qty: qty, code: code };
+      }).filter(function (x) { return /^\d+$/.test(x.code) && x.qty > 0 && x.total > 0; });
     }
     if (id === 'stock') {
       var sI = pick(map, ['اسم الصنف', 'الصنف', 'item']),
@@ -8125,14 +8174,14 @@
           total: t, paid: p, rest: (r.remaining != null && r.remaining !== '' ? Number(r.remaining) : t - p) });
       });
     } else if (kind === 'purch') {
-      var dd = D() || {};
-      (dd.invoices || []).forEach(function (iv) {
-        if (!iv || String(iv.kind) !== 'purchase') return;
-        var stt = String(iv.statement || '');
-        if (/مرتجع/.test(stt)) return;
-        var t = Number(iv.total) || 0, p = Number(iv.paid) || 0;
-        out.push({ number: txt(iv.number), date: dt(iv.date), party: txt(iv.supplier_name) || 'بدون مورد', who: '',
-          total: t, paid: p, rest: t - p });
+      /* الشاشة دي من ملف المشتريات نفسه (تقرير أصناف) — مفيش أرقام من الباك هنا. */
+      var nmByCode = {};
+      ((D() || {}).items || []).forEach(function (it) { if (it && it.code != null) nmByCode[normCode(it.code)] = String(it.name || '').trim(); });
+      (src.purch || []).forEach(function (r) {
+        var code = txt(r.code);
+        var nm = txt(r.item);
+        if (!nm || /^[\d\-\s]+$/.test(nm)) nm = nmByCode[normCode(code)] || '';
+        out.push({ number: code, date: '', party: nm || 'صنف بكود ' + (code || 'غير مسجل'), who: '', total: Number(r.total) || 0, qty: Number(r.qty) || 0, paid: null, rest: null });
       });
     } else {
       (src.payments || []).forEach(function (r) {
@@ -8161,6 +8210,30 @@
     var shown = rows.filter(function (r) { return !q || arNorm(r.party + ' ' + r.who + ' ' + r.number + ' ' + r.date).indexOf(q) !== -1; });
     var sumT = 0, sumP = 0, sumR = 0, parties = {};
     shown.forEach(function (r) { sumT += r.total || 0; sumP += (r.paid || 0); sumR += (r.rest || 0); if (r.party) parties[r.party] = 1; });
+    if (kind === 'purch') {
+      var pTotal = srcPurchTotal();
+      var pQty = 0; shown.forEach(function (r) { pQty += r.qty || 0; });
+      v.innerHTML = toolbar('المشتريات', 'من ملف المشتريات — إجمالي · صنف · كمية') +
+        '<div class="kpi-big"><div class="kpi-big-c"><span class="kpi-l">إجمالي المشتريات (ملف المشتريات)</span><b class="kpi-v kpi-v-big">' + money(pTotal) + '</b><span class="kpi-s">' + shown.length + ' صنف' + (ledNeed('purch') ? ' · الملف مش مرفوع' : '') + '</span></div></div>' +
+        (ledNeed('purch') ? '<div class="note" style="white-space:normal">' + esc(ledNeed('purch')) + '</div>' : '') +
+        '<div class="search"><input type="search" id="ledQ" value="' + esc(LED_Q[kind] || '') + '" placeholder="ابحث باسم الصنف أو الكود..."></div>' +
+        '<div class="chips" style="margin:0 0 8px"><button type="button" class="chip" id="ledXls">تصدير Excel</button></div>' +
+        '<div class="hsx-tbl-wrap"><table class="hsx-tbl"><thead><tr><th>الصنف</th><th>الكود</th><th>الكمية</th><th>الإجمالي</th></tr></thead><tbody>' +
+        (shown.slice(0, 400).map(function (r) {
+          return '<tr><td>' + esc(r.party) + '</td><td>' + esc(r.number || 'غير مسجل') + '</td><td class="n">' + stockQty(r.qty) + '</td><td class="n"><b>' + money(r.total) + '</b></td></tr>';
+        }).join('') || '<tr><td colspan="4" class="empty">مفيش صفوف — ارفع ملف المشتريات من «رفع نسخة».</td></tr>') +
+        '</tbody></table></div>' +
+        (shown.length > 400 ? '<div class="hint">بيتعرض أول 400 صف من ' + shown.length + ' — التصدير بياخد الكل.</div>' : '');
+      wireToolbar(v, 'المشتريات', 'ملف المشتريات · ' + shown.length + ' صنف');
+      var pq = v.querySelector('#ledQ');
+      if (pq) pq.oninput = function () { LED_Q[kind] = pq.value; renderLedger('purch'); };
+      var px = v.querySelector('#ledXls');
+      if (px) px.onclick = function () { xlsxDownload({ title: 'المشتريات', file: 'المشتريات.xlsx', headers: ['الصنف', 'الكود', 'الكمية', 'الإجمالي'], rows: shown.map(function (r) { return [r.party, r.number, r.qty, r.total]; }) }); };
+      current = 'purch';
+      activate('view-purch-x');
+      reapply();
+      return;
+    }
     var kpi = kpiRow(kind === 'pay' ? [
       { label: 'عدد الدفعات', value: String(shown.length) },
       { label: 'إجمالي المدفوع', value: money(sumT), cls: 'kpi-v-big' },
