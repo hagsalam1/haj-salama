@@ -4249,7 +4249,7 @@
     function rowHtml(r) {
       var balCls = (r.bal != null && r.bal < -0.0005) ? 'c-bad' : ((r.bal != null && Math.abs(r.bal) <= 0.0005) ? 'c-warn' : '');
       return '<tr><td>' + esc(r.name) + (r.code ? ' <span class="tag tag-mute">' + esc(r.code) + '</span>' : '') + '</td>' +
-        '<td>' + esc(r.unit) + '</td>' +
+        '<td>' + esc((!r.unit || /^nan$/i.test(String(r.unit).trim())) ? 'غير مسجل' : r.unit) + '</td>' +
         '<td class="n">' + stockQty(r.inQ) + '</td>' +
         '<td class="n">' + stockQty(r.outQ) + '</td>' +
         '<td class="n ' + balCls + '"><b>' + stockQty(r.bal) + '</b></td>' +
