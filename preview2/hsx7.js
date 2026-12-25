@@ -5215,7 +5215,8 @@
         var t2 = tt.totals || {};
         out.salesTotal = Number(t2.sales) || 0;
         out.invCount = Number(t2.invoicesCount) || 0;
-        if ((__srcRows.sales || []).length) out.invCount = (__srcRows.sales || []).length;
+        if (t2 && t2.salesN) out.invCount = Number(t2.salesN);
+        else if ((__srcRows.sales || []).length) out.invCount = (__srcRows.sales || []).length;
         else if (Number(t2.invoicesCount)) out.invCount = Number(t2.invoicesCount);
         if (!out.invCount) {
           var n = 0; (D().invoices || []).forEach(function (v) { if (v && String(v.kind || 'sale') === 'sale') n++; });
@@ -8189,6 +8190,8 @@
       /* sale: حيّة = كل فواتير البيع في النسخة ما عدا قائمة المستبعدين (طرح، مش تقاطع مع أي ملف). */
       if (xSales[s.num]) { deletedN++; deletedVal += (s.total - s.disc); out.excluded++; return; }
       out.sales += (s.total - s.disc); out.salesN++;
+      out.liveRows = out.liveRows || [];
+      out.liveRows.push({ num: s.num, date: s.date, cust: s.cust, total: r2(s.total - s.disc), paid: r2(s.creditor) });
       out.paid += s.creditor;
       if (s.creditor > 0) out.paymentsN++;
     });
@@ -8463,7 +8466,7 @@
         at: Date.now(), day: day, ms: Math.round(t1 - t0),
         /* المشتريات من رؤوس المستندات (total − discount) — سطور الشراء في الملف
            مش موثوقة (مجموعها أعلى من الرؤوس بملايين). */
-        totals: { sales: r2(tot.sales), returns: r2(tot.returns), purchases: (L && L.purchasesN ? L.purchases : (tot.purchasesFromFile != null ? tot.purchasesFromFile : (buyTyped ? buyTyped.purchases : r2(tot.purchases)))), purchReturns: buyTyped ? buyTyped.returns : r2(tot.purchReturns), payments: (L && L.paymentsN ? L.payments : (tot.paymentsFromFile != null ? tot.paymentsFromFile : r2(tot.payments))), purchasesFromFileN: tot.purchasesFromFileN || 0, purchasesFile: tot.purchasesFromFile != null ? tot.purchasesFromFile : null, paymentsFile: tot.paymentsFromFile != null ? tot.paymentsFromFile : null, paymentsN: L ? L.paymentsN : 0, purchasesN: L ? L.purchasesN : 0, salesN: L ? L.salesN : 0, custNoDocBal: tot.custNoDocBal || 0, link: L ? L.link : null, exclLive: L ? { sales: (L.link && L.link.deletedN) || 0, pay: L.excluded || 0, purch: L.purchExcluded || 0 } : null, excl: EX ? { sales: (EX.sales || []).length, pay: Object.keys(EX.pay || {}).reduce(function (a, k) { return a + (EX.pay[k] || 0); }, 0), at: EX.at || '' } : null, paidInvoices: r2(tot.paidInvoices || 0), salesExcluded: tot.salesExcluded || 0, salesExcludedValue: r2(tot.salesExcludedValue || 0), salesFromFile: !!saleFileNums, purchasesFromLines: rawPurchLines, buyTyped: buyTyped },
+        totals: { sales: r2(tot.sales), returns: r2(tot.returns), purchases: (L && L.purchasesN ? L.purchases : (tot.purchasesFromFile != null ? tot.purchasesFromFile : (buyTyped ? buyTyped.purchases : r2(tot.purchases)))), purchReturns: buyTyped ? buyTyped.returns : r2(tot.purchReturns), payments: (L && L.paymentsN ? L.payments : (tot.paymentsFromFile != null ? tot.paymentsFromFile : r2(tot.payments))), purchasesFromFileN: tot.purchasesFromFileN || 0, purchasesFile: tot.purchasesFromFile != null ? tot.purchasesFromFile : null, paymentsFile: tot.paymentsFromFile != null ? tot.paymentsFromFile : null, paymentsN: L ? L.paymentsN : 0, purchasesN: L ? L.purchasesN : 0, salesN: L ? L.salesN : 0, custNoDocBal: tot.custNoDocBal || 0, link: L ? L.link : null, salesRows: (L && L.liveRows) ? L.liveRows : null, exclLive: L ? { sales: (L.link && L.link.deletedN) || 0, pay: L.excluded || 0, purch: L.purchExcluded || 0 } : null, excl: EX ? { sales: (EX.sales || []).length, pay: Object.keys(EX.pay || {}).reduce(function (a, k) { return a + (EX.pay[k] || 0); }, 0), at: EX.at || '' } : null, paidInvoices: r2(tot.paidInvoices || 0), salesExcluded: tot.salesExcluded || 0, salesExcludedValue: r2(tot.salesExcludedValue || 0), salesFromFile: !!saleFileNums, purchasesFromLines: rawPurchLines, buyTyped: buyTyped },
         headLineDiff: rawPurchLines != null ? rawPurchDiff : r2(tot.headLineDiff || 0),
         headLineDocs: rawPurchLines != null ? rawPurchDocs : (tot.headLineDocs || 0),
         future: { docs: tot.futureDocs, value: r2(tot.future) },
@@ -8673,7 +8676,35 @@
     var txt = function (v) { var t = String(v == null ? '' : v).trim(); return /^(nan|undefined|null|NaN)$/i.test(t) ? '' : t; };
     var dt = function (v) { var t = txt(v); if (!t) return ''; try { var d = dateOf(t); return d || t; } catch (e) { return t; } };
     if (kind === 'sales') {
-      (src.sales || []).forEach(function (r) {
+      var sf0 = (src.sales || []);
+      if (!sf0.length) {
+        /* مفيش ملف مبيعات: الصفوف هي نفس صفوف الرقم بالحرف (من طبقة الحساب). */
+        var __c0 = null; try { __c0 = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } catch (e0) { __c0 = null; }
+        var __sr = (__c0 && __c0.totals && __c0.totals.salesRows) || null;
+        if (__sr) {
+          var nmS0 = {};
+          ((D() || {}).customers || []).forEach(function (c) { nmS0[String(c.code == null ? '' : c.code).trim()] = c.name; });
+          __sr.forEach(function (r0) {
+            out.push({ number: txt(r0.num), date: dt(r0.date), party: nmS0[String(r0.cust == null ? '' : r0.cust).trim()] || '', who: '', total: r0.total, paid: r0.paid, rest: Math.round((r0.total - r0.paid) * 100) / 100 });
+          });
+          return out;
+        }
+        /* مفيش ملف مبيعات: الصفوف من النسخة، ناقص قائمة المستبعدين — نفس قاعدة الرقم. */
+        var nmS = {}, seenS = {};
+        ((D() || {}).customers || []).forEach(function (c) { nmS[String(c.code == null ? '' : c.code).trim()] = c.name; });
+        (invoices() || []).forEach(function (v) {
+          if (!v || String(v.kind || 'sale') !== 'sale') return;
+          var no = txt(v.number);
+          if (!no || no === 'سداد نقدي' || no === 'رصيد سابق') return;
+          if (EXCL_SALES.indexOf(no) >= 0) return;
+          if (seenS[no]) return;
+          seenS[no] = 1;
+          var t0 = (Number(v.total) || 0) - (Number(v.discount) || 0), p0 = Number(v.creditor) || 0;
+          out.push({ number: no, date: dt(v.date), party: nmS[String(v.customer_code == null ? '' : v.customer_code).trim()] || v.customer_name || '', who: '', total: t0, paid: p0, rest: Math.round((t0 - p0) * 100) / 100 });
+        });
+        return out;
+      }
+      sf0.forEach(function (r) {
         var t = Number(r.total) || 0, p = Number(r.paid) || 0;
         out.push({ number: txt(r.number), date: dt(r.date), party: txt(r.customer), who: txt(r.seller),
           total: t, paid: p, rest: (r.remaining != null && r.remaining !== '' ? Number(r.remaining) : t - p) });
@@ -8706,9 +8737,12 @@
       if (Sp.length) {
         var nmBy = {};
         ((D() || {}).customers || []).forEach(function (c) { nmBy[String(c.code == null ? '' : c.code).trim()] = c.name; });
-        var liveSet = null;
-        var sfRows = (src.sales || []);
-        if (sfRows.length) { liveSet = {}; sfRows.forEach(function (r) { var k = txt(r.number); if (k) liveSet[k] = 1; }); }
+        var xS = {};
+        EXCL_SALES.forEach(function (k) { xS[String(k)] = 1; });
+        var xPk = {};
+        EXCL_PAY_KEYS.forEach(function (k) { xPk[k] = 1; });
+        var xPi = {};
+        EXCL_PAY_IDS.forEach(function (id) { xPi[String(id)] = 1; });
         Sp.forEach(function (s) {
           if (!s) return;
           var cr = Number(s.creditor) || 0;
@@ -8718,7 +8752,11 @@
           var num = txt(s.number);
           var what = /سداد/.test(st) ? 'سداد نقدي' : ((/مرتجع/.test(st) || ty === 'saleback') ? 'مرتجع' : (ty === 'sale' ? 'فاتورة' : ''));
           if (!what) return;
-          if (what === 'فاتورة' && liveSet && !liveSet[num]) return;
+          if (what === 'فاتورة' && xS[num]) return;
+          if (what === 'سداد نقدي') {
+            var kk = String(s.date == null ? '' : s.date).replace(/\//g, '-').slice(0, 10) + '|' + (Math.round(cr * 100) / 100) + '|' + txt(s.customer_code);
+            if (xPk[kk] || (s.id != null && xPi[String(s.id)])) return;
+          }
           out.push({ number: num, date: dt(s.date), party: nmBy[String(s.customer_code == null ? '' : s.customer_code).trim()] || ('عميل بكود ' + txt(s.customer_code)), who: what, total: cr, paid: null, rest: null });
         });
       } else {
@@ -8744,7 +8782,7 @@
     var id = kind === 'sales' ? 'view-sales-x' : (kind === 'purch' ? 'view-purch-x' : 'view-pay-x');
     var v = ensureView(id);
     var title = kind === 'sales' ? 'المبيعات' : (kind === 'purch' ? 'المشتريات' : 'الدفعات');
-    var sub = kind === 'sales' ? 'فواتير البيع من ملف المبيعات · دوس على الفاتورة تفتحها'
+    var sub = kind === 'sales' ? ((__srcRows.sales || []).length ? 'فواتير البيع من ملف المبيعات · دوس على الفاتورة تفتحها' : 'فواتير البيع من النسخة · دوس على الفاتورة تفتحها')
       : (kind === 'purch' ? 'فواتير الشراء من النسخة · دوس على المستند تفتحه'
         : 'دفعات العملاء من النسخة');
     var rows = ledRows(kind);
@@ -8790,9 +8828,10 @@
       return;
     }
     var perBar = '<div class="chips" style="margin:0 0 8px;align-items:center">' + periodChips() + '</div>';
+    var __tt = null; try { __tt = (root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last() || {}).totals || null; } catch (e) { __tt = null; }
     var kpi = kpiRow(kind === 'pay' ? [
-      { label: 'عدد الدفعات', value: String(shown.length) },
-      { label: 'إجمالي المدفوع', value: money(sumT), cls: 'kpi-v-big' },
+      { label: 'عدد الدفعات', value: (__tt && __tt.paymentsN ? Number(__tt.paymentsN).toLocaleString('en-US') : String(shown.length)) },
+      { label: 'إجمالي المدفوع', value: money(__tt && __tt.payments ? __tt.payments : sumT), cls: 'kpi-v-big' },
       { label: 'المصدر', value: 'النسخة' }
     ] : [
       { label: 'فواتير', value: String(shown.length), cls: 'kpi-v-big' },
