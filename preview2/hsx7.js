@@ -6807,6 +6807,13 @@
           date: dateOf(iD >= 0 ? r[iD] : '') || String(iD >= 0 ? r[iD] : '') || '', number: String(iNo >= 0 ? r[iNo] : '') || '',
           note: String(iNt >= 0 && r[iNt] != null ? r[iNt] : '').trim()
         };
+      }).filter(function (x) {
+        /* صفوف زايدة في آخر الملف: رقمها وتاريخها «undefined» وإجماليها صفر — مش فواتير. */
+        var badNo = /^(undefined|null|nan)$/i.test(String(x.number || '').trim());
+        var badDate = /^(undefined|null|nan)$/i.test(String(x.date || '').trim());
+        if (badNo && badDate) return false;
+        if (!(x.total > 0) && !String(x.customer || '').trim()) return false;
+        return true;
       });
     }
     if (id === 'pay') {
@@ -8224,6 +8231,19 @@
       : (kind === 'purch' ? 'فواتير الشراء · دوس على المستند تفتحه · الرقم الكلي من ملف المشتريات'
         : 'دفعات العملاء من ملف الدفعات');
     var rows = ledRows(kind);
+    if (kind !== 'purch') {
+      var pf0 = PERIOD && PERIOD.from ? String(PERIOD.from) : '';
+      var pt0 = PERIOD && PERIOD.to ? String(PERIOD.to) : '';
+      if (pf0 || pt0) {
+        rows = rows.filter(function (r) {
+          var d0 = r.date ? (normDate(r.date) || r.date) : '';
+          if (!d0) return true;
+          if (pf0 && d0 < pf0) return false;
+          if (pt0 && d0 > pt0) return false;
+          return true;
+        });
+      }
+    }
     var q = arNorm(LED_Q[kind] || '');
     var shown = rows.filter(function (r) { return !q || arNorm(r.party + ' ' + r.who + ' ' + r.number + ' ' + r.date).indexOf(q) !== -1; });
     var sumT = 0, sumP = 0, sumR = 0, parties = {};
@@ -8252,6 +8272,7 @@
       reapply();
       return;
     }
+    var perBar = '<div class="chips" style="margin:0 0 8px;align-items:center">' + periodChips() + '</div>';
     var kpi = kpiRow(kind === 'pay' ? [
       { label: 'عدد الدفعات', value: String(shown.length) },
       { label: 'إجمالي المدفوع', value: money(sumT), cls: 'kpi-v-big' },
@@ -8280,11 +8301,13 @@
     if (!note && kind === 'pay') note = 'ملف الدفعات مفيهوش عمود اسم عميل — كل سطر تاريخ ومبلغ وبيان.';
     v.innerHTML = toolbar(title, sub) + kpi +
       (note ? '<div class="note" style="white-space:normal">' + esc(note) + '</div>' : '') +
+      perBar +
       '<div class="search"><input type="search" id="ledQ" value="' + esc(LED_Q[kind] || '') + '" placeholder="ابحث بالاسم أو رقم الفاتورة أو التاريخ..."></div>' +
       '<div class="chips" style="margin:0 0 8px"><button type="button" class="chip" id="ledXls">تصدير Excel</button></div>' +
       '<div class="hsx-tbl-wrap"><table class="hsx-tbl">' + head + '<tbody>' + (body || '<tr><td colspan="7" class="empty">' + (rows.length ? 'مفيش صف مطابق للبحث.' : 'مفيش صفوف في المصدر — ارفع الملف من «رفع نسخة».') + '</td></tr>') + '</tbody></table></div>' +
       (shown.length > 400 ? '<div class="hint">بيتعرض أول 400 صف من ' + shown.length + ' — التصدير بياخد الكل.</div>' : '');
     wireToolbar(v, title, sub + ' · ' + shown.length + ' صف');
+    try { wirePeriod(v, function () { renderLedger(kind); }); } catch (e) { }
     var qi = v.querySelector('#ledQ');
     if (qi) qi.oninput = function () { LED_Q[kind] = qi.value; renderLedger(kind); };
     var ex = v.querySelector('#ledXls');
