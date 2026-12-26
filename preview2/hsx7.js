@@ -556,7 +556,7 @@
       '<div class="pc-due ' + cls(closing) + '">' + money(closing == null ? null : balDir(isSup, closing).abs) + mark(closing) + '</div>' +
       '<div class="pc-last">' + (last ? ('آخر تعامل: ' + fmtD(last.date) + ' · ' + (last.type === 'invoice' ? (isSup ? 'فاتورة شراء' : 'فاتورة بيع') : last.type === 'payment' ? 'دفعة' : last.type === 'return' ? 'مرتجع' : 'رصيد أول المدة') + ' · ' + money(last.amount !== 0 ? Math.abs(last.amount) : last.paid)) : 'مفيش تعاملات') + '</div>' +
       '<div class="pc-btns"><button type="button" class="chip" id="pcStatement">كشف حساب</button>' +
-      '<button type="button" class="chip" id="pcNote">ملاحظة</button></div>' +
+'</div>' +
       '</div>';
 
     var tabs = '<div class="chips pc-tabs">' +
@@ -637,12 +637,7 @@
         }).join('\n');
       printVia('<div dir="rtl"><h2>' + esc(companyName()) + '</h2><pre style="white-space:pre-wrap;font-family:inherit">' + esc(txt) + '</pre></div>');
     };
-    var ntBtn = $('pcNote');
-    if (ntBtn) ntBtn.onclick = function () {
-      var t = root.prompt ? root.prompt('اكتب الملاحظة على ' + party.name) : '';
-      if (!t) return;
-      try { if (root.HSX_NOTES && root.HSX_NOTES.add) root.HSX_NOTES.add(code, party.name, t); toast('اتحفظت الملاحظة'); } catch (e) { toast('الملاحظة ماتحفظتش', 'error'); }
-    };
+
   }
 
   /* ---------- 4) فتح فاتورة (عرض فقط) ---------- */
@@ -2328,6 +2323,31 @@
       return true;
     } catch (e) { return false; }
   }
+  /* v208: آخر جلسة معتمدة معروفة على الجهاز — بنفتح بيها على طول،
+     والتحقق الحقيقي بيحصل في الخلفية. لو الجلسة باظت أو الحساب اتوقف،
+     ساعتها بس بتظهر شاشة الدخول/الحساب موقوف. */
+  var AUTH_LAST_KEY = 'hsx.auth.last.v1';
+  function authLastGet() {
+    try {
+      var r = JSON.parse(root.localStorage.getItem(AUTH_LAST_KEY) || 'null');
+      if (!r || !r.uid || r.status !== 'approved') return null;
+      if (r.at && (Date.now() - Number(r.at)) > 60 * 24 * 3600 * 1000) return null;  /* أقدم من 60 يوم */
+      return r;
+    } catch (e) { return null; }
+  }
+  function authLastSet(u, me) {
+    try {
+      if (!u || !u.uid) return;
+      if (!me || me.status !== 'approved') { root.localStorage.removeItem(AUTH_LAST_KEY); return; }
+      root.localStorage.setItem(AUTH_LAST_KEY, JSON.stringify({
+        uid: u.uid, email: u.email || '', name: me.name || u.displayName || '',
+        role: (me.role === 'manager' && me.approvedBy) ? 'manager' : 'user',
+        status: 'approved', at: Date.now()
+      }));
+    } catch (e) { }
+  }
+  function authLastClear() { try { root.localStorage.removeItem(AUTH_LAST_KEY); } catch (e) { } }
+
   function hsxAuthInit() {
     if (HSXA.ready || HSXA.busy) return;
     if (authLocalTest()) { if (HSXA.ready) applyAuthUI(); else renderAuthGate(); return; }
@@ -2336,7 +2356,22 @@
     HSXA.checking = true;
     HSXA.t0 = Date.now();
     hsxAuthClockStart();   /* v185: مهلة 10 ثواني على التحقق كله (تحميل Firebase + الجلسة + بيانات الحساب) */
-    renderAuthGate();   /* «بنتحقق من الجلسة…» بدل ما شاشة الدخول تلمع وتختفي */
+    /* v208: فيه جلسة معتمدة محفوظة؟ المنصة بتفتح فورًا من آخر حالة معروفة،
+       والتحقق من الجلسة بيجري في الخلفية — مفيش شاشة «بنتحقق من الجلسة» خالص. */
+    var last = authLastGet();
+    if (last) {
+      HSXA.user = { uid: last.uid, email: last.email, displayName: last.name };
+      HSXA.me = { status: 'approved', name: last.name, email: last.email, role: last.role === 'manager' ? 'manager' : '', approvedBy: last.role === 'manager' ? ADMIN_UID : '' };
+      HSXA.ready = true;
+      HSXA.fromCache = true;
+      try { hsxAuthClockDone(true); } catch (e0) { }
+      applyAuthUI();
+      setTimeout(function () { try { snapPathAudit(); } catch (e) { } }, 600);
+      /* التحقق الحقيقي في الخلفية — لو الحساب مش معتمد بنقفل ونعرض السبب. */
+      authVerifyBackground();
+      return;
+    }
+    renderAuthGate();
     Promise.all([
       import('https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js'),
       import('https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js'),
@@ -2357,6 +2392,29 @@
       hsxLogErr('hsxAuthInit', e);
       renderAuthGate();
     });
+  }
+  /* v208: تحقق صامت من الجلسة بعد الفتح الفوري. مش بيرسم أي شاشة انتظار:
+     لو تمام بيكمل، ولو الحساب مش معتمد بيقفل المنصة ويقول السبب. */
+  function authVerifyBackground() {
+    var started = Date.now();
+    Promise.all([
+      import('https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js'),
+      import('https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js'),
+      import('https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore-lite.js')
+    ]).then(function (mods) {
+      var app = mods[0].initializeApp(FBCFG);
+      var auth = mods[1].getAuth(app);
+      var db = mods[2].getFirestore(app);
+      HSXA.fb = { app: app, auth: auth, db: db, A: mods[1], F: mods[2] };
+      HSXA.busy = false;
+      mods[1].onAuthStateChanged(auth, function (u) {
+        HSXA.fromCache = false;
+        if (!u) { authLastClear(); HSXA.ready = false; HSXA.user = null; HSXA.me = null; gateLockDom(); renderAuthGate(); return; }
+        hsxAuthUser(u);
+      });
+      /* مهلة: لو الخلفية ما ردتش في 8 ثواني، بنسيب المنصة شغالة بالمحلي (مفيش تعطيل). */
+      setTimeout(function () { HSXA.busy = false; }, 8000);
+    }).catch(function () { HSXA.busy = false; });
   }
   function hsxAuthUser(u) {
     HSXA.checking = false;
@@ -2384,8 +2442,10 @@
         HSXA.ready = false; hsxAuthClockDone(true); renderAuthGate(); return;
       }
       if (!HSXA.me) { HSXA.ready = false; hsxAuthClockDone(true); renderAuthGate(); return; }
-      if (HSXA.me.status !== 'approved') { HSXA.ready = false; hsxAuthClockDone(true); renderAuthGate(); return; }
+      if (HSXA.me.status !== 'approved') { HSXA.ready = false; authLastClear(); gateLockDom(); hsxAuthClockDone(true); renderAuthGate(); return; }
       HSXA.ready = true;
+      HSXA.fromCache = false;
+      authLastSet(u, HSXA.me);
       hsxAuthClockDone(true);
       /* آخر ظهور + عدّاد الزيارات — fire-and-forget تمامًا: مش بيوقف الدخول ومش بيطلع
          أي رسالة للمستخدم، ولو القواعد رفضتها بنبطّل المحاولة على الجهاز ده. */
@@ -2620,9 +2680,42 @@
       });
     };
   }
+  var __migResult = null, __migBusy = false;
+  function hasDataInMemory() {
+    try {
+      var d = D();
+      if (d && d.meta && d.meta.ok === true && (((d.invoices || []).length) || (((d.ext || {}).sale_invoices || []).length))) return true;
+    } catch (e) { }
+    return false;
+  }
   function applyAuthUI() {
     try { hsxUnlockDom(); } catch (eU) {}
-    try { if (typeof bootApp === 'function') bootApp(); } catch (e) {}
+    /* v208: مفيش تخزين دائم → أول فتح (أو أي فتح) بيجيب البيانات من السحابة قبل الرسم،
+       وبعدها المنصة بتفتح عادي. الشاشة بتقول «بينزّل بيانات المنصة…» بدل أصفار. */
+    var __boot = function () { try { if (typeof bootApp === 'function') bootApp(); } catch (e) { } };
+    var __need = false;
+    try { __need = !hasDataInMemory() && !!snapFb(); } catch (eN) { __need = false; }
+    /* الهجرة بتشتغل بعد التحميل من المحلي (شوف maybeMigrateLocal). */
+    if (__need) {
+      try { snapProblem('بينزّل بيانات المنصة من السحابة…', false); } catch (eP) { }
+      snapDownload().then(function (m) {
+        try { snapClearProblem(); } catch (eC) { }
+        __boot();
+        try { if (typeof rerenderCurrent === 'function') setTimeout(function () { try { rerenderCurrent(); } catch (e) { } }, 80); } catch (e) { }
+        try { root.dispatchEvent(new Event('hsbi-refresh')); } catch (e) { }
+        return m;
+      }).catch(function (e) {
+        var c = String((e && e.code) || '');
+        try {
+          snapProblem(c === 'permission-denied'
+            ? 'مفيش صلاحية لقراءة بيانات المنصة — كلّم المالك'
+            : 'مش قادر أجيب بيانات المنصة — اتأكد من النت', true);
+        } catch (e2) { }
+        __boot();
+      });
+    } else {
+      __boot();
+    }
     var g = $('hsxAuthGate');
     if (g && g.parentNode) g.parentNode.removeChild(g);
     try {
@@ -3398,7 +3491,7 @@
           if (st !== 'approved') btns.push('<button type="button" class="chip" data-uact="approve" data-uid="' + esc(u.uid) + '">موافقة</button>');
           if (st === 'pending') btns.push('<button type="button" class="chip chip-quiet" data-uact="reject" data-uid="' + esc(u.uid) + '">رفض</button>');
           if (st === 'approved') btns.push('<button type="button" class="chip chip-quiet" data-uact="disable" data-uid="' + esc(u.uid) + '">إيقاف</button>');
-          if (hsxIsOwner()) btns.push('<button type="button" class="chip chip-quiet" data-uact="role" data-uid="' + esc(u.uid) + '">' + (u.role === 'manager' ? 'شيل المدير' : 'خلّيه مدير') + '</button>');
+          if (hsxIsOwner()) btns.push('<button type="button" class="chip chip-quiet" data-uact="role" data-uid="' + esc(u.uid) + '" data-cur="' + esc(String(u.role || '')) + '">' + (u.role === 'manager' ? 'شيل المدير' : 'خلّيه مدير') + '</button>');
           btns.push('<button type="button" class="chip chip-quiet" data-uact="delete" data-uid="' + esc(u.uid) + '">مسح</button>');
         }
         return '<div class="hsx-card" style="margin-bottom:8px"><div class="hsx-card-h"><span>' + esc(u.name || u.email || u.uid) + roleTag + ' ' + tag + '</span></div>' +
@@ -3407,7 +3500,7 @@
           (btns.length ? '<div class="chips" style="margin-top:6px">' + btns.join('') + '</div>' : '') + '</div>';
       }).join('') : '<div class="note">مفيش حسابات لسه.</div>';
       Array.prototype.forEach.call(boxEl.querySelectorAll('[data-uact]'), function (b) {
-        b.onclick = function () { b.disabled = true; userAct(b.dataset.uid, b.dataset.uact); };
+        b.onclick = function () { b.disabled = true; userAct(b.dataset.uid, b.dataset.uact, b.dataset.cur || ''); };
       });
     }).catch(function (e) {
       if (boxEl) boxEl.innerHTML = '<div class="note note-warn">مش قادر أقرأ الحسابات: ' + esc(String(e && (e.code || e.message) || e)) + ' — القواعد الحالية هي الحكم.</div>';
@@ -3423,7 +3516,7 @@
     if (c.indexOf('not-found') >= 0) return 'المستند مش موجود';
     return c || 'سبب غير معروف';
   }
-  function userAct(uid, act) {
+  function userAct(uid, act, curRoleIn) {
     if (!usersFbReady() || !uid) return;
     if (isOwnerUid(uid)) { toast('حساب المالك ما يتغيّرش من هنا', 'error'); return; }
     var __label = act === 'approve' ? 'الموافقة' : act === 'reject' ? 'الرفض'
@@ -3440,15 +3533,19 @@
       /* v206: الترقية لمدير للمالك بس، ومش لنفسه، ولحساب مفعّل بس. */
       if (!hsxIsOwner()) { toast('الترقية لمدير للمالك فقط', 'error'); return; }
       if (uid === ((HSXA.user && HSXA.user.uid) || '')) { toast('مش هتقدر تغيّر دورك بنفسك', 'error'); return; }
-      var curRole = null;
-      try { curRole = (__usersCache[uid] || {}).role || null; } catch (eC) { curRole = null; }
-      p = F.setDoc(ref, { role: curRole === 'manager' ? 'user' : 'manager', approvedBy: (HSXA.user && HSXA.user.uid) || '', approvedAt: Date.now() }, { merge: true });
+      /* الدور الحالي بييجي من الزرار نفسه (data-cur) — القراءة من كاش فاضي كانت
+         بتخلي «شيل المدير» يكتب manager تاني فمافيش حاجة بتتغير. */
+      var curRole = String(curRoleIn || '').trim();
+      var __labelRole = curRole === 'manager' ? 'التنزيل لمستخدم' : 'الترقية لمدير';
+      p = curRole === 'manager'
+        ? F.setDoc(ref, { role: 'user' }, { merge: true })
+        : F.setDoc(ref, { role: 'manager', approvedBy: (HSXA.user && HSXA.user.uid) || '', approvedAt: Date.now() }, { merge: true });
     }
     if (!p) return;
     /* النتيجة بتظهر بالاسم، والقائمة بتتقرأ تاني من السحابة في الحالتين —
        لو نجحت الحساب بيتحدّث فورًا، ولو فشلت بنقول السبب بالظبط. */
     p.then(function () {
-      toast(__label + ' تمت ✓');
+      toast((__labelRole || __label) + ' تمت ✓');
       try { showUsers(); } catch (eR) { }
     }).catch(function (e) {
       toast(__label + ' ما تمتش — ' + userActWhy(e), 'error');
@@ -5266,7 +5363,7 @@
     { key: 'vault', label: 'الخزنة' },
     { key: 'users', label: 'المستخدمين' },
     { key: 'visits', label: 'الدخول' },
-    { key: 'messages', label: 'الرسائل' },
+
     { key: 'upload', label: 'رفع نسخة' },
     { key: 'backup', label: 'النسخ الاحتياطي' }
   ];
@@ -6715,6 +6812,8 @@
     var go = function () {
       try { init(); } catch (e) { hsxLogErr('init', e); }
       try { hsxExclBoot(); } catch (e) {}
+      /* v208: بعد ما البيانات المحلية تتحمّل — تحقق/رفع آمن قبل أي مسح. */
+      try { setTimeout(function () { try { maybeMigrateLocal(); } catch (e) { } }, 1200); } catch (e) {}
     };
     /* v190: أول رسم بيستنى ملفات المصادر اللي على الجهاز — عشان إعادة تحميل الصفحة
        ما ترجعش الأرقام للباك. قبل كده الشاشات كانت ترسم قبل الهيدريشن. */
@@ -7478,6 +7577,7 @@
     '.bd-simple .bd-ty{background:none !important;border:0 !important;padding:0 !important;border-radius:0 !important;color:#111 !important;font-weight:600;font-size:14px}' +
     '.bd-simple .bd-ty-pay{color:#1b6b2f !important}.bd-simple .bd-ty-ret{color:#8a1c1c !important}' +
     '.bd-simple .bd-no{color:#555;font-size:13px}' +
+    '.bd-simple .bd-note{display:block;color:#334155 !important;font-size:12px !important;margin:3px 0 0 !important;padding:0 !important;background:none !important;border:0 !important;border-radius:0 !important;box-shadow:none !important;line-height:1.5;white-space:normal;text-align:right;font-weight:400 !important}' +
     '.bd-simple .bd-tbl td{padding:8px 6px;border-bottom:1px solid #e5e5e5;text-align:right;word-wrap:break-word}' +
     '.bd-simple .bd-tbl td.n{white-space:nowrap}' +
     '.bd-simple .bd-tbl th.d,.bd-simple .bd-tbl td.d{width:19%;font-size:13px}' +
@@ -7920,7 +8020,9 @@
       } else return;
       var inR = (!from || !d || d >= from) && (!to || !d || d <= to);
       if (!inR) { open = Math.round((open + (isSup ? credit - debit : debit - credit)) * 100) / 100; return; }
-      out.push({ date: d, type: m.type, label: lbl, number: String(m.number || ''), debit: debit, credit: credit });
+      var __nt = String(m.notes || '').trim();
+      if (__nt && lbl && __nt.indexOf(lbl) === 0) __nt = __nt.slice(lbl.length).replace(/^[\s\-·:]+/, '').trim();
+      out.push({ date: d, type: m.type, label: lbl, number: String(m.number || ''), debit: debit, credit: credit, note: __nt });
     });
     /* المتبقي لازم يطابق شاشة العملاء/الموردين بالقرش. لو مجموع الحركات
        اللي بنعرضها مايوصّلش لنفس الرصيد (رصيد افتتاحي أو سطور مش مفصّلة)،
@@ -7955,7 +8057,8 @@
       var st = String(r.label || '');
       return '<tr><td class="n d">' + esc(isoToDmy(r.date) || '—') + '</td>' +
         '<td class="b"><span class="bd-ty bd-ty-' + esc(tcls(r.type).replace('bd-t-', '')) + '">' + esc(String(r.label || '')) + '</span>' +
-          (r.number ? (' <span class="bd-no">' + esc(String(r.number)) + '</span>') : '') + '</td>' +
+          (r.number ? (' <span class="bd-no">' + esc(String(r.number)) + '</span>') : '') +
+          (r.note ? ('<div class="bd-note">' + esc(String(r.note)) + '</div>') : '') + '</td>' +
         '<td class="n a">' + (r.debit ? money(r.debit) : '') + '</td>' +
         '<td class="n p">' + (r.credit ? money(r.credit) : '') + '</td></tr>';
     }).join('');
@@ -8142,7 +8245,10 @@
   var __srcRows = {};   /* صفوف الملفات المقروءة (بتتحفظ على الجهاز تحت) */
   var __srcLines = {};  /* سطور الأصناف من ملف المبيعات — لو الملف فيه عمود صنف وسعر */
   function srcState() { try { return JSON.parse(root.localStorage.getItem(SRC_KEY) || '{}') || {}; } catch (e) { return {}; } }
-  function srcSave(st) { try { root.localStorage.setItem(SRC_KEY, JSON.stringify(st || {})); } catch (e) { } }
+  /* v208: قرار المالك — صفر تخزين دائم للبيانات (لا خام ولا مشتقات). */
+  /* v208: التخزين المحلي شغال لحد ما هجرة «صفر تخزين» تتأكد على جهاز حقيقي. */
+  var PERSIST_LOCAL = true;
+  function srcSave(st) { if (!PERSIST_LOCAL) return; try { root.localStorage.setItem(SRC_KEY, JSON.stringify(st || {})); } catch (e) { } }
 
   /* ---------- تخزين صفوف الملفات على الجهاز (IndexedDB) ----------
      قبل كده الصفوف كانت في الذاكرة بس: أول إعادة تحميل تمسحها، فقائمة الأسعار
@@ -8160,6 +8266,8 @@
     });
   }
   function srcDbPut(id, rec) {
+    /* v208: مفيش تخزين دائم — الصفوف في الذاكرة بس. */
+    if (!PERSIST_LOCAL) return Promise.resolve(false);
     return srcDbOpen().then(function (db) {
       return new Promise(function (ok, no) {
         try {
@@ -8850,7 +8958,51 @@
           bytes: u8.length, chunks: total, by: (HSXA.user && HSXA.user.email) || ''
         };
         return F.setDoc(snapMetaDoc(), meta).then(function () { __snapMeta = meta; return meta; });
+      }).then(function (meta) {
+        /* الرفع خلص: نمسح الملف الخام من الجهاز ونقول الرقم اللي اتوفّر. */
+        return snapDropRaw('cloud-push').then(function (d) {
+          if (d && d.dropped) {
+            __lastPush.freed = d.rawSize;
+            __lastPush.freedAfter = d.after;
+            try { toast('اتمسح الملف الخام من الجهاز — اتوفّر ' + fmtSize(d.rawSize)); } catch (e) { }
+          }
+          return meta;
+        });
       });
+    });
+  }
+  /* v208: بعد ما الرفع للسحابة ينجح، الملف الخام (الباك التقيل) بيتشال من الجهاز.
+     المشتقات اللي المنصة بتعرض بيها بتفضل زي ما هي، والحزمة نفسها على السحابة،
+     وpackBak() بيبني من البيانات المفكوكة مش من الملف — فمفيش حاجة بتتكسر. */
+  function snapDropRaw(reason) {
+    var before = null;
+    function est() {
+      return new Promise(function (ok) {
+        try {
+          if (!(root.navigator && root.navigator.storage && root.navigator.storage.estimate)) return ok(null);
+          root.navigator.storage.estimate().then(function (e) { ok(e && e.usage ? e.usage : null); }, function () { ok(null); });
+        } catch (e) { ok(null); }
+      });
+    }
+    return est().then(function (u0) {
+      before = u0;
+      return archGet();
+    }).then(function (rec) {
+      var hadRaw = !!(rec && rec.blob && (rec.blob.size || rec.size));
+      var rawSize = hadRaw ? (rec.blob.size || rec.size || 0) : 0;
+      if (!hadRaw) return { dropped: false, rawSize: 0, before: before, after: before };
+      var light = Object.assign({}, rec, {
+        blob: null, rawDroppedAt: Date.now(), rawDroppedBy: reason || 'push',
+        size: rec.size || rawSize
+      });
+      return archPut(light).then(function () {
+        try { __archRec = light; } catch (e) { }
+        return est();
+      }).then(function (u1) {
+        return { dropped: true, rawSize: rawSize, before: before, after: u1 };
+      });
+    }).catch(function (e) {
+      return { dropped: false, err: String(e && (e.message || e)) };
     });
   }
   function snapMeta() {
@@ -9100,6 +9252,78 @@
   }
   /* v185: لو المزامنة فشلت، الحساب اللي مش مالك لازم يشوف رسالة واضحة وزرار «حاول تاني»
      بدل ما يفتح على منصة بأرقام صفر من غير ما يعرف إن البيانات ما وصلتش. */
+  /* v208: هجرة آمنة. ترتيب إجباري: ارفع → اقرا meta من السحابة تاني → طابق الأرقام →
+     بعد كده بس امسح المحلي. أي فشل = مفيش مسح، والبيانات تفضل على الجهاز. */
+  function localStoresClear() {
+    function del(name) {
+      return new Promise(function (ok) {
+        try {
+          var r = indexedDB.deleteDatabase(name);
+          r.onsuccess = function () { ok(true); };
+          r.onerror = function () { ok(false); };
+          r.onblocked = function () { ok(false); };
+        } catch (e) { ok(false); }
+      });
+    }
+    return Promise.all([del('hsbi-working-copy'), del('hsx-src-v1'), del('hsx-archive-v1')]).then(function (r) {
+      try { root.localStorage.removeItem(SRC_KEY); } catch (e) { }
+      try { root.localStorage.removeItem('hsx-archive-v1'); } catch (e) { }
+      return r.every(Boolean);
+    });
+  }
+  function localStamp() {
+    var st = srcState(), at = 0;
+    Object.keys(st || {}).forEach(function (k) { at = Math.max(at, Number((st[k] || {}).at) || 0); });
+    try { var d = D(); var dm = d && d.meta && d.meta.day ? Date.parse(d.meta.day) : 0; at = Math.max(at, dm || 0); } catch (e) { }
+    return at;
+  }
+  /* بتتنادى بعد ما البيانات المحلية تتحمّل فعلاً (بعد الهيدريشن)، مش قبلها. */
+  function maybeMigrateLocal() {
+    if (__migResult || __migBusy) return Promise.resolve(__migResult);
+    if (!snapFb() || !hsxIsOwner()) return Promise.resolve(null);
+    if (!hasDataInMemory()) return Promise.resolve(null);
+    __migBusy = true;
+    try { snapProblem('بيتحقق من بيانات السحابة قبل أي مسح…', false); } catch (eM) { }
+    return snapMigrate().then(function (r) {
+      __migResult = r; __migBusy = false;
+      try { snapClearProblem(); } catch (e) { }
+      if (r && r.cleared) { try { toast('اتأكدنا من الرفع على السحابة — اتفرّغ الجهاز من البيانات'); } catch (e) { } }
+      else if (r && /failed/.test(String(r.action))) {
+        try { snapProblem('الرفع ما تمش — البيانات لسه على جهازك (' + String(r.err || 'التأكيد فشل') + ')', true); } catch (e) { }
+      }
+      return r;
+    }).catch(function (e) { __migBusy = false; return { action: 'error', cleared: false, err: String(e && e.message || e) }; });
+  }
+  function snapMigrate() {
+    return snapMeta().then(function (cloud) {
+      var localAt = localStamp();
+      var cloudAt = cloud ? (Number(cloud.at) || 0) : 0;
+      if (cloud && cloud.chunks && cloudAt && localAt && cloudAt >= localAt) {
+        /* السحابة أحدث → ننزّلها ونطبقها، وبعد النجاح بس نمسح المحلي. */
+        return snapDownload().then(function () {
+          return { action: 'cloud-newer', cleared: true, cloud: cloud };
+        }).then(function (r) { return localStoresClear().then(function () { return r; }); })
+          .catch(function (e) { return { action: 'cloud-newer-failed', cleared: false, err: String((e && (e.code || e.message)) || e) }; });
+      }
+      /* محلي أحدث أو مفيش سحابة → ارفع، وبعد التأكيد امسح. */
+      return snapUpload().then(function (meta) {
+        return snapMeta().then(function (again) {
+          var okSame = !!(again && meta
+            && Number(again.chunks) === Number(meta.chunks)
+            && Number(again.bytes) === Number(meta.bytes));
+          if (!okSame) return { action: 'verify-failed', cleared: false, meta: meta, again: again };
+          return localStoresClear().then(function (cleared) {
+            return { action: 'uploaded-verified', cleared: cleared, meta: meta };
+          });
+        });
+      }).catch(function (e) {
+        return { action: 'upload-failed', cleared: false, err: String((e && (e.code || e.message)) || e) };
+      });
+    });
+  }
+  function snapClearProblem() {
+    try { var b = $('hsxSnapBar'); if (b && b.parentNode) b.parentNode.removeChild(b); } catch (e) { }
+  }
   function snapProblem(msg, canRetry) {
     var old = $('hsxSnapBar');
     if (old && old.parentNode) old.parentNode.removeChild(old);
@@ -9146,7 +9370,7 @@
       }
       __snapMeta = m;
       try { console.info('[HSX-SNAP] بيانات الحزمة وصلت في ' + (Date.now() - t0) + 'ms'); } catch (e) {}
-      if (!hasLocal && !owner) {
+      if (!hasLocal || !hasBak) {
         /* حساب تاني مالوش بيانات محلية: بينزّل حزمة المالك تلقائيًا (قراءة فقط). */
         snapDownload().then(function () {
           renderSnapBar();
@@ -12191,5 +12415,5 @@
     var seen = {}, divUniq = [];
     divided.forEach(function (d) { if (!seen[d.code]) { seen[d.code] = 1; divUniq.push(d); } });
     return { dividedCodes: divUniq.length, dividedSample: divUniq.slice(0, 6), multiUnitCodes: multi.length, multiUnitSample: multi.slice(0, 6).map(function (c) { return { code: c, units: Object.keys(unitsByCode[c]), name: raw[c] ? raw[c].name : '' }; }) };
-  }, _ledger: renderLedger, _best: renderBest, _salePrices: function () { return salePrices(); }, _saleRawMax: function () { var m = {}; invoices().forEach(function (v) { if (!v || (v.kind && v.kind !== 'sale')) return; (v.lines || []).forEach(function (l) { var c = normCode(l.item_code), p = num(l.price); if (!c || p == null || p <= 0) return; if (!m[c] || p > m[c].p) m[c] = { p: p, unit: String(l.unit || ''), no: String(v.number || '') }; }); }); return m; }, _srcNorm: srcNormalize, _missing: srcMissingCols, _stockNormalize: stockNormalize, _stockRows: stockRowsAll, _salesItemLines: salesItemLines, _repFileAgg: repFileAgg, _plSrcInfo: function () { return __plSrc; }, _srcSet: function (id, rows, lines) { if (rows) __srcRows[id] = rows; if (lines) __srcLines[id] = lines; }, _srcGet: function () { return { rows: __srcRows, lines: __srcLines }; }, _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _purchSplit: purchLineSplit, _bakIngest: bakIngestAndApply, _autoPush: snapAutoPush, _pushState: snapPushState, _snapUp: snapUpload, _snapDown: snapDownload, _snapAudit: snapPathAudit, _snapMetaRef: function () { try { var r = snapMetaDoc(); return { path: r.path, segs: String(r.path || '').split('/').filter(Boolean).length }; } catch (e) { return { err: String(e && e.message || e) }; } }, _snapChunkRef: function (n) { try { var r = snapDocRef(n); return { path: r.path, segs: String(r.path || '').split('/').filter(Boolean).length }; } catch (e) { return { err: String(e && e.message || e) }; } }, _fileKind: fileKind, _stmtAsk: askStatement, _pack: packSources, _unpack: unpackSources, _compare: askCompare, _alerts: askAlerts, _ask: askData, _askPeriod: askPeriod, _findEntity: findEntity, _invMath: invMath, _stmtMath: stmtMath, _stockMath: stockMath, _sql: sqlQuery, _sqlInit: sqlInit, _pdf: pdfFromNode, _fuse: fuseSuggest, _readXlsx: readXlsxFast, match: renderMatch, _reconcile: reconcileNow, _srcIngest: srcIngest, _matchKey: matchKey, _srcState: srcState, _stRows: stRows, _stDoc: stDoc, _bigCss: function(){return BIGDOC_CSS;}, _stResolve: stResolve, _invoiceDocBig: invoiceDocBig, _openInvoiceBig: openInvoiceBig, _statement: renderStatement, _stOpenFor: stOpenFor, _stShare: shareStatement, _pdfPages: pdfPagesFromNode, _stPeriod: function () { return stPeriodAll(); }, _icons: { paint: paintIcons, ensure: ensureLucide }, _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { repId = id; renderReports(); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: renderReps, late: renderLate, debts: renderDebts, aging: showAging, customers: showCustomers, _focus: function () { applyFocus(); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice, check: showCheck, _checkCounts: checkCounts, _realInvoices: realInvoiceStats, _profit: profitNumbers, _paySplit: paySplit, anomaly: showAnomaly, _anomalyScan: anomalyScan, _vdiff: vdiffCompare, selfcheck: runSelfCheck };
+  }, _ledger: renderLedger, _best: renderBest, _salePrices: function () { return salePrices(); }, _saleRawMax: function () { var m = {}; invoices().forEach(function (v) { if (!v || (v.kind && v.kind !== 'sale')) return; (v.lines || []).forEach(function (l) { var c = normCode(l.item_code), p = num(l.price); if (!c || p == null || p <= 0) return; if (!m[c] || p > m[c].p) m[c] = { p: p, unit: String(l.unit || ''), no: String(v.number || '') }; }); }); return m; }, _srcNorm: srcNormalize, _missing: srcMissingCols, _stockNormalize: stockNormalize, _stockRows: stockRowsAll, _salesItemLines: salesItemLines, _repFileAgg: repFileAgg, _plSrcInfo: function () { return __plSrc; }, _srcSet: function (id, rows, lines) { if (rows) __srcRows[id] = rows; if (lines) __srcLines[id] = lines; }, _srcGet: function () { return { rows: __srcRows, lines: __srcLines }; }, _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _purchSplit: purchLineSplit, _bakIngest: bakIngestAndApply, _autoPush: snapAutoPush, _pushState: snapPushState, _snapUp: snapUpload, _snapDown: snapDownload, _snapAudit: snapPathAudit, _snapDropRaw: snapDropRaw, _snapMigrate: snapMigrate, _maybeMigrate: maybeMigrateLocal, _migResult: function () { return __migResult; }, _localStamp: localStamp, _localClear: localStoresClear, _archInfo: function () { return archGet().then(function (r) { return r ? { name: r.name, size: r.size, hasBlob: !!r.blob, blobSize: r.blob ? r.blob.size : 0, at: r.at, rawDroppedAt: r.rawDroppedAt || 0 } : null; }); }, _store: function () { return (root.navigator && root.navigator.storage && root.navigator.storage.estimate) ? root.navigator.storage.estimate() : Promise.resolve(null); }, _snapMetaRef: function () { try { var r = snapMetaDoc(); return { path: r.path, segs: String(r.path || '').split('/').filter(Boolean).length }; } catch (e) { return { err: String(e && e.message || e) }; } }, _snapChunkRef: function (n) { try { var r = snapDocRef(n); return { path: r.path, segs: String(r.path || '').split('/').filter(Boolean).length }; } catch (e) { return { err: String(e && e.message || e) }; } }, _fileKind: fileKind, _stmtAsk: askStatement, _pack: packSources, _unpack: unpackSources, _compare: askCompare, _alerts: askAlerts, _ask: askData, _askPeriod: askPeriod, _findEntity: findEntity, _invMath: invMath, _stmtMath: stmtMath, _stockMath: stockMath, _sql: sqlQuery, _sqlInit: sqlInit, _pdf: pdfFromNode, _fuse: fuseSuggest, _readXlsx: readXlsxFast, match: renderMatch, _reconcile: reconcileNow, _srcIngest: srcIngest, _matchKey: matchKey, _srcState: srcState, _stRows: stRows, _stDoc: stDoc, _bigCss: function(){return BIGDOC_CSS;}, _stResolve: stResolve, _invoiceDocBig: invoiceDocBig, _openInvoiceBig: openInvoiceBig, _statement: renderStatement, _stOpenFor: stOpenFor, _stShare: shareStatement, _pdfPages: pdfPagesFromNode, _stPeriod: function () { return stPeriodAll(); }, _icons: { paint: paintIcons, ensure: ensureLucide }, _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { repId = id; renderReports(); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: renderReps, late: renderLate, debts: renderDebts, aging: showAging, customers: showCustomers, _focus: function () { applyFocus(); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice, check: showCheck, _checkCounts: checkCounts, _realInvoices: realInvoiceStats, _profit: profitNumbers, _paySplit: paySplit, anomaly: showAnomaly, _anomalyScan: anomalyScan, _vdiff: vdiffCompare, selfcheck: runSelfCheck };
 })(window);
