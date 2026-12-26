@@ -8240,10 +8240,19 @@
         });
       }).catch(function () { return readXlsxFast(file); });
     }
+    /* v203: أي ملف مش إكسل ومش CSV → رسالة عربية مفهومة، مش خطأ مكتبة إنجليزي. */
     return ensureExcel().then(function (ok) {
       if (!ok || !root.ExcelJS) throw new Error('مكتبة إكسل ماتحمّلتش');
       var wb = new root.ExcelJS.Workbook();
-      return file.arrayBuffer().then(function (buf) { return wb.xlsx.load(buf); }).then(function () {
+      return file.arrayBuffer().then(function (buf) { return wb.xlsx.load(buf); }).catch(function (eL) {
+        var m = String(eL && eL.message || eL);
+        if (/central directory|zip/i.test(m)) {
+          var er = new Error('الملف مش مقروء — اتأكد إنه الباك اللي بيطلع من حساباتي (ارفعه في خانة الباك) أو ملف إكسل (.xlsx)');
+          er.arabic = er.message;
+          throw er;
+        }
+        throw eL;
+      }).then(function () {
         var ws = wb.worksheets[0], out = [];
         ws.eachRow({ includeEmpty: false }, function (row) {
           var vals = [];
@@ -8730,6 +8739,10 @@
   function srcIngestProg(id, file, onProg) {
     var nm = String(file.name || '').toLowerCase();
     var total = file.size || 0;
+    /* v203: الباك (.bak / TAPE / zip) ليه مسار خاص — مش قارئ إكسل. */
+    if (id === 'bak' || /\.bak$/i.test(nm)) {
+      return bakIngestAndApply(file, function (p) { try { onProg && onProg(p); } catch (e) {} });
+    }
     if (/\.(csv|txt)$/.test(nm)) {
       return readWithProgress(file, 'text', onProg).then(function (text) {
         onProg({ phase: 'parse', loaded: total, total: total });
@@ -8757,6 +8770,183 @@
   /* v201: كارت «إعدادات الاستبعاد» اتشال خلاص — مفيش ملف إعدادات أصلًا. */
   function exclCfgCard() { return ''; }
   function wireExclCard() { }
+  /* ================= v203: مسار الباك الموحّد =================
+     الباك اللي بيطلع من «حساباتي» ملف SQL Server backup (بيبدأ بـ TAPE) — مش zip
+     ومش إكسل. قبل كده خانة الباك في شاشة الرفع كانت بتبعته لقارئ الإكسل، فالمكتبة
+     كانت بترمي «Can't find end of central directory». المسار ده هو المسار الصح:
+     نفس محرك bak-engine.js اللي بيقرا الملف كامل (على Worker لما المتاح). */
+  function bakEngineEnsure() {
+    if (root.HSBI_BAK_INGEST) return Promise.resolve();
+    if (root.__bakEngineLoading) return root.__bakEngineLoading;
+    root.__bakEngineLoading = new Promise(function (ok, no) {
+      var sc = document.createElement('script');
+      sc.src = 'bak-engine.js';
+      sc.onload = function () { ok(); };
+      sc.onerror = function () { root.__bakEngineLoading = null; no(new Error('محرك قراءة الباك مش موجود على السيرفر (bak-engine.js).')); };
+      document.head.appendChild(sc);
+    });
+    return root.__bakEngineLoading;
+  }
+  function bakWorkerIngest(file, onProg) {
+    if (root.__hsxBakWorkerUrl == null) {
+      var src = 'self.onmessage=function(ev){var d=ev.data||{};' +
+        'if(d.type!=="ingest")return;' +
+        'try{importScripts(d.engine);}catch(e){self.postMessage({type:"error",message:"محرك القراءة مش متاح: "+(e&&e.message||e)});return;}' +
+        'if(typeof self.HSBI_BAK_INGEST!=="function"){self.postMessage({type:"error",message:"محرك القراءة مش محمّل"});return;}' +
+        'self.HSBI_BAK_INGEST(d.file,function(p,phase){self.postMessage({type:"progress",value:p,phase:phase||""});})' +
+        '.then(function(out){self.postMessage({type:"done",raw:out.raw,report:out.report});})' +
+        '.catch(function(e){self.postMessage({type:"error",message:String((e&&e.message)||e)});});};';
+      try { root.__hsxBakWorkerUrl = URL.createObjectURL(new Blob([src], { type: 'application/javascript' })); } catch (eW) { root.__hsxBakWorkerUrl = null; }
+    }
+    if (!root.__hsxBakWorkerUrl) return Promise.reject(new Error('no-worker'));
+    return new Promise(function (ok, no) {
+      var w, settled = false;
+      try { w = new Worker(root.__hsxBakWorkerUrl); } catch (e0) { no(e0); return; }
+      w.onmessage = function (ev) {
+        var m = ev.data || {};
+        if (m.type === 'progress') { try { onProg && onProg(Number(m.value) || 0, m.phase || ''); } catch (e1) {} return; }
+        if (m.type === 'done') { settled = true; try { w.terminate(); } catch (e) {} ok({ raw: m.raw, report: m.report }); return; }
+        if (m.type === 'error') { settled = true; try { w.terminate(); } catch (e) {} no(new Error(m.message || 'القراءة فشلت')); }
+      };
+      w.onerror = function (err) { if (settled) return; settled = true; try { w.terminate(); } catch (e) {} no(new Error((err && err.message) || 'العامل وقف')); };
+      try { w.postMessage({ type: 'ingest', file: file, engine: new URL('bak-engine.js', location.href).href }); } catch (e) { no(e); }
+    });
+  }
+  /* نوع الملف من أول بايتات — عشان الرسالة تبقى مفهومة بدل خطأ مكتبة إنجليزي. */
+  function fileKind(file) {
+    return new Promise(function (ok) {
+      try {
+        var fr = new FileReader();
+        fr.onload = function () {
+          var b = new Uint8Array(fr.result || []);
+          var hex = Array.prototype.map.call(b, function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+          var ascii = Array.prototype.map.call(b, function (x) { return (x >= 32 && x < 127) ? String.fromCharCode(x) : '.'; }).join('');
+          if (hex.indexOf('504b0304') === 0 || hex.indexOf('504b0506') === 0) return ok('zip');
+          if (hex.indexOf('d0cf11e0') === 0) return ok('xls');
+          if (ascii.indexOf('TAPE') === 0) return ok('bak');
+          if (hex.indexOf('377abcaf271c') === 0) return ok('7z');
+          if (ascii.indexOf('Rar!') === 0) return ok('rar');
+          ok('unknown');
+        };
+        fr.onerror = function () { ok('unknown'); };
+        fr.readAsArrayBuffer(file.slice(0, 8));
+      } catch (e) { ok('unknown'); }
+    });
+  }
+  function arabicFileError(e) {
+    var m = String((e && (e.arabic || e.message)) || e || '');
+    if (/central directory|is this a zip|zip file/i.test(m)) return 'الملف مش مقروء — اتأكد إنه الباك اللي بيطلع من حساباتي';
+    return m || 'الملف مش مقروء';
+  }
+  /* قراءة الباك وتطبيقه على المنصة — نفس خطوات شاشة الرفع القديمة بالظبط. */
+  function bakIngestAndApply(file, onProg) {
+    var size = file && file.size || 0;
+    var prog = function (p, phase) {
+      try { onProg && onProg({ phase: phase || 'قراءة', loaded: Math.round((Number(p) || 0) * size), total: size }); } catch (e) {}
+    };
+    prog(0, 'بيفتح الملف');
+    var __kind = 'unknown';
+    var __xlsErr = function () {
+      var ex = new Error('ده ملف إكسل — ارفعه في خانته الصح (مبيعات · مديونات · مخزون · دفعات) مش في خانة الباك');
+      ex.arabic = ex.message; return ex;
+    };
+    var run = function () {
+      /* v203: نوع الملف من أول 8 بايتات، وكل نوع ليه مساره:
+         TAPE = باك SQL خام (المسار الصح) · zip = بنفكّه وندور على .bak جواه ·
+         7z/rar = رسالة واضحة · xls/xlsx = رسالة إنه اتحط في الخانة الغلط. */
+      return fileKind(file).then(function (kind) {
+        __kind = kind || 'unknown';
+        if (kind === 'xls') throw __xlsErr();
+        if (kind === '7z' || kind === 'rar') {
+          var ex = new Error('الملف مضغوط (' + (kind === '7z' ? '7z' : 'rar') + ') — فك الضغط وارفع ملف الباك الأصلي (.bak)');
+          ex.arabic = ex.message; throw ex;
+        }
+        if (kind === 'zip') {
+          return bakFromZip(file, prog).then(function (inner) {
+            if (!inner) throw __xlsErr();
+            file = inner;   /* بنكمل على ملف الباك اللي جوه الـzip */
+            size = file.size || size;
+          });
+        }
+        return null;
+      }).then(function () { return bakRun(); });
+    };
+    var bakRun = function () {
+      return bakWorkerIngest(file, prog).catch(function () {
+        prog(0, 'بيكمل على الخيط الرئيسي');
+        return bakEngineEnsure().then(function () { return root.HSBI_BAK_INGEST(file, prog); });
+      });
+    };
+    return run().then(function (out) {
+      var raw = out && out.raw, rep = (out && out.report) || {};
+      var vz = validateRaw(raw);
+      if (!vz.ok) {
+        var err = new Error('الملف مرفوض — شكله ناقص أو فيه حقول غلط: ' + ((vz.issues || []).join(' · ')));
+        err.arabic = err.message;
+        throw err;
+      }
+      var nd = root.HSBI_DATASET.shape(raw, { filename: file.name, report: rep });
+      nd._raw = raw; nd.report = rep || null;
+      /* v203: «يوم النسخة» مايتعلقش باسم الملف — لو الاسم مالوش تاريخ بناخده من
+         تاريخ آخر تعديل للملف. قاعدة «بعد يوم النسخة يتحسب» بتعتمد عليه. */
+      try {
+        var __nd = (String(file.name || '').match(/(20\d{2})[-_./]?(\d{2})[-_./]?(\d{2})/) || []);
+        var __fileDay = '';
+        if (__nd[1]) __fileDay = __nd[1] + '-' + __nd[2] + '-' + __nd[3];
+        else if (file.lastModified) {
+          var __dt = new Date(file.lastModified);
+          __fileDay = __dt.getFullYear() + '-' + ('0' + (__dt.getMonth() + 1)).slice(-2) + '-' + ('0' + __dt.getDate()).slice(-2);
+        }
+        if (__fileDay && nd.meta) { nd.meta.day = __fileDay; nd.meta.backup_day = __fileDay; }
+      } catch (eDay) {}
+      try { if (nd.meta) nd.meta.report = rep || null; } catch (e0) {}
+      root.HSBI_USE_DATA(nd, 'bak-file');
+      try { computeOnce(true); } catch (e1) {}
+      var g = root.HSBI_GET_DATA(); if (g) g.ext = raw.ext || g.ext || {};
+      try { publishNow(raw, null); } catch (e2) {}
+      try { ensureBaseline(nd, file.name); } catch (e3) {}
+      try { writeState({ lastLoad: { at: new Date().toISOString(), file: file.name, from: (nd.meta && nd.meta.period_from) || '', to: (nd.meta && nd.meta.period_to) || '', day: (nd.meta && nd.meta.day) || '', size: size } }); } catch (e4) {}
+      try { setTimeout(function () { try { impRecordImport(file.name, root.HSBI_GET_DATA() || nd, nd.report || rep || null); } catch (e5) {} }, 1200); } catch (e6) {}
+      try { if (root.HSAI_ENGINE && root.HSAI_ENGINE.invalidate) root.HSAI_ENGINE.invalidate(); } catch (e7) {}
+      try { __bakAgg = null; __noteMap = null; __noteFor = null; } catch (e8) {}
+      try { root.dispatchEvent(new Event('hsbi-local-data')); root.dispatchEvent(new Event('hsbi-refresh')); } catch (e9) {}
+      try { if (typeof rerenderCurrent === 'function') setTimeout(function () { try { rerenderCurrent(); } catch (e10) {} }, 80); } catch (e11) {}
+      prog(1, 'خلص');
+      return { rows: ((nd.invoices || []).length), report: rep };
+    }).catch(function (e) {
+      var msg = arabicFileError(e);
+      if (__kind === 'zip' || __kind === 'xls') msg = 'ده ملف إكسل — ارفعه في خانته الصح (مبيعات · مديونات · مخزون · دفعات) مش في خانة الباك';
+      var er = new Error(msg);
+      er.arabic = er.message;
+      throw er;
+    });
+  }
+  /* v203: لو المستخدم رفع zip جواه الباك — بنفكّه في المتصفح وبناخد ملف .bak اللي جواه. */
+  function bakFromZip(file, onProg) {
+    return loadJs(vendorBase() + 'fflate.min.js').then(function (ok) {
+      if (!ok || !root.fflate) throw new Error('مش قادر أفك الضغط — ارفع ملف الباك الأصلي (.bak)');
+      try { onProg && onProg(0, 'بيفك الضغط'); } catch (e) {}
+      return file.arrayBuffer().then(function (buf) {
+        var un = root.fflate.unzipSync(new Uint8Array(buf));
+        var names = Object.keys(un || {});
+        if (!names.length) return null;
+        var pick = null, best = -1;
+        names.forEach(function (n) {
+          var sz = (un[n] && un[n].length) || 0;
+          var isBak = /\.bak$/i.test(n) || /(^|\/)bak$/i.test(n);
+          if (isBak && sz > best) { best = sz; pick = n; }
+        });
+        if (!pick) {
+          /* مفيش .bak بالاسم — ناخد أكبر ملف جوه الـzip لو مش إكسل */
+          names.forEach(function (n) { var sz = (un[n] && un[n].length) || 0; if (sz > best) { best = sz; pick = n; } });
+          if (!pick || /\.(xlsx|xls|csv|png|jpg|jpeg|pdf)$/i.test(pick)) return null;
+        }
+        var bytes = un[pick];
+        try { onProg && onProg(0, 'فك الضغط — ' + Math.round(bytes.length / 1048576) + ' ميجا'); } catch (e2) {}
+        return new File([bytes], String(pick).split('/').pop() || 'backup.bak', { type: 'application/octet-stream' });
+      });
+    });
+  }
   function wireSrcUploadPanel(v) {
     Array.prototype.forEach.call(v.querySelectorAll('.hsx-upbtn[data-src]'), function (btn) {
       btn.onclick = function () {
@@ -8785,13 +8975,15 @@
               setTimeout(function () { try { renderUpload(); } catch (e) {} }, 1200);
             }
           };
-          var ingest = (id === 'bak')
-            ? srcIngest(id, f).then(function (r) { return r; })
+          /* v203: خانة الباك بتمشي على مسار الباك الصح — مش قارئ الإكسل. */
+          var __isBak = (id === 'bak') || /\.bak$/i.test(f.name || '');
+          var ingest = __isBak
+            ? bakIngestAndApply(f, function (p) { upProg(id, p); })
             : srcIngestProg(id, f, function (p) { upProg(id, p); }).then(function (r) { return r; });
           ingest.then(function (r) {
             done({ phase: 'done', loaded: f.size || 0, total: f.size || 0, rows: r.rows, lines: r.lines });
           }).catch(function (e) {
-            done({ phase: 'error', loaded: 0, total: f.size || 0, error: String(e && e.message || e).slice(0, 160) });
+            done({ phase: 'error', loaded: 0, total: f.size || 0, error: arabicFileError(e).slice(0, 200) });
           });
         };
         inp.click();
@@ -11463,5 +11655,5 @@
     var seen = {}, divUniq = [];
     divided.forEach(function (d) { if (!seen[d.code]) { seen[d.code] = 1; divUniq.push(d); } });
     return { dividedCodes: divUniq.length, dividedSample: divUniq.slice(0, 6), multiUnitCodes: multi.length, multiUnitSample: multi.slice(0, 6).map(function (c) { return { code: c, units: Object.keys(unitsByCode[c]), name: raw[c] ? raw[c].name : '' }; }) };
-  }, _ledger: renderLedger, _best: renderBest, _salePrices: function () { return salePrices(); }, _saleRawMax: function () { var m = {}; invoices().forEach(function (v) { if (!v || (v.kind && v.kind !== 'sale')) return; (v.lines || []).forEach(function (l) { var c = normCode(l.item_code), p = num(l.price); if (!c || p == null || p <= 0) return; if (!m[c] || p > m[c].p) m[c] = { p: p, unit: String(l.unit || ''), no: String(v.number || '') }; }); }); return m; }, _srcNorm: srcNormalize, _missing: srcMissingCols, _stockNormalize: stockNormalize, _stockRows: stockRowsAll, _salesItemLines: salesItemLines, _repFileAgg: repFileAgg, _plSrcInfo: function () { return __plSrc; }, _srcSet: function (id, rows, lines) { if (rows) __srcRows[id] = rows; if (lines) __srcLines[id] = lines; }, _srcGet: function () { return { rows: __srcRows, lines: __srcLines }; }, _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _purchSplit: purchLineSplit, _stmtAsk: askStatement, _pack: packSources, _unpack: unpackSources, _compare: askCompare, _alerts: askAlerts, _ask: askData, _askPeriod: askPeriod, _findEntity: findEntity, _invMath: invMath, _stmtMath: stmtMath, _stockMath: stockMath, _sql: sqlQuery, _sqlInit: sqlInit, _pdf: pdfFromNode, _fuse: fuseSuggest, _readXlsx: readXlsxFast, match: renderMatch, _reconcile: reconcileNow, _srcIngest: srcIngest, _matchKey: matchKey, _srcState: srcState, _stRows: stRows, _stDoc: stDoc, _bigCss: function(){return BIGDOC_CSS;}, _stResolve: stResolve, _invoiceDocBig: invoiceDocBig, _openInvoiceBig: openInvoiceBig, _statement: renderStatement, _icons: { paint: paintIcons, ensure: ensureLucide }, _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { repId = id; renderReports(); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: renderReps, late: renderLate, debts: renderDebts, aging: showAging, customers: showCustomers, _focus: function () { applyFocus(); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice, check: showCheck, _checkCounts: checkCounts, _realInvoices: realInvoiceStats, _profit: profitNumbers, _paySplit: paySplit, anomaly: showAnomaly, _anomalyScan: anomalyScan, _vdiff: vdiffCompare, selfcheck: runSelfCheck };
+  }, _ledger: renderLedger, _best: renderBest, _salePrices: function () { return salePrices(); }, _saleRawMax: function () { var m = {}; invoices().forEach(function (v) { if (!v || (v.kind && v.kind !== 'sale')) return; (v.lines || []).forEach(function (l) { var c = normCode(l.item_code), p = num(l.price); if (!c || p == null || p <= 0) return; if (!m[c] || p > m[c].p) m[c] = { p: p, unit: String(l.unit || ''), no: String(v.number || '') }; }); }); return m; }, _srcNorm: srcNormalize, _missing: srcMissingCols, _stockNormalize: stockNormalize, _stockRows: stockRowsAll, _salesItemLines: salesItemLines, _repFileAgg: repFileAgg, _plSrcInfo: function () { return __plSrc; }, _srcSet: function (id, rows, lines) { if (rows) __srcRows[id] = rows; if (lines) __srcLines[id] = lines; }, _srcGet: function () { return { rows: __srcRows, lines: __srcLines }; }, _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _purchSplit: purchLineSplit, _bakIngest: bakIngestAndApply, _fileKind: fileKind, _stmtAsk: askStatement, _pack: packSources, _unpack: unpackSources, _compare: askCompare, _alerts: askAlerts, _ask: askData, _askPeriod: askPeriod, _findEntity: findEntity, _invMath: invMath, _stmtMath: stmtMath, _stockMath: stockMath, _sql: sqlQuery, _sqlInit: sqlInit, _pdf: pdfFromNode, _fuse: fuseSuggest, _readXlsx: readXlsxFast, match: renderMatch, _reconcile: reconcileNow, _srcIngest: srcIngest, _matchKey: matchKey, _srcState: srcState, _stRows: stRows, _stDoc: stDoc, _bigCss: function(){return BIGDOC_CSS;}, _stResolve: stResolve, _invoiceDocBig: invoiceDocBig, _openInvoiceBig: openInvoiceBig, _statement: renderStatement, _icons: { paint: paintIcons, ensure: ensureLucide }, _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { repId = id; renderReports(); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: renderReps, late: renderLate, debts: renderDebts, aging: showAging, customers: showCustomers, _focus: function () { applyFocus(); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice, check: showCheck, _checkCounts: checkCounts, _realInvoices: realInvoiceStats, _profit: profitNumbers, _paySplit: paySplit, anomaly: showAnomaly, _anomalyScan: anomalyScan, _vdiff: vdiffCompare, selfcheck: runSelfCheck };
 })(window);
