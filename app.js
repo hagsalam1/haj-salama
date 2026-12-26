@@ -1328,19 +1328,23 @@
     var cust = (s.customers || []).length;
     /* عدّاد الفواتير = فواتير حقيقية بس: بدون صفوف «رصيد سابق» و«سداد نقدي»،
        ومرتجعات البيع مستندات لوحدها (مش فاتورة بيع). نفس تعريف شاشة التشخيص. */
-    var inv = (s.invoices || []).filter(function (v) {
-      if (!v) return false;
-      if (v.is_opening_row) return false;
-      var st = String(v.statement || '') + ' ' + String(v.type_label || '');
-      if (/رصيد سابق|رصيد افتتاحي/.test(st)) return false;
-      if (/سداد/.test(st)) return false;
-      if (/مرتجع/.test(st) && !/شراء/.test(st)) return false;
-      return true;
-    }).length;
+    var inv = null;
+    /* v238: رقم واحد للمستندات في المنصة كلها — نفس اللي شاشة التشخيص ورسالة النجاح بتقوله.
+       العدّاد القديم كان بيسيب مرتجع البيع (36) والسداد النقدي (1,580) بره، فكان بيطلع 8,304. */
+    try { if (window.HSX && window.HSX._realInvoices) inv = window.HSX._realInvoices().total; } catch (e0) { inv = null; }
+    if (inv == null || isNaN(inv)) {
+      inv = (s.invoices || []).filter(function (v) {
+        if (!v) return false;
+        if (v.is_opening_row) return false;
+        var st = String(v.statement || '') + ' ' + String(v.type_label || '');
+        if (/رصيد سابق|رصيد افتتاحي/.test(st)) return false;
+        return true;
+      }).length;
+    }
     var bits = [src];
     if (day) bits.push('يوم البيانات ' + day);
     bits.push(cust.toLocaleString('en-US') + ' عميل');
-    bits.push(inv.toLocaleString('en-US') + ' فاتورة');
+    bits.push(inv.toLocaleString('en-US') + ' مستند');
     var line = bits.join(' · ');
     var inName = (src.match(/(\d{4}-\d{2}-\d{2})/) || [])[1];
     if (inName && day && inName !== day) line = '⚠️ اسم الملف (' + inName + ') مش مطابق ليوم البيانات (' + day + ') — ' + line;

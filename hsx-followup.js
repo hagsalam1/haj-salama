@@ -145,6 +145,28 @@
       b.customers++; b.bal += r.bal;
       if (r.lastInv && r.daysInv != null && r.daysInv > STOP_DAYS) b.stopped++;
     });
+    /* v244: ملف المبيعات هو مصدر تحليل المناديب — نفس عمود «اسم البائع» اللي شاشة
+       المناديب بتقرا منه. الباك مالوش أسماء مناديب، فكان بيطلع «100% غير محدد». */
+    var __sf = [];
+    try { __sf = (window.HSX && window.HSX._srcGet) ? ((window.HSX._srcGet().rows || {}).sales || []) : []; } catch (eSF) { __sf = []; }
+    if (__sf.length) {
+      var fBy = {}, fTot = 0;
+      __sf.forEach(function (r) {
+        if (!r) return;
+        var nm = String(r.seller || '').trim() || 'بدون مندوب';
+        var o = fBy[nm] || (fBy[nm] = { code: nm, invoices: 0, sales: 0, collected: 0, returns: 0, months: {}, custSet: {} });
+        var t = Number(r.total) || 0, pd = Number(r.paid) || 0;
+        o.invoices++; o.sales += t; o.collected += pd; fTot += t;
+        if (r.customer) o.custSet[String(r.customer)] = 1;
+      });
+      var fCust = {};
+      Object.keys(fBy).forEach(function (k) {
+        var o = fBy[k];
+        fCust[k] = { code: k, customers: Object.keys(o.custSet).length, bal: o.sales, stopped: 0 };
+        o.sales = Math.round(o.sales * 100) / 100; o.collected = Math.round(o.collected * 100) / 100;
+      });
+      return { byRep: fBy, byCustRep: fCust, total: Math.round(fTot * 100) / 100, day: day, fromFile: true };
+    }
     return { byRep: byRep, byCustRep: byCustRep, total: total, day: day };
   }
   function repLabel(code, d) {
@@ -187,7 +209,16 @@
     var sum = keys.reduce(function (s, k) { return s + an.byRep[k].sales; }, 0);
     var biggest = keys.slice().sort(function (a, b) { return an.byRep[b].invoices - an.byRep[a].invoices; })[0];
     var share = biggest && an.byRep[biggest].invoices && sum ? Math.round(an.byRep[biggest].sales / sum * 100) : 0;
-    var warn = share >= 80 ? '<div class="fu-warn">' + share + '٪ من المبيعات مسجلة على «' + esc(repLabel(biggest, d)) + '» — راجع إعداد المندوب الافتراضي في حساباتي. الأرقام دي مبيعات الفواتير؛ مبيعات العملاء (بند «customers.delegate») متوزعة طبيعي.</div>' : '';
+    /* v244: لما المصدر ملف المبيعات، مفيش «غير محدد» — الرسالة بتوصف الواقع بدل ما تقول
+       للمالك إن 100% من مبيعاته مجهولة. */
+    var warn;
+    if (an.fromFile) {
+      warn = (share >= 80 ? '<div class="fu-check" style="opacity:.85">أغلب المبيعات (' + share + '٪) مسجلة باسم «' + esc(repLabel(biggest, d)) + '» — ده طبيعي لو الشغل كله عليه.</div>' : '') +
+        '<div class="fu-check" style="opacity:.85">المصدر: ملف المبيعات — عمود «اسم البائع» (نفس مصدر شاشة المناديب).</div>';
+    } else {
+      warn = share >= 80 ? '<div class="fu-warn">' + share + '٪ من المبيعات مسجلة على «' + esc(repLabel(biggest, d)) + '» — راجع إعداد المندوب الافتراضي في حساباتي. الأرقام دي مبيعات الفواتير؛ مبيعات العملاء (بند «customers.delegate») متوزعة طبيعي.</div>'
+        + '<div class="fu-check" style="opacity:.85">النسخة (الباك) مفيهاش أسماء مناديب — ارفع ملف المبيعات عشان يظهر توزيع المناديب الحقيقي.</div>' : '';
+    }
     var unknownLine = unknownCodes.length
       ? '<div class="fu-check" style="opacity:.8">أكواد مش معروفة في بطاقات العملاء وملهاش فواتير: ' + unknownCodes.map(esc).join(' · ') + '</div>'
       : '';

@@ -130,6 +130,11 @@ table.hsx-rtbl { width: 100%; border-collapse: collapse; font-size: 12.5px; min-
 .c-bad { color: #f87171 !important; }
 .c-ok { color: #34d399 !important; }
 .c-mute { color: #94a3b8 !important; }
+/* v245: الوضع الفاتح — درجات أغمق توصل تباين WCAG AA (4.5:1) على الخلفية البيضاء.
+   الغامق زي ما هو (كان صفر مخالفات). */
+html[data-theme="light"] .c-bad, html[data-theme="light"] .item-val.c-bad, html[data-theme="light"] .kpi-v.c-bad { color: #b91c1c !important; }
+html[data-theme="light"] .c-ok, html[data-theme="light"] .item-val.c-ok, html[data-theme="light"] .kpi-v.c-ok { color: #047857 !important; }
+html[data-theme="light"] .c-mute, html[data-theme="light"] .item-val.c-mute { color: #55677c !important; }
 
 @media (width <= 430px) { .hsx-bal2 { grid-template-columns: 1fr; } }
 
@@ -644,3 +649,6 @@ html, body { max-width: 100%; overflow-x: hidden; }
   margin: 10px 0 4px;
   font-weight: 700;
 }
+html[data-theme="light"] .hint { color: #2b3a4a !important; }
+html[data-theme="light"] .bnav-btn, html[data-theme="light"] .bnav-btn span { color: #475569 !important; }
+html[data-theme="light"] .bnav-btn.is-active, html[data-theme="light"] .bnav-btn.is-active span, html[data-theme="light"] .bnav-btn.active, html[data-theme="light"] .bnav-btn.active span { color: #16324f !important; }

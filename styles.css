@@ -355,7 +355,9 @@ button { cursor: pointer; }
   font-size: 13px;
   color: var(--muted);
 }
-.upload-box strong { display: block; color: var(--navy); font-size: 14px; margin-bottom: 4px; }
+/* v230: كان --navy (#070d19) على خلفية الكارت الغامقة = تباين 1.17:1 (فشل axe).
+   --text بيتغيّر مع الثيم فبيبقى مقروء في الفاتح والغامق. */
+.upload-box strong { display: block; color: var(--text); font-size: 14px; margin-bottom: 4px; }
 .upload-box input { margin-top: 10px; max-width: 100%; }
 
 /* ---------- كروت الاختصار في الرئيسية ---------- */
@@ -1036,4 +1038,14 @@ body {
   .ai-brand, .ai-hero-txt p, .ai-kpi-val, .ai-panel-head strong, .ai-msg {
     color: #000 !important;
   }
+}
+
+/* v239: جدول «شهر بشهر» في شاشة المناديب — ٥ أعمدة على موبايل 390px بدون أي رقم مقصوص */
+.hsx-tbl-month{font-size:11px;table-layout:auto}
+.hsx-tbl-month th,.hsx-tbl-month td{padding:5px 4px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.hsx-tbl-month th:first-child,.hsx-tbl-month td:first-child{position:sticky;right:0;z-index:1;background:var(--card,#111a2e)}
+.hsx-mo-cnt{font-size:9.5px;opacity:.72;margin-top:1px;font-weight:400}
+@media (max-width:430px){
+  .hsx-tbl-month{font-size:10.5px}
+  .hsx-tbl-month th,.hsx-tbl-month td{padding:4px 3px}
 }

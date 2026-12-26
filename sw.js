@@ -2,15 +2,15 @@
    Uses safe update lifecycle (SKIP_WAITING message) so old and new assets are never mixed. */
 const BASE = new URL(self.registration.scope);
 const PREFIX = 'hsbi-shell:' + BASE.pathname + ':';
-const CACHE = PREFIX + 'haj-salama-his-p2-v228-candidate';
+const CACHE = PREFIX + 'haj-salama-his-p2-v251-candidate';
 const INDEX = new URL('index.html', BASE).href;
 const SHELL_FILES = [
-  'index.html', 'styles.css', 'hsx.min.css', 'app.min.js', 'core.min.js', 'bak-engine.js', 'hsx7.js', 'hsx-followup.css', 'hsx-followup.js', 'vendor/tafqeet.min.js',
+  'index.html', 'styles.css', 'hsx.min.css', 'app.min.js', 'core.min.js', 'hsx7.min.js', 'hsx-icons.js', 'hsx-followup.css', 'hsx-followup.js', 'vendor/tafqeet.min.js',
   'hsai-permissions-guard.js', 'hsai-data-adapter.js', 'hsai-accounting-engine.js',
   'hsai-analytics-modules.js', 'hsai-anomaly-detector.js', 'hsai-decision-engine.js',
   'hsai-report-engine.js', 'hsai-ai-provider.js', 'hsai-reconciliation.js',
   'hsai-smart-chat.js', 'hsai-smart-engine.js', 'hsai-smart-dashboard.js',
-  'hs-tools.js', 'hs-assistant.js', 'hs-actions.js', 'vendor/zod.umd.js',
+  'hs-tools.js', 'hs-assistant.js', 'hs-actions.js', 'vendor/zod.umd.js', 'bak-engine.js', 'hs-units.js', 'hsai-v169-fixes.js',
   'logo.jpg', 'manifest.webmanifest'
 ];
 const SHELL_PATHS = new Set(SHELL_FILES.map(p => new URL(p, BASE).pathname));
@@ -18,7 +18,7 @@ const SHELL_PATHS = new Set(SHELL_FILES.map(p => new URL(p, BASE).pathname));
 /* الملفات اللي الصفحة محتاجاها عشان تفتح: بتتكاش قبل التفعيل.
    الباقي (موديولات الذكاء والمطابقة) بيتكاش في الخلفية بعد التفعيل،
    عشان أول تحميل ما يستناش 15 ملف إضافي. */
-const CORE_FILES = ['index.html', 'styles.css', 'hsx.min.css', 'app.min.js', 'core.min.js', 'bak-engine.js', 'hsx7.js', 'hsx-followup.css', 'hsx-followup.js', 'vendor/tafqeet.min.js', 'hs-tools.js', 'hs-assistant.js', 'hs-actions.js', 'logo.jpg', 'manifest.webmanifest'];
+const CORE_FILES = ['index.html', 'styles.css', 'hsx.min.css', 'app.min.js', 'core.min.js', 'hsx7.min.js', 'hsx-icons.js', 'hsx-followup.css', 'hsx-followup.js', 'vendor/tafqeet.min.js', 'hs-tools.js', 'hs-assistant.js', 'hs-actions.js', 'logo.jpg', 'manifest.webmanifest'];
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const c = await caches.open(CACHE);

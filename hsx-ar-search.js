@@ -36,6 +36,27 @@
   var STRICT_OPTS = { prefix: true, fuzzy: false, combineWith: 'AND' };
 
   var STORE = {};
+  /* v234: MiniSearch (٨٩ ك.ب) بيتحمّل عند أول تفاعل مع أي خانة بحث، مش مع تحميل المنصة.
+     لو لسه ما وصلش، الفلتر القديم (matchQ) شغال زي ما هو، وأول ما يوصل بيتحسب الفهرس. */
+  var PENDING = {}, LOADING = null;
+  function flushPending() {
+    for (var k in PENDING) { var p = PENDING[k]; delete PENDING[k]; try { HSXQ.set(k, p.rows, p.cfg); } catch (e) { } }
+  }
+  function ensure() {
+    if (typeof root.MiniSearch === 'function') { HSXQ.available = true; flushPending(); return Promise.resolve(true); }
+    if (LOADING) return LOADING;
+    LOADING = new Promise(function (ok) {
+      try {
+        var sc = document.createElement('script');
+        sc.src = 'vendor/minisearch.umd.js';
+        sc.async = true;
+        sc.onload = function () { HSXQ.available = typeof root.MiniSearch === 'function'; flushPending(); ok(HSXQ.available); };
+        sc.onerror = function () { LOADING = null; ok(false); };
+        document.head.appendChild(sc);
+      } catch (e) { LOADING = null; ok(false); }
+    });
+    return LOADING;
+  }
 
   function build(rows, cfg) {
     var id = cfg.id || function (r) { return r.code != null ? String(r.code) : String(r.id); };
@@ -63,8 +84,10 @@
 
     /* فهرس واحد لكل مجموعة بيانات. cfg = { id, fields, stamp }
        stamp: أي قيمة بتتغير لما البيانات تتغير (مثلاً snapKey(D)) — لو ما ادّيتش، بيتعتمد على الطول. */
+    ensure: ensure,
     set: function (name, rows, cfg) {
-      if (!HSXQ.available || !rows) return null;
+      /* الفهرس مش محمّل؟ بنحفظ الصفوف ونستنى أول تفاعل مع خانة بحث — مش بنحمّل المكتبة لوحدنا. */
+      if (!HSXQ.available || !rows) { if (rows && !HSXQ.available) PENDING[name] = { rows: rows, cfg: cfg }; return null; }
       cfg = cfg || {};
       var stamp = rows.length + '|' + (cfg.stamp == null ? '' : cfg.stamp);
       var cur = STORE[name];
@@ -104,4 +127,15 @@
   };
 
   root.HSXQ = HSXQ;
+  /* أول لمسة/تركيز على أي خانة بحث أو فلتر → حمّل الفهرس. */
+  try {
+    document.addEventListener('focusin', function (e) {
+      var t2 = e && e.target;
+      if (!t2 || !t2.tagName) return;
+      var tag = String(t2.tagName).toLowerCase();
+      if (tag !== 'input' && tag !== 'textarea' && tag !== 'select') return;
+      var hint = String((t2.getAttribute('type') || '') + ' ' + (t2.getAttribute('class') || '') + ' ' + (t2.id || '') + ' ' + (t2.getAttribute('placeholder') || ''));
+      if (/search|بحث|فلتر|filter|q\b/i.test(hint) || tag === 'select') ensure();
+    }, true);
+  } catch (e) { }
 })(typeof window !== 'undefined' ? window : this);

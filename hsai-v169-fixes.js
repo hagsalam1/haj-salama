@@ -536,5 +536,7 @@
   }
   hookUseData();
   setTimeout(hookUseData, 0);
+  /* v233: محرك الباك بيتحمّل عند الحاجة — لو وصل بعد التشغيل بنركّب الخطّاف عليه. */
+  try { root.addEventListener('hsbi-engine-ready', function () { try { hookUseData(); } catch (e) {} }); } catch (e) {}
   root.HSBI_V169_INSTALL = install;
 })(typeof window !== 'undefined' ? window : globalThis);
