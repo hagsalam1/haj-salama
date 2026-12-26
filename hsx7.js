@@ -8662,7 +8662,8 @@
   function srcStatus(st, id) {
     var e = st[id];
     if (!e || !e.at) return { cls: 'tag-mute', txt: 'محتاج ترفعه' };
-    if ((e.missing || []).length) return { cls: 'tag-warn', txt: 'مرفوع بس ناقصه ' + e.missing.length };
+    /* v221: نقول اسم العمود الناقص مش عدده بس — المالك لازم يعرف يضيف إيه بالظبط. */
+    if ((e.missing || []).length) return { cls: 'tag-warn', txt: 'مرفوع بس ناقصه: ' + (e.missing || []).join(' · ') };
     if (e.warn) return { cls: 'tag-warn', txt: 'مرفوع بس فاضي' };
     return { cls: 'tag-ok', txt: 'مرفوع' };
   }
