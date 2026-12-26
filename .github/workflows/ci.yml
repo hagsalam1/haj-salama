@@ -50,15 +50,15 @@ jobs:
 
       - name: Secrets scan (gitleaks)
         uses: gitleaks/gitleaks-action@v2
-        with:
-          config-path: gitleaks.toml
+       
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: gitleaks.toml
 
       - name: Lighthouse (performance / PWA budget)
         uses: treosh/lighthouse-ci-action@v12
         with:
-          urls: https://hagsalam1.github.io/haj-salama/preview2/
+          urls: https://hagsalam1.github.io/haj-salama/
           uploadArtifacts: true
           temporaryPublicStorage: true
           runs: 1
