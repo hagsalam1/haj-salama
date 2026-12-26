@@ -10083,8 +10083,8 @@
       v: 1,
       meta: Object.assign({}, d.meta, { shared: true }),
       ext: {
-        sale_invoices: (ex.sale_invoices || []).map(function (s) { return slim(s, ['id', 'number', 'date', 'customer_code', 'delegate_code', 'total', 'discount', 'creditor', 'debtor', 'statement', 'type', 'is_opening_row', 'slots']); }),
-        buy_invoices: (ex.buy_invoices || []).map(function (b) { return slim(b, ['number', 'date', 'supplier_code', 'total', 'discount', 'creditor', 'debtor', 'statement', 'supplier_name', 'slots']); }),
+        sale_invoices: (ex.sale_invoices || []).map(function (s) { return Object.assign({}, s); }),
+        buy_invoices: (ex.buy_invoices || []).map(function (b) { return Object.assign({}, b); }),
         invoice_lines: { buy: (((ex.invoice_lines || {}).buy) || []).map(function (l) { return slim(l, ['number', 'item_code', 'total']); }) },
         suppliers: ex.suppliers || [],
         inventory_table: ex.inventory_table || [],
