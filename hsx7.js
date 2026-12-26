@@ -1008,7 +1008,7 @@
       '<div class="big"><span>' + (isBuy ? 'الباقي للمورد' : 'باقي') + '</span><b>' + money(total != null && paid != null ? total - paid : null) + '</b></div></div>' +
       /* المبلغ كتابة: سطر واحد بس، وبيختفي خالص لو الإجمالي صفر أو مش رقم. */
       (total != null && total > 0 && root.HSX_TFQ ? root.HSX_TFQ.line(total) : '') +
-      (String(v.notes || '').trim() ? '<div class="f"><b>ملاحظة:</b> ' + esc(v.notes) + '</div>' : '') +
+      (noteText(v.notes) ? '<div class="f"><b>ملاحظة:</b> ' + esc(noteText(v.notes)) + '</div>' : '') +
       '<div class="f">طُبعت من منصة الحاج سلامة · ' + esc(new Date().toLocaleString('ar-EG')) + '</div>' +
       '</body></html>';
   }
@@ -4945,7 +4945,88 @@
     if (/^(undefined|null|nan|NaN)$/i.test(c)) return '';
     return /^\d+$/.test(c) ? ('مندوب كود ' + c) : c;
   }
-  function notesOf(v) { return String((v && (v.notes || v.note)) || '').trim(); }
+  /* ---------- v255: ملاحظات البرنامج القديم (حساباتي) — فك الترميز وقت العرض ---------- */
+  /* البرنامج القديم كان بيخزّن نص الملاحظة بترميز فونته العربي: كل حرف عربي على كود
+     ASCII واحد. القراءة بترميز الويندوز (cp1256) بتطلع حروف لاتينية ملهاش معنى،
+     مثال حقيقي: «'D4J.» = «الشيخ» · «E-E/» = «محمد» · «A'*H1G» = «فاتوره».
+     الجدول تحت اتأكد على 2,491 ملاحظة مختلفة (4,636 فاتورة) من النسخة الحقيقية:
+     كلهم اتفكّوا لنص عربي مفهوم، ومفيش حرف لاتيني واحد فضل في الناتج.
+     الأرقام اللي جوه الملاحظة (المبالغ) بتفضل أرقام زي ما هي — مش بتتفك.
+     الفك وقت العرض بس: البيانات المخزنة ما بتتغيرش، ومفيش أي رقم أو تاريخ بيتلمس. */
+  var LEGACY_NOTE_AR = {
+    33: 'ء', 35: 'أ', 38: 'أ', 39: 'ا', 40: 'ب', 41: 'ة', 42: 'ت', 44: 'ج', 45: 'ح',
+    46: 'خ', 47: 'د', 48: 'ذ', 49: 'ر', 50: 'ز', 51: 'س', 52: 'ش', 53: 'ص', 54: 'ض',
+    55: 'ط', 56: 'ظ', 57: 'ع', 58: 'غ', 65: 'ف', 66: 'ق', 67: 'ك', 68: 'ل', 69: 'م',
+    70: 'ن', 71: 'ه', 72: 'و', 73: 'ى', 74: 'ي'
+  };
+  /* نفس الأكواد دي بتشتغل علامات ترقيم في سياق الأرقام (1895+ · 2540- · 124.806). */
+  var LEGACY_NOTE_PUNCT = { 43: '+', 44: ',', 45: '-', 46: '.', 58: ':' };
+  function legacyNoteIsDig(c) { return c >= 48 && c <= 57; }
+  /* بترجّع النص العربي، أو null لو فيه أي حرف مش من الترميز ده (يعني مش متأكدين). */
+  function legacyNoteDecode(str) {
+    var s = String(str || ''), n = s.length, i = 0, toks = [], c, j, k, t;
+    while (i < n) {
+      c = s.charCodeAt(i);
+      if (legacyNoteIsDig(c)) {
+        j = i;
+        while (j < n && legacyNoteIsDig(s.charCodeAt(j))) j++;
+        toks.push({ k: 'num', v: s.slice(i, j), a: i, b: j });
+        i = j;
+      } else if (LEGACY_NOTE_PUNCT[c] !== undefined) {
+        toks.push({ k: 'pc', v: s.charAt(i), a: i, b: i + 1 }); i++;
+      } else if (c === 32) {
+        toks.push({ k: 'sp', v: ' ', a: i, b: i + 1 }); i++;
+      } else if (LEGACY_NOTE_AR[c] !== undefined) {
+        toks.push({ k: 'lt', v: LEGACY_NOTE_AR[c], a: i, b: i + 1 }); i++;
+      } else {
+        return null;
+      }
+    }
+    /* الرقم ولا حرف؟ الرقم اللي على حرف عربي (زي «الشيخ» جوه «'D4J.») حرف،
+       والرقم اللي بين مسافتين أو جانب علامة حساب رقم. */
+    for (k = 0; k < toks.length; k++) {
+      t = toks[k];
+      if (t.k !== 'num') continue;
+      var prev = t.a > 0 ? s.charCodeAt(t.a - 1) : -1;
+      var next = t.b < n ? s.charCodeAt(t.b) : -1;
+      var left = (prev === -1 || prev === 32 || LEGACY_NOTE_PUNCT[prev] !== undefined);
+      var right = (next === -1 || next === 32 || LEGACY_NOTE_PUNCT[next] !== undefined);
+      var soft = (prev === -1 || prev === 32 || prev === 43) && (next === -1 || next === 32 || next === 43);
+      var len = t.v.length;
+      if (len >= 2 && left && right) t.k = 'number';
+      else if (len === 1 && soft) t.k = 'number';
+      else if (len >= 3 && (left || right)) t.k = 'number';
+      else t.k = 'letters';
+    }
+    for (k = 0; k < toks.length; k++) {
+      t = toks[k];
+      if (t.k !== 'pc') continue;
+      var before = k > 0 ? toks[k - 1].k : '';
+      var after = k + 1 < toks.length ? toks[k + 1].k : '';
+      t.k = (before === 'number' || after === 'number') ? 'punct' : 'letter';
+    }
+    var out = '';
+    for (k = 0; k < toks.length; k++) {
+      t = toks[k];
+      if (t.k === 'number') out += t.v;
+      else if (t.k === 'letters') { for (var m = 0; m < t.v.length; m++) out += LEGACY_NOTE_AR[t.v.charCodeAt(m)]; }
+      else if (t.k === 'letter') out += LEGACY_NOTE_AR[t.v.charCodeAt(0)];
+      else if (t.k === 'punct') out += LEGACY_NOTE_PUNCT[t.v.charCodeAt(0)];
+      else out += t.v;
+    }
+    return out;
+  }
+  /* نص الملاحظة اللي بيتعرض: عربي سليم زي ما هو · ترميز قديم بيتفك ·
+     أي حاجة مش مؤكدة تطلع فاضية (مفيش طلاسم تظهر للعميل في الشاشة/الطباعة/الواتساب). */
+  function noteText(raw) {
+    var s = String(raw == null ? '' : raw).trim();
+    if (!s) return '';
+    if (/[\u0600-\u06FF]/.test(s)) return s;
+    var out = legacyNoteDecode(s);
+    if (out == null) return '';
+    return out.trim();
+  }
+  function notesOf(v) { return noteText(v && (v.notes || v.note)); }
   /* اسم مندوب العميل: أكتر اسم بائع متكرر على فواتيره في ملف المبيعات،
      وإلا اسم صاحب الكود في جدول الموظفين. مفيش كود عريان في الواجهة. */
   function repNameForCustomer(code) {

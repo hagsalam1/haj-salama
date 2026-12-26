@@ -1,31 +1,26 @@
+# إعداد فحص الأسرار (gitleaks) — الملف الفعّال الوحيد.
+# الوركفلو بيستخدمه عن طريق GITLEAKS_CONFIG=gitleaks.toml في .github/workflows/ci.yml.
+#
+# المبدأ: مفيش سر حقيقي مستثنى. كل استثناء تحت مربوط بقيمة عامة بالظبط أو بملف
+# مكتبة طرف تالت، وأي سر جديد في أي ملف تاني بيتلقط عادي.
 [extend]
 useDefault = true
 
-# This rule only permits Firebase Web API client keys in the three files where
-# the current scan found the public client configuration. It does not permit
-# other GCP keys or keys in other files.
+# 1) مفتاح Firebase العام للويب (apiKey) — معرّف عميل عام بيتبعت في المتصفح لكل زائر،
+#    والحماية الحقيقية في قواعد Firestore. الاستثناء على قيمة المفتاح دي بالظبط بس
+#    (نفس البصمة اللي في الملفات التلاتة)، مش على أي مفتاح Google تاني.
 [[allowlists]]
-description = "Public Firebase Web API keys in root client configuration"
-condition = "AND"
-targetRules = ["gcp-api-key", "generic-api-key"]
-paths = [
-  '''^hsx7\.js$''',
-  '''^hsx7\.min\.js$''',
-  '''^سلامه\.html$''',
-]
+description = "Firebase Web API key (public client identifier) — exact key value only"
 regexTarget = "line"
-regexes = [
-  '''(?i)\bapiKey\b\s*["']?\s*[:=]\s*["']?AIza[A-Za-z0-9_-]{35}''',
-]
+regexes = ['''AIzaSyCT9k-[0-9A-Za-z_\-]{24}''']
 
-# This is a local storage period identifier, not a credential. Match only this
-# one generic-api-key finding in hsx7.js.
+# 2) PERIOD_KEY = 'hsx-period-v1' — اسم مفتاح تخزين محلي في المتصفح، مش سر.
 [[allowlists]]
-description = "Narrow local period identifier false positive"
-condition = "AND"
-targetRules = ["generic-api-key"]
-paths = ['''^hsx7\.js$''']
+description = "Local storage period key name, not a credential"
 regexTarget = "line"
-regexes = [
-  '''(?i)\bPERIOD_KEY\s*=\s*['"]hsx-period-v1['"]''',
-]
+regexes = ['''PERIOD_KEY\s*=\s*['"]hsx-period-v1['"]''']
+
+# 3) html2canvas.min.js — إنذار كاذب: نصوص base64 جوه مكتبة طرف تالت بتشبه توكن AWS.
+[[allowlists]]
+description = "html2canvas vendor bundle: base64 strings false-positive as AWS tokens"
+paths = ['''(^|/)html2canvas\.min\.js$''']

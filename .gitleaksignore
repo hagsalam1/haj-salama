@@ -1,8 +1,2 @@
-7ea0e7f00428e8970a8d9f3b807d58d1e2743b93:hsx7.min.js:gcp-api-key:1
-7ea0e7f00428e8970a8d9f3b807d58d1e2743b93:hsx7.js:gcp-api-key:2277
-7ea0e7f00428e8970a8d9f3b807d58d1e2743b93:hsx7.js:generic-api-key:6657
-7ea0e7f00428e8970a8d9f3b807d58d1e2743b93:سلامه.html:gcp-api-key:73
-01ab039ef5655dae871bad181b3e9f88c51557db:hsx7.min.js:gcp-api-key:1
-01ab039ef5655dae871bad181b3e9f88c51557db:hsx7.js:generic-api-key:6684
-01ab039ef5655dae871bad181b3e9f88c51557db:hsx7.js:gcp-api-key:2277
-01ab039ef5655dae871bad181b3e9f88c51557db:سلامه.html:gcp-api-key:73
+# فاضي بالعمد: البصمات القديمة كانت مربوطة بـcommit SHA، فأي دفعة بتلمس الملفات
+# كانت بتطلّع بصمة جديدة والفحص يفشل. الاستثناءات بقت في gitleaks.toml بالقواعد.
