@@ -2724,7 +2724,16 @@
     } catch (e) {}
     try { applyFocus(); } catch (e) {}
     headerUploadButton();
-    try { setTimeout(function () { try { snapBoot(); } catch (e) {} try { snapPathAudit(); } catch (e2) {} }, 400); } catch (e) {}
+    try {
+      setTimeout(function () {
+        try { snapBoot(); } catch (e) { }
+        try { snapPathAudit(); } catch (e2) { }
+        /* v212: التحديث الصامت مرة واحدة كل فتح — سواء فيه كاش محلي أو لأ.
+           قبل كده snapBoot كان بينزّل بس لما مفيش كاش، فالأجهزة اللي عندها
+           محفوظ ماكانتش بتاخد أي تحديث. */
+        if (!__silentSyncDone) { __silentSyncDone = true; try { snapSilentSync(); } catch (e3) { } }
+      }, 400);
+    } catch (e) {}
     try { if (typeof rerenderCurrent === 'function') setTimeout(function () { try { rerenderCurrent(); } catch (e) {} }, 60); } catch (e) {}
   }
   root.HSX_AUTH = {
@@ -3456,7 +3465,7 @@
   }
   /* ===== v173: شاشة المستخدمين (موافقة/رفض/إيقاف/مسح) — زي المنصة القديمة ===== */
   function usersFbReady() { return !!(HSXA.fb && HSXA.fb.F && HSXA.fb.db); }
-  var __usersCache = {};
+  var __usersCache = {}, __visitsLast = {};
   function showUsers() {
     var v = ensureView('view-users-x');
     v.innerHTML = toolbar('المستخدمين', 'حسابات المنصة · الموافقة والصلاحيات') +
@@ -3468,6 +3477,16 @@
     if (!hsxIsManager()) { if (boxEl) boxEl.innerHTML = '<div class="note note-warn">الشاشة دي للمالك والمدير فقط.</div>'; return; }
     if (!usersFbReady()) { if (boxEl) boxEl.innerHTML = '<div class="note note-warn">محتاج تسجيل دخول حقيقي عشان الحسابات تظهر.</div>'; return; }
     var F = HSXA.fb.F;
+    /* v212: آخر ظهور بيتحسب من الاتنين — users.lastSeen وcompany/data/visits (الأحدث يفوز). */
+    try {
+      F.getDocs(F.query(F.collection(HSXA.fb.db, 'company', 'data', 'visits'), F.orderBy('at', 'desc'), F.limit(1000)))
+        .then(function (vs) {
+          var map = {};
+          vs.forEach(function (d) { var x = d.data() || {}; var uid = String(x.uid || ''); var at = Number(x.at) || 0; if (uid && at > (map[uid] || 0)) map[uid] = at; });
+          __visitsLast = map;
+          try { showUsers(); } catch (e) { }
+        }).catch(function () { });
+    } catch (e) { }
     F.getDocs(F.collection(HSXA.fb.db, 'users')).then(function (snap) {
       var rows = [];
       __usersCache = {};
@@ -3495,7 +3514,17 @@
         }
         return '<div class="hsx-card" style="margin-bottom:8px"><div class="hsx-card-h"><span>' + esc(u.name || u.email || u.uid) + roleTag + ' ' + tag + '</span></div>' +
           '<div class="item-sub">' + esc(u.email || '') + (u.phone ? (' · ' + esc(u.phone)) : '') + '</div>' +
-          '<div class="item-sub">دخل ' + (Number(u.visits) || 0) + ' مرة · آخر ظهور ' + (u.lastSeen ? esc(String(new Date(Number(u.lastSeen)).toISOString()).slice(0, 16).replace('T', ' ')) : '—') + '</div>' +
+          '<div class="item-sub">' + (function () {
+            /* v212: لو مفيش زيارات مسجّلة نكتب «مادخلش من بعد التحديث» بدل «0 مرة · —»
+               عشان المالك مايفتكرش إن الحساب عطلان. */
+            var vN = Number(u.visits) || 0;
+            var seen = Number(u.lastSeen) || 0;
+            var vLast = Number((__visitsLast || {})[u.uid]) || 0;
+            if (vLast > seen) seen = vLast;
+            if (!vN && !seen) return 'مادخلش من بعد التحديث';
+            var when = seen ? esc(String(new Date(seen).toISOString()).slice(0, 16).replace('T', ' ')) : '—';
+            return 'دخل ' + (vN || 1) + ' مرة · آخر ظهور ' + when;
+          })() + '</div>' +
           (btns.length ? '<div class="chips" style="margin-top:6px">' + btns.join('') + '</div>' : '') + '</div>';
       }).join('') : '<div class="note">مفيش حسابات لسه.</div>';
       Array.prototype.forEach.call(boxEl.querySelectorAll('[data-uact]'), function (b) {
@@ -9311,7 +9340,7 @@
   }
   /* v211: تحديث صامت. بنقرا بصمة الحزمة في الخلفية؛ لو مختلفة بننزّل ونستبدل
      المحلي — من غير أي توست ولا شريط. لو مفيش نت، بنكمل بالمحفوظ. */
-  var __syncBusy = false;
+  var __syncBusy = false, __silentSyncDone = false;
   function snapSilentSync() {
     if (__syncBusy) return Promise.resolve(null);
     if (!snapFb() || !HSXA.ready) return Promise.resolve(null);
@@ -9799,7 +9828,10 @@
          وملف المديونات بيطبّق أرصدته على بطاقات العملاء في نفس اللحظة. */
       try { root.__HSX_CACHE = null; } catch (e) { }
       try { if (typeof computeOnce === 'function') computeOnce(true); } catch (e) { }
-      try { if (id === 'debts') applyDebtsBalances(); } catch (e) { }
+      /* v212: كان `id` غير معرّف هنا → ReferenceError بيتاكل في try/catch،
+         فأرصدة المديونيات ماكانتش بتتعاد حسابها بعد أي رفع/تنزيل.
+         الصح: بعد ما البيانات المحلية اتغيّرت، أعِد حساب الأرصدة دايماً. */
+      try { if (typeof applyDebtsBalances === 'function') applyDebtsBalances(); } catch (e) { }
       /* أي رفع يحدّث كل الشاشات فورًا: بنصفّر الكاشات اللي بتتحسب من الملفات
          وب نبعت الحدثين اللي كل الشاشات بتسمعهم. */
       try { __noteMap = null; __noteFor = null; __bakAgg = null; } catch (e) { }
@@ -10051,8 +10083,8 @@
       v: 1,
       meta: Object.assign({}, d.meta, { shared: true }),
       ext: {
-        sale_invoices: (ex.sale_invoices || []).map(function (s) { return slim(s, ['id', 'number', 'date', 'customer_code', 'delegate_code', 'total', 'discount', 'creditor', 'debtor', 'statement', 'type', 'is_opening_row']); }),
-        buy_invoices: (ex.buy_invoices || []).map(function (b) { return slim(b, ['number', 'date', 'supplier_code', 'total', 'discount', 'creditor', 'debtor', 'statement', 'supplier_name']); }),
+        sale_invoices: (ex.sale_invoices || []).map(function (s) { return slim(s, ['id', 'number', 'date', 'customer_code', 'delegate_code', 'total', 'discount', 'creditor', 'debtor', 'statement', 'type', 'is_opening_row', 'slots']); }),
+        buy_invoices: (ex.buy_invoices || []).map(function (b) { return slim(b, ['number', 'date', 'supplier_code', 'total', 'discount', 'creditor', 'debtor', 'statement', 'supplier_name', 'slots']); }),
         invoice_lines: { buy: (((ex.invoice_lines || {}).buy) || []).map(function (l) { return slim(l, ['number', 'item_code', 'total']); }) },
         suppliers: ex.suppliers || [],
         inventory_table: ex.inventory_table || [],
