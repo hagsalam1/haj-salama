@@ -2272,7 +2272,9 @@
     } catch (e) { return false; }
   }
   function authRole() {
-    if (!HSXA.ready) return 'owner';          /* قبل التهيئة: سلوك النسخة القديمة */
+    /* قبل التهيئة: مفيش حد مسجّل → سلوك النسخة القديمة (owner).
+       لكن لو فيه مستخدم مسجّل ولسه مش معتمد → guest، عشان محدش ياخد صلاحية المالك بالغلط. */
+    if (!HSXA.ready) return HSXA.user ? 'guest' : 'owner';
     if (!HSXA.user) return 'guest';
     if (isOwnerUser(HSXA.user)) return 'owner';
     var me = HSXA.me || {};
@@ -2441,6 +2443,17 @@
       HSXA.fb.A.signOut(HSXA.fb.auth).then(function () { HSXA.ready = false; HSXA.user = null; HSXA.me = null; renderAuthGate(); });
     } catch (e) { hsxLogErr('hsxSignOut', e); }
   }
+  /* v207: قبل الموافقة مفيش أي بيانات شركة في الشاشة ولا في الـDOM —
+     بنفضّي كل الشاشات المبنية بدل ما نخفيها بـCSS. */
+  function gateLockDom() {
+    try {
+      Array.prototype.forEach.call(document.querySelectorAll('.view'), function (v) { v.innerHTML = ''; });
+      var c = document.querySelector('.container');
+      if (c) Array.prototype.forEach.call(c.querySelectorAll('.view'), function (v) { v.innerHTML = ''; });
+      var box = document.querySelector('.workspace');
+      if (box) box.setAttribute('data-hsx-locked', '1');
+    } catch (e) { }
+  }
   function authGateShell(inner) {
     var old = $('hsxAuthGate');
     if (old) old.parentNode.removeChild(old);
@@ -2485,7 +2498,8 @@
        عشان المستخدم يقدر يدخل بدل ما يتقفل على شاشة خطأ. */
     var u = HSXA.user;
     if (u && HSXA.me === null && !HSXA.loadingMe) {
-      /* داخل بجوجل/إيميل بس مفيش مستند — ممنوع نعمل مستند من غير تسجيل صريح */
+      /* داخل بجوجل/إيميل بس مفيش مستند — بنسجّل طلب معلق والباقي مقفول */
+      gateLockDom();
       authGateShell(
         '<div style="text-align:center"><div style="width:46px;height:46px;line-height:46px;margin:0 auto 6px;border-radius:14px;background:#1e293b;color:#93c5fd;font-weight:900;font-size:20px">…</div>' +
         '<h2 style="margin:8px 0 4px;font-size:18px">طلبك وصل — مستني موافقة المالك</h2>' +
@@ -2498,13 +2512,19 @@
       return;
     }
     if (u && HSXA.me && HSXA.me.status !== 'approved') {
+      gateLockDom();
+      var __st = String(HSXA.me.status || 'pending');
+      var __title = __st === 'rejected' ? 'حسابك مرفوض — كلّم المالك'
+        : __st === 'disabled' ? 'حسابك موقوف — كلّم المالك'
+          : 'حسابك مستني موافقة المالك';
+      var __line = __st === 'rejected' ? 'المالك رفض تفعيل الحساب ده. كلّم المالك لو ده مش صح.'
+        : __st === 'disabled' ? 'الحساب ده متوقف. كلّم المالك عشان يرجّعه.'
+          : (HSXA.me.justRequested ? 'سجّلنا طلب تفعيل باسمك — هيبان عند المالك في شاشة المستخدمين. أول ما يوافق، ادخل تاني وهتلاقي بيانات المنصة.'
+            : 'لما المالك يوافق هتقدر تدخل على طول.');
       authGateShell(
         '<div style="text-align:center"><div style="width:46px;height:46px;line-height:46px;margin:0 auto 6px;border-radius:14px;background:#1e293b;color:#fbbf24;font-weight:900;font-size:20px">!</div>' +
-        '<h2 style="margin:8px 0 4px;font-size:18px">حسابك مستني موافقة المالك</h2>' +
-        '<p style="color:#94a3b8;font-size:13px;line-height:1.7;margin:0 0 14px">' + esc((HSXA.me && HSXA.me.name) || u.email || '') + '<br>' +
-        (HSXA.me.status === 'rejected' ? 'الحساب مرفوض. كلّم المالك لو ده مش صح.'
-          : (HSXA.me.justRequested ? 'سجّلنا طلب تفعيل باسمك — هيبان عند المالك في شاشة المستخدمين. أول ما يوافق، ادخل تاني وهتلاقي بيانات المنصة.'
-            : 'لما المالك يوافق هتقدر تدخل على طول.')) +
+        '<h2 style="margin:8px 0 4px;font-size:18px">' + esc(__title) + '</h2>' +
+        '<p style="color:#94a3b8;font-size:13px;line-height:1.7;margin:0 0 14px">' + esc((HSXA.me && HSXA.me.name) || u.email || '') + '<br>' + esc(__line) +
         (HSXA.pendingDocErr ? ('<br><span style="color:#fca5a5">مش قادر أسجّل الطلب على السحابة (' + esc(HSXA.pendingDocErr) + ') — بلّغ المالك يضيفك.</span>') : '') + '</p>' +
         '<button type="button" id="hsxGateRetry" class="chip">تحقّق تاني</button> ' +
         '<button type="button" id="hsxGateOut" class="chip chip-quiet">خروج</button></div>');
@@ -2612,7 +2632,7 @@
     } catch (e) {}
     try { applyFocus(); } catch (e) {}
     headerUploadButton();
-    try { setTimeout(function () { try { snapBoot(); } catch (e) {} }, 400); } catch (e) {}
+    try { setTimeout(function () { try { snapBoot(); } catch (e) {} try { snapPathAudit(); } catch (e2) {} }, 400); } catch (e) {}
     try { if (typeof rerenderCurrent === 'function') setTimeout(function () { try { rerenderCurrent(); } catch (e) {} }, 60); } catch (e) {}
   }
   root.HSX_AUTH = {
@@ -8762,7 +8782,43 @@
     for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
     return u8;
   }
-  function snapMetaDoc() { var fb = snapFb(); return fb.F.doc(fb.db, 'company', 'snapshot', 'meta'); }
+  /* v207: مسار أي مستند لازم يكون عدد أجزاؤه زوجي (collection/doc/collection/doc).
+     كان 'company/snapshot/c0' = 3 أجزاء → Firestore بيرفضه من غير أي كتابة:
+     «Invalid document reference … must have an even number of segments». */
+  var SNAP_DOC_PATH = ['company', 'snapshot', 'chunks'];
+  function snapDocRef(name) {
+    var fb = snapFb();
+    if (!fb) throw new Error('محتاج تسجيل دخول حقيقي الأول');
+    var segs = SNAP_DOC_PATH.concat([String(name)]);
+    if (segs.length % 2 !== 0) {
+      throw new Error('مسار مستند غلط (عدد أجزاء فردي): ' + segs.join('/') + ' = ' + segs.length);
+    }
+    return fb.F.doc.apply(null, [fb.db].concat(segs));
+  }
+  function snapMetaDoc() { return snapDocRef('meta'); }
+  /* فحص عند الإقلاع: أي مسار مستند/مجموعة في المنصة أجزاؤه غلط بيظهر باسمه فورًا. */
+  function snapPathAudit() {
+    var bad = [];
+    /* مفيش Firebase حقيقي (مش مسجّل دخول) → مفيش مسار نتأكد منه ومفيش أي رسالة. */
+    if (!snapFb()) return bad;
+    try {
+      var m = snapMetaDoc();
+      var p = String(m && m.path || '');
+      var n = p ? p.split('/').filter(Boolean).length : 0;
+      if (!p || n % 2 !== 0) bad.push('snapshot/meta → ' + (p || '?') + ' (' + n + ' جزء)');
+    } catch (e) { bad.push('snapshot/meta → ' + String(e && e.message || e)); }
+    try {
+      var c = snapDocRef('c0');
+      var cp = String(c && c.path || '');
+      var cn = cp ? cp.split('/').filter(Boolean).length : 0;
+      if (!cp || cn % 2 !== 0) bad.push('snapshot/c0 → ' + (cp || '?') + ' (' + cn + ' جزء)');
+    } catch (e2) { bad.push('snapshot/c0 → ' + String(e2 && e2.message || e2)); }
+    if (bad.length) {
+      try { console.error('[HSX-SNAP] مسار مستند غلط: ' + bad.join(' · ')); } catch (e) { }
+      try { hsxLogErr && hsxLogErr('snapPathAudit', bad.join(' | ')); } catch (e) { }
+    }
+    return bad;
+  }
   function snapUpload(onProg) {
     var fb = snapFb();
     if (!fb) return Promise.reject(new Error('محتاج تسجيل دخول حقيقي الأول'));
@@ -8777,7 +8833,7 @@
       function next() {
         if (i >= total) return Promise.resolve();
         var slice = u8.subarray(i * SNAP_CHUNK_BYTES, (i + 1) * SNAP_CHUNK_BYTES);
-        return F.setDoc(F.doc(fb.db, 'company', 'snapshot', 'c' + i), { i: i, n: total, d: snapU8ToB64(slice) }).then(function () {
+        return F.setDoc(snapDocRef('c' + i), { i: i, n: total, d: snapU8ToB64(slice) }).then(function () {
           onProg && onProg('اترفع ' + (i + 1) + ' من ' + total + ' جزء');
           i++;
           return next();
@@ -8811,7 +8867,7 @@
       var parts = [], i = 0;
       function next() {
         if (i >= m.chunks) return Promise.resolve();
-        return F.getDoc(F.doc(fb.db, 'company', 'snapshot', 'c' + i)).then(function (snap) {
+        return F.getDoc(snapDocRef('c' + i)).then(function (snap) {
           if (!snap.exists()) throw new Error('جزء ناقص: c' + i);
           parts.push(snapB64ToU8(snap.data().d));
           i++;
@@ -8964,9 +9020,15 @@
           ? ('<div class="note note-warn" style="margin-top:6px;white-space:normal">❌ آخر رفع فشل · ' + when + ' — ' + esc(__lastPush.err) + '</div>')
           : ('<div class="note" style="margin-top:6px;white-space:normal">⏳ بيرفع للسحابة دلوقتي…</div>'));
     }
+    /* v207: لو مسار أي مستند غلط، السطر ده بيقول المسار بالاسم قبل أي محاولة رفع. */
+    var auditLine = '';
+    try {
+      var bad = snapPathAudit();
+      if (bad.length) auditLine = '<div class="note note-warn" style="margin-top:6px;white-space:normal">⚠ مسار مستند غلط: ' + esc(bad.join(' · ')) + '</div>';
+    } catch (eA) { }
     return '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>مشاركة البيانات مع باقي الحسابات</h2></div>' +
       '<div class="hint" style="white-space:normal;margin-bottom:8px">المالك يرفع الملفات مرة واحدة → بتتجهّز حزمة مضغوطة وتترفع على Firestore، وكل حساب معتمد بيشوف نفس الأرقام من غير ما يرفع حاجة. القواعد ما بتتغيّرش.</div>' +
-      '<div class="item-sub" id="hsxSnapLine" style="white-space:normal">' + line + '</div>' + pushLine +
+      '<div class="item-sub" id="hsxSnapLine" style="white-space:normal">' + line + '</div>' + pushLine + auditLine +
       '<button type="button" class="chip" id="hsxSnapUp" style="margin-top:8px;font-weight:800">ارفع البيانات للسحابة</button>' +
       '<button type="button" class="chip" id="hsxSnapDown" style="margin-top:8px">نزّل بيانات المنصة</button>' +
       '<div class="hint" id="hsxSnapMsg" style="margin-top:6px"></div></div>';
@@ -12129,5 +12191,5 @@
     var seen = {}, divUniq = [];
     divided.forEach(function (d) { if (!seen[d.code]) { seen[d.code] = 1; divUniq.push(d); } });
     return { dividedCodes: divUniq.length, dividedSample: divUniq.slice(0, 6), multiUnitCodes: multi.length, multiUnitSample: multi.slice(0, 6).map(function (c) { return { code: c, units: Object.keys(unitsByCode[c]), name: raw[c] ? raw[c].name : '' }; }) };
-  }, _ledger: renderLedger, _best: renderBest, _salePrices: function () { return salePrices(); }, _saleRawMax: function () { var m = {}; invoices().forEach(function (v) { if (!v || (v.kind && v.kind !== 'sale')) return; (v.lines || []).forEach(function (l) { var c = normCode(l.item_code), p = num(l.price); if (!c || p == null || p <= 0) return; if (!m[c] || p > m[c].p) m[c] = { p: p, unit: String(l.unit || ''), no: String(v.number || '') }; }); }); return m; }, _srcNorm: srcNormalize, _missing: srcMissingCols, _stockNormalize: stockNormalize, _stockRows: stockRowsAll, _salesItemLines: salesItemLines, _repFileAgg: repFileAgg, _plSrcInfo: function () { return __plSrc; }, _srcSet: function (id, rows, lines) { if (rows) __srcRows[id] = rows; if (lines) __srcLines[id] = lines; }, _srcGet: function () { return { rows: __srcRows, lines: __srcLines }; }, _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _purchSplit: purchLineSplit, _bakIngest: bakIngestAndApply, _autoPush: snapAutoPush, _pushState: snapPushState, _snapUp: snapUpload, _snapDown: snapDownload, _fileKind: fileKind, _stmtAsk: askStatement, _pack: packSources, _unpack: unpackSources, _compare: askCompare, _alerts: askAlerts, _ask: askData, _askPeriod: askPeriod, _findEntity: findEntity, _invMath: invMath, _stmtMath: stmtMath, _stockMath: stockMath, _sql: sqlQuery, _sqlInit: sqlInit, _pdf: pdfFromNode, _fuse: fuseSuggest, _readXlsx: readXlsxFast, match: renderMatch, _reconcile: reconcileNow, _srcIngest: srcIngest, _matchKey: matchKey, _srcState: srcState, _stRows: stRows, _stDoc: stDoc, _bigCss: function(){return BIGDOC_CSS;}, _stResolve: stResolve, _invoiceDocBig: invoiceDocBig, _openInvoiceBig: openInvoiceBig, _statement: renderStatement, _stOpenFor: stOpenFor, _stShare: shareStatement, _pdfPages: pdfPagesFromNode, _stPeriod: function () { return stPeriodAll(); }, _icons: { paint: paintIcons, ensure: ensureLucide }, _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { repId = id; renderReports(); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: renderReps, late: renderLate, debts: renderDebts, aging: showAging, customers: showCustomers, _focus: function () { applyFocus(); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice, check: showCheck, _checkCounts: checkCounts, _realInvoices: realInvoiceStats, _profit: profitNumbers, _paySplit: paySplit, anomaly: showAnomaly, _anomalyScan: anomalyScan, _vdiff: vdiffCompare, selfcheck: runSelfCheck };
+  }, _ledger: renderLedger, _best: renderBest, _salePrices: function () { return salePrices(); }, _saleRawMax: function () { var m = {}; invoices().forEach(function (v) { if (!v || (v.kind && v.kind !== 'sale')) return; (v.lines || []).forEach(function (l) { var c = normCode(l.item_code), p = num(l.price); if (!c || p == null || p <= 0) return; if (!m[c] || p > m[c].p) m[c] = { p: p, unit: String(l.unit || ''), no: String(v.number || '') }; }); }); return m; }, _srcNorm: srcNormalize, _missing: srcMissingCols, _stockNormalize: stockNormalize, _stockRows: stockRowsAll, _salesItemLines: salesItemLines, _repFileAgg: repFileAgg, _plSrcInfo: function () { return __plSrc; }, _srcSet: function (id, rows, lines) { if (rows) __srcRows[id] = rows; if (lines) __srcLines[id] = lines; }, _srcGet: function () { return { rows: __srcRows, lines: __srcLines }; }, _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _purchSplit: purchLineSplit, _bakIngest: bakIngestAndApply, _autoPush: snapAutoPush, _pushState: snapPushState, _snapUp: snapUpload, _snapDown: snapDownload, _snapAudit: snapPathAudit, _snapMetaRef: function () { try { var r = snapMetaDoc(); return { path: r.path, segs: String(r.path || '').split('/').filter(Boolean).length }; } catch (e) { return { err: String(e && e.message || e) }; } }, _snapChunkRef: function (n) { try { var r = snapDocRef(n); return { path: r.path, segs: String(r.path || '').split('/').filter(Boolean).length }; } catch (e) { return { err: String(e && e.message || e) }; } }, _fileKind: fileKind, _stmtAsk: askStatement, _pack: packSources, _unpack: unpackSources, _compare: askCompare, _alerts: askAlerts, _ask: askData, _askPeriod: askPeriod, _findEntity: findEntity, _invMath: invMath, _stmtMath: stmtMath, _stockMath: stockMath, _sql: sqlQuery, _sqlInit: sqlInit, _pdf: pdfFromNode, _fuse: fuseSuggest, _readXlsx: readXlsxFast, match: renderMatch, _reconcile: reconcileNow, _srcIngest: srcIngest, _matchKey: matchKey, _srcState: srcState, _stRows: stRows, _stDoc: stDoc, _bigCss: function(){return BIGDOC_CSS;}, _stResolve: stResolve, _invoiceDocBig: invoiceDocBig, _openInvoiceBig: openInvoiceBig, _statement: renderStatement, _stOpenFor: stOpenFor, _stShare: shareStatement, _pdfPages: pdfPagesFromNode, _stPeriod: function () { return stPeriodAll(); }, _icons: { paint: paintIcons, ensure: ensureLucide }, _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { repId = id; renderReports(); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: renderReps, late: renderLate, debts: renderDebts, aging: showAging, customers: showCustomers, _focus: function () { applyFocus(); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice, check: showCheck, _checkCounts: checkCounts, _realInvoices: realInvoiceStats, _profit: profitNumbers, _paySplit: paySplit, anomaly: showAnomaly, _anomalyScan: anomalyScan, _vdiff: vdiffCompare, selfcheck: runSelfCheck };
 })(window);
