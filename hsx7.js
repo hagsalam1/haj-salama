@@ -1712,12 +1712,6 @@
   function logStep(text, ok, reason) {
     pushLog({ t: new Date().toISOString(), kind: 'step', msg: String(text || '').slice(0, 200), ok: ok !== false, reason: reason ? String(reason).slice(0, 200) : '' });
   }
-  function deviceLabel() {
-    var ua = navigator.userAgent || '';
-    var os = /Android/i.test(ua) ? 'أندرويد' : /iPhone/i.test(ua) ? 'آيفون' : /iPad/i.test(ua) ? 'آيباد' : /Windows/i.test(ua) ? 'ويندوز' : /Mac/i.test(ua) ? 'ماك' : 'جهاز';
-    var br = /Chrome\//i.test(ua) ? 'كروم' : /Safari\//i.test(ua) ? 'سفاري' : /Firefox\//i.test(ua) ? 'فايرفوكس' : 'متصفح';
-    return os + ' · ' + br;
-  }
   function cacheVersion() {
     try { if (navigator.serviceWorker && navigator.serviceWorker.controller) return 'SW نشط'; } catch (e) {}
     return 'SW مش نشط';
@@ -2157,13 +2151,25 @@
   function hsxAuthClockStop() { if (HSXA.timer) { try { clearTimeout(HSXA.timer); } catch (e) {} HSXA.timer = null; } }
   /* v202: حرس مستقل عن أي مسار — بعد 8 ثواني مفيش «بنتحقق من الجلسة» على الشاشة.
      بيشتغل من لحظة تحميل الملف، مش معتمد على hsxAuthInit ولا على Firebase. */
+  /* v218: شاشة الدخول بتفرّق بين الأسباب — «السيرفر واقع» مش زي «النت واقف».
+     الرسالة دي بتتقال للمندوب، فلازم تكون صحيحة. */
+  function authErrText(e) {
+    var c = String((e && (e.code || e.message)) || e || '');
+    if (/resource-exhausted|quota/i.test(c)) return 'الحصة اليومية للمنصة خلصت — بترجع حوالي 10 الصبح بتوقيت القاهرة. البيانات المحفوظة على جهازك شغالة عادي.';
+    if (/permission-denied/i.test(c)) return 'مفيش صلاحية لقراءة حسابك — القواعد الحالية هي الحكم، كلّم المالك.';
+    if (/unauthenticated|auth\/invalid|user-not-found|wrong-password|invalid-credential/i.test(c)) return 'بيانات الدخول مش صحيحة — راجع الإيميل وكلمة السر وجرّب تاني.';
+    if (/unavailable|network|offline|Failed to fetch|ERR_INTERNET|net::/i.test(c)) return 'مفيش نت — اتأكد من اتصال الإنترنت وجرّب تاني.';
+    if (/timeout|deadline/i.test(c)) return 'السيرفر بطيء دلوقتي — جرّب تاني بعد شوية.';
+    if (!c) return 'السيرفر بطيء دلوقتي — جرّب تاني بعد شوية.';
+    return 'مش قادر أفتح حسابك (' + c + ') — جرّب تاني.';
+  }
   (function hsxAuthWatchdog() {
     var fire = function (tag) {
       try {
         if (HSXA.ready) return;
         if (HSXA.user) return;
         HSXA.checking = false; HSXA.loadingMe = false; HSXA.busy = false; HSXA.slow = true;
-        if (!HSXA.err) HSXA.err = 'مش قادر أوصل للسيرفر — جرّب تاني';
+        if (!HSXA.err) HSXA.err = authErrText(HSXA.lastErr);
         try { console.warn('[HSX-AUTH] watchdog(' + tag + '): فتحنا شاشة الدخول'); } catch (e) {}
         renderAuthGate();
       } catch (e) {}
@@ -2179,7 +2185,7 @@
       /* v202: المهلة مابتخرجش من غير نتيجة — لو الجلسة ما اتحددتش، بنفتح شاشة الدخول. */
       var ms = Date.now() - HSXA.t0;
       HSXA.checking = false; HSXA.loadingMe = false; HSXA.busy = false; HSXA.slow = true;
-      if (!HSXA.err) HSXA.err = 'مش قادر أوصل للسيرفر — جرّب تاني';
+      if (!HSXA.err) HSXA.err = authErrText(HSXA.lastErr);
       try { console.warn('[HSX-AUTH] مهلة التحقق خلصت بعد ' + ms + 'ms (الحد ' + AUTH_TIMEOUT_MS + 'ms) — الشاشة اتعرضت برسالة خطأ'); } catch (e) {}
       renderAuthGate();
     }, AUTH_TIMEOUT_MS);
@@ -2192,7 +2198,7 @@
   }
   function hsxRetry() {
     hsxAuthClockStop();
-    HSXA.err = ''; HSXA.slow = false; HSXA.busy = false; HSXA.loadingMe = false;
+    HSXA.err = ''; HSXA.lastErr = null; HSXA.slow = false; HSXA.busy = false; HSXA.loadingMe = false;
     HSXA.t0 = 0;
     if (HSXA.fb && HSXA.fb.auth) {
       HSXA.checking = true;
@@ -2387,7 +2393,8 @@
       HSXA.busy = false;
       HSXA.checking = false;
       HSXA.slow = true;
-      HSXA.err = 'مش قادر أوصل للسيرفر — اتأكد من النت';
+      HSXA.lastErr = e;
+      HSXA.err = authErrText(e);
       hsxAuthClockDone(false);
       hsxLogErr('hsxAuthInit', e);
       renderAuthGate();
@@ -2471,9 +2478,8 @@
         applyAuthUI();
         return;
       }
-      HSXA.err = (e && e.code === 'permission-denied')
-        ? 'مفيش صلاحية لقراءة حسابك — القواعد الحالية هي الحكم، كلّم المالك.'
-        : 'مش قادر أوصل للسيرفر — اتأكد من النت';
+      HSXA.lastErr = e;
+      HSXA.err = authErrText(e);
       HSXA.slow = !(e && e.code === 'permission-denied');
       hsxAuthClockDone(false);
       hsxLogErr('hsxAuthUser', e);
@@ -2557,7 +2563,9 @@
     /* v202: المهلة خلصت أو السيرفر فشل — بنعرض شاشة الدخول نفسها مع تنبيه وزرار «جرّب تاني»،
        عشان المستخدم يقدر يدخل بدل ما يتقفل على شاشة خطأ. */
     var u = HSXA.user;
-    if (u && HSXA.me === null && !HSXA.loadingMe) {
+    /* v218: «مستني موافقة المالك» تتعرض بس لو مفيش خطأ حقيقي. فشل قراءة (حصة/نت/مهلة)
+       كان بيقول للمندوب المعتمد إنه «مستني موافقة» — رسالة غلط تمامًا. */
+    if (u && HSXA.me === null && !HSXA.loadingMe && !HSXA.err) {
       /* داخل بجوجل/إيميل بس مفيش مستند — بنسجّل طلب معلق والباقي مقفول */
       gateLockDom();
       authGateShell(
@@ -8943,10 +8951,10 @@
       });
     }
     if (id === 'payments') {
-      var pA = pick(map, ['المبلغ', 'مبلغ', 'amount', 'القيمة']),
-          pD = pick(map, ['التاريخ', 'date']),
-          pC = pick(map, ['اسم العميل', 'العميل', 'customer']),
-          pN = pick(map, ['ملاحظات', 'ملاحظة', 'البيان', 'بيان', 'notes', 'note']);
+      pA = pick(map, ['المبلغ', 'مبلغ', 'amount', 'القيمة']);
+      pD = pick(map, ['التاريخ', 'date']);
+      pC = pick(map, ['اسم العميل', 'العميل', 'customer']);
+      var pN = pick(map, ['ملاحظات', 'ملاحظة', 'البيان', 'بيان', 'notes', 'note']);
       return body.map(function (r) {
         return { amount: num2(pA >= 0 ? r[pA] : 0), date: String(pD >= 0 ? r[pD] : '') || '',
           customer: String(pC >= 0 ? r[pC] : '') || '', note: String(pN >= 0 && r[pN] != null ? r[pN] : '') || '' };
@@ -9583,7 +9591,7 @@
           var why = snapErrText(e);
           snapProblem(why, !__quotaHit);
           try { snapEmptyBanner('مفيش بيانات على جهازك — ' + why); } catch (eB) {}
-          try { console.info('[HSX-SNAP] التنزيل فشل بعد ' + (Date.now() - t0) + 'ms — ' + c); } catch (e2) {}
+          try { console.info('[HSX-SNAP] التنزيل فشل بعد ' + (Date.now() - t0) + 'ms — ' + why); } catch (e2) {}
         });
       } else {
         renderSnapBarQuiet();
@@ -12576,7 +12584,7 @@
       var r2 = function (x) { return Math.round(x * 100) / 100; };
       return { positive: r2(pos), closing: r2(pos), net: r2(net), debtors: nFile || debtors, negCount: negCount, negative: r2(neg), count: nFile || cs.length, unknown: unknown };
     } catch (e) { return null; }
-  }, localFix: hsxLocalFix, importGuard: hsxImportGuard, smartInsights: hsxSmartInsights, smartAsk: hsxSmartAsk, agent: hsxAgent, searchAll: hsxSearchAll, delegateView: hsxDelegateView, _isOwner: hsxIsOwner, _sha256: hsxSha256Hex, _bakLedgerTest: bakLedger, _exclMerged: function () { var e = exclLoad(); return { sales: EXCL_SALES.concat((e && e.sales) || []), payKeys: EXCL_PAY_KEYS.concat((e && e.payKeys) || []), payIds: EXCL_PAY_IDS.slice(), buyLines: EXCL_BUY_LINES.slice(), buyItems: EXCL_BUY_ITEMS.slice() }; }, _impAudit: function () { return impAuditAll(); }, _schemaNow: function () { return schemaNow(); }, _repTable: function (from, to) { return repTable(from || '', to || '').map(function (o) { return { name: o.name, invoices: o.invoices, sales: Math.round(o.sales * 100) / 100, paid: Math.round(o.paid * 100) / 100 }; }); }, _stmtTest: function () {
+  }, localFix: hsxLocalFix, importGuard: hsxImportGuard, smartInsights: hsxSmartInsights, smartAsk: hsxSmartAsk, agent: hsxAgent, searchAll: hsxSearchAll, delegateView: hsxDelegateView, _isOwner: hsxIsOwner, _sha256: hsxSha256Hex, _bakLedgerTest: bakLedger, _exclMerged: function () { var e = exclLoad(); return { sales: EXCL_SALES.concat((e && e.sales) || []), payKeys: EXCL_PAY_KEYS.concat((e && e.payKeys) || []), payIds: EXCL_PAY_IDS.slice(), buyLines: EXCL_BUY_LINES.slice(), buyItems: EXCL_BUY_ITEMS.slice() }; }, _impAudit: function () { return impAuditAll(); }, _schemaNow: function () { return schemaNow(); }, _stmtTest: function () {
       var out = { customers: [], suppliers: [] };
       var cs = ((D() || {}).customers || []).slice(0, 60);
       cs.forEach(function (c) {
