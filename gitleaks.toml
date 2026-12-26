@@ -1,26 +1,10 @@
-# إعداد فحص الأسرار (gitleaks) — الملف الفعّال الوحيد.
-# الوركفلو بيستخدمه عن طريق GITLEAKS_CONFIG=gitleaks.toml في .github/workflows/ci.yml.
-#
-# المبدأ: مفيش سر حقيقي مستثنى. كل استثناء تحت مربوط بقيمة عامة بالظبط أو بملف
-# مكتبة طرف تالت، وأي سر جديد في أي ملف تاني بيتلقط عادي.
 [extend]
 useDefault = true
 
-# 1) مفتاح Firebase العام للويب (apiKey) — معرّف عميل عام بيتبعت في المتصفح لكل زائر،
-#    والحماية الحقيقية في قواعد Firestore. الاستثناء على قيمة المفتاح دي بالظبط بس
-#    (نفس البصمة اللي في الملفات التلاتة)، مش على أي مفتاح Google تاني.
-[[allowlists]]
-description = "Firebase Web API key (public client identifier) — exact key value only"
-regexTarget = "line"
-regexes = ['''AIzaSyCT9k-[0-9A-Za-z_\-]{24}''']
-
-# 2) PERIOD_KEY = 'hsx-period-v1' — اسم مفتاح تخزين محلي في المتصفح، مش سر.
-[[allowlists]]
-description = "Local storage period key name, not a credential"
-regexTarget = "line"
-regexes = ['''PERIOD_KEY\s*=\s*['"]hsx-period-v1['"]''']
-
-# 3) html2canvas.min.js — إنذار كاذب: نصوص base64 جوه مكتبة طرف تالت بتشبه توكن AWS.
-[[allowlists]]
-description = "html2canvas vendor bundle: base64 strings false-positive as AWS tokens"
+[allowlist]
+description = "public Firebase client key value, local storage key name, and html2canvas base64 false positives"
+regexes = [
+  '''AIzaSyCT9k-[0-9A-Za-z_\-]{24}''',
+  '''hsx-period-v1''',
+]
 paths = ['''(^|/)html2canvas\.min\.js$''']
