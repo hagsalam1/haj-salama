@@ -4008,7 +4008,7 @@
     ui.go = function (key) {
       if (key === 'home') { current = 'home'; var vh = ensureView('view-home-x'); activate('view-home-x', 'المدير الذكي', 'اسأل وحلل واطلب أي تقرير أو كشف حساب'); if (root.HSAI_ASSIST && root.HSAI_ASSIST.mountHome) root.HSAI_ASSIST.mountHome(vh); reapply(); return; }
       if (key === 'reports') { current = 'reports'; if (typeof showReports === 'function') showReports(); else activate('view-reports-x', 'التقارير', 'التقارير المجمّعة'); reapply(); return; }
-      if (key === 'followup') { current = 'followup'; var vf = ensureView('view-followup-x'); activate('view-followup-x', 'متابعة التحصيل', 'متأخرين · وقفوا الشراء · ما اشتغلوش خالص · أعلى المديونيات · تحليل المندوبين'); try { root.HSX_FOLLOWUP && root.HSX_FOLLOWUP.render(); } catch (e) { console.error('followup', e); } reapply(); return; }
+      if (key === 'followup') { current = 'followup'; var vf = ensureView('view-followup-x'); activate('view-followup-x', 'متابعة التحصيل', 'متأخرين · وقفوا الشراء · ما اشتغلوش خالص · أعلى المديونيات · تحليل المناديب'); try { root.HSX_FOLLOWUP && root.HSX_FOLLOWUP.render(); } catch (e) { console.error('followup', e); } reapply(); return; }
       if (key === 'customers') { showCustomers(); return; }
       if (key === 'suppliers') { showSuppliers(); return; }
       if (key === 'prices') { showPrices(); return; }
@@ -4579,7 +4579,7 @@
   }
   function showSchema() { renderSchema(); }
 
-  /* ===================== 2) أداء المندوبين (شاشة مستقلة) ===================== */
+  /* ===================== 2) أداء المناديب (شاشة مستقلة) ===================== */
   /* ===== أسماء المناديب من الملاحظات الحرة (employee.json) ===== */
   function normName(x) {
     return String(x == null ? '' : x).toLowerCase()
@@ -4733,7 +4733,7 @@
     function slot(name) { return by[name] || (by[name] = { name: name, sales: 0, paid: 0, invoices: 0, customers: 0, balance: 0, unknown: 0, last: '' }); }
     /* v170: نفس استبعاد شاشة المبيعات بالحرف.
        «سداد نقدي» و«رصيد سابق» مش فواتير بيع، وقائمة المستبعدين المعتمدة (EXCL_SALES)
-       شاشة المبيعات بتشيلها من الإجمالي والعدد. تحليل المندوبين كان بيعدّها،
+       شاشة المبيعات بتشيلها من الإجمالي والعدد. تحليل المناديب كان بيعدّها،
        فمندوب واحد كان بيطلع بفواتير زيادة وسطور سداد نقدي مكررة. */
 
 
@@ -4811,7 +4811,7 @@
 
   /* ===================== 3) المساعد: أسئلة الأصناف والرفض الصريح =====================
      المساعد الأصلي بيردّ على المبيعات/العملاء/الموردين. اللي كان ناقص: أسئلة
-     الأصناف (الأكثر مبيعًا/ربحًا/الراكد/الناقص) وأداء المندوبين، والرفض الصريح
+     الأصناف (الأكثر مبيعًا/ربحًا/الراكد/الناقص) وأداء المناديب، والرفض الصريح
      لطلبات الكتابة. بنضيفهم هنا من نفس البيانات، ومن غير أي خدمة خارجية. */
   function chatAnswer(q) {
     var t = String(q || '').trim();
@@ -4841,7 +4841,7 @@
     }
     if (/(مندوب|مندوبين)/.test(t)) {
       var rp = repTable();
-      return { text: 'أداء المندوبين (' + rp.length + '):\n' + rp.slice(0, 10).map(function (o, i) { return (i + 1) + '. ' + o.name + ': مبيعات ' + money2(o.sales) + ' · تحصيل ' + money2(o.paid) + ' · عملاء ' + o.customers; }).join('\n'), source: 'كارت العميل + فواتير البيع' };
+      return { text: 'أداء المناديب (' + rp.length + '):\n' + rp.slice(0, 10).map(function (o, i) { return (i + 1) + '. ' + o.name + ': مبيعات ' + money2(o.sales) + ' · تحصيل ' + money2(o.paid) + ' · عملاء ' + o.customers; }).join('\n'), source: 'كارت العميل + فواتير البيع' };
     }
     return null;
   }
@@ -4934,7 +4934,7 @@
 
 
   /* ===== حارس القراءة فقط لنسخة النشر =====
-     نسخة اللينك بتدخل على مشروع الإنتاج بنفس حسابات المندوبين، فالنشر (الكتابة)
+     نسخة اللينك بتدخل على مشروع الإنتاج بنفس حسابات المناديب، فالنشر (الكتابة)
      لازم يتقفل بالكود مش بالنصيحة: أي محاولة نشر بترجع رفض واضح. */
   function guardReadOnly() {
     var cfg = root.HSBI_FIREBASE_TEST || {};
@@ -5131,7 +5131,7 @@
       reapply();
       return;
     }
-    if (key === 'followup') { current = 'followup'; var vf = ensureView('view-followup-x'); activate('view-followup-x', 'متابعة التحصيل', 'متأخرين · وقفوا الشراء · ما اشتغلوش خالص · أعلى المديونيات · تحليل المندوبين'); try { root.HSX_FOLLOWUP && root.HSX_FOLLOWUP.render(); } catch (e) { console.error('followup', e); } reapply(); return; }
+    if (key === 'followup') { current = 'followup'; var vf = ensureView('view-followup-x'); activate('view-followup-x', 'متابعة التحصيل', 'متأخرين · وقفوا الشراء · ما اشتغلوش خالص · أعلى المديونيات · تحليل المناديب'); try { root.HSX_FOLLOWUP && root.HSX_FOLLOWUP.render(); } catch (e) { console.error('followup', e); } reapply(); return; }
     if (key === 'suppliers') return showSuppliers();
     if (key === 'prices') return showPrices();
     if (key === 'match') return renderMatch();
@@ -5197,7 +5197,7 @@
             var dd = D();
             try { if (dd && dd.meta && !normDate(dd.meta.day || '')) ensureDay(); } catch (e) {}
             /* الشريط يفتح «العملاء» تلقائيًا مرة واحدة بس — لما التطبيق يكون لسه على
-               شاشة الرفع/الدخول. قبل كده كان بيخطف أي شاشة مش من الستة (المندوبين،
+               شاشة الرفع/الدخول. قبل كده كان بيخطف أي شاشة مش من الستة (المناديب،
                المتأخرين، المديونيات، الأعمار، التقارير، فحص النسخة…) بعد 600ms. */
             /* التحويل التلقائي لشاشة العملاء مايلغيش دوسة المستخدم: لو داس أي شاشة
                في آخر 6 ثواني (زي اللي بيحصل بعد الرفع) بنسيبه في مكانه. */
@@ -5463,7 +5463,7 @@
     { key: 'pay', label: 'الدفعات' },
     { key: 'best', label: 'الأكثر مبيعًا' },
     { key: 'debts', label: 'أكبر المديونيات' },
-    { key: 'reps', label: 'المندوبين' },
+    { key: 'reps', label: 'المناديب' },
     { key: 'anomaly', label: 'فحص البيانات' }
   ];
   /* شاشات إدارية: مكانها «إعدادات متقدمة» جوه «المزيد»، مش القائمة الرئيسية. */
@@ -5484,7 +5484,7 @@
     { key: 'backup', label: 'النسخ الاحتياطي' }
   ];
 
-  /* ===================== تحليل المندوبين · المتأخرين · أكبر المديونيات ===================== */
+  /* ===================== تحليل المناديب · المتأخرين · أكبر المديونيات ===================== */
   function partyLastPay() {
     var d = D() || {}, last = {};
     (d.invoices || []).forEach(function (v) {
@@ -5547,7 +5547,7 @@
   }
   function repNotesSection() {
     if (!REP_NOTES || !REP_NOTES.rows.length) {
-      return '<div class="card"><div class="sec-head"><h2>توزيع المبيعات على المندوبين (كود المندوب على الفاتورة)</h2></div>' +
+      return '<div class="card"><div class="sec-head"><h2>توزيع المبيعات على المناديب (كود المندوب على الفاتورة)</h2></div>' +
         '<div class="empty">مفيش فاتورة عليها كود مندوب معروف (' + (REP_NOTES ? REP_NOTES.total : 0) + ' فاتورة في الفترة).</div></div>';
     }
     var body = REP_NOTES.rows.map(function (o) {
@@ -5557,7 +5557,7 @@
         '<div class="item-val">' + money(o.sales) + '</div></div>';
     }).join('');
     var sum = REP_NOTES.rows.reduce(function (a, o) { return a + o.sales; }, 0);
-    return '<div class="card"><div class="sec-head"><h2>توزيع المبيعات على المندوبين (كود المندوب على الفاتورة)</h2></div>' +
+    return '<div class="card"><div class="sec-head"><h2>توزيع المبيعات على المناديب (كود المندوب على الفاتورة)</h2></div>' +
       '<div class="hint" style="margin-bottom:8px">الكود بيتقرا من الفاتورة ويتطابق مع جدول الموظفين · ' +
       REP_NOTES.matched + ' فاتورة اتطابقت · ' + REP_NOTES.unmatched + ' «غير محدد» · المجموع المطابق ' + money(sum) + '</div>' +
       '<div class="hsx-list">' + body + '</div>' +
@@ -6012,9 +6012,9 @@
     activate('view-sheet-x', 'ورقة المطابقة', 'يوم واحد · كل رقم بمصدره');
     reapply();
   }
-  /* ===================== المندوبين من ملف المبيعات =====================
+  /* ===================== المناديب من ملف المبيعات =====================
      المستخدم طلبها كده بالنص: عمود «اسم البائع» في ملف المبيعات، مربوط برقم الفاتورة.
-     الباك مالوش علاقة بتوزيع المندوبين — الأولوية لملف المبيعات، والباك احتياطي. */
+     الباك مالوش علاقة بتوزيع المناديب — الأولوية لملف المبيعات، والباك احتياطي. */
   function repFileAgg() {
     var rows = srcFileRows('sales'), from = PERIOD.from, to = PERIOD.to;
     var by = {}, all = { invoices: 0, sales: 0, paid: 0, remaining: 0, noSeller: 0 };
@@ -6083,7 +6083,7 @@
         (o.dayList.length > 60 ? '<div class="hint">… و' + (o.dayList.length - 60) + ' يوم كمان في الفترة.</div>' : '') +
         '</div>';
     }).join('');
-    v.innerHTML = toolbar('تحليل المندوبين', 'من ملف المبيعات — عمود «اسم البائع» · ' + periodTitle()) +
+    v.innerHTML = toolbar('تحليل المناديب', 'من ملف المبيعات — عمود «اسم البائع» · ' + periodTitle()) +
       '' +
       periodBar('الأرقام من صفوف ملف المبيعات في الفترة المختارة.') +
       kpiRow([
@@ -6097,9 +6097,9 @@
       (A.noSeller ? '<div class="hint" style="white-space:normal">' + A.noSeller + ' صف في الملف عمود «اسم البائع» فاضي — محسوبين تحت «بدون مندوب».</div>' : '') +
       (cards ? '<div class="hsx-list">' + cards + '</div>' : '<div class="empty">مفيش صفوف في الفترة المختارة.</div>');
     wirePeriod(v, renderReps);
-    wireToolbar(v, 'تحليل المندوبين', named.length + ' مندوب · إجمالي ' + money(A.sales) + ' · مدفوع ' + money(A.paid) + ' · باقي ' + money(A.remaining));
+    wireToolbar(v, 'تحليل المناديب', named.length + ' مندوب · إجمالي ' + money(A.sales) + ' · مدفوع ' + money(A.paid) + ' · باقي ' + money(A.remaining));
     current = 'reps';
-    activate('view-reps-x', 'تحليل المندوبين', 'من ملف المبيعات: اسم البائع · فواتير · مدفوع · باقي');
+    activate('view-reps-x', 'تحليل المناديب', 'من ملف المبيعات: اسم البائع · فواتير · مدفوع · باقي');
     reapply();
   }
   function renderReps() {
@@ -6156,7 +6156,7 @@
       : (attributed === 0
         ? '<div class="note" style="margin:6px 0 10px;white-space:normal"><b>جدول الموظفين موجود (' + empsN + ' اسم) بس فواتير النسخة دي مش مربوطة بمندوب</b> — ' + unassignedInv + ' فاتورة كلها تحت «بدون بائع». الأسماء ظاهرة تحت بالكود، وأي فاتورة تتحسب لمندوب أول ما الربط يبقى موجود في الملف.</div>'
         : ''));
-    v.innerHTML = toolbar('تحليل المندوبين', 'كل مندوب في الملف: مبيعات وتحصيل وفواتير وعملاء ومتوسط ونسبة · ' + periodTitle()) +
+    v.innerHTML = toolbar('تحليل المناديب', 'كل مندوب في الملف: مبيعات وتحصيل وفواتير وعملاء ومتوسط ونسبة · ' + periodTitle()) +
       notice +
       periodBar('المبيعات والتحصيل والفواتير محسوبة على حركات الفترة المختارة (' + esc(periodTitle()) + ').') +
       (function () {
@@ -6175,9 +6175,9 @@
       /* مفيش رسم بياني: المستخدم رافض الرسوم — أرقام وجداول بس. */
       (body ? '<div class="hsx-list">' + body + '</div>' : '<div class="empty">مفيش مندوبين في النسخة.</div>');
     wirePeriod(v, renderReps);
-    wireToolbar(v, 'تحليل المندوبين', named.length + ' مندوب · إجمالي المبيعات ' + money(tot.sales) + ' · محصّل ' + money(tot.paid) + ' · متبقي ' + money(Math.round((tot.sales - tot.paid) * 100) / 100));
+    wireToolbar(v, 'تحليل المناديب', named.length + ' مندوب · إجمالي المبيعات ' + money(tot.sales) + ' · محصّل ' + money(tot.paid) + ' · متبقي ' + money(Math.round((tot.sales - tot.paid) * 100) / 100));
     current = 'reps';
-    activate('view-reps-x', 'تحليل المندوبين', 'كل مندوب: مبيعات وتحصيل وفواتير وعملاء');
+    activate('view-reps-x', 'تحليل المناديب', 'كل مندوب: مبيعات وتحصيل وفواتير وعملاء');
     reapply();
   }
   function lateRows(minDays) {
@@ -7569,7 +7569,7 @@
       { name: 'العملاء', go: function () { showCustomers(); }, minRows: 1, root: '.view.active' },
       { name: 'الموردين', go: function () { showSuppliers(); }, minRows: 1, root: '#view-suppliers' },
       { name: 'الأسعار', go: function () { showPrices(); }, minRows: 1, root: '#view-prices-x' },
-      { name: 'المندوبين', go: function () { renderReps(); }, minRows: 1, root: '#view-reps-x' },
+      { name: 'المناديب', go: function () { renderReps(); }, minRows: 1, root: '#view-reps-x' },
       { name: 'المتأخرين', go: function () { renderLate(); }, minRows: 1, root: '#view-late-x' },
       { name: 'المديونيات', go: function () { renderDebts(); }, minRows: 1, root: '#view-debts-x' },
       { name: 'الأعمار', go: function () { showAging(); }, minRows: 1, root: '#view-aging-x' },
@@ -8382,7 +8382,7 @@
 
   /* ---------- تخزين صفوف الملفات على الجهاز (IndexedDB) ----------
      قبل كده الصفوف كانت في الذاكرة بس: أول إعادة تحميل تمسحها، فقائمة الأسعار
-     والمندوبين يرجعوا فاضيين والملف يبان كأنه ماترفعش. */
+     والمناديب يرجعوا فاضيين والملف يبان كأنه ماترفعش. */
   var SRC_DB = 'hsx-src-v1', SRC_STORE = 'rows';
   function srcDbOpen() {
     return new Promise(function (ok, no) {
@@ -10614,7 +10614,7 @@
       try {
         var emps = ((D() || {}).ext && D().ext.employees) || (D() || {}).employees || [];
         var hit = emps.filter(function (e) { return arNorm(q).indexOf(arNorm(e.name)) !== -1; })[0];
-        if (hit) return { ok: true, answer: '«' + hit.name + '» مندوب (كود ' + hit.code + ') مش عميل، فمالوش كشف حساب. والنسخة اللي عندنا مش فيها ربط فواتير بالمندوب — الأسماء ظاهرة في شاشة المندوبين بس.', rows: [], sources: ['جدول الموظفين في الباك'] };
+        if (hit) return { ok: true, answer: '«' + hit.name + '» مندوب (كود ' + hit.code + ') مش عميل، فمالوش كشف حساب. والنسخة اللي عندنا مش فيها ربط فواتير بالمندوب — الأسماء ظاهرة في شاشة المناديب بس.', rows: [], sources: ['جدول الموظفين في الباك'] };
       } catch (e) { }
       /* الاسم مش عميل ولا مندوب: منزّلوش على مقارنة شهور — ده كان بيدي إجابة عن
          حاجة تانية خالص. بنقول مش لاقيين الاسم وبنقترح أقرب الأسماء. */

@@ -2268,7 +2268,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     });
   }
   window.HSBI_PRICES = { info: priceInfo, fromExt: priceFromExt };
-  /* أسماء المندوبين: الكود بيترجم لاسم من جدول الموظفين في نفس النسخة.
+  /* أسماء المناديب: الكود بيترجم لاسم من جدول الموظفين في نفس النسخة.
      الكود الغريب مش بيتحول لصفر ولا بيتدمج مع مندوب تاني — بيظهر بكوده
      ومكتوب جنبه إنه مش في جدول الموظفين، والفاضي «بدون مندوب». */
   function repName(code, list) {

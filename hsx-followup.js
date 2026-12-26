@@ -1,4 +1,4 @@
-/* hsx-followup.js — تبويب «التقارير»: متابعة التحصيل + تحليل المندوبين.
+/* hsx-followup.js — تبويب «التقارير»: متابعة التحصيل + تحليل المناديب.
    كل الأرقام من account() بتاع core (نفس مصدر باقي الشاشات) — مفيش حسبة تانية. */
 (function () {
   'use strict';
@@ -107,7 +107,7 @@
     return { late: 'متأخرين في الدفع (' + LATE_DAYS + ' يوم+)', stopped: 'وقفوا الشراء (' + STOP_DAYS + ' يوم+)', never: 'ما اشتغلوش خالص', unpaid: 'اشتروا ومادفعوش ولا قرش', top20: 'أعلى 20 مديونية' }[TAB];
   }
 
-  /* ---------- تحليل المندوبين ---------- */
+  /* ---------- تحليل المناديب ---------- */
   function repAnalysis() {
     var d = D() || {}, day = refDay();
     /* كل صفوف البيع اللي في النسخة — بما فيها أي فاتورة بتاريخ بعد آخر يوم
@@ -192,7 +192,7 @@
       ? '<div class="fu-check" style="opacity:.8">أكواد مش معروفة في بطاقات العملاء وملهاش فواتير: ' + unknownCodes.map(esc).join(' · ') + '</div>'
       : '';
     return warn + '<div class="fu-reps">' + rows + '</div>' + unknownLine +
-      '<div class="fu-check">مجموع مبيعات المندوبين: <b>' + money(sum) + '</b> · إجمالي المبيعات: <b>' + money(an.total) + '</b> · ' + (Math.abs(sum - an.total) < 0.01 ? 'مطابق ✓' : 'فرق ' + money(sum - an.total)) + '</div>';
+      '<div class="fu-check">مجموع مبيعات المناديب: <b>' + money(sum) + '</b> · إجمالي المبيعات: <b>' + money(an.total) + '</b> · ' + (Math.abs(sum - an.total) < 0.01 ? 'مطابق ✓' : 'فرق ' + money(sum - an.total)) + '</div>';
   }
 
   function render() {
@@ -220,7 +220,7 @@
         card('ما اشتغلوش خالص', neverCount) + card('اشتروا ومادفعوش', unpaidCount) + '</div>' +
       '<div class="fu-h">' + esc(titleOf()) + ' — يوم البيانات ' + esc(f.day) + '</div>' +
       tableHtml(f.rows) +
-      '<div class="fu-h">تحليل المندوبين</div>' + repHtml() +
+      '<div class="fu-h">تحليل المناديب</div>' + repHtml() +
       '</div>';
     var q = document.getElementById('fuQ');
     if (q) q.oninput = function () { Q = q.value; var keep = q.value; render(); var n = document.getElementById('fuQ'); if (n) { n.focus(); n.value = keep; } };

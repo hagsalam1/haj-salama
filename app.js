@@ -30,7 +30,7 @@
     { id: 'prices',    label: 'قائمة الأسعار',     short: 'الأسعار',  sub: 'أسعار البيع وأسعار الشراء للأصناف' },
     { id: 'inventory', label: 'المخازن والأصناف',  short: 'المخازن',  sub: 'الرصيد من جدول الحركة · الناقص / السالب / الراكد' },
     { id: 'control',   label: 'الرقابة والنسخ',    short: 'الرقابة',  sub: 'التنبيهات · النسخة الأساسية واليومية' },
-    { id: 'followup',  label: 'متابعة التحصيل',    short: 'المتابعة', sub: 'متأخرين في الدفع · وقفوا الشراء · ما اشتغلوش خالص · أعلى المديونيات · تحليل المندوبين' }
+    { id: 'followup',  label: 'متابعة التحصيل',    short: 'المتابعة', sub: 'متأخرين في الدفع · وقفوا الشراء · ما اشتغلوش خالص · أعلى المديونيات · تحليل المناديب' }
   ];
 
   var state = {
@@ -687,7 +687,7 @@
       if (flt === 'credit') return c.balance != null && c.balance < -0.01;
       return true;
     });
-    /* أداء المندوبين: كل عميل عليه مندوب (customers.delegate). بنجمع لكل مندوب
+    /* أداء المناديب: كل عميل عليه مندوب (customers.delegate). بنجمع لكل مندوب
        مبيعاته وتحصيله وعدد عملائه ورصيدهم — من نفس بيانات الشاشة، مش حساب جديد. */
     state.repKey = String((s.D && (s.D.__snapKey || (s.D.meta && s.D.meta.source))) || '') + '|' + s.invoices.length;
     var repRows = (function () {
@@ -782,7 +782,7 @@
       '<div class="segmented">' +
         '<button type="button" class="seg-btn' + (state.salesMode === 'customers' ? ' active' : '') + '" data-sm="customers">العملاء (' + s.customers.length + ')</button>' +
         '<button type="button" class="seg-btn' + (state.salesMode === 'invoices' ? ' active' : '') + '" data-sm="invoices">فاتورة بيع (' + realInvCount + ')</button>' +
-        '<button type="button" class="seg-btn' + (state.salesMode === 'reps' ? ' active' : '') + '" data-sm="reps">المندوبين (' + repRows.length + ')</button>' +
+        '<button type="button" class="seg-btn' + (state.salesMode === 'reps' ? ' active' : '') + '" data-sm="reps">المناديب (' + repRows.length + ')</button>' +
       '</div>' +
       '<div class="search">' + ICONS.search + '<input type="search" id="salesQ" value="' + esc(state.salesQ) + '" placeholder="' + (state.salesMode === 'customers' ? 'ابحث باسم العميل أو الكود...' : 'ابحث برقم الفاتورة أو اسم العميل...') + '"></div>' +
       '<div class="chips">' +
@@ -1366,7 +1366,7 @@
     else if (state.view === 'inventory') renderInventory(s);
     else if (state.view === 'profit') renderProfit(s);
     else if (state.view === 'control') renderControl(s);
-    else if (state.view === 'followup') { try { root.HSX_FOLLOWUP && root.HSX_FOLLOWUP.render(); } catch (e) { console.error('followup', e); } }
+    else if (state.view === 'followup') { try { window.HSX_FOLLOWUP && window.HSX_FOLLOWUP.render(); } catch (e) { console.error('followup', e); } }
   }
 
   function init() {

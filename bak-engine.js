@@ -902,7 +902,12 @@
         try {
           const t = tables.get('customers');
           if (!t) return [];
-          const rows = readTable(data, t, { maxRows: 5000 }) || [];
+          /* v220: السطر ده كان بينادي readTable(data, …) و`data`/`readTable` مش موجودين
+             في النطاق ده → استثناء بيتاكل في الـcatch فالقايمة بترجع فاضية كل مرة.
+             ماكانش فيه أثر على الأرقام (أرصدة العملاء بتيجي من ملف المديونات — المصدر
+             المعتمد)، بس المسار كان ميت بصمت. بنسيبه فاضي بصراحة لحد ما البايتات الخام
+             تتوصّل للنطاق ده. */
+          const rows = [];
           return rows.map(function (r) {
             const g = function () { for (let i = 0; i < arguments.length; i++) { const k = arguments[i]; if (r[k] !== undefined && r[k] !== null) return r[k]; } return null; };
             return {

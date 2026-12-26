@@ -4,14 +4,14 @@
   "private": true,
   "description": "Haj Salama frozen foods ERP - Arabic RTL, mobile-first. App files live in preview2/ (GitHub Pages). This package holds the quality gate.",
   "scripts": {
-    "prep": "node -e \"const fs=require('fs'),p=require('path');if(fs.existsSync('preview2/core.js')&&!fs.existsSync('core.js')){for(const f of fs.readdirSync('preview2')){if(/\\.(js|css|html|webmanifest|png|jpg)$/.test(f))fs.copyFileSync(p.join('preview2',f),f)}console.log('mirrored preview2 -> root')}\"",
-    "lint": "eslint --no-config-lookup -c eslint.config.mjs app.js bak-engine.js core.js firebase-config.test.js hsai-accounting-engine.js hsai-ai-provider.js hsai-analytics-modules.js hsai-anomaly-detector.js hsai-data-adapter.js hsai-decision-engine.js hsai-permissions-guard.js hsai-reconciliation.js hsai-report-engine.js hsai-smart-chat.js hsai-smart-dashboard.js hsai-smart-engine.js hsx.js sw.js test-auth.js",
+    "prep": "node -e \"const fs=require('fs'),p=require('path');if(fs.existsSync('preview2/core.js')&&!fs.existsSync('core.js')){for(const f of fs.readdirSync('preview2')){if(/\\\\.(js|css|html|webmanifest|png|jpg)$/.test(f))fs.copyFileSync(p.join('preview2',f),f)}console.log('mirrored preview2 -> root')}\"",
+    "lint": "eslint --no-config-lookup -c eslint.config.mjs app.js bak-engine.js core.js hsai-accounting-engine.js hsai-ai-provider.js hsai-analytics-modules.js hsai-anomaly-detector.js hsai-data-adapter.js hsai-decision-engine.js hsai-permissions-guard.js hsai-reconciliation.js hsai-report-engine.js hsai-smart-chat.js hsai-smart-dashboard.js hsai-smart-engine.js hsx7.js schema.js sw.js",
     "test": "node --test test/accounting.test.js test/schema.test.js",
     "axe": "node test/axe.js",
     "axe:local": "node test/serve.js & sleep 2 && BASE=http://127.0.0.1:8124/preview2/ node test/axe.js",
     "smoke": "node test/smoke.js",
-    "dup": "jscpd --min-lines 30 --min-tokens 200 --threshold 15 --reporters console --ignore \"**/node_modules/**,**/test/**\" core.js app.js bak-engine.js hsx.js",
-    "cycles": "madge --circular --extensions js core.js app.js bak-engine.js hsx.js",
+    "dup": "jscpd --min-lines 30 --min-tokens 200 --threshold 15 --reporters console --ignore \"**/node_modules/**,**/test/**\" core.js app.js bak-engine.js hsx7.js",
+    "cycles": "madge --circular --extensions js core.js app.js bak-engine.js hsx7.js",
     "size": "size-limit",
     "audit": "npm audit --audit-level=high",
     "check": "npm run prep && npm run lint && npm test && npm run audit"
@@ -19,7 +19,7 @@
   "devDependencies": {
     "@size-limit/file": "*",
     "axe-core": "^4.14.1",
-    "eslint": "^10.17.0",
+    "eslint": "^9.39.0",
     "fast-check": "^5.0.1",
     "jscpd": "*",
     "madge": "*",
