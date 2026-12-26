@@ -97,7 +97,7 @@
     <div class="drawer-body" id="drawerBody"></div>
   </aside>
 
-  <script src="core.min.js?v=201" defer></script>
+  <script src="core.min.js?v=202" defer></script>
   <script src="hsai-permissions-guard.js" defer></script>
   <script src="hsai-data-adapter.js" defer></script>
   <script src="hsai-accounting-engine.js" defer></script>
@@ -119,9 +119,9 @@
 <script src="hsx-name-match.js" defer></script>
 <script src="vendor/minisearch.umd.js" defer></script>
 <script src="hsx-ar-search.js" defer></script>
-<script src="app.min.js?v=201" defer></script>
+<script src="app.min.js?v=202" defer></script>
 <script src="vendor/tafqeet-wrapper.js" defer></script>
-<script src="hsx7.js?v=201" defer></script>
+<script src="hsx7.js?v=202" defer></script>
 <script src="hsx-tools-agent.js" defer></script>
 <script src="hsx-prompt.js" defer></script>
 <script src="hsx-agent.js?v=2" defer></script>
@@ -147,6 +147,12 @@
       }
       navigator.serviceWorker.addEventListener('controllerchange', function () {
         if (refreshing) return;
+        /* v202: إعادة تحميل واحدة بس في الجلسة — عشان أي تحديث service worker
+           ما يعملش حلقة إعادة تحميل تسيب الشاشة على «بنتحقق من الجلسة» للأبد. */
+        try {
+          if (sessionStorage.getItem('hsx-sw-reloaded') === '1') return;
+          sessionStorage.setItem('hsx-sw-reloaded', '1');
+        } catch (eSS) {}
         refreshing = true;
         window.location.reload();
       });

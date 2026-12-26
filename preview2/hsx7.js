@@ -2126,7 +2126,7 @@
   var AUTH_LIVE = true;
   /* v185: مهلة التحقق من الجلسة — بعد 10 ثواني بنقول للمندوب إن النت/السيرفر مش متاح
      بدل ما الشاشة تفضل معلقة على «بنتحقق من الجلسة…» للأبد. */
-  var AUTH_TIMEOUT_MS = 10000;
+  var AUTH_TIMEOUT_MS = 8000;   /* v202: مهلة فحص الجلسة 8 ثواني — ممنوع تعليق */
   /* v199: قفل العرض. أي حاجة فيها أرقام الشركة أو أسماء عملاء ممنوعة تتبني في الصفحة
      قبل ما الجلسة تتأكد — حتى لو البيانات محفوظة على الجهاز. البوابة بتغطي الشاشة،
      لكن الأرقام كانت بتترسم تحتها، فبقى القفل بيمسحها ويمنع رسمها. */
@@ -2156,16 +2156,31 @@
   var HSXA = { ready: false, busy: false, user: null, me: null, err: '', fb: null, test: '', signingUp: false, checking: false, loadingMe: false, t0: 0, timer: null, slow: false };
 
   function hsxAuthClockStop() { if (HSXA.timer) { try { clearTimeout(HSXA.timer); } catch (e) {} HSXA.timer = null; } }
+  /* v202: حرس مستقل عن أي مسار — بعد 8 ثواني مفيش «بنتحقق من الجلسة» على الشاشة.
+     بيشتغل من لحظة تحميل الملف، مش معتمد على hsxAuthInit ولا على Firebase. */
+  (function hsxAuthWatchdog() {
+    var fire = function (tag) {
+      try {
+        if (HSXA.ready) return;
+        if (HSXA.user) return;
+        HSXA.checking = false; HSXA.loadingMe = false; HSXA.busy = false; HSXA.slow = true;
+        if (!HSXA.err) HSXA.err = 'مش قادر أوصل للسيرفر — جرّب تاني';
+        try { console.warn('[HSX-AUTH] watchdog(' + tag + '): فتحنا شاشة الدخول'); } catch (e) {}
+        renderAuthGate();
+      } catch (e) {}
+    };
+    [8000, 10000, 14000].forEach(function (ms) { try { setTimeout(function () { fire(ms); }, ms); } catch (e) {} });
+  })();
   function hsxAuthClockStart() {
     hsxAuthClockStop();
     if (!HSXA.t0) HSXA.t0 = Date.now();
     HSXA.timer = setTimeout(function () {
       HSXA.timer = null;
       if (HSXA.ready) return;
-      if (!(HSXA.checking || HSXA.loadingMe || !HSXA.fb)) return;   /* الحالة اتحددت خلاص (داخل/بره) */
+      /* v202: المهلة مابتخرجش من غير نتيجة — لو الجلسة ما اتحددتش، بنفتح شاشة الدخول. */
       var ms = Date.now() - HSXA.t0;
       HSXA.checking = false; HSXA.loadingMe = false; HSXA.busy = false; HSXA.slow = true;
-      HSXA.err = 'مش قادر أوصل للسيرفر — اتأكد من النت';
+      if (!HSXA.err) HSXA.err = 'مش قادر أوصل للسيرفر — جرّب تاني';
       try { console.warn('[HSX-AUTH] مهلة التحقق خلصت بعد ' + ms + 'ms (الحد ' + AUTH_TIMEOUT_MS + 'ms) — الشاشة اتعرضت برسالة خطأ'); } catch (e) {}
       renderAuthGate();
     }, AUTH_TIMEOUT_MS);
@@ -2396,27 +2411,30 @@
     /* v182: لو فيه جلسة محفوظة (نفس أصل الموقع + نفس apiKey) Firebase بيرجّعها فورًا،
        فبنعرض «بنتحقق من الجلسة…» بدل شاشة الدخول — المندوب بيدخل على طول. */
     /* v185: أي شاشة «بنتحقق» لازم يكون معاها مهلة شغالة — ممنوع تعلّق بلا نهاية */
-    if (HSXA.checking && !HSXA.user) {
+    if (HSXA.checking && !HSXA.user && !HSXA.slow) {
       if (!HSXA.timer) { if (!HSXA.t0) HSXA.t0 = Date.now(); hsxAuthClockStart(); }
-      authGateShell('<div style="text-align:center"><div style="width:46px;height:46px;line-height:46px;margin:0 auto 8px;border-radius:14px;background:#10b981;color:#04140d;font-weight:900;font-size:17px">ح س</div>' +
+      authGateShell('<style>@keyframes hsxspin{to{transform:rotate(360deg)}}</style>' +
+        '<div style="text-align:center"><div style="width:46px;height:46px;line-height:46px;margin:0 auto 8px;border-radius:14px;background:#10b981;color:#04140d;font-weight:900;font-size:17px">ح س</div>' +
         '<h2 style="margin:8px 0 4px;font-size:17px">بنتحقق من الجلسة…</h2>' +
-        '<p style="color:#94a3b8;font-size:13px">لو انت داخل قبل كده على المنصة، هتدخل على طول.</p></div>');
+        '<div style="width:26px;height:26px;margin:12px auto;border:3px solid #1e293b;border-top-color:#10b981;border-radius:50%;animation:hsxspin .8s linear infinite"></div>' +
+        '<p style="color:#94a3b8;font-size:13px;margin:0 0 6px">لو انت داخل قبل كده على المنصة، هتدخل على طول.</p>' +
+        '<p id="hsxTick" style="color:#64748b;font-size:12px;margin:0 0 12px">0 ثانية</p>' +
+        '<button type="button" id="hsxRetryBtn2" style="width:100%;padding:12px;border-radius:10px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;font-weight:800;font-size:14px">جرّب تاني</button></div>');
+      var __rb2 = $('hsxRetryBtn2');
+      if (__rb2) __rb2.onclick = function () { __rb2.disabled = true; __rb2.textContent = 'بيحاول…'; hsxRetry(); };
+      try {
+        if (root.__hsxTickT) clearInterval(root.__hsxTickT);
+        var __t0 = HSXA.t0 || Date.now();
+        root.__hsxTickT = setInterval(function () {
+          var el = $('hsxTick');
+          if (!el) { try { clearInterval(root.__hsxTickT); } catch (e) {} root.__hsxTickT = null; return; }
+          el.textContent = Math.round((Date.now() - __t0) / 1000) + ' ثانية';
+        }, 500);
+      } catch (eT) {}
       return;
     }
-    /* v185: مهلة خلصت أو السيرفر رفض/فشل — رسالة واضحة وزرار «حاول تاني»، مش شاشة فاضية */
-    if (HSXA.slow && HSXA.err) {
-      authGateShell(
-        '<div style="text-align:center"><div style="width:46px;height:46px;line-height:46px;margin:0 auto 6px;border-radius:14px;background:#7f1d1d;color:#fecaca;font-weight:900;font-size:20px">!</div>' +
-        '<h2 style="margin:8px 0 4px;font-size:18px">مش قادر أوصل للسيرفر</h2>' +
-        '<p style="color:#94a3b8;font-size:13px;line-height:1.7;margin:0 0 14px">اتأكد من النت وجرّب تاني.' + (HSXA.err && HSXA.err.indexOf('مش قادر أوصل للسيرفر') !== 0 ? '<br>' + esc(HSXA.err) : '') + '</p>' +
-        '<button type="button" id="hsxRetryBtn" style="width:100%;padding:13px;border-radius:10px;border:0;background:#10b981;color:#04140d;font-weight:800;font-size:15px">حاول تاني</button>' +
-        '<button type="button" id="hsxRetryOut" class="chip" style="margin-top:10px">خروج</button></div>');
-      var rb = $('hsxRetryBtn');
-      if (rb) rb.onclick = function () { rb.disabled = true; rb.textContent = 'بيحاول…'; hsxRetry(); };
-      var ro = $('hsxRetryOut');
-      if (ro) ro.onclick = hsxSignOut;
-      return;
-    }
+    /* v202: المهلة خلصت أو السيرفر فشل — بنعرض شاشة الدخول نفسها مع تنبيه وزرار «جرّب تاني»،
+       عشان المستخدم يقدر يدخل بدل ما يتقفل على شاشة خطأ. */
     var u = HSXA.user;
     if (u && HSXA.me === null) {
       /* داخل بجوجل/إيميل بس مفيش مستند — ممنوع نعمل مستند من غير تسجيل صريح */
@@ -2445,6 +2463,7 @@
       '<div style="color:#94a3b8;font-size:12.5px">ادخل بحسابك في المنصة</div></div>' +
       err +
       '<div id="hsxAuthMsg" class="note" style="display:none;margin:0 0 10px;white-space:normal"></div>' +
+      (HSXA.slow ? '<button type="button" id="hsxRetryBtn" class="chip" style="width:100%;margin:0 0 10px">جرّب تاني</button>' : '') +
       '<label style="display:block;font-size:12px;color:#94a3b8;margin-bottom:4px">البريد الإلكتروني</label>' +
       '<input id="hsxAuthEmail" type="email" inputmode="email" autocomplete="username" style="width:100%;padding:12px;border-radius:10px;border:1px solid #2b3b55;background:#0b1220;color:#e2e8f0;margin-bottom:10px;font-size:15px">' +
       '<label style="display:block;font-size:12px;color:#94a3b8;margin-bottom:4px">كلمة السر</label>' +
@@ -2461,6 +2480,7 @@
   }
   function wireGateButtons() {
     var out = $('hsxGateOut'); if (out) out.onclick = hsxSignOut;
+    var rtry = $('hsxRetryBtn'); if (rtry) rtry.onclick = function () { rtry.disabled = true; rtry.textContent = 'بيحاول…'; hsxRetry(); };
     var swap = $('hsxAuthSwap');
     var go = $('hsxAuthGo');
     var nameWrap = $('hsxAuthNameWrap');
@@ -2486,7 +2506,7 @@
       if (!email || email.indexOf('@') < 1) { say('اكتب بريد إلكتروني صح', 'warn'); return; }
       if (pw.length < 6) { say('كلمة السر 6 حروف على الأقل', 'warn'); return; }
       if (!AUTH_LIVE) { say('الاتصال بحسابات المنصة متوقف لحد ما المالك يوافق على الربط — الشاشة جاهزة ومستنية التفعيل.', 'warn'); return; }
-      if (!HSXA.fb) { say('خدمة الدخول لسه بتحمّل — استنى ثانية وجرّب', 'warn'); return; }
+      if (!HSXA.fb) { say('خدمة الدخول لسه بتحمّل — بنحاول تاني دلوقتي، استنى لحظة وجرّب', 'warn'); try { hsxRetry(); } catch (eR) {} return; }
       var A = HSXA.fb.A, F = HSXA.fb.F;
       go.disabled = true;
       if (mode === 'in') {
