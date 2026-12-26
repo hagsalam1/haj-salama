@@ -64,13 +64,13 @@ test('بصمة الشكل بتتغيّر لما جدول جديد يظهر', () 
   assert.deepStrictEqual(Object.keys(tablesFound(BASE)).sort(), Object.keys(tablesFound(BASE)).sort());
 });
 
-test('fast-check: بايتات عشوائية على مفكّك السطر مابتكسرش القراءة', () => {
-  const decode = sb.HSBI_DECODE_LINE;
-  assert.strictEqual(typeof decode, 'function');
+test('fast-check: بايتات عشوائية على فتح الباك مابتكسرش', () => {
+  /* كان بيفحص HSBI_DECODE_LINE — دالة مش موجودة في الكود. اتكتب على الواجهة الحقيقية:
+     HSBI_MDF_EXT.extractFromUint8 هي المدخل اللي بيقرا ملف باك من بايتات. */
+  const open = sb.HSBI_MDF_EXT && sb.HSBI_MDF_EXT.extractFromUint8;
+  assert.strictEqual(typeof open, 'function');
   fc.assert(fc.property(fc.uint8Array({ minLength: 0, maxLength: 600 }), (arr) => {
-    let r;
-    assert.doesNotThrow(() => { r = decode(arr, 0, arr.length); });
-    assert.ok(r === null || typeof r === 'object');
+    try { open(arr); } catch (e) { assert.ok(e && (e.message || e.arabic), 'الخطأ لازم يكون مفهوم'); }
   }), { numRuns: 200 });
 });
 
