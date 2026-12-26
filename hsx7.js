@@ -2314,7 +2314,7 @@
     try { root.addEventListener('hsbi-refresh', function () { try { if (root.__HSX_LOCKED) hsxLockDom(); } catch (e) {} }); } catch (e3) {}
     try { root.addEventListener('hsbi-local-data', function () { try { if (root.__HSX_LOCKED) hsxLockDom(); } catch (e) {} }); } catch (e4) {}
   })();
-  var HSXA = { ready: false, busy: false, user: null, me: null, err: '', fb: null, test: '', signingUp: false, checking: false, loadingMe: false, t0: 0, timer: null, slow: false, seenOff: false, pendingDocErr: '' };
+  var HSXA = { ready: false, busy: false, user: null, me: null, err: '', fb: null, test: '', signingUp: false, checking: false, loadingMe: false, t0: 0, timer: null, slow: false, seenOff: false, pendingDocErr: '', guest: false };
 
   function hsxAuthClockStop() { if (HSXA.timer) { try { clearTimeout(HSXA.timer); } catch (e) {} HSXA.timer = null; } }
   /* v202: حرس مستقل عن أي مسار — بعد 8 ثواني مفيش «بنتحقق من الجلسة» على الشاشة.
@@ -2325,10 +2325,11 @@
     var c = String((e && (e.code || e.message)) || e || '');
     if (/resource-exhausted|quota/i.test(c)) return 'الحصة اليومية للمنصة خلصت — بترجع حوالي 10 الصبح بتوقيت القاهرة. البيانات المحفوظة على جهازك شغالة عادي.';
     if (/permission-denied/i.test(c)) return 'مفيش صلاحية لقراءة حسابك — القواعد الحالية هي الحكم، كلّم المالك.';
-    if (/unauthenticated|auth\/invalid|user-not-found|wrong-password|invalid-credential/i.test(c)) return 'بيانات الدخول مش صحيحة — راجع الإيميل وكلمة السر وجرّب تاني.';
+    if (/unauthenticated|auth\/invalid|user-not-found|wrong-password|invalid-credential|invalid_login_credentials|INVALID_LOGIN_CREDENTIALS|INVALID_PASSWORD|EMAIL_NOT_FOUND|INVALID_EMAIL/i.test(c)) return 'البريد أو كلمة السر مش صح';
     if (/unavailable|network|offline|Failed to fetch|ERR_INTERNET|net::/i.test(c)) return 'مفيش نت — اتأكد من اتصال الإنترنت وجرّب تاني.';
-    if (/timeout|deadline/i.test(c)) return 'السيرفر بطيء دلوقتي — جرّب تاني بعد شوية.';
-    if (!c) return 'السيرفر بطيء دلوقتي — جرّب تاني بعد شوية.';
+    if (/timeout|deadline/i.test(c)) return 'الاتصال بطيء دلوقتي — جرّب تاني بعد شوية.';
+    /* v253: خطأ فاضي مش معناه «السيرفر بطيء» — لو مفيش سبب معروف، مفيش رسالة. */
+    if (!c) return '';
     return 'مش قادر أفتح حسابك (' + c + ') — جرّب تاني.';
   }
   (function hsxAuthWatchdog() {
@@ -2336,8 +2337,11 @@
       try {
         if (HSXA.ready) return;
         if (HSXA.user) return;
-        HSXA.checking = false; HSXA.loadingMe = false; HSXA.busy = false; HSXA.slow = true;
-        if (!HSXA.err) HSXA.err = authErrText(HSXA.lastErr);
+        /* v253: Firebase رد «مفيش جلسة» = إجابة نهائية. شاشة دخول عادية، مش خطأ. */
+        if (HSXA.guest) { renderAuthGate(); return; }
+        HSXA.checking = false; HSXA.loadingMe = false; HSXA.busy = false;
+        /* v253: مفيش رسالة إلا لو فيه خطأ حقيقي اتسجل. */
+        if (!HSXA.err && HSXA.lastErr) { HSXA.err = authErrText(HSXA.lastErr); HSXA.slow = true; }
         try { console.warn('[HSX-AUTH] watchdog(' + tag + '): فتحنا شاشة الدخول'); } catch (e) {}
         renderAuthGate();
       } catch (e) {}
@@ -2352,8 +2356,8 @@
       if (HSXA.ready) return;
       /* v202: المهلة مابتخرجش من غير نتيجة — لو الجلسة ما اتحددتش، بنفتح شاشة الدخول. */
       var ms = Date.now() - HSXA.t0;
-      HSXA.checking = false; HSXA.loadingMe = false; HSXA.busy = false; HSXA.slow = true;
-      if (!HSXA.err) HSXA.err = authErrText(HSXA.lastErr);
+      HSXA.checking = false; HSXA.loadingMe = false; HSXA.busy = false;
+      if (!HSXA.guest && !HSXA.err && HSXA.lastErr) { HSXA.err = authErrText(HSXA.lastErr); HSXA.slow = true; }
       try { console.warn('[HSX-AUTH] مهلة التحقق خلصت بعد ' + ms + 'ms (الحد ' + AUTH_TIMEOUT_MS + 'ms) — الشاشة اتعرضت برسالة خطأ'); } catch (e) {}
       renderAuthGate();
     }, AUTH_TIMEOUT_MS);
@@ -2367,6 +2371,7 @@
   function hsxRetry() {
     hsxAuthClockStop();
     HSXA.err = ''; HSXA.lastErr = null; HSXA.slow = false; HSXA.busy = false; HSXA.loadingMe = false;
+    HSXA.guest = false;
     HSXA.t0 = 0;
     if (HSXA.fb && HSXA.fb.auth) {
       HSXA.checking = true;
@@ -2380,19 +2385,32 @@
     hsxAuthInit();
   }
 
-  function authMsg(c) {
-    return ({
-      'auth/invalid-credential': 'البريد أو كلمة السر غير صحيحة',
+  /* v253: Firebase بيرجّع أحيانًا code زي auth/invalid-credential، وأحيانًا الرسالة نفسها
+     فيها INVALID_LOGIN_CREDENTIALS (رد 400 من الـIdentity Toolkit). الدالة دي بتقبل
+     الاتنين وترجّع رسالة عربية واضحة بدل ما تسيب «تعذّر الدخول». */
+  function authMsg(err) {
+    var code = String((err && err.code) || '');
+    var raw = String((err && err.message) || '');
+    var all = (code + ' ' + raw + ' ' + String(typeof err === 'string' ? err : '')).trim();
+    var map = {
+      'auth/invalid-credential': 'البريد أو كلمة السر مش صح',
       'auth/invalid-email': 'البريد الإلكتروني غير صحيح',
-      'auth/user-disabled': 'الحساب ده متوقف',
-      'auth/user-not-found': 'مفيش حساب بالبريد ده',
-      'auth/wrong-password': 'كلمة السر غلط',
+      'auth/user-disabled': 'الحساب ده متوقف — كلّم المالك',
+      'auth/user-not-found': 'البريد أو كلمة السر مش صح',
+      'auth/wrong-password': 'البريد أو كلمة السر مش صح',
       'auth/email-already-in-use': 'البريد ده مسجل قبل كده — ادخل بيه',
       'auth/weak-password': 'كلمة السر لازم 6 حروف/أرقام على الأقل',
-      'auth/too-many-requests': 'محاولات كتير — استنى شوية وجرّب تاني',
-      'auth/network-request-failed': 'مفيش إنترنت أو الاتصال اتقطع',
+      'auth/too-many-requests': 'محاولات كتير، جرّب بعد شوية',
+      'auth/network-request-failed': 'مفيش نت — اتأكد من الاتصال وجرّب تاني',
       'auth/operation-not-allowed': 'الدخول بالبريد مش مفعّل في المشروع'
-    })[c] || ('تعذّر الدخول (' + String(c || 'خطأ') + ')');
+    };
+    if (code && map[code]) return map[code];
+    if (/INVALID_LOGIN_CREDENTIALS|INVALID_PASSWORD|EMAIL_NOT_FOUND|INVALID_CREDENTIAL|invalid-credential|wrong-password|user-not-found/i.test(all)) return 'البريد أو كلمة السر مش صح';
+    if (/TOO_MANY_ATTEMPTS|too-many-requests/i.test(all)) return 'محاولات كتير، جرّب بعد شوية';
+    if (/USER_DISABLED/i.test(all)) return 'الحساب ده متوقف — كلّم المالك';
+    if (/INVALID_EMAIL/i.test(all)) return 'البريد الإلكتروني غير صحيح';
+    if (/NETWORK|offline|Failed to fetch/i.test(all)) return 'مفيش نت — اتأكد من الاتصال وجرّب تاني';
+    return 'تعذّر الدخول — جرّب تاني' + (code ? ' (' + code + ')' : '');
   }
   function deviceOf(ua) {
     ua = String(ua || '');
@@ -2443,7 +2461,7 @@
   function authRole() {
     /* قبل التهيئة: مفيش حد مسجّل → سلوك النسخة القديمة (owner).
        لكن لو فيه مستخدم مسجّل ولسه مش معتمد → guest، عشان محدش ياخد صلاحية المالك بالغلط. */
-    if (!HSXA.ready) return HSXA.user ? 'guest' : 'owner';
+    if (!HSXA.ready) return (HSXA.user || HSXA.guest) ? 'guest' : 'owner';
     if (!HSXA.user) return 'guest';
     if (isOwnerUser(HSXA.user)) return 'owner';
     var me = HSXA.me || {};
@@ -2584,7 +2602,7 @@
       HSXA.busy = false;
       mods[1].onAuthStateChanged(auth, function (u) {
         HSXA.fromCache = false;
-        if (!u) { authLastClear(); HSXA.ready = false; HSXA.user = null; HSXA.me = null; gateLockDom(); renderAuthGate(); return; }
+        if (!u) { authLastClear(); HSXA.ready = false; HSXA.guest = true; HSXA.err = ''; HSXA.lastErr = null; HSXA.slow = false; HSXA.user = null; HSXA.me = null; gateLockDom(); renderAuthGate(); return; }
         hsxAuthUser(u);
       });
       /* مهلة: لو الخلفية ما ردتش في 8 ثواني، بنسيب المنصة شغالة بالمحلي (مفيش تعطيل). */
@@ -2596,7 +2614,13 @@
     HSXA.user = u || null;
     HSXA.me = null;
     HSXA.loadingMe = false;
-    if (!u) { HSXA.ready = false; hsxAuthClockDone(true); renderAuthGate(); return; }
+    if (!u) {
+      /* v253: «مفيش مستخدم» إجابة نهائية — شاشة الدخول من غير أي رسالة خطأ. */
+      HSXA.ready = false; HSXA.guest = true; HSXA.err = ''; HSXA.lastErr = null; HSXA.slow = false;
+      hsxAuthClockDone(true); renderAuthGate(); return;
+    }
+    /* v253: وصل رد حقيقي من Firebase → أي رسالة من المؤقّت تتشال. */
+    HSXA.guest = false; HSXA.err = ''; HSXA.lastErr = null; HSXA.slow = false;
     var F = HSXA.fb.F;
     HSXA.loadingMe = true;
     if (!HSXA.timer) hsxAuthClockStart();   /* v185: قراءة بيانات الحساب كمان ليها مهلة */
@@ -2674,7 +2698,7 @@
     try {
       if (HSXA.test) { HSXA.ready = false; HSXA.user = null; HSXA.me = null; HSXA.test = ''; renderAuthGate(); return; }
       if (!HSXA.fb) return;
-      HSXA.fb.A.signOut(HSXA.fb.auth).then(function () { HSXA.ready = false; HSXA.user = null; HSXA.me = null; renderAuthGate(); });
+      HSXA.fb.A.signOut(HSXA.fb.auth).then(function () { HSXA.ready = false; HSXA.guest = true; HSXA.err = ''; HSXA.user = null; HSXA.me = null; renderAuthGate(); });
     } catch (e) { hsxLogErr('hsxSignOut', e); }
   }
   /* v207: قبل الموافقة مفيش أي بيانات شركة في الشاشة ولا في الـDOM —
@@ -2828,10 +2852,13 @@
       if (!AUTH_LIVE) { say('الاتصال بحسابات المنصة متوقف لحد ما المالك يوافق على الربط — الشاشة جاهزة ومستنية التفعيل.', 'warn'); return; }
       if (!HSXA.fb) { say('خدمة الدخول لسه بتحمّل — بنحاول تاني دلوقتي، استنى لحظة وجرّب', 'warn'); try { hsxRetry(); } catch (eR) {} return; }
       var A = HSXA.fb.A, F = HSXA.fb.F;
+      /* v253: محاولة دخول جديدة = أي رسالة قديمة من المؤقّت تتشال من الشاشة */
+      HSXA.err = ''; HSXA.lastErr = null; HSXA.slow = false;
+      try { var __oldWarn = document.querySelector('#hsxAuthGate .note-warn'); if (__oldWarn && __oldWarn.parentNode) __oldWarn.parentNode.removeChild(__oldWarn); } catch (eW) {}
       go.disabled = true;
       if (mode === 'in') {
         A.signInWithEmailAndPassword(HSXA.fb.auth, email, pw).catch(function (e) {
-          go.disabled = false; say(authMsg(e && e.code), 'warn');
+          go.disabled = false; say(authMsg(e), 'warn');
         });
         return;
       }
@@ -2852,7 +2879,7 @@
         renderAuthGate();
       }).catch(function (e) {
         HSXA.signingUp = false; go.disabled = false;
-        say(authMsg(e && e.code), 'warn');
+        say(authMsg(e), 'warn');
       });
     };
   }
