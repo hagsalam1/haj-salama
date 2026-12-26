@@ -2697,8 +2697,7 @@
     try { __need = !hasDataInMemory() && !!snapFb(); } catch (eN) { __need = false; }
     /* الهجرة بتشتغل بعد التحميل من المحلي (شوف maybeMigrateLocal). */
     if (__need) {
-      try { snapProblem('بينزّل بيانات المنصة من السحابة…', false); } catch (eP) { }
-      snapDownload().then(function (m) {
+      snapDownload({ quiet: true }).then(function (m) {
         try { snapClearProblem(); } catch (eC) { }
         __boot();
         try { if (typeof rerenderCurrent === 'function') setTimeout(function () { try { rerenderCurrent(); } catch (e) { } }, 80); } catch (e) { }
@@ -9010,7 +9009,20 @@
     if (!fb) return Promise.resolve(null);
     return fb.F.getDoc(snapMetaDoc()).then(function (snap) { __snapErr = null; return snap.exists() ? snap.data() : null; }).catch(function (e) { __snapErr = e || new Error('snapMeta'); return null; });
   }
-  function snapDownload() {
+  var __snapApplied = null;   /* آخر حزمة اتطبقت فعليًا: {at, chunks, bytes} */
+  /* v210: بوابة زمنية — أول 60 ثانية من الفتح ممنوع أي توست «اتحدّثت».
+     (على localhost بس فيه ?hsxnotify=ثواني لتقصير البوابة في الاختبار.) */
+  var __notifyAllowed = false;
+  var __notifyAfterMs = 60000;
+  try {
+    if (/^(localhost|127\.0\.0\.1)$/.test(String(location.hostname || ''))) {
+      var __nm = String(location.search || '').match(/[?&]hsxnotify=(\d+)/);
+      if (__nm && __nm[1]) __notifyAfterMs = Math.max(1, Number(__nm[1])) * 1000;
+    }
+  } catch (eN) { }
+  setTimeout(function () { __notifyAllowed = true; }, __notifyAfterMs);
+  function snapSignature(m) { return m ? [Number(m.at) || 0, Number(m.chunks) || 0, Number(m.bytes) || 0].join('|') : ''; }
+  function snapDownload(opts) {
     var fb = snapFb();
     if (!fb) return Promise.reject(new Error('محتاج تسجيل دخول حقيقي'));
     var F = fb.F;
@@ -9027,6 +9039,7 @@
         });
       }
       return next().then(function () {
+        __snapApplied = { at: Number(m.at) || 0, chunks: Number(m.chunks) || 0, bytes: Number(m.bytes) || 0, sig: snapSignature(m) };
         var size = parts.reduce(function (a, p) { return a + p.length; }, 0);
         var all = new Uint8Array(size), off = 0;
         parts.forEach(function (p) { all.set(p, off); off += p.length; });
@@ -9099,7 +9112,7 @@
         snapUpload(function () {}).then(function (m) {
           __lastPush = { at: Date.now(), ok: true, err: '', chunks: (m && m.chunks) || 0, bytes: (m && m.bytes) || 0, day: (m && m.day) || '', reason: reason || '' };
           if (m) __snapMeta = m;
-          try { renderSnapBar(); } catch (e1) {}
+          try { renderSnapBarQuiet(); } catch (e1) {}
           try { if (typeof renderUpload === 'function') renderUpload(); } catch (e2) {}
           try { toast('اترفعت بيانات المنصة للسحابة — الحسابات التانية هتشوفها'); } catch (e3) {}
         }).catch(function (e) {
@@ -9211,7 +9224,7 @@
       var say = function (t) { if (msg) msg.textContent = t; };
       snapUpload(say).then(function (m) {
         say('✅ اترفعت: ' + (m.invoices || 0) + ' فاتورة · ' + (m.chunks || 0) + ' جزء · ' + ((m.bytes || 0) / 1048576).toFixed(1) + ' ميجا');
-        renderSnapBar();
+        renderSnapBarQuiet();
         b.disabled = false;
       }).catch(function (e) {
         var code = String(e && (e.code || ''));
@@ -9222,6 +9235,8 @@
       });
     };
   }
+  /* v209: مفيش شريط «تحديث البيانات» ثابت على الشاشة — الحالة بتظهر في شاشة الرفع بس. */
+  function renderSnapBarQuiet() { return; }
   function renderSnapBar() {
     var m = __snapMeta;
     var old = $('hsxSnapBar');
@@ -9293,6 +9308,25 @@
       }
       return r;
     }).catch(function (e) { __migBusy = false; return { action: 'error', cleared: false, err: String(e && e.message || e) }; });
+  }
+  /* v211: تحديث صامت. بنقرا بصمة الحزمة في الخلفية؛ لو مختلفة بننزّل ونستبدل
+     المحلي — من غير أي توست ولا شريط. لو مفيش نت، بنكمل بالمحفوظ. */
+  var __syncBusy = false;
+  function snapSilentSync() {
+    if (__syncBusy) return Promise.resolve(null);
+    if (!snapFb() || !HSXA.ready) return Promise.resolve(null);
+    __syncBusy = true;
+    return snapMeta().then(function (m) {
+      if (!m || !m.chunks) { __syncBusy = false; return null; }
+      var sig = snapSignature(m);
+      if (__snapApplied && __snapApplied.sig === sig) { __syncBusy = false; return 'same'; }
+      return snapDownload({ quiet: true }).then(function () {
+        __syncBusy = false;
+        try { root.dispatchEvent(new Event('hsbi-refresh')); } catch (e) { }
+        try { if (typeof rerenderCurrent === 'function') rerenderCurrent(); } catch (e) { }
+        return 'updated';
+      }).catch(function () { __syncBusy = false; return 'failed'; });
+    }).catch(function () { __syncBusy = false; return null; });
   }
   function snapMigrate() {
     return snapMeta().then(function (cloud) {
@@ -9372,8 +9406,10 @@
       try { console.info('[HSX-SNAP] بيانات الحزمة وصلت في ' + (Date.now() - t0) + 'ms'); } catch (e) {}
       if (!hasLocal || !hasBak) {
         /* حساب تاني مالوش بيانات محلية: بينزّل حزمة المالك تلقائيًا (قراءة فقط). */
-        snapDownload().then(function () {
-          renderSnapBar();
+        var __beforeSig = __snapApplied ? __snapApplied.sig : '';
+        snapDownload({ quiet: true }).then(function () {
+          renderSnapBarQuiet();
+          /* v211: صفر رسائل — المنصة بتحدّث نفسها في الخلفية من غير ما تقول. */
           try { if (typeof rerenderCurrent === 'function') rerenderCurrent(); } catch (e) {}
           try { root.dispatchEvent(new Event('hsbi-refresh')); } catch (e) {}
           try { console.info('[HSX-SNAP] نزلت بيانات المنصة في ' + (Date.now() - t0) + 'ms'); } catch (e) {}
@@ -9387,7 +9423,7 @@
           try { console.info('[HSX-SNAP] التنزيل فشل بعد ' + (Date.now() - t0) + 'ms — ' + c); } catch (e2) {}
         });
       } else {
-        renderSnapBar();
+        renderSnapBarQuiet();
       }
     });
   }
@@ -12415,5 +12451,5 @@
     var seen = {}, divUniq = [];
     divided.forEach(function (d) { if (!seen[d.code]) { seen[d.code] = 1; divUniq.push(d); } });
     return { dividedCodes: divUniq.length, dividedSample: divUniq.slice(0, 6), multiUnitCodes: multi.length, multiUnitSample: multi.slice(0, 6).map(function (c) { return { code: c, units: Object.keys(unitsByCode[c]), name: raw[c] ? raw[c].name : '' }; }) };
-  }, _ledger: renderLedger, _best: renderBest, _salePrices: function () { return salePrices(); }, _saleRawMax: function () { var m = {}; invoices().forEach(function (v) { if (!v || (v.kind && v.kind !== 'sale')) return; (v.lines || []).forEach(function (l) { var c = normCode(l.item_code), p = num(l.price); if (!c || p == null || p <= 0) return; if (!m[c] || p > m[c].p) m[c] = { p: p, unit: String(l.unit || ''), no: String(v.number || '') }; }); }); return m; }, _srcNorm: srcNormalize, _missing: srcMissingCols, _stockNormalize: stockNormalize, _stockRows: stockRowsAll, _salesItemLines: salesItemLines, _repFileAgg: repFileAgg, _plSrcInfo: function () { return __plSrc; }, _srcSet: function (id, rows, lines) { if (rows) __srcRows[id] = rows; if (lines) __srcLines[id] = lines; }, _srcGet: function () { return { rows: __srcRows, lines: __srcLines }; }, _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _purchSplit: purchLineSplit, _bakIngest: bakIngestAndApply, _autoPush: snapAutoPush, _pushState: snapPushState, _snapUp: snapUpload, _snapDown: snapDownload, _snapAudit: snapPathAudit, _snapDropRaw: snapDropRaw, _snapMigrate: snapMigrate, _maybeMigrate: maybeMigrateLocal, _migResult: function () { return __migResult; }, _localStamp: localStamp, _localClear: localStoresClear, _archInfo: function () { return archGet().then(function (r) { return r ? { name: r.name, size: r.size, hasBlob: !!r.blob, blobSize: r.blob ? r.blob.size : 0, at: r.at, rawDroppedAt: r.rawDroppedAt || 0 } : null; }); }, _store: function () { return (root.navigator && root.navigator.storage && root.navigator.storage.estimate) ? root.navigator.storage.estimate() : Promise.resolve(null); }, _snapMetaRef: function () { try { var r = snapMetaDoc(); return { path: r.path, segs: String(r.path || '').split('/').filter(Boolean).length }; } catch (e) { return { err: String(e && e.message || e) }; } }, _snapChunkRef: function (n) { try { var r = snapDocRef(n); return { path: r.path, segs: String(r.path || '').split('/').filter(Boolean).length }; } catch (e) { return { err: String(e && e.message || e) }; } }, _fileKind: fileKind, _stmtAsk: askStatement, _pack: packSources, _unpack: unpackSources, _compare: askCompare, _alerts: askAlerts, _ask: askData, _askPeriod: askPeriod, _findEntity: findEntity, _invMath: invMath, _stmtMath: stmtMath, _stockMath: stockMath, _sql: sqlQuery, _sqlInit: sqlInit, _pdf: pdfFromNode, _fuse: fuseSuggest, _readXlsx: readXlsxFast, match: renderMatch, _reconcile: reconcileNow, _srcIngest: srcIngest, _matchKey: matchKey, _srcState: srcState, _stRows: stRows, _stDoc: stDoc, _bigCss: function(){return BIGDOC_CSS;}, _stResolve: stResolve, _invoiceDocBig: invoiceDocBig, _openInvoiceBig: openInvoiceBig, _statement: renderStatement, _stOpenFor: stOpenFor, _stShare: shareStatement, _pdfPages: pdfPagesFromNode, _stPeriod: function () { return stPeriodAll(); }, _icons: { paint: paintIcons, ensure: ensureLucide }, _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { repId = id; renderReports(); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: renderReps, late: renderLate, debts: renderDebts, aging: showAging, customers: showCustomers, _focus: function () { applyFocus(); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice, check: showCheck, _checkCounts: checkCounts, _realInvoices: realInvoiceStats, _profit: profitNumbers, _paySplit: paySplit, anomaly: showAnomaly, _anomalyScan: anomalyScan, _vdiff: vdiffCompare, selfcheck: runSelfCheck };
+  }, _ledger: renderLedger, _best: renderBest, _salePrices: function () { return salePrices(); }, _saleRawMax: function () { var m = {}; invoices().forEach(function (v) { if (!v || (v.kind && v.kind !== 'sale')) return; (v.lines || []).forEach(function (l) { var c = normCode(l.item_code), p = num(l.price); if (!c || p == null || p <= 0) return; if (!m[c] || p > m[c].p) m[c] = { p: p, unit: String(l.unit || ''), no: String(v.number || '') }; }); }); return m; }, _srcNorm: srcNormalize, _missing: srcMissingCols, _stockNormalize: stockNormalize, _stockRows: stockRowsAll, _salesItemLines: salesItemLines, _repFileAgg: repFileAgg, _plSrcInfo: function () { return __plSrc; }, _srcSet: function (id, rows, lines) { if (rows) __srcRows[id] = rows; if (lines) __srcLines[id] = lines; }, _srcGet: function () { return { rows: __srcRows, lines: __srcLines }; }, _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _purchSplit: purchLineSplit, _bakIngest: bakIngestAndApply, _autoPush: snapAutoPush, _pushState: snapPushState, _snapUp: snapUpload, _snapDown: snapDownload, _snapAudit: snapPathAudit, _snapDropRaw: snapDropRaw, _snapSilentSync: snapSilentSync, _snapNotifyState: function () { return { allowed: __notifyAllowed, afterMs: __notifyAfterMs, applied: __snapApplied && __snapApplied.sig || '' }; }, _snapMigrate: snapMigrate, _maybeMigrate: maybeMigrateLocal, _migResult: function () { return __migResult; }, _localStamp: localStamp, _localClear: localStoresClear, _archInfo: function () { return archGet().then(function (r) { return r ? { name: r.name, size: r.size, hasBlob: !!r.blob, blobSize: r.blob ? r.blob.size : 0, at: r.at, rawDroppedAt: r.rawDroppedAt || 0 } : null; }); }, _store: function () { return (root.navigator && root.navigator.storage && root.navigator.storage.estimate) ? root.navigator.storage.estimate() : Promise.resolve(null); }, _snapMetaRef: function () { try { var r = snapMetaDoc(); return { path: r.path, segs: String(r.path || '').split('/').filter(Boolean).length }; } catch (e) { return { err: String(e && e.message || e) }; } }, _snapChunkRef: function (n) { try { var r = snapDocRef(n); return { path: r.path, segs: String(r.path || '').split('/').filter(Boolean).length }; } catch (e) { return { err: String(e && e.message || e) }; } }, _fileKind: fileKind, _stmtAsk: askStatement, _pack: packSources, _unpack: unpackSources, _compare: askCompare, _alerts: askAlerts, _ask: askData, _askPeriod: askPeriod, _findEntity: findEntity, _invMath: invMath, _stmtMath: stmtMath, _stockMath: stockMath, _sql: sqlQuery, _sqlInit: sqlInit, _pdf: pdfFromNode, _fuse: fuseSuggest, _readXlsx: readXlsxFast, match: renderMatch, _reconcile: reconcileNow, _srcIngest: srcIngest, _matchKey: matchKey, _srcState: srcState, _stRows: stRows, _stDoc: stDoc, _bigCss: function(){return BIGDOC_CSS;}, _stResolve: stResolve, _invoiceDocBig: invoiceDocBig, _openInvoiceBig: openInvoiceBig, _statement: renderStatement, _stOpenFor: stOpenFor, _stShare: shareStatement, _pdfPages: pdfPagesFromNode, _stPeriod: function () { return stPeriodAll(); }, _icons: { paint: paintIcons, ensure: ensureLucide }, _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { repId = id; renderReports(); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: renderReps, late: renderLate, debts: renderDebts, aging: showAging, customers: showCustomers, _focus: function () { applyFocus(); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice, check: showCheck, _checkCounts: checkCounts, _realInvoices: realInvoiceStats, _profit: profitNumbers, _paySplit: paySplit, anomaly: showAnomaly, _anomalyScan: anomalyScan, _vdiff: vdiffCompare, selfcheck: runSelfCheck };
 })(window);
