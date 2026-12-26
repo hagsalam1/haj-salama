@@ -2,7 +2,7 @@
    Uses safe update lifecycle (SKIP_WAITING message) so old and new assets are never mixed. */
 const BASE = new URL(self.registration.scope);
 const PREFIX = 'hsbi-shell:' + BASE.pathname + ':';
-const CACHE = PREFIX + 'haj-salama-his-p2-v251-candidate';
+const CACHE = PREFIX + 'haj-salama-his-p2-v252-candidate';
 const INDEX = new URL('index.html', BASE).href;
 const SHELL_FILES = [
   'index.html', 'styles.css', 'hsx.min.css', 'app.min.js', 'core.min.js', 'hsx7.min.js', 'hsx-icons.js', 'hsx-followup.css', 'hsx-followup.js', 'vendor/tafqeet.min.js',
