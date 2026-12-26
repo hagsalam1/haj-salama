@@ -8559,18 +8559,127 @@
       ' · ' + (m.customers || 0) + ' عميل · ' + (m.invoices || 0) + ' فاتورة</div>';
   }
 
+  /* ================= v205: مزامنة تلقائية + حالة واضحة =================
+     المشكلة اللي اتلقت: الحزمة ماكانتش بتترفع للسحابة غير لما المالك يدوس زرار
+     «ارفع البيانات للسحابة» بنفسه — ومسار النشر القديم (publishNow) مقفول
+     (SNAPSHOT_UPLOAD_DISABLED = true). فلو المالك رفع ملفاته وما داسش الزرار،
+     الحساب التاني بيفتح على مفيش. دلوقتي: أي رفع ملفات من المالك بيطلق رفع
+     تلقائي للسحابة بعد 3 ثواني، وفشله بيظهر في شريط أحمر + في شاشة الرفع. */
+  var __autoPushT = null, __autoPushBusy = false, __autoPushQueued = false;
+  var __lastPush = { at: 0, ok: null, err: '', chunks: 0, bytes: 0, day: '', reason: '' };
+  function snapPushState() { return __lastPush; }
+  function snapAutoPush(reason) {
+    try {
+      if (!HSXA.ready || !snapFb()) return;
+      if (!hsxIsOwner()) return;
+      if (__autoPushT) { try { clearTimeout(__autoPushT); } catch (e) {} }
+      __autoPushT = setTimeout(function () {
+        __autoPushT = null;
+        if (__autoPushBusy) { __autoPushQueued = true; return; }
+        __autoPushBusy = true; __autoPushQueued = false;
+        __lastPush = { at: Date.now(), ok: null, err: '', chunks: 0, bytes: 0, day: '', reason: reason || '' };
+        try { if (typeof renderUpload === 'function') renderUpload(); } catch (e0) {}
+        snapUpload(function () {}).then(function (m) {
+          __lastPush = { at: Date.now(), ok: true, err: '', chunks: (m && m.chunks) || 0, bytes: (m && m.bytes) || 0, day: (m && m.day) || '', reason: reason || '' };
+          if (m) __snapMeta = m;
+          try { renderSnapBar(); } catch (e1) {}
+          try { if (typeof renderUpload === 'function') renderUpload(); } catch (e2) {}
+          try { toast('اترفعت بيانات المنصة للسحابة — الحسابات التانية هتشوفها'); } catch (e3) {}
+        }).catch(function (e) {
+          var code = String(e && (e.code || ''));
+          var msg = (code === 'permission-denied')
+            ? 'قواعد Firestore رافضة الكتابة على company/snapshot — الحسابات التانية مش هتشوف البيانات'
+            : ('رفع البيانات للسحابة فشل: ' + String((e && (e.message || e.code)) || e));
+          __lastPush = { at: Date.now(), ok: false, err: msg, chunks: 0, bytes: 0, day: '', reason: reason || '' };
+          try { snapPushFailBar(msg); } catch (e4) {}
+          try { if (typeof renderUpload === 'function') renderUpload(); } catch (e5) {}
+        }).then(function () {
+          __autoPushBusy = false;
+          if (__autoPushQueued) { __autoPushQueued = false; snapAutoPush(reason); }
+        });
+      }, 3000);
+    } catch (e) {}
+  }
+  function snapPushFailBar(msg) {
+    var old = $('hsxPushBar');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var d = document.createElement('div');
+    d.id = 'hsxPushBar';
+    d.dir = 'rtl';
+    d.style.cssText = 'position:fixed;inset-inline:12px;bottom:10px;z-index:9001;background:#3b1414;border:1px solid #7f1d1d;border-radius:12px;padding:10px 12px;display:flex;gap:10px;align-items:center;justify-content:space-between;font-size:12.5px;color:#fecaca';
+    d.innerHTML = '<span style="white-space:normal">⚠ ' + esc(msg) + '</span>' +
+      '<button type="button" id="hsxPushRetry" style="padding:8px 14px;border-radius:9px;border:0;background:#10b981;color:#04140d;font-weight:800;white-space:nowrap">جرّب الرفع تاني</button>';
+    document.body.appendChild(d);
+    var b = $('hsxPushRetry');
+    if (b) b.onclick = function () { b.disabled = true; b.textContent = 'بيرفع…'; try { if (d.parentNode) d.parentNode.removeChild(d); } catch (e) {} snapAutoPush('retry'); };
+  }
+  /* v205: حساب تاني من غير بيانات — بانر واضح فوق الشاشة بالسبب وزرار تنزيل. */
+  function snapEmptyBanner(msg) {
+    var old = $('hsxSnapEmpty');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var d = document.createElement('div');
+    d.id = 'hsxSnapEmpty';
+    d.dir = 'rtl';
+    d.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9996;background:#7c2d12;color:#fff;padding:10px 12px;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;font-size:13px';
+    d.innerHTML = '<span id="hsxSnapEmptyMsg" style="white-space:normal">' + esc(msg) + '</span>' +
+      '<button type="button" id="hsxSnapEmptyDown" style="padding:8px 14px;border-radius:9px;border:0;background:#10b981;color:#04140d;font-weight:800">نزّل بيانات المنصة</button>';
+    document.body.appendChild(d);
+    var b = $('hsxSnapEmptyDown');
+    if (b) b.onclick = function () {
+      b.disabled = true; b.textContent = 'بينزّل…';
+      snapDownload().then(function (m) {
+        try { if (d.parentNode) d.parentNode.removeChild(d); } catch (e) {}
+        try { toast('نزلت بيانات المنصة — ' + ((m && m.invoices) || 0) + ' فاتورة'); } catch (e2) {}
+        try { root.dispatchEvent(new Event('hsbi-refresh')); } catch (e3) {}
+        try { if (typeof rerenderCurrent === 'function') rerenderCurrent(); } catch (e4) {}
+      }).catch(function (e) {
+        var code = String(e && (e.code || ''));
+        b.disabled = false; b.textContent = 'نزّل بيانات المنصة';
+        var sp = $('hsxSnapEmptyMsg');
+        if (sp) sp.textContent = code === 'permission-denied' ? 'القراءة محجوبة — كلّم المالك يسمح بالقراءة' : ('فشل: ' + String(e && (e.message || e.code) || e));
+      });
+    };
+  }
   function snapUploadCard() {
     var m = __snapMeta;
     var line = m
       ? ('آخر حزمة على السحابة: نسخة ' + esc(m.day || '—') + ' · ' + esc(new Date(Number(m.at) || 0).toISOString().slice(0, 16).replace('T', ' ')) + ' · ' + (m.invoices || 0) + ' فاتورة · ' + ((m.bytes || 0) / 1048576).toFixed(1) + ' ميجا في ' + (m.chunks || 0) + ' جزء')
       : 'لسه مفيش حزمة مرفوعة على السحابة.';
+    /* v205: حالة آخر محاولة رفع — عشان المالك يعرف إن الرفع نجح أو فشل. */
+    var pushLine = '';
+    if (__lastPush.at) {
+      var when = new Date(__lastPush.at).toISOString().slice(0, 16).replace('T', ' ');
+      pushLine = __lastPush.ok === true
+        ? ('<div class="note" style="margin-top:6px;white-space:normal">✅ آخر رفع للسحابة نجح · ' + when + ' · ' + __lastPush.chunks + ' جزء · ' + (__lastPush.bytes / 1048576).toFixed(1) + ' ميجا</div>')
+        : (__lastPush.ok === false
+          ? ('<div class="note note-warn" style="margin-top:6px;white-space:normal">❌ آخر رفع فشل · ' + when + ' — ' + esc(__lastPush.err) + '</div>')
+          : ('<div class="note" style="margin-top:6px;white-space:normal">⏳ بيرفع للسحابة دلوقتي…</div>'));
+    }
     return '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>مشاركة البيانات مع باقي الحسابات</h2></div>' +
       '<div class="hint" style="white-space:normal;margin-bottom:8px">المالك يرفع الملفات مرة واحدة → بتتجهّز حزمة مضغوطة وتترفع على Firestore، وكل حساب معتمد بيشوف نفس الأرقام من غير ما يرفع حاجة. القواعد ما بتتغيّرش.</div>' +
-      '<div class="item-sub" id="hsxSnapLine" style="white-space:normal">' + line + '</div>' +
+      '<div class="item-sub" id="hsxSnapLine" style="white-space:normal">' + line + '</div>' + pushLine +
       '<button type="button" class="chip" id="hsxSnapUp" style="margin-top:8px;font-weight:800">ارفع البيانات للسحابة</button>' +
+      '<button type="button" class="chip" id="hsxSnapDown" style="margin-top:8px">نزّل بيانات المنصة</button>' +
       '<div class="hint" id="hsxSnapMsg" style="margin-top:6px"></div></div>';
   }
   function wireSnapCard(v) {
+    var dn = v.querySelector('#hsxSnapDown');
+    if (dn) dn.onclick = function () {
+      var msg2 = v.querySelector('#hsxSnapMsg');
+      dn.disabled = true; var lbl = dn.textContent; dn.textContent = 'بينزّل…';
+      snapDownload().then(function (m) {
+        if (msg2) msg2.textContent = '✅ نزلت بيانات المنصة (' + ((m && m.invoices) || 0) + ' فاتورة · نسخة ' + ((m && m.day) || '—') + ')';
+        dn.disabled = false; dn.textContent = lbl;
+        try { root.dispatchEvent(new Event('hsbi-refresh')); } catch (e) {}
+        try { if (typeof rerenderCurrent === 'function') rerenderCurrent(); } catch (e) {}
+      }).catch(function (e) {
+        var code = String(e && (e.code || ''));
+        if (msg2) msg2.textContent = code === 'permission-denied'
+          ? '❌ مش قادر أنزّل بيانات المنصة — القواعد رافضة القراءة من company/snapshot'
+          : ('❌ ' + String(e && (e.message || e.code) || e));
+        dn.disabled = false; dn.textContent = lbl;
+      });
+    };
     var b = v.querySelector('#hsxSnapUp');
     if (!b) return;
     b.onclick = function () {
@@ -8647,8 +8756,10 @@
       try { owner = hsxIsOwner(); } catch (e) {}
       var st = srcState();
       var hasLocal = Object.keys(st).some(function (k) { return st[k] && st[k].at; });
+      var hasBak = false;
+      try { var __d = D(); hasBak = !!(__d && __d.meta && __d.meta.ok === true && (((__d.invoices || []).length) || (((__d.ext || {}).sale_invoices || []).length))); } catch (eHB) {}
       if (!m) {
-        if (!hasLocal && !owner) {
+        if (!owner && (!hasLocal || !hasBak)) {
           var c = String((__snapErr && __snapErr.code) || '');
           if (__snapErr) {
             snapProblem(c === 'permission-denied'
@@ -8656,6 +8767,7 @@
               : 'مش قادر أجيب بيانات المنصة — اتأكد من النت', true);
           } else {
             snapProblem('لسه مفيش بيانات مرفوعة على السحابة — كلّم المالك يرفعها من حسابه', false);
+            try { snapEmptyBanner('مفيش بيانات على جهازك، ولسه مفيش حزمة مرفوعة على السحابة — المالك لازم يرفعها (شاشة الرفع ← «ارفع البيانات للسحابة»).'); } catch (eB2) {}
           }
         }
         try { console.info('[HSX-SNAP] مفيش حزمة (' + (__snapErr ? 'خطأ: ' + String(__snapErr.code || __snapErr.message || '') : 'فاضية') + ') — ' + (Date.now() - t0) + 'ms'); } catch (e) {}
@@ -8672,9 +8784,11 @@
           try { console.info('[HSX-SNAP] نزلت بيانات المنصة في ' + (Date.now() - t0) + 'ms'); } catch (e) {}
         }).catch(function (e) {
           var c = String((e && e.code) || '');
-          snapProblem(c === 'permission-denied'
+          var why = (c === 'permission-denied')
             ? 'مفيش صلاحية لقراءة بيانات المنصة — كلّم المالك'
-            : 'مش قادر أجيب بيانات المنصة — اتأكد من النت', true);
+            : ('مش قادر أجيب بيانات المنصة — اتأكد من النت (' + String((e && (e.message || e.code)) || e) + ')');
+          snapProblem(why, true);
+          try { snapEmptyBanner('مفيش بيانات على جهازك — ' + why); } catch (eB) {}
           try { console.info('[HSX-SNAP] التنزيل فشل بعد ' + (Date.now() - t0) + 'ms — ' + c); } catch (e2) {}
         });
       } else {
@@ -8939,6 +9053,8 @@
       try { root.dispatchEvent(new Event('hsbi-local-data')); root.dispatchEvent(new Event('hsbi-refresh')); } catch (e9) {}
       try { if (typeof rerenderCurrent === 'function') setTimeout(function () { try { rerenderCurrent(); } catch (e10) {} }, 80); } catch (e11) {}
       prog(1, 'خلص');
+      /* v205: المالك بيرفع نسخة → رفع تلقائي للسحابة عشان الحسابات التانية تشوفها. */
+      try { snapAutoPush('bak'); } catch (ePush) {}
       return { rows: ((nd.invoices || []).length), report: rep };
     }).catch(function (e) {
       var msg = arabicFileError(e);
@@ -9060,6 +9176,8 @@
       try { root.dispatchEvent(new Event('hsbi-local-data')); } catch (e) { }
       try { root.dispatchEvent(new Event('hsbi-refresh')); } catch (e) { }
       try { if (typeof rerenderCurrent === 'function') setTimeout(function () { try { rerenderCurrent(); } catch (e) { } }, 60); } catch (e) { }
+      /* v205: أي ملف بيرفعه المالك بيطلق رفع تلقائي للحزمة للسحابة. */
+      try { snapAutoPush('src:' + id); } catch (ePush2) {}
       return { rows: norm.length, lines: lines.length, warn: warn };
     });
   }
@@ -11702,5 +11820,5 @@
     var seen = {}, divUniq = [];
     divided.forEach(function (d) { if (!seen[d.code]) { seen[d.code] = 1; divUniq.push(d); } });
     return { dividedCodes: divUniq.length, dividedSample: divUniq.slice(0, 6), multiUnitCodes: multi.length, multiUnitSample: multi.slice(0, 6).map(function (c) { return { code: c, units: Object.keys(unitsByCode[c]), name: raw[c] ? raw[c].name : '' }; }) };
-  }, _ledger: renderLedger, _best: renderBest, _salePrices: function () { return salePrices(); }, _saleRawMax: function () { var m = {}; invoices().forEach(function (v) { if (!v || (v.kind && v.kind !== 'sale')) return; (v.lines || []).forEach(function (l) { var c = normCode(l.item_code), p = num(l.price); if (!c || p == null || p <= 0) return; if (!m[c] || p > m[c].p) m[c] = { p: p, unit: String(l.unit || ''), no: String(v.number || '') }; }); }); return m; }, _srcNorm: srcNormalize, _missing: srcMissingCols, _stockNormalize: stockNormalize, _stockRows: stockRowsAll, _salesItemLines: salesItemLines, _repFileAgg: repFileAgg, _plSrcInfo: function () { return __plSrc; }, _srcSet: function (id, rows, lines) { if (rows) __srcRows[id] = rows; if (lines) __srcLines[id] = lines; }, _srcGet: function () { return { rows: __srcRows, lines: __srcLines }; }, _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _purchSplit: purchLineSplit, _bakIngest: bakIngestAndApply, _fileKind: fileKind, _stmtAsk: askStatement, _pack: packSources, _unpack: unpackSources, _compare: askCompare, _alerts: askAlerts, _ask: askData, _askPeriod: askPeriod, _findEntity: findEntity, _invMath: invMath, _stmtMath: stmtMath, _stockMath: stockMath, _sql: sqlQuery, _sqlInit: sqlInit, _pdf: pdfFromNode, _fuse: fuseSuggest, _readXlsx: readXlsxFast, match: renderMatch, _reconcile: reconcileNow, _srcIngest: srcIngest, _matchKey: matchKey, _srcState: srcState, _stRows: stRows, _stDoc: stDoc, _bigCss: function(){return BIGDOC_CSS;}, _stResolve: stResolve, _invoiceDocBig: invoiceDocBig, _openInvoiceBig: openInvoiceBig, _statement: renderStatement, _icons: { paint: paintIcons, ensure: ensureLucide }, _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { repId = id; renderReports(); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: renderReps, late: renderLate, debts: renderDebts, aging: showAging, customers: showCustomers, _focus: function () { applyFocus(); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice, check: showCheck, _checkCounts: checkCounts, _realInvoices: realInvoiceStats, _profit: profitNumbers, _paySplit: paySplit, anomaly: showAnomaly, _anomalyScan: anomalyScan, _vdiff: vdiffCompare, selfcheck: runSelfCheck };
+  }, _ledger: renderLedger, _best: renderBest, _salePrices: function () { return salePrices(); }, _saleRawMax: function () { var m = {}; invoices().forEach(function (v) { if (!v || (v.kind && v.kind !== 'sale')) return; (v.lines || []).forEach(function (l) { var c = normCode(l.item_code), p = num(l.price); if (!c || p == null || p <= 0) return; if (!m[c] || p > m[c].p) m[c] = { p: p, unit: String(l.unit || ''), no: String(v.number || '') }; }); }); return m; }, _srcNorm: srcNormalize, _missing: srcMissingCols, _stockNormalize: stockNormalize, _stockRows: stockRowsAll, _salesItemLines: salesItemLines, _repFileAgg: repFileAgg, _plSrcInfo: function () { return __plSrc; }, _srcSet: function (id, rows, lines) { if (rows) __srcRows[id] = rows; if (lines) __srcLines[id] = lines; }, _srcGet: function () { return { rows: __srcRows, lines: __srcLines }; }, _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _purchSplit: purchLineSplit, _bakIngest: bakIngestAndApply, _autoPush: snapAutoPush, _pushState: snapPushState, _snapUp: snapUpload, _snapDown: snapDownload, _fileKind: fileKind, _stmtAsk: askStatement, _pack: packSources, _unpack: unpackSources, _compare: askCompare, _alerts: askAlerts, _ask: askData, _askPeriod: askPeriod, _findEntity: findEntity, _invMath: invMath, _stmtMath: stmtMath, _stockMath: stockMath, _sql: sqlQuery, _sqlInit: sqlInit, _pdf: pdfFromNode, _fuse: fuseSuggest, _readXlsx: readXlsxFast, match: renderMatch, _reconcile: reconcileNow, _srcIngest: srcIngest, _matchKey: matchKey, _srcState: srcState, _stRows: stRows, _stDoc: stDoc, _bigCss: function(){return BIGDOC_CSS;}, _stResolve: stResolve, _invoiceDocBig: invoiceDocBig, _openInvoiceBig: openInvoiceBig, _statement: renderStatement, _icons: { paint: paintIcons, ensure: ensureLucide }, _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { repId = id; renderReports(); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: renderReps, late: renderLate, debts: renderDebts, aging: showAging, customers: showCustomers, _focus: function () { applyFocus(); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice, check: showCheck, _checkCounts: checkCounts, _realInvoices: realInvoiceStats, _profit: profitNumbers, _paySplit: paySplit, anomaly: showAnomaly, _anomalyScan: anomalyScan, _vdiff: vdiffCompare, selfcheck: runSelfCheck };
 })(window);
