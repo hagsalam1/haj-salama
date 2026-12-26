@@ -61,7 +61,26 @@
     }
   }
 
+  /* v204: الرئيسية مش بتتحسب تاني عند كل تنقل — بنخزن آخر HTML مع بصمة البيانات،
+     ولو البيانات ما اتغيرتش بنعرضه زي ما هو (التنقل يبقى فوري). */
+  var __dashKey = '', __dashHtmlKey = '';
+  function dashFingerprint() {
+    try {
+      var d = (root.HSBI_GET_DATA && root.HSBI_GET_DATA()) || {};
+      var ch = (root.HSAI_CHAT && root.HSAI_CHAT.history) ? (root.HSAI_CHAT.history() || []).length : 0;
+      var role = '';
+      try { role = (root.HSAI_PERMISSIONS && root.HSAI_PERMISSIONS.current) ? root.HSAI_PERMISSIONS.current() : ''; } catch (e) {}
+      return [(d.invoices || []).length, (d.customers || []).length, (d.items || []).length, (d.meta && d.meta.day) || '', ch, role || ''].join('/');
+    } catch (e) { return 'x'; }
+  }
   function render(targetEl) {
+    if (!targetEl || !root.HSAI_ENGINE) return;
+    var __k = dashFingerprint();
+    if (__dashHtmlKey === __k && targetEl.getAttribute('data-hsx-dash') === __k && targetEl.innerHTML.length > 500) return;
+    renderRaw(targetEl);
+    try { __dashHtmlKey = __k; targetEl.setAttribute('data-hsx-dash', __k); } catch (e2) {}
+  }
+  function renderRaw(targetEl) {
     if (!targetEl || !root.HSAI_ENGINE) return;
     var st = root.HSAI_ENGINE.run(false);
     var P = root.HSAI_PERMISSIONS;

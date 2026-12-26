@@ -373,7 +373,8 @@
       '<div class="search"><input type="search" id="hsxSupQ" value="' + esc(supQ) + '" placeholder="ابحث باسم المورد أو الكود..." autocomplete="off"><\/div>' +
       (shown.length ? '<div class="list">' + shown.map(function (s) {
         var b = supBal(s);
-        var tag = s.noOpening ? '<span class="tag tag-warn">بدون أول المدة</span>' : (b > 0 ? '<span class="tag tag-bad">عليه</span>' : (b < 0 ? '<span class="tag tag-ok">ليه</span>' : '<span class="tag tag-mute">مسدد</span>'));
+        /* v204: المورد الموجب = إحنا مدينين له → «علينا له»، مش «عليه». */
+        var tag = s.noOpening ? '<span class="tag tag-warn">بدون أول المدة</span>' : (b > 0 ? '<span class="tag tag-bad">علينا له</span>' : (b < 0 ? '<span class="tag tag-ok">لينا عنده</span>' : '<span class="tag tag-mute">مسدد</span>'));
         return '<button type="button" class="item-row" data-hsx-sup="' + esc(s.code) + '">' +
           '<div class="item-main"><div class="item-title">' + esc(s.name) + ' ' + tag + '</div>' +
           '<div class="item-sub">كود ' + esc(s.code) + ' · مشتريات ' + money(s.purchases) + ' · مدفوع ' + money(s.paid) + '</div></div>' +
@@ -2411,7 +2412,7 @@
     /* v182: لو فيه جلسة محفوظة (نفس أصل الموقع + نفس apiKey) Firebase بيرجّعها فورًا،
        فبنعرض «بنتحقق من الجلسة…» بدل شاشة الدخول — المندوب بيدخل على طول. */
     /* v185: أي شاشة «بنتحقق» لازم يكون معاها مهلة شغالة — ممنوع تعلّق بلا نهاية */
-    if (HSXA.checking && !HSXA.user && !HSXA.slow) {
+    if (false) {
       if (!HSXA.timer) { if (!HSXA.t0) HSXA.t0 = Date.now(); hsxAuthClockStart(); }
       authGateShell('<style>@keyframes hsxspin{to{transform:rotate(360deg)}}</style>' +
         '<div style="text-align:center"><div style="width:46px;height:46px;line-height:46px;margin:0 auto 8px;border-radius:14px;background:#10b981;color:#04140d;font-weight:900;font-size:17px">ح س</div>' +
@@ -2436,7 +2437,7 @@
     /* v202: المهلة خلصت أو السيرفر فشل — بنعرض شاشة الدخول نفسها مع تنبيه وزرار «جرّب تاني»،
        عشان المستخدم يقدر يدخل بدل ما يتقفل على شاشة خطأ. */
     var u = HSXA.user;
-    if (u && HSXA.me === null) {
+    if (u && HSXA.me === null && !HSXA.loadingMe) {
       /* داخل بجوجل/إيميل بس مفيش مستند — ممنوع نعمل مستند من غير تسجيل صريح */
       authGateShell(
         '<div style="text-align:center"><div style="width:46px;height:46px;line-height:46px;margin:0 auto 6px;border-radius:14px;background:#1e293b;color:#93c5fd;font-weight:900;font-size:20px">…</div>' +
@@ -2457,6 +2458,8 @@
       return;
     }
     var err = HSXA.err ? ('<div class="note note-warn" style="margin:0 0 10px;white-space:normal">' + esc(HSXA.err) + '</div>') : '';
+    /* v204: مستخدم مسجّل وبنقرا مستنده — سطر صغير جوه شاشة الدخول، مفيش شاشة انتظار. */
+    if (u && HSXA.loadingMe) err = '<div class="note" style="margin:0 0 10px;white-space:normal">بندخل بحسابك… (' + esc(u.email || '') + ')</div>' + err;
     authGateShell(
       '<div style="text-align:center;margin-bottom:14px"><div style="width:46px;height:46px;line-height:46px;margin:0 auto 6px;border-radius:14px;background:#10b981;color:#04140d;font-weight:900;font-size:17px">ح س</div>' +
       '<h1 style="margin:6px 0 2px;font-size:19px">الحاج سلامة للمجمدات</h1>' +
@@ -5274,7 +5277,7 @@
     } catch (e) { }
     return map;
   }
-  function stockRowsAll() {
+  function stockRowsAllRaw() {
     /* المخزون من ملف المخزون اللي بيرفعه المستخدم (هو اللي في السيستم) —
        ولو الملف مش مرفوع نرجع لبطاقات الأصناف في الباك. */
     var rows = [];
@@ -7702,10 +7705,18 @@
       '</div>' +
       '<div class="hsx-repfilter" style="display:flex;flex-wrap:wrap;gap:8px;align-items:end">' +
         '<label style="flex:1 1 220px">' + (isSup ? 'المورد' : 'العميل') + ' <input type="search" id="stPick" list="stList" value="' + esc(stPick) + '" placeholder="اكتب الاسم أو الكود"></label>' +
-        '<label>من <input type="text" inputmode="numeric" dir="ltr" id="stFrom" value="' + esc(isoToDmy(stFrom)) + '" placeholder="يوم/شهر/سنة"></label>' +
-        '<label>إلى <input type="text" inputmode="numeric" dir="ltr" id="stTo" value="' + esc(isoToDmy(stTo)) + '" placeholder="يوم/شهر/سنة"></label>' +
+        '<div style="display:flex;gap:8px;flex:1 1 100%;min-width:0">' +
+          '<label style="flex:1 1 0;min-width:0">من <input type="date" id="stFrom" dir="ltr" value="' + esc(stFrom) + '" style="width:100%"></label>' +
+          '<label style="flex:1 1 0;min-width:0">إلى <input type="date" id="stTo" dir="ltr" value="' + esc(stTo) + '" style="width:100%"></label>' +
+        '</div>' +
         '<button type="button" class="chip" id="stGo">اعرض</button>' +
         '<button type="button" class="chip chip-quiet" id="stClear">كل الفترة</button>' +
+      '</div>' +
+      '<div class="chips" style="margin:8px 0">' +
+        '<button type="button" class="chip" data-st-q="today">النهاردة</button>' +
+        '<button type="button" class="chip" data-st-q="month">الشهر ده</button>' +
+        '<button type="button" class="chip" data-st-q="year">من أول السنة</button>' +
+        '<button type="button" class="chip chip-quiet" data-st-q="all">كل الفترة</button>' +
       '</div>' +
       '<datalist id="stList">' + opts + '</datalist>' +
       '<div class="chips" style="margin:10px 0">' +
@@ -7721,9 +7732,25 @@
     var go = function () {
       var p = v.querySelector('#stPick'); stPick = p ? p.value : '';
       var f = v.querySelector('#stFrom'), t = v.querySelector('#stTo');
-      stFrom = f ? (dmyToIso(f.value) || '') : ''; stTo = t ? (dmyToIso(t.value) || '') : '';
+      /* v204: الحقول بقت date — القيمة ISO جاهزة. لو المتصفح رجّع نص، بنحوّله. */
+      var fv = f ? String(f.value || '') : '', tv = t ? String(t.value || '') : '';
+      stFrom = /^\d{4}-\d{2}-\d{2}$/.test(fv) ? fv : (dmyToIso(fv) || '');
+      stTo = /^\d{4}-\d{2}-\d{2}$/.test(tv) ? tv : (dmyToIso(tv) || '');
+      if (stFrom && stTo && stFrom > stTo) { var tmp = stFrom; stFrom = stTo; stTo = tmp; }
       renderStatement(stKind);
     };
+    /* v204: اختصارات سريعة للفترة — التاريخين ظاهرين على طول. */
+    Array.prototype.forEach.call(v.querySelectorAll('[data-st-q]'), function (b) {
+      b.onclick = function () {
+        var q = b.dataset.stQ, d0 = new Date(), pad = function (x) { return ('0' + x).slice(-2); };
+        var iso = function (dt) { return dt.getFullYear() + '-' + pad(dt.getMonth() + 1) + '-' + pad(dt.getDate()); };
+        if (q === 'today') { stFrom = iso(d0); stTo = iso(d0); }
+        else if (q === 'month') { stFrom = iso(new Date(d0.getFullYear(), d0.getMonth(), 1)); stTo = iso(new Date(d0.getFullYear(), d0.getMonth() + 1, 0)); }
+        else if (q === 'year') { stFrom = iso(new Date(d0.getFullYear(), 0, 1)); stTo = iso(new Date(d0.getFullYear(), 11, 31)); }
+        else { stFrom = ''; stTo = ''; }
+        renderStatement(stKind);
+      };
+    });
     var gb = v.querySelector('#stGo'); if (gb) gb.onclick = go;
     var pb = v.querySelector('#stPick'); if (pb) { pb.onchange = go; pb.onkeydown = function (e) { if (e.key === 'Enter') go(); }; }
     var cl = v.querySelector('#stClear'); if (cl) cl.onclick = function () { stFrom = ''; stTo = ''; renderStatement(stKind); };
@@ -7736,7 +7763,7 @@
     var pr = v.querySelector('#stPrint');
     if (pr && data) pr.onclick = function () { printVia('<style>' + BIGDOC_CSS + '</style>' + stDoc(stKind, String(party.name || ''), String(party.code == null ? '' : party.code), data, stFrom, stTo)); };
     current = 'reports';
-    activate('view-reports-x', isSup ? 'كشف حساب مورد' : 'كشف حساب عميل', 'عليه · دفع · المتبقي — بالعربي وبالحروف');
+    activate('view-reports-x', isSup ? 'كشف حساب مورد' : 'كشف حساب عميل', (isSup ? 'علينا · دفع · المتبقي' : 'عليه · دفع · المتبقي') + ' — بالعربي وبالحروف');
     reapply();
   }
 
@@ -9776,7 +9803,7 @@
     var prev = stRows(supMode ? 'sup' : 'cust', party.code, prevM.from, prevM.to);
     var wantCmp = /قارن|مقارن|الفرق/.test(t);
     var lines = [];
-    lines.push('كشف «' + party.name + '»: عليه **' + money(all.debit) + '** · دفع **' + money(all.credit) + '** · الباقي **' + money(all.rest) + '** (' + all.rows.length + ' حركة)');
+    lines.push('كشف «' + party.name + '»: ' + (supMode ? 'علينا' : 'عليه') + ' **' + money(all.debit) + '** · دفع **' + money(all.credit) + '** · الباقي **' + money(all.rest) + '** (' + all.rows.length + ' حركة)');
     if (wantCmp) {
       var d = r2(cur.rest - prev.rest);
       lines.push('مقارنة: ' + lastM.label + ' حركة ' + cur.rows.length + ' (عليه ' + money(cur.debit) + ' · دفع ' + money(cur.credit) + ' · الرصيد ' + money(cur.rest) + ') مقابل ' + prevM.label + ' حركة ' + prev.rows.length + ' (الرصيد ' + money(prev.rest) + ') · فرق الرصيد **' + money(d) + '**');
@@ -10609,6 +10636,26 @@
 
   /* ===================== شاشات: المبيعات · المشتريات · الدفعات · الأكثر مبيعًا ===================== */
   var LED_Q = { sales: '', purch: '', pay: '' }, LED_SORT = 'qty';
+  function stockRowsAll() { return memoGet('stock', function () { return stockRowsAllRaw(); }); }
+  /* v204: ذاكرة للأرقام والصفوف — التنقل بين الشاشات مايعيدش الحساب.
+     المفتاح = بصمة البيانات (عدد الفواتير/العملاء/الأصناف/صفوف الملفات)،
+     فلما ترفع ملف أو تحمّل نسخة جديدة البصمة بتتغير والذاكرة بتتصفّر لوحدها. */
+  var __memo = { ver: '', store: {} };
+  function dataVersion() {
+    try {
+      var d = D() || {};
+      var s = '';
+      try { var r = __srcRows || {}; s = Object.keys(r).map(function (k) { return k + (r[k] || []).length; }).join(','); } catch (e0) {}
+      return (d.invoices || []).length + '/' + (d.customers || []).length + '/' + (d.items || []).length + '/' + ((d.meta && d.meta.day) || '') + '/' + s;
+    } catch (e) { return 'x'; }
+  }
+  function memoGet(key, fn) {
+    var ver = dataVersion();
+    if (__memo.ver !== ver) { __memo.ver = ver; __memo.store = {}; }
+    if (!(key in __memo.store)) { try { __memo.store[key] = fn(); } catch (e) { return fn(); } }
+    var v = __memo.store[key];
+    return Array.isArray(v) ? v.slice() : v;
+  }
   function ledRows(kind) {
     var src = __srcRows || {}, out = [];
     var txt = function (v) { var t = String(v == null ? '' : v).trim(); return /^(nan|undefined|null|NaN)$/i.test(t) ? '' : t; };
@@ -10828,7 +10875,7 @@
     var sub = kind === 'sales' ? ((__srcRows.sales || []).length ? 'فواتير البيع من ملف المبيعات · دوس على الفاتورة تفتحها' : 'فواتير البيع من النسخة · دوس على الفاتورة تفتحها')
       : (kind === 'purch' ? 'فواتير الشراء من النسخة · دوس على المستند تفتحه'
         : 'دفعات العملاء من النسخة');
-    var rows = ledRows(kind);
+    var rows = memoGet('led:' + kind, function () { return ledRows(kind); });
     if (kind !== 'purch') {
       var pf0 = PERIOD && PERIOD.from ? String(PERIOD.from) : '';
       var pt0 = PERIOD && PERIOD.to ? String(PERIOD.to) : '';
