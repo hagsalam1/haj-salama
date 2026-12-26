@@ -5021,6 +5021,17 @@
       ? ('الأرصدة «رصيد حتى ' + esc(PERIOD.to) + '» محسوبة من الحركة: رصيد أول المدة + كل حركة قبله.')
       : ('الأرصدة الحالية حتى آخر يوم في النسخة (' + esc(refDay()) + ').')) +
       '<div class="hint" style="margin-top:4px;font-size:11.5px;opacity:.8">الفلتر بيأثر على الحركات والفواتير — الرصيد محسوب حتى آخر يوم في النسخة (' + esc(refDay()) + ').</div>' +
+      /* v222: ملف مديونات من غير باك = عدد عملاء بدون أرصدة. سطر يقول السبب
+         بدل ما (420 عميل) و(0 جنيه) يظهروا جنب بعض. */
+      (function () {
+        try {
+          var __d = D();
+          var __hasBak = !!(__d && __d.meta && __d.meta.ok === true && (((__d.invoices || []).length) || (((__d.ext || {}).sale_invoices || []).length)));
+          var __debtsN = (srcFileRows('debts') || []).length;
+          if (!__hasBak && __debtsN) return '<div class="note note-warn" style="margin:6px 0;white-space:normal">ملف المديونات مرفوع (' + __debtsN + ' عميل) — الأرصدة بتظهر بعد رفع الباك، لأن الرصيد بيتطبق على حركة كل عميل.</div>';
+        } catch (eHB) { }
+        return '';
+      })() +
       kpiRow([
         { label: 'إجمالي المديونية (المدين فقط)', value: money(sumPos) + (unknown ? ' · جزئي' : ''), cls: 'kpi-v-big', sub: 'مجموع الأرصدة الموجبة بس' },
         { label: 'أرصدة دائنة', value: money(sumNeg), cls: 'c-ok', sub: negCount + ' عميل رصيده سالب' },
