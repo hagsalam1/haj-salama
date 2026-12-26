@@ -1540,7 +1540,7 @@
         var reps = plRepList();
         if (!reps.length) return '';
         return '<div class="chips" style="margin-bottom:8px;align-items:center">' +
-          '<select id="plRep" class="chip" style="max-width:190px">' +
+          '<select id="plRep" aria-label="فلتر المندوب" class="chip" style="max-width:190px">' +
           '<option value="">كل المناديب</option>' +
           reps.map(function (n) { return '<option value="' + esc(n) + '"' + (n === plRep ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') +
           '</select>' +
@@ -2602,9 +2602,9 @@
       '<div id="hsxAuthMsg" class="note" style="display:none;margin:0 0 10px;white-space:normal"></div>' +
       (HSXA.slow ? '<button type="button" id="hsxRetryBtn" class="chip" style="width:100%;margin:0 0 10px">جرّب تاني</button>' : '') +
       '<label style="display:block;font-size:12px;color:#94a3b8;margin-bottom:4px">البريد الإلكتروني</label>' +
-      '<input id="hsxAuthEmail" type="email" inputmode="email" autocomplete="username" style="width:100%;padding:12px;border-radius:10px;border:1px solid #2b3b55;background:#0b1220;color:#e2e8f0;margin-bottom:10px;font-size:15px">' +
+      '<input id="hsxAuthEmail" aria-label="البريد الإلكتروني" type="email" inputmode="email" autocomplete="username" style="width:100%;padding:12px;border-radius:10px;border:1px solid #2b3b55;background:#0b1220;color:#e2e8f0;margin-bottom:10px;font-size:15px">' +
       '<label style="display:block;font-size:12px;color:#94a3b8;margin-bottom:4px">كلمة السر</label>' +
-      '<input id="hsxAuthPw" type="password" autocomplete="current-password" style="width:100%;padding:12px;border-radius:10px;border:1px solid #2b3b55;background:#0b1220;color:#e2e8f0;margin-bottom:10px;font-size:15px">' +
+      '<input id="hsxAuthPw" aria-label="كلمة السر" type="password" autocomplete="current-password" style="width:100%;padding:12px;border-radius:10px;border:1px solid #2b3b55;background:#0b1220;color:#e2e8f0;margin-bottom:10px;font-size:15px">' +
       '<div id="hsxAuthNameWrap" style="display:none">' +
       '<label style="display:block;font-size:12px;color:#94a3b8;margin-bottom:4px">الاسم</label>' +
       '<input id="hsxAuthName" type="text" style="width:100%;padding:12px;border-radius:10px;border:1px solid #2b3b55;background:#0b1220;color:#e2e8f0;margin-bottom:10px;font-size:15px">' +
@@ -2697,7 +2697,8 @@
     try { __need = !hasDataInMemory() && !!snapFb(); } catch (eN) { __need = false; }
     /* الهجرة بتشتغل بعد التحميل من المحلي (شوف maybeMigrateLocal). */
     if (__need) {
-      snapDownload({ quiet: true }).then(function (m) {
+      /* v214: أول فتح من غير بيانات محلية → قراءة بصمة حديثة إجبارية (1 قراءة) بعدها تنزيل. */
+      snapDownload({ quiet: true, force: true }).then(function (m) {
         try { snapClearProblem(); } catch (eC) { }
         __boot();
         try { if (typeof rerenderCurrent === 'function') setTimeout(function () { try { rerenderCurrent(); } catch (e) { } }, 80); } catch (e) { }
@@ -3466,6 +3467,102 @@
   /* ===== v173: شاشة المستخدمين (موافقة/رفض/إيقاف/مسح) — زي المنصة القديمة ===== */
   function usersFbReady() { return !!(HSXA.fb && HSXA.fb.F && HSXA.fb.db); }
   var __usersCache = {}, __visitsLast = {};
+
+  /* ===== v214: الحصة اليومية لفايربيز =====
+     شاشة المستخدمين كانت بتقرا 1000 مستند زيارات، وبعد ما تخلص بتنادي showUsers()
+     تاني → قراءة 1000 تانية… لوب لانهائي بيحرق الـ50,000 قراءة. دلوقتي:
+     - 100 مستند بالكتير لأي قايمة.
+     - كاش 10 دقايق للحسابات و30 دقيقة للزيارات، وإعادة الرسم من الذاكرة.
+     - مفيش أي نداء بيعيد نفسه. */
+  var __usersRows = [], __usersBusy = false;
+  var USERS_TTL = 10 * 60 * 1000, VISITS_TTL = 30 * 60 * 1000;
+  function usersCacheGet(anyAge) {
+    try {
+      var c = JSON.parse(root.localStorage.getItem('hsx.users.v1') || 'null');
+      if (c && Array.isArray(c.rows) && c.rows.length) {
+        if (anyAge || (Date.now() - (Number(c.at) || 0)) < USERS_TTL) return c.rows;
+      }
+    } catch (e) { }
+    return null;
+  }
+  function usersCacheSave(rows) { try { root.localStorage.setItem('hsx.users.v1', JSON.stringify({ at: Date.now(), rows: rows })); } catch (e) { } }
+  function usersCacheClear() { try { root.localStorage.removeItem('hsx.users.v1'); } catch (e) { } }
+  function visitsLastMap(force) {
+    if (!force) {
+      try {
+        var c = JSON.parse(root.localStorage.getItem('hsx.visits.v1') || 'null');
+        if (c && c.map && (Date.now() - (Number(c.at) || 0)) < VISITS_TTL) { __visitsLast = c.map; return Promise.resolve(c.map); }
+      } catch (e) { }
+    }
+    var F = HSXA.fb.F;
+    return F.getDocs(F.query(F.collection(HSXA.fb.db, 'company', 'data', 'visits'), F.orderBy('at', 'desc'), F.limit(100)))
+      .then(function (vs) {
+        var map = {};
+        vs.forEach(function (d) { var x = d.data() || {}; var uid = String(x.uid || ''); var at = Number(x.at) || 0; if (uid && at > (map[uid] || 0)) map[uid] = at; });
+        __visitsLast = map;
+        try { root.localStorage.setItem('hsx.visits.v1', JSON.stringify({ at: Date.now(), map: map })); } catch (e) { }
+        return map;
+      });
+  }
+  function seenText(u) {
+    var vN = Number(u.visits) || 0, seen = Number(u.lastSeen) || 0;
+    var vLast = Number((__visitsLast || {})[u.uid]) || 0;
+    if (vLast > seen) seen = vLast;
+    if (!vN && !seen) return 'مادخلش من بعد التحديث';
+    var when = seen ? String(new Date(seen).toISOString()).slice(0, 16).replace('T', ' ') : '—';
+    return 'دخل ' + (vN || 1) + ' مرة · آخر ظهور ' + when;
+  }
+  function usersRender(boxEl) {
+    boxEl = boxEl || $('hsxUsersBox');
+    if (!boxEl) return;
+    var rows = __usersRows.slice();
+    if (!rows.length) { boxEl.innerHTML = '<div class="note">مفيش حسابات لسه.</div>'; return; }
+    rows.sort(function (a, b) {
+      var pa = a.status === 'pending' ? 0 : 1, pb = b.status === 'pending' ? 0 : 1;
+      if (pa !== pb) return pa - pb;
+      return (Number(b.lastSeen) || 0) - (Number(a.lastSeen) || 0);
+    });
+    boxEl.innerHTML = '<div style="display:flex;justify-content:flex-end;margin:0 0 8px"><button type="button" class="chip chip-quiet" id="hsxUsersRefresh">تحديث</button></div>' + rows.map(function (u) {
+      var st = u.status || 'pending';
+      var tag = st === 'approved' ? '<span class="tag tag-ok">مفعّل</span>'
+        : st === 'pending' ? '<span class="tag tag-warn">مستني موافقة</span>'
+          : st === 'rejected' ? '<span class="tag tag-warn">مرفوض</span>' : '<span class="tag tag-mute">موقوف</span>';
+      var isOwn = isOwnerUid(u.uid);
+      var roleTag = isOwn ? ' <span class="tag tag-info">مالك</span>' : (u.role === 'manager' || u.role === 'admin' ? ' <span class="tag tag-info">مدير</span>' : '');
+      var btns = [];
+      if (!isOwn) {
+        if (st !== 'approved') btns.push('<button type="button" class="chip" data-uact="approve" data-uid="' + esc(u.uid) + '">موافقة</button>');
+        if (st === 'pending') btns.push('<button type="button" class="chip chip-quiet" data-uact="reject" data-uid="' + esc(u.uid) + '">رفض</button>');
+        if (st === 'approved') btns.push('<button type="button" class="chip chip-quiet" data-uact="disable" data-uid="' + esc(u.uid) + '">إيقاف</button>');
+        if (hsxIsOwner()) btns.push('<button type="button" class="chip chip-quiet" data-uact="role" data-uid="' + esc(u.uid) + '" data-cur="' + esc(String(u.role || '')) + '">' + (u.role === 'manager' ? 'شيل المدير' : 'خلّيه مدير') + '</button>');
+        btns.push('<button type="button" class="chip chip-quiet" data-uact="delete" data-uid="' + esc(u.uid) + '">مسح</button>');
+      }
+      return '<div class="hsx-card" style="margin-bottom:8px"><div class="hsx-card-h"><span>' + esc(u.name || u.email || u.uid) + roleTag + ' ' + tag + '</span></div>' +
+        '<div class="item-sub">' + esc(u.email || '') + (u.phone ? (' · ' + esc(u.phone)) : '') + '</div>' +
+        '<div class="item-sub" data-seen="' + esc(u.uid) + '">' + esc(seenText(u)) + '</div>' +
+        (btns.length ? '<div class="chips" style="margin-top:6px">' + btns.join('') + '</div>' : '') + '</div>';
+    }).join('');
+    var rf = $('hsxUsersRefresh');
+    if (rf) rf.onclick = function () {
+      rf.disabled = true; rf.textContent = 'بيحدّث…';
+      usersCacheClear();
+      try { root.localStorage.removeItem('hsx.visits.v1'); } catch (e) { }
+      __visitsLast = {};
+      try { showUsers(); } catch (e) { }
+    };
+    Array.prototype.forEach.call(boxEl.querySelectorAll('[data-uact]'), function (b) {
+      b.onclick = function () { b.disabled = true; userAct(b.dataset.uid, b.dataset.uact, b.dataset.cur || ''); };
+    });
+    /* آخر ظهور: من الكاش أو قراءة واحدة (100 مستند) — مش في كل رسم. */
+    visitsLastMap().then(function () {
+      Array.prototype.forEach.call(boxEl.querySelectorAll('[data-seen]'), function (el) {
+        var id = String(el.getAttribute('data-seen') || '');
+        for (var i = 0; i < __usersRows.length; i++) {
+          if (String(__usersRows[i].uid) === id) { el.textContent = seenText(__usersRows[i]); break; }
+        }
+      });
+    }).catch(function () { });
+  }
   function showUsers() {
     var v = ensureView('view-users-x');
     v.innerHTML = toolbar('المستخدمين', 'حسابات المنصة · الموافقة والصلاحيات') +
@@ -3477,61 +3574,24 @@
     if (!hsxIsManager()) { if (boxEl) boxEl.innerHTML = '<div class="note note-warn">الشاشة دي للمالك والمدير فقط.</div>'; return; }
     if (!usersFbReady()) { if (boxEl) boxEl.innerHTML = '<div class="note note-warn">محتاج تسجيل دخول حقيقي عشان الحسابات تظهر.</div>'; return; }
     var F = HSXA.fb.F;
-    /* v212: آخر ظهور بيتحسب من الاتنين — users.lastSeen وcompany/data/visits (الأحدث يفوز). */
-    try {
-      F.getDocs(F.query(F.collection(HSXA.fb.db, 'company', 'data', 'visits'), F.orderBy('at', 'desc'), F.limit(1000)))
-        .then(function (vs) {
-          var map = {};
-          vs.forEach(function (d) { var x = d.data() || {}; var uid = String(x.uid || ''); var at = Number(x.at) || 0; if (uid && at > (map[uid] || 0)) map[uid] = at; });
-          __visitsLast = map;
-          try { showUsers(); } catch (e) { }
-        }).catch(function () { });
-    } catch (e) { }
-    F.getDocs(F.collection(HSXA.fb.db, 'users')).then(function (snap) {
+    var __uc = usersCacheGet();
+    if (__uc) { __usersRows = __uc; usersRender(boxEl); return; }
+    /* v214: حارس — مفيش قراءتين متوازيتين لنفس القايمة. */
+    if (__usersBusy) { usersRender(boxEl); return; }
+    __usersBusy = true;
+    F.getDocs(F.query(F.collection(HSXA.fb.db, 'users'), F.limit(100))).then(function (snap) {
       var rows = [];
       __usersCache = {};
       snap.forEach(function (d) { var o = Object.assign({ uid: d.id }, d.data() || {}); rows.push(o); __usersCache[d.id] = o; });
-      rows.sort(function (a, b) {
-        var pa = a.status === 'pending' ? 0 : 1, pb = b.status === 'pending' ? 0 : 1;
-        if (pa !== pb) return pa - pb;
-        return (Number(b.lastSeen) || 0) - (Number(a.lastSeen) || 0);
-      });
-      if (!boxEl) return;
-      boxEl.innerHTML = rows.length ? rows.map(function (u) {
-        var st = u.status || 'pending';
-        var tag = st === 'approved' ? '<span class="tag tag-ok">مفعّل</span>'
-          : st === 'pending' ? '<span class="tag tag-warn">مستني موافقة</span>'
-            : st === 'rejected' ? '<span class="tag tag-warn">مرفوض</span>' : '<span class="tag tag-mute">موقوف</span>';
-        var isOwn = isOwnerUid(u.uid);
-        var roleTag = isOwn ? ' <span class="tag tag-info">مالك</span>' : (u.role === 'manager' || u.role === 'admin' ? ' <span class="tag tag-info">مدير</span>' : '');
-        var btns = [];
-        if (!isOwn) {
-          if (st !== 'approved') btns.push('<button type="button" class="chip" data-uact="approve" data-uid="' + esc(u.uid) + '">موافقة</button>');
-          if (st === 'pending') btns.push('<button type="button" class="chip chip-quiet" data-uact="reject" data-uid="' + esc(u.uid) + '">رفض</button>');
-          if (st === 'approved') btns.push('<button type="button" class="chip chip-quiet" data-uact="disable" data-uid="' + esc(u.uid) + '">إيقاف</button>');
-          if (hsxIsOwner()) btns.push('<button type="button" class="chip chip-quiet" data-uact="role" data-uid="' + esc(u.uid) + '" data-cur="' + esc(String(u.role || '')) + '">' + (u.role === 'manager' ? 'شيل المدير' : 'خلّيه مدير') + '</button>');
-          btns.push('<button type="button" class="chip chip-quiet" data-uact="delete" data-uid="' + esc(u.uid) + '">مسح</button>');
-        }
-        return '<div class="hsx-card" style="margin-bottom:8px"><div class="hsx-card-h"><span>' + esc(u.name || u.email || u.uid) + roleTag + ' ' + tag + '</span></div>' +
-          '<div class="item-sub">' + esc(u.email || '') + (u.phone ? (' · ' + esc(u.phone)) : '') + '</div>' +
-          '<div class="item-sub">' + (function () {
-            /* v212: لو مفيش زيارات مسجّلة نكتب «مادخلش من بعد التحديث» بدل «0 مرة · —»
-               عشان المالك مايفتكرش إن الحساب عطلان. */
-            var vN = Number(u.visits) || 0;
-            var seen = Number(u.lastSeen) || 0;
-            var vLast = Number((__visitsLast || {})[u.uid]) || 0;
-            if (vLast > seen) seen = vLast;
-            if (!vN && !seen) return 'مادخلش من بعد التحديث';
-            var when = seen ? esc(String(new Date(seen).toISOString()).slice(0, 16).replace('T', ' ')) : '—';
-            return 'دخل ' + (vN || 1) + ' مرة · آخر ظهور ' + when;
-          })() + '</div>' +
-          (btns.length ? '<div class="chips" style="margin-top:6px">' + btns.join('') + '</div>' : '') + '</div>';
-      }).join('') : '<div class="note">مفيش حسابات لسه.</div>';
-      Array.prototype.forEach.call(boxEl.querySelectorAll('[data-uact]'), function (b) {
-        b.onclick = function () { b.disabled = true; userAct(b.dataset.uid, b.dataset.uact, b.dataset.cur || ''); };
-      });
+      __usersRows = rows;
+      usersCacheSave(rows);
+      __usersBusy = false;
+      usersRender(boxEl);
     }).catch(function (e) {
-      if (boxEl) boxEl.innerHTML = '<div class="note note-warn">مش قادر أقرأ الحسابات: ' + esc(String(e && (e.code || e.message) || e)) + ' — القواعد الحالية هي الحكم.</div>';
+      __usersBusy = false;
+      var old = usersCacheGet(true);
+      if (old) { __usersRows = old; usersRender(boxEl); return; }
+      if (boxEl) boxEl.innerHTML = '<div class="note note-warn">مش قادر أقرأ الحسابات: ' + esc(snapErrText(e)) + '</div>';
       hsxLogErr('showUsers', e);
     });
   }
@@ -3606,14 +3666,22 @@
       return;
     }
     var F = HSXA.fb.F;
-    F.getDocs(F.query(F.collection(HSXA.fb.db, 'company', 'data', 'visits'), F.orderBy('at', 'desc'), F.limit(1000)))
+    /* v214: 100 مستند بالكتير + كاش 30 دقيقة (كان 1000 مستند في كل فتح). */
+    try {
+      var __vc = JSON.parse(root.localStorage.getItem('hsx.visitsList.v1') || 'null');
+      if (__vc && Array.isArray(__vc.list) && (Date.now() - (Number(__vc.at) || 0)) < VISITS_TTL) {
+        __visitsCache = __vc.list; renderVisitsList(boxEl, __vc.list, ''); return;
+      }
+    } catch (eVC) { }
+    F.getDocs(F.query(F.collection(HSXA.fb.db, 'company', 'data', 'visits'), F.orderBy('at', 'desc'), F.limit(100)))
       .then(function (snap) {
         var list = [];
         snap.forEach(function (d) { list.push(d.data() || {}); });
         __visitsCache = list;
+        try { root.localStorage.setItem('hsx.visitsList.v1', JSON.stringify({ at: Date.now(), list: list })); } catch (eVW) { }
         renderVisitsList(boxEl, list, '');
       }).catch(function (e) {
-        if (boxEl) boxEl.innerHTML = '<div class="note note-warn">مش قادر أقرأ سجل الدخول: ' + esc(String(e && (e.code || e.message) || e)) + '</div>';
+        if (boxEl) boxEl.innerHTML = '<div class="note note-warn">مش قادر أقرأ سجل الدخول: ' + esc(snapErrText(e)) + '</div>';
         hsxLogErr('showVisits', e);
       });
   }
@@ -3930,7 +3998,7 @@
     ui.go = function (key) {
       if (key === 'home') { current = 'home'; var vh = ensureView('view-home-x'); activate('view-home-x', 'المدير الذكي', 'اسأل وحلل واطلب أي تقرير أو كشف حساب'); if (root.HSAI_ASSIST && root.HSAI_ASSIST.mountHome) root.HSAI_ASSIST.mountHome(vh); reapply(); return; }
       if (key === 'reports') { current = 'reports'; if (typeof showReports === 'function') showReports(); else activate('view-reports-x', 'التقارير', 'التقارير المجمّعة'); reapply(); return; }
-      if (key === 'followup') { current = 'followup'; var vf = ensureView('view-followup-x'); activate('view-followup-x', 'التقارير', 'متأخرين · وقفوا الشراء · ما اشتغلوش خالص · أعلى المديونيات · تحليل المندوبين'); try { root.HSX_FOLLOWUP && root.HSX_FOLLOWUP.render(); } catch (e) { console.error('followup', e); } reapply(); return; }
+      if (key === 'followup') { current = 'followup'; var vf = ensureView('view-followup-x'); activate('view-followup-x', 'متابعة التحصيل', 'متأخرين · وقفوا الشراء · ما اشتغلوش خالص · أعلى المديونيات · تحليل المندوبين'); try { root.HSX_FOLLOWUP && root.HSX_FOLLOWUP.render(); } catch (e) { console.error('followup', e); } reapply(); return; }
       if (key === 'customers') { showCustomers(); return; }
       if (key === 'suppliers') { showSuppliers(); return; }
       if (key === 'prices') { showPrices(); return; }
@@ -5053,7 +5121,7 @@
       reapply();
       return;
     }
-    if (key === 'followup') { current = 'followup'; var vf = ensureView('view-followup-x'); activate('view-followup-x', 'التقارير', 'متأخرين · وقفوا الشراء · ما اشتغلوش خالص · أعلى المديونيات · تحليل المندوبين'); try { root.HSX_FOLLOWUP && root.HSX_FOLLOWUP.render(); } catch (e) { console.error('followup', e); } reapply(); return; }
+    if (key === 'followup') { current = 'followup'; var vf = ensureView('view-followup-x'); activate('view-followup-x', 'متابعة التحصيل', 'متأخرين · وقفوا الشراء · ما اشتغلوش خالص · أعلى المديونيات · تحليل المندوبين'); try { root.HSX_FOLLOWUP && root.HSX_FOLLOWUP.render(); } catch (e) { console.error('followup', e); } reapply(); return; }
     if (key === 'suppliers') return showSuppliers();
     if (key === 'prices') return showPrices();
     if (key === 'match') return renderMatch();
@@ -5184,12 +5252,13 @@
       b.textContent = v.label;
       b.dataset.hsxAdvGo = v.key;
       b.onclick = function () {
+        var __tok2 = navBump();
         try { wrap.remove(); } catch (e) {}
         try { root.__hsxUserNav = Date.now(); } catch (e) {}
         try { focusGo(v.key); } catch (e) { console.error('nav', v.key, e); }
         if (v.key !== 'selfcheck') {
-          setTimeout(function () { try { focusGo(v.key); } catch (e) {} }, 220);
-          setTimeout(function () { try { focusGo(v.key); } catch (e) {} }, 700);
+          setTimeout(function () { if (__tok2 !== __navGen) return; try { focusGo(v.key); } catch (e) {} }, 220);
+          setTimeout(function () { if (__tok2 !== __navGen) return; try { focusGo(v.key); } catch (e) {} }, 700);
         }
       };
       grid.appendChild(b);
@@ -5200,6 +5269,10 @@
     document.body.appendChild(wrap);
   }
 
+  /* v214: كل نقرة تنقّل بترفع رقم جيل. أي تأكيد مؤجل من نقرة قديمة بيتلغي،
+     فمافيش شاشة بتتسرق بعد ما المستخدم اختار شاشة تانية. */
+  var __navGen = 0;
+  function navBump() { __navGen++; return __navGen; }
   function rebuildMoreGrid(g) {
     try {
       if (!g) return 0;
@@ -5227,6 +5300,7 @@
         b2.textContent = label;
         b2.onclick = function () {
           var key = b2.dataset.hsxGo;
+          var __tok = navBump();
           try { root.__hsxUserNav = Date.now(); } catch (e) {}
           try {
             var sh = document.getElementById('moreSheet'), bd = document.getElementById('moreBackdrop');
@@ -5238,12 +5312,13 @@
              قبلها. بنأكد الانتقال بعد ما الرسم يهدى — نفس المفتاح، مفيش ضرر. */
           /* شاشات الفحص بتلف على كل الشاشات بنفسها — إعادة النداء بتعيد الفحص كله. */
           if (key !== 'selfcheck') {
-            setTimeout(function () { try { focusGo(key); } catch (e) {} }, 220);
-            setTimeout(function () { try { focusGo(key); } catch (e) {} }, 700);
+            setTimeout(function () { if (__tok !== __navGen) return; try { focusGo(key); } catch (e) {} }, 220);
+            setTimeout(function () { if (__tok !== __navGen) return; try { focusGo(key); } catch (e) {} }, 700);
           }
           /* ضمان أخير لكل الأزرار من غير استثناء: الشاشة اللي بالمفتاح ده لازم تكون هي الظاهرة. */
           (key === 'selfcheck' ? [900, 3000, 6000, 9000, 12000] : [900, 1600, 2600]).forEach(function (t) {
             setTimeout(function () {
+              if (__tok !== __navGen) return;
               try {
                 var vid = __VIEW_IDS[key];
                 if (!vid) return;
@@ -5323,6 +5398,7 @@
       smore.id = 'hsxSideMore';
       smore.textContent = 'المزيد من الشاشات';
       smore.onclick = function () {
+        try { navBump(); } catch (e) {}
         try {
           var sh = document.getElementById('moreSheet'), bd = document.getElementById('moreBackdrop');
           if (sh) sh.hidden = false;
@@ -5351,6 +5427,7 @@
       moreBtn.id = 'hsxMoreBtn';
       moreBtn.innerHTML = '<span>المزيد</span>';
       moreBtn.onclick = function () {
+        try { navBump(); } catch (e) {}
         try {
           var sh = document.getElementById('moreSheet'), bd = document.getElementById('moreBackdrop');
           if (sh) sh.hidden = false;
@@ -7316,8 +7393,8 @@
         var a = df.added.slice(0, 15).map(function (v) { return '<tr><td>' + esc(v.n) + '</td><td>' + esc(v.d) + '</td><td>' + esc(v.c) + '</td><td class="num">' + (v.t ? money(v.t) : 'مش مبلغ') + '</td></tr>'; }).join('');
         var head = '<div class="hsx-card" style="padding:10px;margin-top:12px"><b>سجل التغييرات بين النسخ</b><div class="hint">مقارنة بالنسخة السابقة (' + esc(String(df.prevAt).slice(0, 16).replace('T', ' ')) + ' · ' + esc(df.prevFile || '—') + ')</div>' +
           '<div style="margin-top:6px">اختفى: <b>' + df.gone.length + '</b> فاتورة · ظهر: <b>' + df.added.length + '</b> فاتورة' + (df.gone.length ? ' · إجمالي اللي اختفى ' + money(df.gone.reduce(function (s2, v) { return s2 + (Number(v.t) || 0); }, 0)) : '') + '</div></div>';
-        var t1 = df.gone.length ? '<h3 style="margin:10px 0 4px;font-size:13px">فاتورة كانت موجودة واختفت</h3><table class="hsx-tbl"><thead><tr><th>الرقم</th><th>التاريخ</th><th>العميل</th><th>المبلغ</th></tr></thead><tbody>' + g + '</tbody></table>' : '';
-        var t2 = df.added.length ? '<h3 style="margin:10px 0 4px;font-size:13px">فاتورة جديدة ظهرت</h3><table class="hsx-tbl"><thead><tr><th>الرقم</th><th>التاريخ</th><th>العميل</th><th>المبلغ</th></tr></thead><tbody>' + a + '</tbody></table>' : '';
+        var t1 = df.gone.length ? '<h2 style="margin:10px 0 4px;font-size:13px">فاتورة كانت موجودة واختفت</h2><table class="hsx-tbl"><thead><tr><th>الرقم</th><th>التاريخ</th><th>العميل</th><th>المبلغ</th></tr></thead><tbody>' + g + '</tbody></table>' : '';
+        var t2 = df.added.length ? '<h2 style="margin:10px 0 4px;font-size:13px">فاتورة جديدة ظهرت</h2><table class="hsx-tbl"><thead><tr><th>الرقم</th><th>التاريخ</th><th>العميل</th><th>المبلغ</th></tr></thead><tbody>' + a + '</tbody></table>' : '';
         return head + t1 + t2;
       })();
         var ga = $('goAudit'); if (ga) ga.onclick = function () { showAudit(); };
@@ -7467,7 +7544,7 @@
       linkLine() +
       exclLine() +
       '<table class="hsx-tbl"><thead><tr><th>النوع</th><th>العدد</th><th>المبلغ</th></tr></thead><tbody>' + tbl + '</tbody></table>' +
-      (top ? '<h3 style="margin:14px 0 6px;font-size:14px">أول 20 ملاحظة</h3><table class="hsx-tbl"><thead><tr><th>النوع</th><th>رقم الفاتورة</th><th>العميل</th><th>التاريخ</th><th>المبلغ</th></tr></thead><tbody>' + top + '</tbody></table>' : '') +
+      (top ? '<h2 style="margin:14px 0 6px;font-size:14px">أول 20 ملاحظة</h2><table class="hsx-tbl"><thead><tr><th>النوع</th><th>رقم الفاتورة</th><th>العميل</th><th>التاريخ</th><th>المبلغ</th></tr></thead><tbody>' + top + '</tbody></table>' : '') +
       '<div class="hint" style="white-space:normal;margin-top:8px">الفحص ده بيعرض اللي في حساباتي زي ما هو — <b>مبنحذفش ومبنعدّلش</b>. أي رقم غريب بيظهر هنا بالرقم والعميل عشان تراجعه بنفسك.</div>';
     current = 'anom';
     reapply();
@@ -8065,7 +8142,21 @@
       }
     } catch (e) { target = null; }
     var raw = Math.round((open + out.reduce(function (t, r) { return t + effect(r); }, 0)) * 100) / 100;
-    if (target != null && isFinite(target)) open = Math.round((open + (target - raw)) * 100) / 100;
+    /* v214 (قرار المالك): مفيش حشو صامت في «رصيد سابق».
+       - عميل رصيده كله جاي من ملف المديونات ومفيش عليه أي حركة → سطر افتتاحي ظاهر
+         باسم مصدره، فمجموع الصفوف يساوي الرصيد اللي فوق بالقرش (الـ9 عملاء = 9,678).
+       - عميل عنده حركات → الرأس بياخد ناتج الحساب نفسه (218 = 27,363.87) بدل ما
+         الفرق يتخبي في رصيد سابق. */
+    if (target != null && isFinite(target)) {
+      var diff = Math.round((target - raw) * 100) / 100;
+      if (Math.abs(diff) >= 0.005 && !out.length && Math.abs(open) < 0.005) {
+        var dr = Math.abs(diff);
+        out.unshift({ date: '', type: 'opening', label: 'رصيد افتتاحي', number: '',
+          debit: isSup ? (diff < 0 ? dr : 0) : (diff > 0 ? dr : 0),
+          credit: isSup ? (diff > 0 ? dr : 0) : (diff < 0 ? dr : 0),
+          note: 'من ملف المديونات' });
+      }
+    }
     var run = open, sD = 0, sC = 0;
     out.forEach(function (r) {
       sD = Math.round((sD + r.debit) * 100) / 100;
@@ -9033,10 +9124,25 @@
       return { dropped: false, err: String(e && (e.message || e)) };
     });
   }
-  function snapMeta() {
+  /* v214: بصمة الحزمة بتتقرا مرة واحدة كل 30 دقيقة (مش مع كل فتح ولا مع كل تنقل). */
+  var SNAP_META_KEY = 'hsx.snap.meta.v1', SNAP_META_TTL = 30 * 60 * 1000;
+  var __appliedSig = '';
+  try { __appliedSig = String(root.localStorage.getItem('hsx.snap.sig.v1') || ''); } catch (eSig) { }
+  function snapMeta(force) {
     var fb = snapFb();
     if (!fb) return Promise.resolve(null);
-    return fb.F.getDoc(snapMetaDoc()).then(function (snap) { __snapErr = null; return snap.exists() ? snap.data() : null; }).catch(function (e) { __snapErr = e || new Error('snapMeta'); return null; });
+    if (!force) {
+      try {
+        var c = JSON.parse(root.localStorage.getItem(SNAP_META_KEY) || 'null');
+        if (c && (Date.now() - (Number(c.at) || 0)) < SNAP_META_TTL) { __snapMeta = c.m || null; return Promise.resolve(c.m || null); }
+      } catch (eC) { }
+    }
+    return fb.F.getDoc(snapMetaDoc()).then(function (snap) {
+      __snapErr = null;
+      var m = snap.exists() ? snap.data() : null;
+      try { root.localStorage.setItem(SNAP_META_KEY, JSON.stringify({ at: Date.now(), m: m })); } catch (eW) { }
+      return m;
+    }).catch(function (e) { __snapErr = e || new Error('snapMeta'); return null; });
   }
   var __snapApplied = null;   /* آخر حزمة اتطبقت فعليًا: {at, chunks, bytes} */
   /* v210: بوابة زمنية — أول 60 ثانية من الفتح ممنوع أي توست «اتحدّثت».
@@ -9055,8 +9161,15 @@
     var fb = snapFb();
     if (!fb) return Promise.reject(new Error('محتاج تسجيل دخول حقيقي'));
     var F = fb.F;
-    return snapMeta().then(function (m) {
+    return snapMeta(opts && opts.force).then(function (m) {
       if (!m || !m.chunks) throw new Error('مفيش حزمة مرفوعة على السحابة');
+      /* v214: نفس البصمة = مفيش تنزيل ومفيش أي قراءة للأجزاء. */
+      var sig0 = snapSignature(m);
+      if (!(opts && opts.force) && __appliedSig && __appliedSig === sig0) {
+        try { __snapApplied = { at: Number(m.at) || 0, chunks: Number(m.chunks) || 0, bytes: Number(m.bytes) || 0, sig: sig0 }; } catch (e0) { }
+        __snapMeta = m;
+        if (hasDataInMemory()) return m;
+      }
       var parts = [], i = 0;
       function next() {
         if (i >= m.chunks) return Promise.resolve();
@@ -9069,6 +9182,7 @@
       }
       return next().then(function () {
         __snapApplied = { at: Number(m.at) || 0, chunks: Number(m.chunks) || 0, bytes: Number(m.bytes) || 0, sig: snapSignature(m) };
+        try { __appliedSig = snapSignature(m); root.localStorage.setItem('hsx.snap.sig.v1', __appliedSig); } catch (eSg) { }
         var size = parts.reduce(function (a, p) { return a + p.length; }, 0);
         var all = new Uint8Array(size), off = 0;
         parts.forEach(function (p) { all.set(p, off); off += p.length; });
@@ -9140,7 +9254,15 @@
         try { if (typeof renderUpload === 'function') renderUpload(); } catch (e0) {}
         snapUpload(function () {}).then(function (m) {
           __lastPush = { at: Date.now(), ok: true, err: '', chunks: (m && m.chunks) || 0, bytes: (m && m.bytes) || 0, day: (m && m.day) || '', reason: reason || '' };
-          if (m) __snapMeta = m;
+          if (m) {
+            __snapMeta = m;
+            /* v214: بعد الرفع بنسجّل البصمة الجديدة — الجهاز ده مش محتاج ينزّل اللي رفعه. */
+            try {
+              __appliedSig = snapSignature(m);
+              root.localStorage.setItem('hsx.snap.sig.v1', __appliedSig);
+              root.localStorage.setItem(SNAP_META_KEY, JSON.stringify({ at: Date.now(), m: m }));
+            } catch (eSg2) { }
+          }
           try { renderSnapBarQuiet(); } catch (e1) {}
           try { if (typeof renderUpload === 'function') renderUpload(); } catch (e2) {}
           try { toast('اترفعت بيانات المنصة للسحابة — الحسابات التانية هتشوفها'); } catch (e3) {}
@@ -9343,6 +9465,7 @@
   var __syncBusy = false, __silentSyncDone = false;
   function snapSilentSync() {
     if (__syncBusy) return Promise.resolve(null);
+    if (__quotaHit) return Promise.resolve(null);
     if (!snapFb() || !HSXA.ready) return Promise.resolve(null);
     __syncBusy = true;
     return snapMeta().then(function (m) {
@@ -9387,6 +9510,19 @@
   function snapClearProblem() {
     try { var b = $('hsxSnapBar'); if (b && b.parentNode) b.parentNode.removeChild(b); } catch (e) { }
   }
+  /* v214: رسالة عربية واضحة لأي فشل قراءة — وخصوصًا استهلاك الحصة اليومية. */
+  var __quotaHit = false;
+  function snapErrText(e) {
+    var c = String((e && (e.code || e.message)) || e || '');
+    if (/resource-exhausted|quota/i.test(c)) {
+      __quotaHit = true;
+      return 'الحصة اليومية للمنصة خلصت — بترجع بعد منتصف الليل بتوقيت المحيط الهادي (حوالي 10 الصبح بتوقيتنا). البيانات المحفوظة على جهازك شغالة عادي.';
+    }
+    if (/permission-denied/.test(c)) return 'مفيش صلاحية لقراءة بيانات المنصة — كلّم المالك';
+    if (/unauthenticated/.test(c)) return 'الجلسة انتهت — ادخل تاني';
+    if (/unavailable|network|Failed to fetch|offline/i.test(c)) return 'مش قادر أوصل للسحابة — اتأكد من النت. البيانات المحفوظة على جهازك شغالة.';
+    return 'مش قادر أجيب بيانات المنصة (' + (c || 'سبب غير معروف') + ')';
+  }
   function snapProblem(msg, canRetry) {
     var old = $('hsxSnapBar');
     if (old && old.parentNode) old.parentNode.removeChild(old);
@@ -9408,6 +9544,7 @@
   }
   function snapBoot() {
     if (!snapFb() || !HSXA.ready) return;
+    if (__quotaHit) return;   /* v214: الحصة خلصت — مفيش أي محاولة قراءة تانية في الجلسة */
     var t0 = Date.now();
     snapMeta().then(function (m) {
       var owner = false;
@@ -9418,11 +9555,8 @@
       try { var __d = D(); hasBak = !!(__d && __d.meta && __d.meta.ok === true && (((__d.invoices || []).length) || (((__d.ext || {}).sale_invoices || []).length))); } catch (eHB) {}
       if (!m) {
         if (!owner && (!hasLocal || !hasBak)) {
-          var c = String((__snapErr && __snapErr.code) || '');
           if (__snapErr) {
-            snapProblem(c === 'permission-denied'
-              ? 'مفيش صلاحية لقراءة بيانات المنصة من السحابة — كلّم المالك'
-              : 'مش قادر أجيب بيانات المنصة — اتأكد من النت', true);
+            snapProblem(snapErrText(__snapErr), !__quotaHit);
           } else {
             snapProblem('لسه مفيش بيانات مرفوعة على السحابة — كلّم المالك يرفعها من حسابه', false);
             try { snapEmptyBanner('مفيش بيانات على جهازك، ولسه مفيش حزمة مرفوعة على السحابة — المالك لازم يرفعها (شاشة الرفع ← «ارفع البيانات للسحابة»).'); } catch (eB2) {}
@@ -9443,11 +9577,8 @@
           try { root.dispatchEvent(new Event('hsbi-refresh')); } catch (e) {}
           try { console.info('[HSX-SNAP] نزلت بيانات المنصة في ' + (Date.now() - t0) + 'ms'); } catch (e) {}
         }).catch(function (e) {
-          var c = String((e && e.code) || '');
-          var why = (c === 'permission-denied')
-            ? 'مفيش صلاحية لقراءة بيانات المنصة — كلّم المالك'
-            : ('مش قادر أجيب بيانات المنصة — اتأكد من النت (' + String((e && (e.message || e.code)) || e) + ')');
-          snapProblem(why, true);
+          var why = snapErrText(e);
+          snapProblem(why, !__quotaHit);
           try { snapEmptyBanner('مفيش بيانات على جهازك — ' + why); } catch (eB) {}
           try { console.info('[HSX-SNAP] التنزيل فشل بعد ' + (Date.now() - t0) + 'ms — ' + c); } catch (e2) {}
         });
@@ -10078,24 +10209,27 @@
     try { d = D(); } catch (e) { return null; }
     if (!d || !d.meta || d.meta.ok !== true) return null;
     var ex = d.ext || {};
-    var slim = function (o, keys) { var r = {}; keys.forEach(function (k) { if (o && o[k] !== undefined) r[k] = o[k]; }); return r; };
+    /* v214: مفيش قائمة بيضاء خالص — كل حقول الصف بتتنقل زي ما هي.
+       القائمة البيضاء كانت بتسقط حقول بصمت: `notes` (الملاحظات) و`slots` (الأعمدة الخام
+       اللي الملاحظات بتتشتق منها)، فالحساب التاني كان بيشوف صفر ملاحظات. */
+    var full = function (o) { var r = {}; if (!o) return r; for (var k in o) { if (Object.prototype.hasOwnProperty.call(o, k)) r[k] = o[k]; } return r; };
     return {
       v: 1,
       meta: Object.assign({}, d.meta, { shared: true }),
       ext: {
         sale_invoices: (ex.sale_invoices || []).map(function (s) { return Object.assign({}, s); }),
         buy_invoices: (ex.buy_invoices || []).map(function (b) { return Object.assign({}, b); }),
-        invoice_lines: { buy: (((ex.invoice_lines || {}).buy) || []).map(function (l) { return slim(l, ['number', 'item_code', 'total']); }) },
+        invoice_lines: { buy: (((ex.invoice_lines || {}).buy) || []).map(function (l) { return full(l); }) },
         suppliers: ex.suppliers || [],
         inventory_table: ex.inventory_table || [],
         item_prices: ex.item_prices || []
       },
-      customers: (d.customers || []).map(function (c) { return slim(c, ['code', 'name', 'delegate', 'mobile', 'phone', 'balance', 'balance_source', 'balance_ledger']); }),
-      items: (d.items || []).map(function (it) { return slim(it, ['code', 'name', 'unit', 'category', 'qty', 'cost']); }),
+      customers: (d.customers || []).map(function (c) { return full(c); }),
+      items: (d.items || []).map(function (it) { return full(it); }),
       invoices: (d.invoices || []).map(function (v) {
         if (!v) return null;
-        var o = slim(v, ['number', 'date', 'kind', 'customer_code', 'customer_name', 'supplier_code', 'supplier_name', 'total', 'discount', 'creditor', 'debtor', 'statement', 'type', 'is_opening_row']);
-        o.lines = (v.lines || []).map(function (l) { return slim(l, ['item_code', 'item_name', 'qty', 'price', 'total', 'unit']); });
+        var o = full(v);
+        o.lines = (v.lines || []).map(function (l) { return full(l); });
         return o;
       }).filter(function (x) { return !!x; })
     };
@@ -10131,9 +10265,11 @@
       try { __sqlDb = null; __sqlFor = null; __sqlP = null; } catch (e) { }
       /* v176/178: كاش الحساب لازم يتصفّر **ويتعاد الحساب** بعد أي رفع،
          وإلا المديونات بتترفع والأرصدة ما بتتغيّرش. */
-      try { root.__HSX_CACHE = null; __hsxMemo = {}; } catch (e) { }
+      try { root.__HSX_CACHE = null; root.__hsxMemo = {}; } catch (e) { }
       try { if (typeof computeOnce === 'function') computeOnce(true); } catch (e) { }
-      try { if (id === 'debts') applyDebtsBalances(); } catch (e) { }
+      /* v214: كان `if (id === 'debts')` و`id` غير معرّف جوه الدالة → استثناء مكتوم
+         وapplyDebtsBalances() ماكانتش بتتنفّذ خالص بعد الاسترجاع. */
+      try { if (typeof applyDebtsBalances === 'function') applyDebtsBalances(); } catch (e) { }
       return Object.keys(payload.files || {}).length;
     });
   }
@@ -10893,9 +11029,14 @@
       if (s.kind === 'saleback') { sb += s.creditor; if (s.creditor > 0) sbN++; return; }
       /* sale: حيّة = كل فواتير البيع في النسخة ما عدا قائمة المستبعدين (طرح، مش تقاطع مع أي ملف). */
       /* v201: القاعدة وقت التشغيل — الباك ناقص ملف المبيعات. */
+      /* v214 (قرار المالك 26/12): أي فاتورة في الباك ومش في ملف المبيعات بتتستبعد،
+         حتى لو تاريخها بعد يوم النسخة. القاعدة القديمة (v174) كانت بتحسب اللي بعد
+         النسخة، فـ13023 و13024 كانوا داخلين بـ3,060 في شاشة المبيعات والرئيسية
+         بينما شاشة المناديب (من الملف) كانت 7,253. الأرقام المعتمدة بقت
+         7,253 · 35,558,359.35 · مدفوع 28,167,819.03. */
       if (__sfmReady && !__sfm[s.num]) {
-        if (__isAfterSnapshot(s.date)) futureCounted++;
-        else { deletedN++; deletedVal += (s.total - s.disc); out.excluded++; return; }
+        deletedN++; deletedVal += (s.total - s.disc); out.excluded++;
+        return;
       }
       /* v181: لو الفاتورة موجودة في ملف المبيعات، رقمها من الملف (تصحيح)، والصفوف بتفضل من الباك. */
       var __f = __sfm[s.num];
