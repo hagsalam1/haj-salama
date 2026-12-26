@@ -2766,7 +2766,9 @@
   }
   function hsxIsManager() { var r = authRole(); return r === 'owner' || r === 'manager'; }
   /* الشاشات اللي مالهاش لازمة تترسم لغير المالك: مش مخفية بالـCSS — مش بتتبني أصلاً. */
-  var HSX_OWNER_ONLY = { upload: 1, visits: 1, users: 2 };
+  /* v215 (قرار المالك 26/12): «أنا عاوز هو المالك هو المدير» — المدير يشوف رفع النسخة
+     والمستخدمين وسجل الدخول. الاستثناء الوحيد: الترقية/التنزيل من مدير (مالك بس). */
+  var HSX_OWNER_ONLY = { upload: 2, visits: 2, users: 2 };
   function hsxCanSee(key) {
     var need = HSX_OWNER_ONLY[key];
     if (!need) return true;
@@ -3653,7 +3655,7 @@
     reapply();
     activate('view-visits-x', 'الدخول', 'مين دخل · إمتى · من أنهي جهاز');
     var boxEl = $('hsxVisitsBox');
-    if (!hsxIsOwner()) { if (boxEl) boxEl.innerHTML = '<div class="note note-warn">تبويب الدخول للمالك فقط.</div>'; return; }
+    if (!hsxIsManager()) { if (boxEl) boxEl.innerHTML = '<div class="note note-warn">تبويب الدخول للمالك أو المدير فقط.</div>'; return; }
     if (!usersFbReady()) {
       /* من غير دخول حقيقي: بنعرض السجل المحلي بنفس الجدول بدل صفحة فاضية */
       var local = (root.HSX_LOGIN && root.HSX_LOGIN.list && root.HSX_LOGIN.list()) || [];
@@ -3848,7 +3850,7 @@
     var rf = $('hsxLogRefresh'); if (rf) rf.onclick = function () { showLogin(); };
     var cl = $('hsxLogClear');
     if (cl) cl.onclick = function () {
-      if (!hsxIsOwner()) { toast('مسح سجل الدخول للمالك فقط', 'error'); return; }
+      if (!hsxIsManager()) { toast('مسح سجل الدخول للمالك أو المدير فقط', 'error'); return; }
       if (!root.confirm || root.confirm('تمسح سجل الدخول من الجهاز؟')) { loginLogWrite([]); showLogin(); toast('اتمسح سجل الدخول'); }
     };
     current = 'login';
@@ -3986,7 +3988,7 @@
   function showSuppliers() { current = 'suppliers'; activate('view-suppliers', 'الموردين', 'كل الموردين وأرصدتهم وكشوفهم'); renderSuppliers(); reapply(); }
   function showPrices() { current = 'prices'; activate('view-prices-x', 'قائمة الأسعار', 'أسعار من فواتير البيع والشراء'); renderPrices(); reapply(); }
   function showUpload() {
-    if (!hsxIsOwner()) { toast('رفع النسخة للمالك فقط', 'error'); return; } current = 'upload'; renderUpload(); reapply(); }
+    if (!hsxIsManager()) { toast('رفع النسخة للمالك أو المدير فقط', 'error'); return; } current = 'upload'; renderUpload(); reapply(); }
   function showBackup() { current = 'backup'; renderBackup(); reapply(); }
   function showVault() { current = 'vault'; renderVault(); reapply(); }
 
@@ -4046,7 +4048,7 @@
   function addMoreEntry() { return 0; }
   function watchMore() { try { watchMoreGrid(); } catch (e) {} }
   function headerUploadButton() {
-    if (!hsxIsOwner()) { var _ex = $('hsxUpHeader'); if (_ex && _ex.parentNode) _ex.parentNode.removeChild(_ex); return; }
+    if (!hsxIsManager()) { var _ex = $('hsxUpHeader'); if (_ex && _ex.parentNode) _ex.parentNode.removeChild(_ex); return; }
     if ($('hsxUpHeader')) return;
     var print = document.getElementById('btnPrint');
     var host = (print && print.parentElement) || document.querySelector('.topbar-end') || null;
@@ -5331,8 +5333,9 @@
         g.appendChild(b2);
         added++;
       });
-      /* v206: «إعدادات متقدمة» للمالك بس — مش بتتبني أصلًا لغير المالك (مش مخفية بـCSS). */
-      if (!hsxIsOwner()) return added;
+      /* v215: «إعدادات متقدمة» للمالك والمدير — جواها رفع النسخة والمستخدمين والدخول.
+         المندوب العادي لسه مابيشوفهاش (مش مخفية بـCSS — مش بتتبني أصلًا). */
+      if (!hsxIsManager()) return added;
       var advBtn = document.createElement('button');
       advBtn.type = 'button';
       advBtn.className = 'mnav-btn';
@@ -5384,7 +5387,7 @@
         side.appendChild(b);
       });
       /* رفع النسخة في التنقل نفسه — للمالك بس. */
-      if (hsxIsOwner()) {
+      if (hsxIsManager()) {
         var ubn = document.createElement('button');
         ubn.type = 'button'; ubn.className = 'snav-btn'; ubn.dataset.hsxFocus = '1'; ubn.dataset.focusKey = 'upload';
         ubn.textContent = 'رفع النسخة';
@@ -9049,7 +9052,7 @@
   function snapUpload(onProg) {
     var fb = snapFb();
     if (!fb) return Promise.reject(new Error('محتاج تسجيل دخول حقيقي الأول'));
-    if (!hsxIsOwner()) return Promise.reject(new Error('رفع البيانات للسحابة للمالك فقط'));
+    if (!hsxIsManager()) return Promise.reject(new Error('رفع البيانات للسحابة للمالك أو المدير فقط'));
     var F = fb.F;
     onProg && onProg('بيجهّز الحزمة…');
     return packSources().then(function (blob) { return blob.arrayBuffer(); }).then(function (buf) {
@@ -9244,7 +9247,7 @@
   function snapAutoPush(reason) {
     try {
       if (!HSXA.ready || !snapFb()) return;
-      if (!hsxIsOwner()) return;
+      if (!hsxIsManager()) return;
       if (__autoPushT) { try { clearTimeout(__autoPushT); } catch (e) {} }
       __autoPushT = setTimeout(function () {
         __autoPushT = null;
