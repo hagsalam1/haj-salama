@@ -2314,7 +2314,7 @@
     try { root.addEventListener('hsbi-refresh', function () { try { if (root.__HSX_LOCKED) hsxLockDom(); } catch (e) {} }); } catch (e3) {}
     try { root.addEventListener('hsbi-local-data', function () { try { if (root.__HSX_LOCKED) hsxLockDom(); } catch (e) {} }); } catch (e4) {}
   })();
-  var HSXA = { ready: false, busy: false, user: null, me: null, err: '', fb: null, test: '', signingUp: false, checking: false, loadingMe: false, t0: 0, timer: null, slow: false, seenOff: false, pendingDocErr: '', guest: false };
+  var HSXA = { ready: false, busy: false, user: null, me: null, err: '', fb: null, test: '', signingUp: false, checking: false, loadingMe: false, t0: 0, timer: null, slow: false, seenOff: false, pendingDocErr: '', guest: false, loginMsg: '', loginKind: '', loginEmail: '' };
 
   function hsxAuthClockStop() { if (HSXA.timer) { try { clearTimeout(HSXA.timer); } catch (e) {} HSXA.timer = null; } }
   /* v202: حرس مستقل عن أي مسار — بعد 8 ثواني مفيش «بنتحقق من الجلسة» على الشاشة.
@@ -2621,6 +2621,7 @@
     }
     /* v253: وصل رد حقيقي من Firebase → أي رسالة من المؤقّت تتشال. */
     HSXA.guest = false; HSXA.err = ''; HSXA.lastErr = null; HSXA.slow = false;
+    HSXA.loginMsg = ''; HSXA.loginKind = ''; HSXA.loginEmail = '';
     var F = HSXA.fb.F;
     HSXA.loadingMe = true;
     if (!HSXA.timer) hsxAuthClockStart();   /* v185: قراءة بيانات الحساب كمان ليها مهلة */
@@ -2698,7 +2699,7 @@
     try {
       if (HSXA.test) { HSXA.ready = false; HSXA.user = null; HSXA.me = null; HSXA.test = ''; renderAuthGate(); return; }
       if (!HSXA.fb) return;
-      HSXA.fb.A.signOut(HSXA.fb.auth).then(function () { HSXA.ready = false; HSXA.guest = true; HSXA.err = ''; HSXA.user = null; HSXA.me = null; renderAuthGate(); });
+      HSXA.fb.A.signOut(HSXA.fb.auth).then(function () { HSXA.ready = false; HSXA.guest = true; HSXA.err = ''; HSXA.loginMsg = ''; HSXA.loginKind = ''; HSXA.loginEmail = ''; HSXA.user = null; HSXA.me = null; renderAuthGate(); });
     } catch (e) { hsxLogErr('hsxSignOut', e); }
   }
   /* v207: قبل الموافقة مفيش أي بيانات شركة في الشاشة ولا في الـDOM —
@@ -2799,10 +2800,10 @@
       '<h1 style="margin:6px 0 2px;font-size:19px">الحاج سلامة للمجمدات</h1>' +
       '<div style="color:#94a3b8;font-size:12.5px">ادخل بحسابك في المنصة</div></div>' +
       err +
-      '<div id="hsxAuthMsg" class="note" style="display:none;margin:0 0 10px;white-space:normal"></div>' +
+      '<div id="hsxAuthMsg" class="note' + (HSXA.loginMsg && HSXA.loginKind === 'warn' ? ' note-warn' : '') + '" style="' + (HSXA.loginMsg ? '' : 'display:none;') + 'margin:0 0 10px;white-space:normal">' + esc(HSXA.loginMsg || '') + '</div>' +
       (HSXA.slow ? '<button type="button" id="hsxRetryBtn" class="chip" style="width:100%;margin:0 0 10px">جرّب تاني</button>' : '') +
       '<label style="display:block;font-size:12px;color:#94a3b8;margin-bottom:4px">البريد الإلكتروني</label>' +
-      '<input id="hsxAuthEmail" aria-label="البريد الإلكتروني" type="email" inputmode="email" autocomplete="username" style="width:100%;padding:12px;border-radius:10px;border:1px solid #2b3b55;background:#0b1220;color:#e2e8f0;margin-bottom:10px;font-size:15px">' +
+      '<input id="hsxAuthEmail" aria-label="البريد الإلكتروني" type="email" inputmode="email" autocomplete="username" value="' + esc(HSXA.loginEmail || '') + '" style="width:100%;padding:12px;border-radius:10px;border:1px solid #2b3b55;background:#0b1220;color:#e2e8f0;margin-bottom:10px;font-size:15px">' +
       '<label style="display:block;font-size:12px;color:#94a3b8;margin-bottom:4px">كلمة السر</label>' +
       '<input id="hsxAuthPw" aria-label="كلمة السر" type="password" autocomplete="current-password" style="width:100%;padding:12px;border-radius:10px;border:1px solid #2b3b55;background:#0b1220;color:#e2e8f0;margin-bottom:10px;font-size:15px">' +
       '<div id="hsxAuthNameWrap" style="display:none">' +
@@ -2830,11 +2831,25 @@
     var nameWrap = $('hsxAuthNameWrap');
     var mode = 'in';
     function say(t, kind) {
+      /* v254: الرسالة بتتسجل في الحالة كمان، عشان أي إعادة رسم لشاشة الدخول
+         (زي ما Firebase يبعت «مفيش جلسة» بعد محاولة فاشلة) ما تمسحهاش. */
+      HSXA.loginMsg = String(t || '');
+      HSXA.loginKind = kind || '';
       var m = $('hsxAuthMsg'); if (!m) return;
       m.style.display = 'block';
       m.className = 'note' + (kind === 'warn' ? ' note-warn' : '');
       m.textContent = t;
     }
+    /* v254: أي تعديل في أي خانة بيشيل الرسالة فورًا. */
+    ['hsxAuthEmail', 'hsxAuthPw', 'hsxAuthName', 'hsxAuthPhone'].forEach(function (id) {
+      var el = $(id); if (!el) return;
+      el.oninput = function () {
+        if (!HSXA.loginMsg) return;
+        HSXA.loginMsg = ''; HSXA.loginKind = '';
+        var m = $('hsxAuthMsg');
+        if (m) { m.style.display = 'none'; m.textContent = ''; m.className = 'note'; }
+      };
+    });
     if (swap) swap.onclick = function () {
       mode = mode === 'in' ? 'up' : 'in';
       if (nameWrap) nameWrap.style.display = mode === 'up' ? 'block' : 'none';
@@ -2854,11 +2869,19 @@
       var A = HSXA.fb.A, F = HSXA.fb.F;
       /* v253: محاولة دخول جديدة = أي رسالة قديمة من المؤقّت تتشال من الشاشة */
       HSXA.err = ''; HSXA.lastErr = null; HSXA.slow = false;
+      /* v254: الإيميل بيفضل في خانته لو المحاولة فشلت، وكلمة السر لأ. */
+      HSXA.loginEmail = email; HSXA.loginMsg = ''; HSXA.loginKind = '';
       try { var __oldWarn = document.querySelector('#hsxAuthGate .note-warn'); if (__oldWarn && __oldWarn.parentNode) __oldWarn.parentNode.removeChild(__oldWarn); } catch (eW) {}
       go.disabled = true;
       if (mode === 'in') {
         A.signInWithEmailAndPassword(HSXA.fb.auth, email, pw).catch(function (e) {
-          go.disabled = false; say(authMsg(e), 'warn');
+          go.disabled = false;
+          /* v254: الرسالة جوه شاشة الدخول تحت الخانات، وبتفضل لو الشاشة اتعاد رسمها. */
+          HSXA.loginEmail = email;
+          HSXA.loginMsg = authMsg(e);
+          HSXA.loginKind = 'warn';
+          try { renderAuthGate(); } catch (eG) { say(HSXA.loginMsg, 'warn'); }
+          try { var pwEl = $('hsxAuthPw'); if (pwEl) { pwEl.value = ''; pwEl.focus(); } } catch (eP) {}
         });
         return;
       }
