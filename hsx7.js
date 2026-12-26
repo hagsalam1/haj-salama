@@ -4945,12 +4945,10 @@
     if (/^(undefined|null|nan|NaN)$/i.test(c)) return '';
     return /^\d+$/.test(c) ? ('مندوب كود ' + c) : c;
   }
-  /* ---------- v255: ملاحظات البرنامج القديم (حساباتي) — فك الترميز وقت العرض ---------- */
+  /* ---------- v256: ملاحظات البرنامج القديم (حساباتي) — فك الترميز وقت العرض ---------- */
   /* البرنامج القديم كان بيخزّن نص الملاحظة بترميز فونته العربي: كل حرف عربي على كود
-     ASCII واحد. القراءة بترميز الويندوز (cp1256) بتطلع حروف لاتينية ملهاش معنى،
-     مثال حقيقي: «'D4J.» = «الشيخ» · «E-E/» = «محمد» · «A'*H1G» = «فاتوره».
-     الجدول تحت اتأكد على 2,491 ملاحظة مختلفة (4,636 فاتورة) من النسخة الحقيقية:
-     كلهم اتفكّوا لنص عربي مفهوم، ومفيش حرف لاتيني واحد فضل في الناتج.
+     ASCII واحد. القراءة بترميز الويندوز (cp1256) بتطلع حروف لاتينية ملهاش معنى.
+     جدول التحويل مقصور على الأكواد المؤكدة؛ أي كود غير معروف يخفي الملاحظة بدل ما يتخمن.
      الأرقام اللي جوه الملاحظة (المبالغ) بتفضل أرقام زي ما هي — مش بتتفك.
      الفك وقت العرض بس: البيانات المخزنة ما بتتغيرش، ومفيش أي رقم أو تاريخ بيتلمس. */
   var LEGACY_NOTE_AR = {
@@ -5009,11 +5007,23 @@
     for (k = 0; k < toks.length; k++) {
       t = toks[k];
       if (t.k === 'number') out += t.v;
-      else if (t.k === 'letters') { for (var m = 0; m < t.v.length; m++) out += LEGACY_NOTE_AR[t.v.charCodeAt(m)]; }
-      else if (t.k === 'letter') out += LEGACY_NOTE_AR[t.v.charCodeAt(0)];
+      else if (t.k === 'letters') {
+        for (var m = 0; m < t.v.length; m++) {
+          var decodedLetter = LEGACY_NOTE_AR[t.v.charCodeAt(m)];
+          if (decodedLetter === undefined) return null;
+          out += decodedLetter;
+        }
+      }
+      else if (t.k === 'letter') {
+        var decodedChar = LEGACY_NOTE_AR[t.v.charCodeAt(0)];
+        if (decodedChar === undefined) return null;
+        out += decodedChar;
+      }
       else if (t.k === 'punct') out += LEGACY_NOTE_PUNCT[t.v.charCodeAt(0)];
       else out += t.v;
     }
+    /* لا تعرض ناتجًا فيه لاتيني أو نص خطأ حتى لو وصلنا لمسار غير متوقع. */
+    if (/\p{Script=Latin}/u.test(out) || /undefined/i.test(out)) return null;
     return out;
   }
   /* نص الملاحظة اللي بيتعرض: عربي سليم زي ما هو · ترميز قديم بيتفك ·
@@ -5021,7 +5031,7 @@
   function noteText(raw) {
     var s = String(raw == null ? '' : raw).trim();
     if (!s) return '';
-    if (/[\u0600-\u06FF]/.test(s)) return s;
+    if (/[\u0600-\u06FF]/.test(s)) return (/\p{Script=Latin}/u.test(s) || /undefined/i.test(s)) ? '' : s;
     var out = legacyNoteDecode(s);
     if (out == null) return '';
     return out.trim();
