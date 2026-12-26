@@ -1634,7 +1634,7 @@
     var L = ex.invoice_lines || {};
     function attach(list, kind, opts) {
       opts = opts || {};
-      var stat = { lines: 0, linked: 0, missing: 0, missing_numbers: [] };
+      var stat = { lines: 0, linked: 0, missing: 0, missing_value: 0, missing_numbers: [], first: null };
       (list || []).forEach(function (r) {
         if (!r) return;
         stat.lines++;
@@ -1646,10 +1646,17 @@
           qty: n(r.qty), price: n(r.price), total: n(r.total)
         };
         if (opts.isReturn) line.is_return = true;
+        if (!stat.first) stat.first = { number: num, total: line.total, item: line.item_code || '' };
         if (head) { head.lines.push(line); report.lines++; stat.linked++; }
         else {
           stat.missing++;
+          stat.missing_value = Math.round((stat.missing_value + (Number(line.total) || 0)) * 100) / 100;
           if (stat.missing_numbers.length < 60) stat.missing_numbers.push(num);
+          /* v225: عيّنة من السطور غير المربوطة — بتتحفظ في التقرير عشان التشخيص يوريها. */
+          try {
+            report.lines_examples = report.lines_examples || [];
+            if (report.lines_examples.length < 20) report.lines_examples.push({ kind: kind, number: num, total: line.total, item: line.item_code || '' });
+          } catch (eLE) { }
         }
       });
       return stat;
@@ -1811,6 +1818,31 @@
     if (!raw.items.length) report.missing.push('الأصناف — المستخرج مرجّعش جدول أصناف.');
     if (!raw.suppliers.length) report.missing.push('الموردين — المستخرج مرجّعش جدول موردين.');
     report.notes.push('التحويل ده مبني على الحقول المسمّاة في مستخرج MDF. لازم تراجع الأرقام في شاشة التشخيص بعد الفتح.');
+
+    /* v225: تشخيص السطور والسطور في meta — الأرقام دي بتتقرأ من الشاشة والاختبارات،
+       وقبل كده كانت بتتحسب جوه الدالة وتترمي. مفيش حساب جديد هنا — تجميع للي موجود. */
+    var __kinds = { sale: stSale, purchase: stBuy, saleback: stSaleBack, buyback: stBuyBack };
+    var __unmatched = 0, __unmatchedValue = 0, __byKind = {};
+    Object.keys(__kinds).forEach(function (k) {
+      var st = __kinds[k] || { linked: 0, missing: 0, missing_value: 0 };
+      __unmatched += st.missing;
+      __unmatchedValue = Math.round((__unmatchedValue + (Number(st.missing_value) || 0)) * 100) / 100;
+      __byKind[k] = { ok: st.linked, attached: st.linked, unmatched: st.missing, unmatched_value: Math.round((Number(st.missing_value) || 0) * 100) / 100 };
+    });
+    raw.meta.lines_unmatched = __unmatched;
+    raw.meta.lines_unmatched_value = __unmatchedValue;
+    raw.meta.lines_attached = stSale.linked + stBuy.linked;
+    raw.meta.lines_by_kind = __byKind;
+    raw.meta.tables_found = { total: Number(ex.totalTables) || 0, non_empty: Number(ex.nonEmptyTables) || 0 };
+    raw.meta.schema_fingerprint = (function (o) {
+      var str = JSON.stringify(o), h = 2166136261;
+      for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+      return ('00000000' + (h >>> 0).toString(16)).slice(-8);
+    })({ t: raw.meta.tables_found, c: Object.keys(ex.counts || {}).length, l: report.lines });
+    report.lines_buy_sample = (stBuy.first ? { number: stBuy.first.number, total: stBuy.first.total, item: stBuy.first.item } : null);
+    report.lines_by_kind = __byKind;
+    report.lines_unmatched = __unmatched;
+    report.lines_unmatched_value = __unmatchedValue;
     return { raw: raw, report: report };
   }
 

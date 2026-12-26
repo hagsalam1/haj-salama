@@ -1762,7 +1762,13 @@
       ['مصدر النسخة', meta.source || NA],
       ['الفترة', (meta.period_from && meta.period_to) ? (meta.period_from + ' ← ' + meta.period_to) : (meta.period_to || NA)],
       ['العملاء', (d.customers || []).length],
-      ['الفواتير', realInvoiceStats().total],
+      /* v227 (قرار المالك): المستندات = فواتير + سدادات + مرتجعات بس. صفوف الأرصدة
+         الافتتاحية والأرقام المكررة بتظهر في سطر منفصل، وإجمالي الصفوف رقم تالت.
+         التلاتة بيتجمعوا: مستندات + مش مستندات = إجمالي صفوف البيانات. */
+      ['المستندات', docCounts().total],
+      ['تركيب المستندات', docCountsText()],
+      ['مش مستندات (مش داخلة في العدد)', docNonText()],
+      ['إجمالي صفوف البيانات', docCounts().rowsTotal],
       ['أصناف', (d.items || []).length],
       ['الموردين', sups.length],
       ['قراءة الجداول', (function () {
@@ -1813,9 +1819,19 @@
     var cust = [
       ['عملاء رصيدهم معروف', tot ? tot.known : NA],
       ['عملاء رصيدهم غير متاح (حركة ناقصة)', tot ? tot.unknown : NA],
-      ['افتتاحي مفترض صفر (مفيش سجل ومفيش رصيد بطاقة)', tot ? tot.assumedZero : NA],
-      ['افتتاحي مفترض من بطاقة العميل (مالوش أي حركة)', tot ? tot.assumedCard : NA],
-      ['عندهم حركة ورصيد بطاقة ≠ 0 → اتحسبوا بالحركات', tot ? (tot.cardWithMoves || 0) : NA]
+      /* v228: الخانتين دول مش حصريتين (نفس العميل ممكن يكون «افتتاحي مفترض صفر»
+         وعنده حركة)، فبيتكتب جنبهم إنهم بيتقاطعوا. وفوقهم سطر بيقفل العدّ:
+         معروف + غير متاح + بلا رصيد = كل العملاء. */
+      ['عملاء بلا رصيد معروف (بيظهروا «—»)', (function () {
+        try {
+          var cs = (D() && D().customers) || [];
+          var kn = Number(tot && tot.known) || 0, un = Number(tot && tot.unknown) || 0;
+          return String(Math.max(0, cs.length - kn - un));
+        } catch (eC0) { return NA; }
+      })()],
+      ['افتتاحي مفترض صفر (مفيش سجل ومفيش رصيد بطاقة) — بتتقاطع مع اللي فوق', tot ? tot.assumedZero : NA],
+      ['افتتاحي مفترض من بطاقة العميل (مالوش أي حركة) — بتتقاطع مع اللي فوق', tot ? tot.assumedCard : NA],
+      ['عندهم حركة ورصيد بطاقة ≠ 0 → اتحسبوا بالحركات — بتتقاطع مع اللي فوق', tot ? (tot.cardWithMoves || 0) : NA]
     ];
     var supRows = [
       ['موردين افتتاحي مفترض صفر', supNoOpen],
@@ -2983,7 +2999,13 @@
       ['اسم الملف', m.filename || m.source || (d.report && d.report.filename) || (d._raw && d._raw.meta && d._raw.meta.source) || NA],
       ['الفترة', (m.period_from && m.period_to) ? (m.period_from + ' ← ' + m.period_to) : (m.period_to || NA)],
       ['العملاء', (d && d.customers || []).length],
-      ['الفواتير', realInvoiceStats().total],
+      /* v227 (قرار المالك): المستندات = فواتير + سدادات + مرتجعات بس. صفوف الأرصدة
+         الافتتاحية والأرقام المكررة بتظهر في سطر منفصل، وإجمالي الصفوف رقم تالت.
+         التلاتة بيتجمعوا: مستندات + مش مستندات = إجمالي صفوف البيانات. */
+      ['المستندات', docCounts().total],
+      ['تركيب المستندات', docCountsText()],
+      ['مش مستندات (مش داخلة في العدد)', docNonText()],
+      ['إجمالي صفوف البيانات', docCounts().rowsTotal],
       ['الأصناف', (d && d.items || []).length],
       ['تاريخ النسخة', m.day || m.period_to || NA],
       ['آخر فتح على الجهاز', (function () { var l = readState().lastLoad; return l && l.at ? String(l.at).slice(0, 16).replace('T', ' ') + ' — ' + (l.file || '') : NA; })()],
@@ -7873,6 +7895,55 @@
     if (!v) return false;
     return /سداد/.test(String(v.statement || '') + ' ' + String(v.type_label || ''));
   }
+  /* v226: تعريف واحد مكتوب لعدد المستندات — نفس عدد الصفوف اللي في البيانات بالظبط،
+     ومكوّن من بنود بتتجمع للرقم نفسه (مفيش صف بيدخل أو بيطلع من غير ما يبان). */
+  function docCounts() {
+    var src = invoices();
+    var c = { total: 0, sale: 0, buy: 0, retSale: 0, retBuy: 0, cash: 0, open: 0, rowsTotal: 0, dup: 0 };
+    try { var __d0 = D() || {}; c.rowsTotal = ((__d0.sourceInvoices && __d0.sourceInvoices.length) ? __d0.sourceInvoices.length : src.length); } catch (e0) { c.rowsTotal = (src || []).length; }
+    (src || []).forEach(function (v) {
+      if (!v) return;
+      c.total++;
+      if (isOpeningRow(v)) { c.open++; c.openInSrc = (c.openInSrc || 0) + 1; return; }
+      if (isCashRow(v)) { c.cash++; return; }
+      if (isReturnDoc(v)) {
+        var ki = docKind(v);
+        if (ki.isBuy) c.retBuy++; else c.retSale++;
+        return;
+      }
+      if (String(v.kind || 'sale') === 'purchase') c.buy++; else c.sale++;
+    });
+    /* الصفوف اللي مش مستندات = أرصدة افتتاحية + أرقام فواتير شراء مكررة (اتوحّدت).
+       الأرصدة الافتتاحية بتتعدّ من صفوف المصدر (sourceInvoices) — لأنها بتتشال من
+       قايمة المستندات وهي بتتبني. */
+    try {
+      var __d1 = D() || {};
+      var __all = (__d1.sourceInvoices && __d1.sourceInvoices.length) ? __d1.sourceInvoices : (src || []);
+      c.rowsTotal = __all.length;
+      var __open = 0;
+      __all.forEach(function (v) { if (v && isOpeningRow(v)) __open++; });
+      c.open = __open;
+    } catch (e1) { }
+    c.dup = Math.max(0, c.rowsTotal - c.total - c.open);
+    /* v228: الرقم الرئيسي = المستندات بس. `c.total` كان بيعدّ صفوف الأرصدة الافتتاحية
+       كمان (لأن invoices() بترجّع كل الصفوف)، فكان بيطلع 10,528 بدل 9,920. */
+    c.allRows = c.total;
+    /* المستندات = الصفوف اللي اتلفّ عليها ناقص الأرصدة الافتتاحية اللي كانت جوّاها.
+       (لو القايمة اللي اتلفّ عليها أصلاً مش فيها أرصدة، مفيش طرح — الرقم يفضل صح). */
+    c.total = Math.max(0, c.total - (c.openInSrc || 0));
+    c.openAll = c.open;
+    return c;
+  }
+  function docNonText() {
+    var c = docCounts();
+    return 'أرصدة افتتاحية ' + (c.openAll || c.open || 0).toLocaleString('en-US') + (c.dup ? (' · أرقام فواتير شراء مكررة ' + c.dup.toLocaleString('en-US')) : '');
+  }
+  function docCountsText() {
+    var c = docCounts();
+    return 'بيع ' + c.sale.toLocaleString('en-US') + ' · شراء ' + c.buy.toLocaleString('en-US') +
+      ' · مرتجع بيع ' + c.retSale.toLocaleString('en-US') + ' · مرتجع شراء ' + c.retBuy.toLocaleString('en-US') +
+      ' · سداد نقدي ' + c.cash.toLocaleString('en-US') + (c.open ? (' · أرصدة افتتاحية ' + c.open.toLocaleString('en-US')) : '');
+  }
   function realInvoiceStats() {
     var d = D() || {};
     var src = (d.sourceInvoices && d.sourceInvoices.length) ? d.sourceInvoices : invoices();
@@ -11926,7 +11997,7 @@
       var cT = null; try { cT = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } catch (e) { cT = null; }
       note = 'المشتريات = رؤوس «فاتورة شراء» (الإجمالي − الخصم) من جدول فواتير الشراء في النسخة، بدون المرتجعات والسداد والرصيد السابق — ' + ((cT && cT.totals && cT.totals.purchasesN) || shown.length) + ' مستند.';
     }
-    if (!note && kind === 'pay') note = 'الدفعات = المدفوع على الفواتير الحية + سطور «سداد نقدي» + المرتجعات من النسخة.';
+    if (!note && kind === 'pay') note = 'الدفعات = مدفوع الفواتير الحية (بدون الفواتير المستبعدة: اللي مش في ملف المبيعات) + سطور «سداد نقدي» + مرتجعات البيع اللي عليها دائن. مفيش أي بند تاني داخل في الرقم.';
     v.innerHTML = toolbar(title, sub) + __salesNote + kpi +
       (note ? '<div class="note" style="white-space:normal">' + esc(note) + '</div>' : '') +
       perBar +
