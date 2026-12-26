@@ -1,13 +1,31 @@
-# Firebase web API keys are public client identifiers (they ship in every browser bundle).
-# The secret to protect is the service account / admin key, never this one.
-# Still: the key must be restricted by HTTP referrer + API allowlist in Google Cloud.
 [extend]
 useDefault = true
 
-[allowlist]
-description = "Firebase web apiKey in the legacy preview bundle"
+# This rule only permits Firebase Web API client keys in the three files where
+# the current scan found the public client configuration. It does not permit
+# other GCP keys or keys in other files.
+[[allowlists]]
+description = "Public Firebase Web API keys in root client configuration"
+condition = "AND"
+targetRules = ["gcp-api-key", "generic-api-key"]
 paths = [
-  '''preview/app\.min\.js''',
-  '''preview2/app\.js''',
-  '''preview2/core\.js''',
+  '''^hsx7\.js$''',
+  '''^hsx7\.min\.js$''',
+  '''^سلامه\.html$''',
+]
+regexTarget = "line"
+regexes = [
+  '''(?i)\bapiKey\b\s*["']?\s*[:=]\s*["']?AIza[A-Za-z0-9_-]{35}''',
+]
+
+# This is a local storage period identifier, not a credential. Match only this
+# one generic-api-key finding in hsx7.js.
+[[allowlists]]
+description = "Narrow local period identifier false positive"
+condition = "AND"
+targetRules = ["generic-api-key"]
+paths = ['''^hsx7\.js$''']
+regexTarget = "line"
+regexes = [
+  '''(?i)\bPERIOD_KEY\s*=\s*['"]hsx-period-v1['"]''',
 ]
