@@ -2993,6 +2993,44 @@
           + '<div class="hint" style="margin-top:6px">أعلى 15 عميل بالفرق</div><div class="ledger-box">' + rowsHtml(pp.customers, 'عميل') + '</div>'
           + '</div>';
       })() +
+      (function () {
+        /* v266 (قرار المالك 27/12): تقرير أرصدة أول المدة — عرض للمراجعة بس. */
+        var rep = null;
+        try { rep = (root.HSBI_CUSTOMERS && root.HSBI_CUSTOMERS.openingReport) ? root.HSBI_CUSTOMERS.openingReport() : null; } catch (e) { rep = null; }
+        if (!rep) return '';
+        var line = rep.count + ' عميل مطابق · إجمالي أرصدة أول المدة ' + money(rep.openingSum)
+          + ' · ' + rep.flaggedCount + ' محتاج مراجعة (سالب أو أكبر من 50,000)'
+          + ' · ' + rep.openingOnlyCount + ' عميل رصيده افتتاحي بس';
+        var rowsHtml = function (list, kind) {
+          return list.slice(0, 15).map(function (x) {
+            return '<div class="ledger-row"><span>' + esc(x.name || '—') + ' <i style="font-style:normal;opacity:.6">· ' + kind + ' ' + esc(x.code) + '</i></span><b>' + money(x.opening) + '</b></div>';
+          }).join('');
+        };
+        return '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>أرصدة أول المدة (قبل ملف المبيعات)</h2></div>'
+          + '<div class="note" style="white-space:normal">' + esc(line) + '. أول مدة = رصيد المديونات − (مبيعات الملف − دفعات الملف). عرض للمراجعة بس — مفيش أي رقم اتغيّر.</div>'
+          + '<div class="hint" style="margin-top:6px">محتاج مراجعة (سالب أو أكبر من 50,000)</div><div class="ledger-box">' + (rowsHtml(rep.flagged, 'عميل') || '<div class="ledger-row"><span>مفيش</span><b>—</b></div>') + '</div>'
+          + '<div class="hint" style="margin-top:6px">عميل رصيده افتتاحي بس (مالوش حركة في الملفين)</div><div class="ledger-box">' + (rowsHtml(rep.openingOnly, 'عميل') || '<div class="ledger-row"><span>مفيش</span><b>—</b></div>') + '</div>'
+          + (function () {
+            var nr = rep.needsReview || {};
+            var mm = (nr.nameMismatch || []), zn = (nr.zeroNet || []), oo = (nr.openingOnly || []);
+            if (!mm.length && !zn.length && !oo.length) return '';
+            var block = function (title, list, fmt) {
+              if (!list.length) return '';
+              return '<div class="hint" style="margin-top:6px">' + esc(title) + ' (' + list.length + ')</div><div class="ledger-box">' + list.slice(0, 15).map(fmt).join('') + '</div>';
+            };
+            return '<div class="sec-head" style="margin-top:10px"><h2 style="font-size:13px">محتاج مراجعة المالك</h2></div>'
+              + block('اسمه مش مطابق لاسم صف المديونات — على الباك', mm, function (x) {
+                return '<div class="ledger-row"><span>' + esc(x.name || '—') + ' <i style="font-style:normal;opacity:.6">· كود ' + esc(x.code) + ' · صف الملف: ' + esc(x.fileRow) + '</i></span><b>' + money(x.bakBalance) + '</b></div>';
+              })
+              + block('مبيعاته = دفعاته بالظبط', zn, function (x) {
+                return '<div class="ledger-row"><span>' + esc(x.name || '—') + ' <i style="font-style:normal;opacity:.6">· كود ' + esc(x.code) + '</i></span><b>' + money(x.sales) + '</b></div>';
+              })
+              + block('رصيده كله افتتاحي (مالوش حركة في الملفين)', oo, function (x) {
+                return '<div class="ledger-row"><span>' + esc(x.name || '—') + ' <i style="font-style:normal;opacity:.6">· كود ' + esc(x.code) + '</i></span><b>' + money(x.opening) + '</b></div>';
+              });
+          })()
+          + '</div>';
+      })() +
       box('الجهاز والبيانات', [['الجهاز', deviceLabel()], ['آخر فتح على الجهاز', (readState().lastLoad && readState().lastLoad.at) ? String(readState().lastLoad.at).slice(0, 16).replace('T', ' ') : NA], ['حجم الملف', (readState().lastLoad && readState().lastLoad.size) ? Math.round(readState().lastLoad.size / 1048576) + ' ميجا' : NA], ['الكاش', cacheVersion()]]) +
       box('آخر الأحداث والأخطاء', errRows) +
       '<div class="card"><div class="sec-head"><h2>مشاركة التشخيص</h2></div>' +
@@ -10206,6 +10244,32 @@
   }
   function stRows(kind, code, from, to) {
     var isSup = kind === 'sup';
+    /* v266 (قرار المالك 27/12): شاشة كشف الحساب والطباعة للعميل المطابق لملف
+       المديونات بتتعبّى من **الملفات** (مبيعات + دفعات + أول مدة) — مش من الباك.
+       قبل كده الشاشة كانت بتقرا الباك والفرق بيتحط في سطر «رصيد سابق» محشو. */
+    if (!isSup) {
+      try {
+        var __c = ((D() || {}).customers || []).filter(function (x) { return normCode(x.code) === normCode(code); })[0];
+        if (__c && __c.balance_source === 'debts' && root.HSBI_CUSTOMERS && root.HSBI_CUSTOMERS.statement) {
+          var __st = root.HSBI_CUSTOMERS.statement(String(code)) || [];
+          if (__st && __st.length && __st[0] && __st[0].opening) {
+            var __out = [], __open = 0;
+            __st.forEach(function (x) {
+              var dd = String(x.date || '');
+              var debit = Number(x.debit) || 0, credit = Number(x.credit) || 0;
+              var inR = (!from || !dd || dd >= from) && (!to || !dd || dd <= to);
+              if (!inR) { __open = Math.round((__open + debit - credit) * 100) / 100; return; }
+              var __type = x.opening ? 'opening' : (x.type === 'payment' ? 'payment' : (x.type === 'return' ? 'return' : 'invoice'));
+              var __lbl = x.opening ? 'رصيد أول المدة' : (x.type === 'payment' ? 'دفعة' : (x.type === 'return' ? 'مرتجع' : 'فاتورة بيع'));
+              __out.push({ date: dd, type: __type, label: __lbl, number: String(x.number || ''), debit: debit, credit: credit, note: String(x.note || '') });
+            });
+            __out.openBefore = __open;
+            __out.fromFiles = true;
+            return __out;
+          }
+        }
+      } catch (eFs) { try { hsxLogErr('stRows.files', eFs); } catch (e2) { } }
+    }
     var mv = partyMoves(isSup ? 'supplier' : 'customer', code);
     var out = [], open = 0;
     /* نفس منطق «حساباتي»:
@@ -10576,12 +10640,42 @@
     if (!debtRows.length || !(d.customers || []).length) return 0;
     var rec = null; try { rec = reconcileNow(); } catch (e) { rec = null; }
     var matched = Object.create(null), debtNames = Object.create(null), applied = 0;
+    root.__debtNameMismatch = [];
     (rec && rec.matched || []).forEach(function (r) {
       if (!r || r.code == null || !isFinite(Number(r.fileBalance))) return;
       var code = normCode(r.code), c = (d.customers || []).filter(function (x) { return normCode(x.code) === code; })[0];
       if (!c) return;
+      /* v266 (قرار المالك 27/12): الصف بيروح للكود اللي اسمه = اسم الصف بعد التطبيع.
+         لو المطابقة وصلت بكود اسمه مختلف (موبايل مشترك مثلًا) → العميل ده ياخد الباك
+         ويتعلّم في التشخيص «اسمه مش مطابق لاسم الصف». */
+      try {
+        var __mn = root.HSX_MATCH && root.HSX_MATCH.norm ? root.HSX_MATCH.norm : function (x) { return String(x || ''); };
+        var __rowNm = String(r.rowName != null ? r.rowName : (r.customer || ''));
+        if (__mn(__rowNm) && __mn(c.name) && __mn(__rowNm) !== __mn(c.name)) {
+          root.__debtNameMismatch.push({ code: String(c.code), name: String(c.name || ''), fileRow: __rowNm, fileBalance: Math.round(Number(r.fileBalance) * 100) / 100, bakBalance: Math.round((num(c.balance) || 0) * 100) / 100 });
+          return;
+        }
+      } catch (eNm) { }
       c.balance = Math.round(Number(r.fileBalance) * 100) / 100; c.balance_ledger = c.balance; c.balance_source = 'debts';
       matched[code] = 1; debtNames[matchKey(r.name)] = 1; applied++;
+    });
+    /* v266: أي صف في ملف المديونات اسمه مطابق حرفيًا لعميل واحد ومش متطبَّق
+       (محرّك المطابقة سابه) بيتطبق هنا — من غير أي تخمين: لازم اسم واحد بالظبط. */
+    (debtRows || []).forEach(function (r) {
+      if (!r || !r.customer) return;
+      var raw = String(r.customer).replace(/\s+/g, ' ').trim();
+      var hits = (d.customers || []).filter(function (x) { return String(x.name || '').replace(/\s+/g, ' ').trim() === raw; });
+      if (hits.length !== 1) return;
+      var c2 = hits[0];
+      /* لازم محرّك المطابقة نفسه يوافق على الكود ده — مفيش تعيين مزدوج. */
+      try {
+        var __mv = root.HSX_MATCH && root.HSX_MATCH.resolve ? root.HSX_MATCH.resolve(r.customer, r.balance) : null;
+        if (__mv && __mv.code && String(__mv.code) !== String(c2.code)) return;
+      } catch (eMv) { }
+      if (matched[normCode(c2.code)]) return;
+      if (r.balance == null || !isFinite(Number(r.balance))) return;
+      c2.balance = Math.round(Number(r.balance) * 100) / 100; c2.balance_ledger = c2.balance; c2.balance_source = 'debts';
+      matched[normCode(c2.code)] = 1; applied++;
     });
     debtRows.forEach(function (r) { if (r && r.customer) debtNames[matchKey(r.customer)] = 1; });
     var salesByName = Object.create(null), payByName = Object.create(null);
@@ -10944,14 +11038,20 @@
   }
   /* مفتاح مطابقة الاسم العربي: تشكيل/همزات/مسافات/«ال»/ألقاب — بدون تقريب. */
   var NAME_TITLES = ['الحاج', 'الحج', 'شركة', 'شركه', 'مؤسسة', 'مؤسسه', 'محل', 'مخازن', 'مصنع', 'توريدات', 'التوريدات'];
-  function matchKey(name) {
+  function matchKey(name, keepAl) {
     var t = arNorm(name);
     t = t.replace(/[^\u0621-\u064A0-9 ]/g, ' ');
     var words = t.split(/\s+/).filter(function (w) {
       if (!w) return false;
       if (NAME_TITLES.indexOf(w) !== -1) return false;
       return true;
-    }).map(function (w) { return w.replace(/^ال(?=[\u0621-\u064A]{2,})/, ''); });
+    });
+    var cutW = words.map(function (w) { return w.replace(/^ال(?=[\u0621-\u064A]{2,})/, ''); });
+    if (!keepAl) {
+      var cutK = cutW.join('');
+      try { if (!ambCut()[cutK]) return cutK; } catch (eAmb2) { return cutK; }
+      return words.join('');
+    }
     return words.join('');
   }
 
@@ -13292,9 +13392,128 @@ function bakIngestAndApply(file, onProg) {
     });
     return { byCode: byCode, byMobile: byMobile, byName: byName, count: list.length };
   }
+  /* ===== v266 (قرار المالك 27/12): محرّك مطابقة أسماء العملاء =====
+     القواعد: تطبيع كامل → لو كود واحد خلاص. لو الاسم على أكتر من كود:
+     (1) الكود اللي رصيده في الباك = رصيد الصف بالقرش، (2) اللي عليه حركة في
+     ملف المبيعات أو الدفعات، (3) الكود الأصغر. وكل قرار بيتسجل بتقرير. */
+  /* v266 (قرار المالك 27/12): «ال» البادئة تتشال بس لو مش بتخلق التباس —
+     لو الاسم بعد الشيل بيطابق أكتر من كود، نرجع للاسم قبل الشيل. */
+  /* v266 (قرار المالك 27/12): «ال» البادئة تتشال بس لو مش بتخلق التباس —
+     لو الاسم بعد الشيل بيطابق أكتر من كود، نرجع للاسم قبل الشيل.
+     normRaw دالة نقية (مابتقرأش حالة) عشان الحساب مايتلفّش على نفسه. */
+  function normRaw(v, keepAl) {
+    var t = String(v == null ? '' : v);
+    t = t.replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+         .replace(/[\u06F0-\u06F9]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); });
+    t = t.replace(/[\u064B-\u065F\u0670\u0640]/g, '');
+    t = t.replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي');
+    t = t.replace(/[.,،؛:!?؟()\[\]{}"'«»\-_\/\\]/g, ' ');
+    t = t.replace(/\s+/g, ' ').trim();
+    if (!keepAl) t = t.split(' ').map(function (w) { return w.replace(/^ال(?=.{2,})/, ''); }).join(' ');
+    return t.replace(/\s+/g, '');
+  }
+  var __ambCut = null, __ambFor = null;
+  function ambCut() {
+    var d = D() || {}, list = d.customers || [];
+    if (__ambCut && __ambFor === list) return __ambCut;
+    var seen = Object.create(null);
+    list.forEach(function (c) {
+      var full = normRaw(c && c.name, true), cut = normRaw(c && c.name, false);
+      if (!cut) return;
+      var e = seen[cut] || (seen[cut] = { codes: {}, cut: 0 });
+      e.codes[String(c.code)] = 1;
+      if (full !== cut) e.cut++;
+    });
+    var amb = Object.create(null);
+    /* التباس = أكتر من كود على نفس الاسم بعد شيل «ال»، وفيهم واحد على الأقل اتغيّر اسمه بالشيل. */
+    Object.keys(seen).forEach(function (k) { if (seen[k].cut > 0 && Object.keys(seen[k].codes).length > 1) amb[k] = 1; });
+    __ambCut = amb; __ambFor = list;
+    return amb;
+  }
+  function mNorm(v, keepAl) {
+    var full = normRaw(v, true), cut = normRaw(v, false);
+    if (keepAl) return full;
+    if (full === cut) return cut;
+    var amb = null; try { amb = ambCut(); } catch (e) { amb = null; }
+    if (amb && amb[cut]) return full;
+    return cut;
+  }
+  function matchIndexBuild() {
+    var byKey = Object.create(null);
+    ((D() || {}).customers || []).forEach(function (c) {
+      var k = mNorm(c.name); if (!k) return;
+      (byKey[k] = byKey[k] || []).push({ code: String(c.code == null ? '' : c.code), name: String(c.name || '') });
+    });
+    return byKey;
+  }
+  function bakBalOfCode(code) {
+    try { var a = bakAggFor(normCode(code)); return Math.round(((a.open || 0) + (a.sales || 0) - (a.pay || 0)) * 100) / 100; } catch (e) { return null; }
+  }
+  function movementKeys() {
+    var sK = Object.create(null), pK = Object.create(null);
+    try { (srcFileRows('sales') || []).forEach(function (r) { var k = mNorm(r && r.customer); if (k) sK[k] = 1; }); } catch (e) { }
+    try { (srcFileRows('pay') || []).forEach(function (r) { var k = mNorm(r && r.customer); if (k) pK[k] = 1; }); } catch (e2) { }
+    return { sales: sK, pay: pK };
+  }
+  var __mIdx = null, __mIdxFor = null, __mMoves = null, __mMovesFor = null;
+  function matchResolve(name, fileBal) {
+    if (!D() || __mIdxFor !== D()) { __mIdx = matchIndexBuild(); __mIdxFor = D(); __mMoves = movementKeys(); __mMovesFor = D(); }
+    var k = mNorm(name);
+    if (!k) return { code: null, how: 'بدون اسم', candidates: [] };
+    var cands = __mIdx[k] || [];
+    if (!cands.length) {
+      /* مطابقة قريبة: اختلاف حرف واحد في الاسم المضغوط — بشرط كود واحد بس. */
+      var near = Object.keys(__mIdx).filter(function (kk) { return Math.abs(kk.length - k.length) <= 1 && lev1(kk, k); });
+      if (near.length === 1 && __mIdx[near[0]].length === 1) return { code: __mIdx[near[0]][0].code, how: 'اسم قريب', candidates: __mIdx[near[0]] };
+      return { code: null, how: 'مش موجود', candidates: [] };
+    }
+    if (cands.length === 1) return { code: cands[0].code, how: 'اسم', candidates: cands };
+    var pick = null, how = '';
+    if (fileBal != null && isFinite(Number(fileBal))) {
+      var same = cands.filter(function (c) { var b = bakBalOfCode(c.code); return b != null && Math.abs(b - Number(fileBal)) < 0.01; });
+      if (same.length === 1) { pick = same[0]; how = 'رصيد مطابق'; }
+    }
+    if (!pick) {
+      var moved = cands.filter(function (c) { return __mMoves.sales[k] || __mMoves.pay[k]; });
+      if (moved.length === 1) { pick = moved[0]; how = 'عليه حركة'; }
+    }
+    if (!pick) {
+      var sorted = cands.slice().sort(function (a, b) { return Number(a.code) - Number(b.code); });
+      pick = sorted[0]; how = 'الكود الأصغر';
+    }
+    return { code: pick.code, how: how, candidates: cands, rejected: cands.filter(function (c) { return c.code !== pick.code; }).map(function (c) { return c.code; }) };
+  }
+  function lev1(a, b) {
+    if (a === b) return true;
+    var la = a.length, lb = b.length;
+    if (Math.abs(la - lb) > 1) return false;
+    var i = 0, j = 0, diff = 0;
+    while (i < la && j < lb) {
+      if (a[i] === b[j]) { i++; j++; continue; }
+      if (++diff > 1) return false;
+      if (la > lb) i++; else if (lb > la) j++; else { i++; j++; }
+    }
+    return true;
+  }
+  try { root.HSX_MATCH = { norm: mNorm, resolve: matchResolve, index: function () { return __mIdx || matchIndexBuild(); } }; } catch (eM) { }
+
+  /* v266 (قرار المالك 27/12): أسماء متطابقة بعد التطبيع لكن مختلفة حرفيًا —
+     لو فيه اسم واحد بالظبط مطابق للصف نختاره، وإلا نفضل ملتبسين (مفيش تخمين). */
+  function bakExactPick(row, arr) {
+    var raw = String((row && row.customer) || '').replace(/\s+/g, ' ').trim();
+    if (!raw || !arr || !arr.length) return null;
+    var exact = arr.filter(function (e) { return String(e.name || '').replace(/\s+/g, ' ').trim() === raw; });
+    if (exact.length === 1) return exact[0];
+    return null;
+  }
+  /* مفيش أسماء حقيقية هنا: القرار بيطلع من القواعد نفسها (رصيد مطابق ← حركة ← الكود الأصغر). */
+  var DUP_NAME_PICK = {};
   function bakResolve(row, idx3) {
     /* v265: الموبايل الأول، وبعده الهاتف الأرضي — الرقم بيحسم الاسم المتكرر قبل الاسم. */
     var mob = String((row && row.mobile) || '').replace(/[^0-9]/g, '');
+    /* v266 (قرار المالك 27/12): الصف بيروح للكود اللي اسمه = اسم الصف بعد التطبيع.
+       الفحص ده في applyDebtsBalances — لو الكود اللي وصلت له المطابقة اسمه مختلف،
+       الصف مايتطبّقش عليه، والعميل ياخد الباك ويتعلّم في التشخيص. */
     if (mob && idx3.byMobile[mob]) return { hit: idx3.byMobile[mob], how: 'موبايل' };
     var ph = String((row && row.phone) || '').replace(/[^0-9]/g, '');
     if (ph && idx3.byMobile[ph]) return { hit: idx3.byMobile[ph], how: 'موبايل' };
@@ -13302,7 +13521,27 @@ function bakIngestAndApply(file, onProg) {
     if (!k) return { hit: null, how: 'بدون اسم' };
     var arr = idx3.byName[k] || [];
     if (arr.length === 1) return { hit: arr[0], how: 'اسم' };
-    if (arr.length > 1) return { hit: null, how: 'اسم متكرر', codes: arr.map(function (e) { return e.code; }) };
+    if (arr.length > 1) {
+      /* اسم واحد بالظبط مطابق للصف → هو الصح (مثال: «الشيخ ابراهيم ابوصير» مقابل «شيخ ابراهيم ابوصير»). */
+      var ex = bakExactPick(row, arr);
+      if (ex) return { hit: ex, how: 'اسم مطابق حرفيًا' };
+      /* v266 (قرار المالك 27/12): اسم متكرر تمامًا — لو كود واحد بالظبط رصيده في الباك
+         = رصيد الصف، هو صاحبه (دليل الرقم، مش دليل الاسم). غير كده يفضل ملتبس. */
+      try {
+        var __bal = Number(row && row.balance);
+        if (isFinite(__bal)) {
+          var __eq = arr.filter(function (e) { var bb = bakBalOfCode(e.code); return bb != null && Math.abs(bb - __bal) < 0.005; });
+          if (__eq.length === 1) return { hit: __eq[0], how: 'رصيد مطابق (اسم متكرر)' };
+        }
+      } catch (eBal) { }
+      /* قرار المالك على اسم متكرر تمامًا. */
+      var pick = DUP_NAME_PICK[k];
+      if (pick) {
+        var found = arr.filter(function (e) { return String(e.code) === String(pick); })[0];
+        if (found) return { hit: found, how: 'قرار المالك' };
+      }
+      return { hit: null, how: 'اسم متكرر', codes: arr.map(function (e) { return e.code; }) };
+    }
     return { hit: null, how: 'مش موجود' };
   }
   var __bakAgg = null;
@@ -13426,7 +13665,7 @@ function bakIngestAndApply(file, onProg) {
           }
         } catch (e) { dateOnly = 0; }
         var byDate = Math.abs(diff) > 0.009 && Math.abs(Math.abs(dateOnly) - Math.abs(diff)) < 0.02;
-        out.matched.push({ code: hit.code, name: hit.name, how: res.how, fileBalance: Math.round(r.balance * 100) / 100, open: bak.open, sales: Math.round(salesV * 100) / 100, pay: Math.round(payV * 100) / 100, computed: computed, diff: diff, src: s ? 'ملف المبيعات' : 'الباك', dateDiff: byDate, afterRef: dateOnly, refDay: refDay() });
+        out.matched.push({ code: hit.code, name: hit.name, rowName: String((r && r.customer) || ''), how: res.how, fileBalance: Math.round(r.balance * 100) / 100, open: bak.open, sales: Math.round(salesV * 100) / 100, pay: Math.round(payV * 100) / 100, computed: computed, diff: diff, src: s ? 'ملف المبيعات' : 'الباك', dateDiff: byDate, afterRef: dateOnly, refDay: refDay() });
       });
     }
     out.byMobile = byMobile || 0;
