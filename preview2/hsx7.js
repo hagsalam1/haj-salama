@@ -13841,9 +13841,11 @@ function bakIngestAndApply(file, onProg) {
   var PURCH_EXCL_KEY = 'hsx-excl-purch-v1';
   /* بيانات مبدئية من المالك (الكود والتاريخ والمبلغ — الأسماء مش مكتوبة في الكود،
      بتتجاب من البيانات نفسها). قابلة للتعديل والمسح من شاشة التشخيص. */
+  var PURCH_EXCL_SEED_VER = 2;
   var PURCH_EXCL_SEED = {
     at: '2025-12-27T00:00:00.000Z',
     seed: true,
+    seedVer: 2,
     source: 'قائمة المالك المبدئية',
     purchases: [
       { number: '1264', code: '52', date: '2025-10-28', amount: 30748.1, reason: 'فاتورة شراء ممسوحة في حساباتي' }
@@ -13851,7 +13853,10 @@ function bakIngestAndApply(file, onProg) {
     payments: [
       { code: '51', date: '2025-11-25', amount: 19260, reason: 'سداد نقدي ممسوح في حساباتي' },
       { code: '31', date: '2024-10-27', reason: 'حركة ممسوحة في حساباتي' },
-      { code: '31', date: '2024-12-31', reason: 'حركة ممسوحة في حساباتي' }
+      { code: '31', date: '2024-12-31', reason: 'حركة ممسوحة في حساباتي' },
+      /* v266 (قرار المالك 27/12): سداد المورد 44 قبل بداية فترته المحاسبية (31/01/2026)
+         — بيتستبعد من رصيده هو بس، وبيظهر في شاشة المستبعدين ويتشال بزرار. */
+      { code: '44', date: '2025-09-28', amount: 10850, type: 'سداد نقدي', reason: 'سداد قبل بداية الفترة المحاسبية للمورد (31/01/2026)' }
     ]
   };
   function purchExclDate(v) {
@@ -13876,6 +13881,20 @@ function bakIngestAndApply(file, onProg) {
       }
     } catch (eC) {}
     if (!v || typeof v !== 'object') { v = JSON.parse(JSON.stringify(PURCH_EXCL_SEED)); return v; }
+    /* v266: ترقية القائمة المبدئية المحفوظة عند الجهاز — البند الجديد بيتضاف مرة واحدة بس،
+       ومش بيلمس أي قائمة عدّلها المالك بنفسه (seed=false). */
+    try {
+      if (v.seed === true && (Number(v.seedVer) || 1) < PURCH_EXCL_SEED_VER) {
+        var has = function (x) {
+          return (v.payments || []).some(function (y) { return y && String(y.code || '') === String(x.code || '') && String(y.date || '') === String(x.date || ''); });
+        };
+        PURCH_EXCL_SEED.payments.forEach(function (x) {
+          if (!has(x)) (v.payments = v.payments || []).push(JSON.parse(JSON.stringify(x)));
+        });
+        v.seedVer = PURCH_EXCL_SEED_VER;
+        try { localStorage.setItem(PURCH_EXCL_KEY, JSON.stringify(v)); } catch (eW) { }
+      }
+    } catch (eM) { }
     if (!Array.isArray(v.purchases)) v.purchases = [];
     if (!Array.isArray(v.payments)) v.payments = [];
     return v;
