@@ -1906,11 +1906,14 @@
         (r.mine ? '<span class="plr-badge mine">سعري</span>' : '') + (r.under ? '<span class="plr-badge bad">أقل من الشراء</span>' : '');
       /* الأرقام اللي طلبها المالك (كرتونة · شراء · ربح) في سطر صغير — من غير
          ما نكرر اسم الوحدة لأنها مكتوبة تحت السعر. */
+      var calcUnavailableWhy = r.buy == null
+        ? (r.unitPrice == null ? 'سعر الشراء وسعر البيع غير متاحين.' : 'سعر الشراء غير متاح: لا توجد فاتورة شراء صالحة.')
+        : (r.unitPrice == null ? 'سعر البيع غير متاح: لا توجد فاتورة بيع أو سعر بطاقة.' : (r.buy <= 0 ? 'سعر الشراء غير صالح.' : ''));
       var meta = [];
       meta.push({ k: r.cartonUnit || 'كرتونة', v: r.cartonPrice != null ? plMoney(r.cartonPrice) : '—' });
-      meta.push({ k: 'شراء', v: r.buy != null ? plMoney(r.buy) : '—' });
-      meta.push({ k: 'ربح', v: r.profit != null ? plMoney(r.profit) : '—', bad: (r.profit != null && r.profit < -0.009) });
-      meta.push({ k: 'نسبة', v: r.pct != null ? ('<bdi dir="ltr">' + r.pct + '%</bdi>') : '—', raw: true });
+      meta.push({ k: 'شراء', v: r.buy != null ? plMoney(r.buy) : 'غير متاح', why: r.buy == null ? 'لا توجد فاتورة شراء صالحة للصنف.' : '' });
+      meta.push({ k: 'ربح', v: r.profit != null ? plMoney(r.profit) : 'غير متاح', bad: (r.profit != null && r.profit < -0.009), why: r.profit == null ? calcUnavailableWhy : '' });
+      meta.push({ k: 'نسبة', v: r.pct != null ? ('<bdi dir="ltr">' + r.pct + '%</bdi>') : 'غير متاح', raw: true, why: r.pct == null ? calcUnavailableWhy : '' });
       var edit = isEd ? (
         '<div class="plr-edit" data-code="' + esc(r.code) + '">' +
           '<label>سعر الوحدة<input type="number" step="0.01" inputmode="decimal" class="plr-in" id="plU" value="' + (r.mine ? r.unitPrice : (r.unitPrice == null ? '' : r.unitPrice)) + '"></label>' +
@@ -1925,7 +1928,7 @@
         '<div class="plr-row" data-pl-open="' + esc(r.code) + '">' +
           '<div class="plr-main"><div class="plr-name">' + esc(r.name) + (badges ? (' ' + badges) : '') + '</div>' +
             '<div class="plr-meta">' + meta.map(function (m) {
-              return '<span class="plr-cell' + (m.k === 'ربح' ? ' profit' : '') + '"><i>' + esc(m.k) + '</i><b' + (m.bad ? ' class="bad"' : '') + '>' + (m.raw ? m.v : esc(m.v)) + '</b></span>';
+              return '<span class="plr-cell' + (m.k === 'ربح' ? ' profit' : '') + (m.why ? ' unavailable' : '') + '"><i>' + esc(m.k) + '</i><b' + (m.bad ? ' class="bad"' : '') + (m.why ? ' title="' + esc(m.why) + '"' : '') + '>' + (m.raw ? m.v : esc(m.v)) + '</b>' + (m.why ? '<small class="plr-cell-why">' + esc(m.why) + '</small>' : '') + '</span>';
             }).join('') + '</div></div>' +
           '<div class="plr-right"><b class="plr-price">' + (r.unitPrice != null ? plMoney(r.unitPrice) : '—') + '</b>' +
             '<small>' + esc(r.unit || 'الوحدة') + '</small></div>' +
@@ -2029,7 +2032,7 @@
       '<div class="plr-search"><input type="text" id="plbTitle" value="' + esc(b.title || '') + '" placeholder="اسم القايمة (مثال: قايمة أسعار العملاء)" maxlength="80"></div>' +
       '<div class="plr-search"><input type="search" id="plbQ" placeholder="اكتب اسم الصنف…" autocomplete="off" maxlength="60"></div>' +
       '<div id="plbSugg" class="plr-sugg"></div>' +
-      '<div class="plr-list">' + (b.rows.length ? b.rows.map(function (r, i) {
+      '<div class="plr-build-list plr-list">' + (b.rows.length ? b.rows.map(function (r, i) {
         return '<div class="plr-item"><div class="plr-row">' +
           '<div class="plr-main"><div class="plr-name">' + esc(r.name) + '</div>' +
             '<div class="plr-sub"><span>' + esc(r.unit || '') + '</span>' + (r.c != null ? ('<span>كرتونة ' + plMoney(r.c) + '</span>') : '') + '</div></div>' +
@@ -2037,7 +2040,7 @@
           '<button type="button" class="plr-pen" data-plb-del="' + i + '" aria-label="شيل">✕</button>' +
         '</div></div>';
       }).join('') : '<div class="empty">القايمة فاضية — اكتب اسم الصنف فوق ودوس عليه.</div>') + '</div>' +
-      '<div class="plr-actions" style="margin-top:10px">' +
+      '<div class="plr-actions plr-build-actions" style="margin-top:10px">' +
         '<button type="button" class="plr-btn on" id="plbSave">حفظ القايمة</button>' +
         '<button type="button" class="plr-btn ghost" id="plbClear">مسح الكل</button>' +
       '</div>' +
@@ -8007,9 +8010,14 @@
           var n = 0; (D().invoices || []).forEach(function (v) { if (v && String(v.kind || 'sale') === 'sale') n++; });
           out.invCount = n;
         }
-        var staleN = 0, allRows = stockRowsAll() || [];
-        allRows.forEach(function (r) { var q = num(r.outQ != null ? r.outQ : r.out); if (q != null && q === 0) staleN++; });
-        out.stale = allRows.length ? staleN : null;
+        var allRows = stockRowsAll() || [];
+        var staleHasCompleteOut = allRows.length > 0 && allRows.every(function (r) {
+          return num(r.outQ != null ? r.outQ : r.out) != null;
+        });
+        out.stale = staleHasCompleteOut ? allRows.filter(function (r) {
+          return num(r.outQ != null ? r.outQ : r.out) === 0;
+        }).length : null;
+        out.staleReason = staleHasCompleteOut ? '' : 'السبب: ملف المخزون لا يحتوي على كمية الصادر لكل الأصناف.';
       } catch (e) { }
       out.ready = true;
     } catch (e) { out.err = String(e && e.message || e); }
@@ -8023,7 +8031,7 @@
     var cards = [
       { n: st.salesTotal == null ? 'غير متاح' : money(st.salesTotal), t: 'إجمالي المبيعات', s: st.salesTotal == null ? 'السبب: محتاج ملف المبيعات أو .bak' : (st.invCount.toLocaleString('en-US') + ' فاتورة' + (st.salesSource === 'salesFile' ? ' · من ملف المبيعات' : ' · من ملف .bak')), go: 'sales', cls: 'up' },
       { n: st.up == null ? 'غير متاح' : st.up, t: 'أسعار شراء زادت', s: st.up == null ? st.upReason : (st.upAvg ? ('متوسط الزيادة ' + st.upAvg + '%') : 'من آخر فاتورتين'), go: 'prices', cls: 'up' },
-      { n: st.stale == null ? '—' : st.stale, t: 'أصناف راكدة', s: 'صادر = 0 · من ملف المخزون', go: 'stock', cls: 'warn' },
+      { n: st.stale == null ? 'غير متاح' : st.stale, t: 'أصناف راكدة', s: st.stale == null ? st.staleReason : 'صادر = 0 · من ملف المخزون', go: 'stock', cls: 'warn' },
       { n: st.debtUp == null ? 'غير متاح' : st.debtUp, t: 'مديونيتهم زادت', s: st.debtUp == null ? st.debtUpReason : 'آخر ٣٠ يوم', go: 'customers', cls: 'warn' },
       { n: st.short, t: 'أصناف ناقصة / سالبة', s: st.short == null ? 'ارفع ملف الجرد' : ('سالب: ' + (st.neg || 0) + ' · من ملف المخزون'), go: 'stock', cls: 'bad' }
     ];

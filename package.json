@@ -4,7 +4,8 @@
   "private": true,
   "description": "Haj Salama frozen foods ERP - Arabic RTL, mobile-first. App files are served from the repo root (GitHub Pages). This package holds the quality gate.",
   "scripts": {
-    "prep": "node -e \"const fs=require('fs');const need=['index.html','styles.css','hsx.min.css','core.min.js','app.min.js','hsx7.min.js','hs-units.js'];const miss=need.filter(f=>!fs.existsSync(f));if(miss.length){console.error('assets missing: '+miss.join(', '));process.exit(1)}console.log('assets in place: '+need.length)\"",
+    "prep": "node -e \"const fs=require('fs');const need=['index.html','styles.css','hsx.min.css','app-bundle.js','assistant-bundle.js','hs-units.js'];const miss=need.filter(f=>!fs.existsSync(f));if(miss.length){console.error('assets missing: '+miss.join(', '));process.exit(1)}console.log('assets in place: '+need.length)\"",
+    "bundle": "node build-bundles.mjs",
     "lint": "eslint --no-config-lookup -c eslint.config.mjs app.js bak-engine.js core.js hsai-accounting-engine.js hsai-ai-provider.js hsai-analytics-modules.js hsai-anomaly-detector.js hsai-data-adapter.js hsai-decision-engine.js hsai-permissions-guard.js hsai-reconciliation.js hsai-report-engine.js hsai-smart-chat.js hsai-smart-dashboard.js hsai-smart-engine.js hs-units.js hsx7.js schema.js sw.js",
     "test": "node --test test/accounting.test.js test/schema.test.js",
     "axe": "node test/axe.js",
