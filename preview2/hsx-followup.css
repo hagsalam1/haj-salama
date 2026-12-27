@@ -1,0 +1,30 @@
+/* hsx-followup.css — تبويب التقارير (موبايل أولًا) */
+.fu{padding:8px 0 24px}
+.fu-chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
+.fu-chip{flex:1 1 44%;min-height:44px;border-radius:14px;border:1px solid rgba(148,163,184,.35);background:rgba(30,41,59,.55);color:inherit;font:inherit;font-size:13px;padding:8px 10px;cursor:pointer}
+.fu-chip.on{background:#16324f;border-color:#c9a227;color:#fff;font-weight:700}
+.fu-search input{width:100%;min-height:44px;border-radius:12px;border:1px solid rgba(148,163,184,.35);background:rgba(15,23,42,.55);color:inherit;font:inherit;padding:10px 12px}
+.fu-btns{display:flex;gap:8px;margin:10px 0}
+.fu-btns .chip{flex:1;min-height:40px}
+.fu-cards{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0 12px}
+.fu-card{border:1px solid rgba(148,163,184,.3);border-radius:16px;padding:12px;background:rgba(30,41,59,.5);text-align:center}
+.fu-card span{display:block;font-size:12px;opacity:.85;margin-bottom:6px}
+.fu-card b{font-size:26px;font-weight:800}
+.fu-h{font-size:14px;font-weight:700;margin:14px 0 8px}
+.fu-tblwrap{overflow-x:auto;border:1px solid rgba(148,163,184,.25);border-radius:12px}
+.fu-tbl{width:100%;border-collapse:collapse;font-size:13px}
+.fu-tbl th{background:rgba(148,163,184,.12);padding:8px;text-align:right;font-weight:700;white-space:nowrap}
+.fu-tbl td{padding:8px;border-top:1px solid rgba(148,163,184,.18);text-align:right;vertical-align:top}
+.fu-tbl .fu-name small{display:block;opacity:.6;font-size:11px}
+.fu-tbl .fu-n{white-space:nowrap}
+.fu-tbl .fu-d{white-space:nowrap;direction:ltr;text-align:right}
+.fu-reps{display:grid;grid-template-columns:1fr;gap:10px}
+.fu-rep{border:1px solid rgba(148,163,184,.3);border-radius:14px;padding:10px;background:rgba(30,41,59,.45)}
+.fu-rep-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:13px}
+.fu-rep-h span{opacity:.7;font-size:12px}
+.fu-rep-g{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.fu-rep-g>div{display:flex;justify-content:space-between;gap:6px;font-size:12px;padding:4px 6px;border-radius:8px;background:rgba(148,163,184,.1)}
+.fu-rep-g b{font-weight:700}
+.fu-warn{border:1px solid #c9a227;background:rgba(201,162,39,.12);border-radius:12px;padding:10px;font-size:12px;line-height:1.7;margin-bottom:10px}
+.fu-check{font-size:12px;margin-top:10px;opacity:.9}
+@media(min-width:760px){.fu-chip{flex:0 0 auto;min-width:150px}.fu-reps{grid-template-columns:1fr 1fr}}
