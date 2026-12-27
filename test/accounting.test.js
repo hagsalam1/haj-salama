@@ -35,17 +35,29 @@ test('مرتجع مستقل: 10,000 − 1,000 = 9,000', () => {
   assert.strictEqual(ACC.account(D,'1').closing,9000);
 });
 
-test('مخزون: افتتاحي 10 + شراء 5 − بيع 3 = 12', () => {
-  const raw={meta:{source:'t.bak'},customers:[],openings:[],invoices:[],payments:[],
+test('مخزون: ملف جرد المخزون هو المرجع، ورصيد الحركة مرفوض', () => {
+  /* القاعدة: كمية/قيمة المخزون من ملف الجرد بس. رصيد الحركة (افتتاحي + شراء − بيع) مرفوض. */
+  const prices=[{code:'9',name:'صنف',unit1:'قطعة',opening:0,buy_piece:10,sell_piece:15}];
+  const moveRaw={meta:{source:'t.bak'},customers:[],openings:[],invoices:[],payments:[],
     inventory_opening:[{item_code:'9',qty:10}],
-    ext:{item_prices:[{code:'9',name:'صنف',unit1:'قطعة',opening:0,buy_piece:10,sell_piece:15}],
+    ext:{item_prices:prices,
          invoice_lines:{sale:[{item_code:'9',qty:3,qty_base:3,date:'2026-01-02',total:45}],
                         buy:[{item_code:'9',qty:5,qty_base:5,date:'2026-01-01',total:50}],returns:[],opening:[]}}};
-  const D=SHAPE(raw,{filename:'t.bak'});
-  sb.HSBI_USE_DATA(D,'local-file');
-  const rows = sb.HSBI_WAREHOUSE && sb.HSBI_WAREHOUSE.buckets ? sb.HSBI_WAREHOUSE.buckets() : null;
-  const txt = JSON.stringify(rows || {});
-  assert.ok(txt.indexOf('12') >= 0 || (rows && JSON.stringify(rows).indexOf('"12"') >= 0), 'الرصيد لازم يبقى 12: ' + txt.slice(0,200));
+  const D1=SHAPE(moveRaw,{filename:'t.bak'});
+  sb.HSBI_USE_DATA(D1,'local-file');
+  const r1=sb.HSBI_WAREHOUSE.buckets();
+  assert.equal(r1.ok,false,'رصيد الحركة لازم يترفض: '+JSON.stringify(r1).slice(0,200));
+  assert.ok(String(r1.reason||'').indexOf('جرد المخزون')>=0,'السبب لازم يشاور على ملف الجرد: '+String(r1.reason||''));
+  /* ملف جرد المخزون نفسه: الكمية تيجي من الملف (12) مش من الحركة (10 + 5 − 3). */
+  const countRaw={meta:{source:'t.bak'},customers:[],openings:[],invoices:[],payments:[],
+    inventory:{balances:[{code:'9',name:'صنف',unit:'قطعة',qty:12,value:180}]},
+    ext:{item_prices:prices}};
+  const D2=SHAPE(countRaw,{filename:'t.bak'});
+  sb.HSBI_USE_DATA(D2,'local-file');
+  const r2=sb.HSBI_WAREHOUSE.buckets();
+  assert.equal(r2.ok,true,'الرصيد من ملف الجرد لازم يبقى مقبول: '+JSON.stringify(r2).slice(0,200));
+  const row=(r2.rest||[]).concat(r2.missing||[]).concat(r2.neg||[]).filter(x=>String(x.code)==='9')[0];
+  assert.ok(row && Number(row.qty)===12,'الكمية لازم تيجي من ملف الجرد 12: '+JSON.stringify(row||{}).slice(0,200));
 });
 
 test('التحصيل: صفوف «سداد نقدي» مش داخلة في التحصيل', () => {
