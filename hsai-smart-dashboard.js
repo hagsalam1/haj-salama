@@ -12,11 +12,11 @@
     });
   }
   function m(v) {
-    if (v == null || !isFinite(Number(v))) return 'غير متاح';
+    if (v == null || !isFinite(Number(v))) return '—';
     return Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
   function c(v) {
-    if (v == null || !isFinite(Number(v))) return 'غير متاح';
+    if (v == null || !isFinite(Number(v))) return '—';
     return Number(v).toLocaleString('en-US');
   }
 
@@ -90,7 +90,7 @@
     var periodLabel = (meta.periodFrom && meta.periodTo) ? (meta.periodFrom + ' ← ' + meta.periodTo) : (meta.periodTo ? ('حتى ' + meta.periodTo) : 'كل الملف');
 
     var kpis = [
-      { label: 'إجمالي المبيعات قبل المرتجعات', display: m(st.ctx.hasData ? a.sales.salesTotal : null), tone: 'blue', foot: a.sales.saleCount + ' فاتورة بيع (بدون صفوف سداد نقدي)', source: 'الفواتير (sale)', period: periodLabel, formula: 'مجموع المدين/الإجمالي لفواتير البيع قبل خصم المرتجعات', count: c(a.sales.saleCount) },
+      { label: 'إجمالي المبيعات', display: m(st.ctx.hasData ? a.sales.salesTotal : null), tone: 'blue', foot: a.sales.saleCount + ' فاتورة بيع (بدون صفوف سداد نقدي)', source: 'الفواتير (sale)', period: periodLabel, formula: 'مجموع المدين/الإجمالي لفواتير البيع', count: c(a.sales.saleCount) },
       { label: 'إجمالي التحصيلات', display: m(st.ctx.hasData ? a.sales.totalCollected : null), tone: 'green', foot: a.sales.collectionRatio != null ? ('نسبة التحصيل ' + a.sales.collectionRatio + '%') : 'سداد + إيصالات', source: 'الفواتير + التحصيلات المستقلة', period: periodLabel, formula: 'المدفوع داخل الفواتير (بما فيها صفوف «سداد نقدي») + التحصيلات المستقلة، على نفس cutoff المبيعات', count: c(st.ctx.payments.length), note: (function(){ try { var pc=(root.HSBI_GET_DATA && root.HSBI_GET_DATA().payments_after_cutoff)||null; if(pc&&pc.count>0) return 'مستبعد: ' + pc.count + ' دفعة بتاريخ بعد النسخة (' + m(pc.value) + ')'; } catch(e){} return ''; })() },
       { label: 'مديونيات العملاء', display: (!st.ctx.hasData || a.customers.totalClosing == null) ? 'غير متاح' : m(a.customers.totalClosing), tone: 'red', foot: a.customers.debtorsCount + ' مدين · ' + a.customers.creditCount + ' دائن', source: 'دفتر العملاء (HSAI_ACCOUNTING)', period: periodLabel, formula: 'مجموع الأرصدة الموجبة (Σمدين − Σدائن لكل عميل)', count: c(a.customers.total), note: a.customers.partial ? (a.customers.unknownCount + ' عميل رصيده غير متاح' + (a.customers.completeCount ? ' — الرقم جزئي' : ' — الرقم غير متاح')) : '' },
       /* كارت مستقل: «صافي بعد الدائنين» كان مدفون في سطر صغير بيتقص بـ ellipsis
@@ -103,34 +103,13 @@
       { label: 'العملاء المتوقفون', display: c(st.ctx.hasData ? a.customers.stoppedCount : null), tone: 'purple', foot: 'أكثر من 45 يومًا', source: 'تواريخ فواتير العملاء', period: 'حتى ' + (a.sales.refDate || '—'), formula: 'عملاء غير نقديين بدون فاتورة منذ > 45 يومًا', count: c(a.customers.total) },
       { label: 'أصناف ناقصة / سالبة', display: a.inventory.available ? c(a.inventory.missing.length + a.inventory.negative.length) : 'غير متاح في هذه النسخة', tone: 'teal', foot: a.inventory.available ? ('سالب: ' + a.inventory.negative.length) : 'غير متاح', source: 'حركة المخزون (HSBI_WAREHOUSE)', period: a.inventory.ref || periodLabel, formula: 'الأصناف عند الصفر/الحد الأدنى + الرصيد السالب', count: c(a.inventory.totalItems), note: a.inventory.valueNote }
     ];
-    var __dashHasData = !!st.ctx.hasData;
-    var __dashUnavailableReason = 'السبب: نسخة .bak المقروءة غير محمّلة على هذا الجهاز.';
-    if (!__dashHasData) kpis.forEach(function (k) {
-      k.display = 'غير متاح';
-      k.count = 'غير متاح';
-      k.foot = __dashUnavailableReason;
-      k.note = __dashUnavailableReason;
-    });
     /* v189: الأرقام المعتمدة هي أرقام المحرك (bakLedger) — مفيش حساب موازي على الرئيسية. */
     try {
       var __LT = (root.HSX && root.HSX._totals) ? root.HSX._totals() : null;
       var __CT = (root.HSX && root.HSX._custTotals) ? root.HSX._custTotals() : null;
-      var __fileSales = null;
-      try {
-        var __rows = root.HSX && root.HSX._srcGet && root.HSX._srcGet().rows.sales;
-        if (Array.isArray(__rows) && __rows.length) {
-          var __sum = 0, __known = true;
-          __rows.forEach(function (r) { var n = Number(r && r.total); if (!isFinite(n)) __known = false; else __sum += n; });
-          if (__known) __fileSales = { total: Math.round(__sum * 100) / 100, count: __rows.length };
-        }
-      } catch (eFileSales) {}
       var __supNet = (a.suppliers && (a.suppliers.totalNet != null ? a.suppliers.totalNet : a.suppliers.totalDue)) || 0;
       kpis.forEach(function (k) {
-        if (k.label === 'إجمالي المبيعات قبل المرتجعات' && __fileSales) {
-          k.display = m(__fileSales.total); k.count = c(__fileSales.count);
-          k.foot = Number(__fileSales.count).toLocaleString('en-US') + ' فاتورة بيع · من ملف المبيعات';
-          k.source = 'ملف المبيعات';
-        } else if (__LT && k.label === 'إجمالي المبيعات قبل المرتجعات' && __LT.sales != null) {
+        if (__LT && k.label === 'إجمالي المبيعات' && __LT.sales != null) {
           k.display = m(__LT.sales); k.count = c(__LT.salesN);
           k.foot = Number(__LT.salesN).toLocaleString('en-US') + ' فاتورة بيع (بدون صفوف سداد نقدي)';
         }
@@ -144,8 +123,6 @@
         }
         if (__CT && k.label === 'صافي مديونية العملاء') {
           k.display = m(__CT.net); k.count = c(__CT.count); k.note = '';
-          k.foot = '\u2066' + m(__CT.positive) + ' − ' + m(Math.abs(Number(__CT.negative || 0))) + ' = ' + m(__CT.net) + '\u2069';
-          k.formula = 'إجمالي الأرصدة الموجبة − مجموع أرصدة العملاء الدائنة (السالبة) = الصافي';
         }
         if (__CT && k.label === 'الصافي العام') {
           k.display = m(Math.round((Number(__CT.net || 0) - __supNet) * 100) / 100);
@@ -153,23 +130,6 @@
         }
       });
     } catch (eLed) {}
-    var __grossForNet = (typeof __fileSales !== 'undefined' && __fileSales) ? __fileSales.total : ((__LT && __LT.sales != null) ? __LT.sales : a.sales.salesTotal);
-    var __returnsForNet = (__LT && __LT.returns != null) ? __LT.returns : a.sales.returnsTotal;
-    var __netKnown = __dashHasData && __grossForNet != null && __returnsForNet != null && isFinite(Number(__grossForNet)) && isFinite(Number(__returnsForNet));
-    var __netValue = __netKnown ? Math.round((Number(__grossForNet) - Number(__returnsForNet)) * 100) / 100 : null;
-    kpis.splice(1, 0, {
-      label: 'صافي بعد المرتجعات', display: __netKnown ? m(__netValue) : 'غير متاح', tone: 'teal',
-      foot: __netKnown ? (m(__grossForNet) + ' − ' + m(__returnsForNet) + ' = ' + m(__netValue)) : 'غير متاح — إجمالي المبيعات أو المرتجعات غير متاح',
-      source: 'فواتير البيع والمرتجعات', period: periodLabel, formula: 'إجمالي المبيعات قبل المرتجعات − مرتجعات البيع بعد الخصم',
-      count: __netKnown ? c((__LT && __LT.salesN != null) ? __LT.salesN : a.sales.saleCount) : 'غير متاح',
-      note: __netKnown ? 'المبيعات ناقص المرتجعات مرة واحدة.' : 'السبب: لا يوجد مصدر كامل للمبيعات والمرتجعات.'
-    });
-    if (!__dashHasData) kpis.forEach(function (k) {
-      k.display = 'غير متاح';
-      k.count = 'غير متاح';
-      k.foot = __dashUnavailableReason;
-      k.note = __dashUnavailableReason;
-    });
     if (false) { /* المستخدم طلب مفيش ربح خالص — الكارت متشال */
       kpis.push({
         label: 'مجمل الربح',
@@ -203,9 +163,9 @@
     }
     /* كارت «هامش ضعيف» اتشال — المنصة مابتحسبش هامش/ربح. */
 
-    var alerts = __dashHasData ? st.anomalies.filter(function (x) { return activeAlertFilter === 'all' || x.severity === activeAlertFilter; }) : [];
-    var urgentCnt = __dashHasData ? st.anomalies.filter(function (x) { return x.severity === 'high'; }).length : 'غير متاح';
-    var medCnt = __dashHasData ? st.anomalies.filter(function (x) { return x.severity === 'medium'; }).length : 'غير متاح';
+    var alerts = st.anomalies.filter(function (x) { return activeAlertFilter === 'all' || x.severity === activeAlertFilter; });
+    var urgentCnt = st.anomalies.filter(function (x) { return x.severity === 'high'; }).length;
+    var medCnt = st.anomalies.filter(function (x) { return x.severity === 'medium'; }).length;
     var chatMsgs = root.HSAI_CHAT ? root.HSAI_CHAT.history() : [];
     var reportBtns = (root.HSAI_REPORTS && root.HSAI_REPORTS.CATALOG || []).slice(0, 6);
 
@@ -254,7 +214,7 @@
       '</div>' +
 
       /* 4. مركز التنبيهات المصنف */
-      '<div class="sec-head"><h2>مركز التنبيهات (' + (__dashHasData ? st.anomalies.length : 'غير متاح') + ')</h2><span class="tag tag-bad">عاجل ' + urgentCnt + ' · مراجعة ' + medCnt + '</span></div>' +
+      '<div class="sec-head"><h2>مركز التنبيهات (' + st.anomalies.length + ')</h2><span class="tag tag-bad">عاجل ' + urgentCnt + ' · مراجعة ' + medCnt + '</span></div>' +
       '<div class="chips">' +
         '<button type="button" class="chip' + (activeAlertFilter === 'all' ? ' active' : '') + '" data-af="all">الكل</button>' +
         '<button type="button" class="chip' + (activeAlertFilter === 'high' ? ' active' : '') + '" data-af="high">عاجل</button>' +
@@ -269,7 +229,7 @@
             '<p class="ai-alert-desc">' + esc(al.description) + '</p>' +
             '<div class="ai-alert-meta"><span>النوع: ' + esc(al.factVsForecast) + '</span><span>الثقة: ' + esc(al.confidence) + '</span><span>الفترة: ' + esc(al.period) + '</span></div>' +
           '</div>';
-        }).join('') : (__dashHasData ? '<div class="empty">لا توجد تنبيهات ضمن هذا التصنيف.</div>' : '<div class="note note-warn">غير متاح. ' + esc(__dashUnavailableReason) + '</div>')) +
+        }).join('') : '<div class="empty">لا توجد تنبيهات ضمن هذا التصنيف.</div>') +
       '</div>' +
 
       /* 5. القرارات والتوصيات المقترحة */

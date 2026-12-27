@@ -7,26 +7,15 @@
   <meta name="description" content="منصة الحاج سلامة: مبيعات ومشتريات ومخزون وكشوف حساب العملاء والموردين — تقارير وأرقام متحققة من نسختك.">
   <title>الحاج سلامة للمجمدات — HAJ SALAMA AI</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%276%27 fill=%27%230b1120%27/%3E%3Ctext x=%2716%27 y=%2722%27 font-size=%2714%27 text-anchor=%27middle%27 fill=%27%2338bdf8%27%3E%D8%AD%3C/text%3E%3C/svg%3E">
-  <link rel="manifest" href="manifest.webmanifest?v=266">
+  <link rel="manifest" href="manifest.webmanifest?v=257">
   <script>/* v199: قفل العرض — مفيش أي بيانات في الصفحة قبل ما الجلسة تتأكد */
   window.__HSX_LOCKED = true;</script>
-  <link rel="stylesheet" href="styles.css?v=266">
-  <link rel="stylesheet" href="hsx.min.css?v=266">
-<link rel="stylesheet" href="hsx-followup.css?v=266">
-<link rel="stylesheet" href="hsx-prices.css?v=266">
+  <link rel="stylesheet" href="styles.css?v=257">
+  <link rel="stylesheet" href="hsx.min.css?v=257">
+<link rel="stylesheet" href="hsx-followup.css?v=257">
+<link rel="stylesheet" href="hsx-prices.css?v=257">
 </head>
 <body>
-  <!-- v265: شاشة تحميل واضحة — ممنوع أي حالة توقف من غير رسالة -->
-  <div id="hsxBoot" dir="rtl" role="status" aria-live="polite" style="position:fixed;inset:0;z-index:99999;background:#0b1120;color:#e2e8f0;display:flex;align-items:center;justify-content:center;padding:24px;font-family:Cairo,Arial,sans-serif">
-    <div style="width:100%;max-width:340px;text-align:center">
-      <div style="width:56px;height:56px;border-radius:16px;background:#10b981;color:#04140d;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;margin:0 auto 14px">ح س</div>
-      <div style="font-weight:800;font-size:17px;margin-bottom:6px">بنجهّز المنصة</div>
-      <div id="hsxBootStage" style="font-size:13px;opacity:.85;margin-bottom:14px">بنفتح الشاشات…</div>
-      <div style="height:6px;border-radius:99px;background:#1e293b;overflow:hidden"><div id="hsxBootBar" style="height:100%;width:15%;background:#10b981;transition:width .35s"></div></div>
-      <div id="hsxBootErr" style="display:none;margin-top:14px;font-size:12.5px;line-height:1.8;color:#fecaca"></div>
-      <button type="button" id="hsxBootRetry" style="display:none;margin-top:12px;padding:10px 18px;border:0;border-radius:10px;background:#10b981;color:#04140d;font-weight:800">جرّب تاني</button>
-    </div>
-  </div>
   <div class="shell">
     <!-- القائمة الجانبية (ديسكتوب) -->
     <aside class="sidebar" aria-label="الأقسام">
@@ -81,7 +70,6 @@
         <section class="view" id="view-control" data-view="control"></section>
         <section class="view" id="view-followup" data-view="followup"></section>
       </main>
-      <footer id="buildBadge" role="contentinfo" aria-label="إصدار المنصة" style="padding:10px 16px 14px;text-align:center;font-size:11px;opacity:.68;direction:ltr">v266</footer>
     </div>
 
     <!-- شريط التنقل السفلي (موبايل 390px: 5 عناصر نظيفة فقط) -->
@@ -90,9 +78,9 @@
 
   <!-- قائمة «المزيد» للموبايل -->
   <div class="backdrop" id="moreBackdrop" hidden></div>
-  <div class="sheet" id="moreSheet" role="dialog" aria-modal="true" aria-labelledby="moreSheetTitle" hidden>
+  <div class="sheet" id="moreSheet" role="dialog" aria-modal="true" hidden>
     <div class="sheet-handle"></div>
-    <div class="sheet-title" id="moreSheetTitle">باقي الأقسام</div>
+    <div class="sheet-title">باقي الأقسام</div>
     <div class="more-grid" id="moreGrid"></div>
   </div>
 
@@ -111,73 +99,38 @@
     <div class="drawer-body" id="drawerBody"></div>
   </aside>
 
-  <script src="app-bundle.js?v=266" defer></script>
-  <script>
-  /* v265: hsx7 (أكبر جزء) بيتحمّل بعد أول رسم. الشاشة فوق بتقول اللي بيحصل،
-     ولو التحميل فشل بتظهر الرسالة وزرار «جرّب تاني» — مش شاشة ميتة. */
-  (function () {
-    var boot = document.getElementById('hsxBoot');
-    var stage = document.getElementById('hsxBootStage');
-    var bar = document.getElementById('hsxBootBar');
-    var errBox = document.getElementById('hsxBootErr');
-    var retry = document.getElementById('hsxBootRetry');
-    var done = false, tries = 0;
-    function setStage(t, pct) { if (stage) stage.textContent = t; if (bar && pct) bar.style.width = pct + '%'; }
-    function finish() {
-      if (done) return; done = true;
-      setStage('جاهزة', 100);
-      if (boot) { boot.style.transition = 'opacity .25s'; boot.style.opacity = '0'; setTimeout(function () { boot.style.display = 'none'; }, 260); }
-    }
-    function fail(msg) {
-      if (done) return;
-      if (errBox) { errBox.style.display = 'block'; errBox.textContent = msg; }
-      if (retry) retry.style.display = 'inline-block';
-      setStage('التحميل وقف', 15);
-    }
-    function load() {
-      tries++;
-      setStage(tries === 1 ? 'بنحمّل الشاشات…' : 'بنحاول تاني…', tries === 1 ? 35 : 55);
-      var s = document.createElement('script');
-      s.src = 'hsx7.min.js?v=266';
-      s.async = true;
-      s.onload = function () {
-        setStage('بنركّب الشاشات…', 80);
-        var waited = 0;
-        (function check() {
-          if (window.HSX) { finish(); return; }
-          waited += 100;
-          if (waited > 8000) { fail('الشاشات اتحمّلت بس مابدأتش. جرّب تحديث الصفحة.'); return; }
-          setTimeout(check, 100);
-        })();
-      };
-      s.onerror = function () { fail('تعذّر تحميل شاشات المنصة (الشبكة أو الملف hsx7.min.js). جرّب تاني.'); };
-      document.head.appendChild(s);
-    }
-    if (retry) retry.onclick = function () { if (errBox) errBox.style.display = 'none'; retry.style.display = 'none'; load(); };
-    function start() { requestAnimationFrame(function () { requestAnimationFrame(load); }); }
-    if (document.readyState === 'complete' || document.readyState === 'interactive') start();
-    else document.addEventListener('DOMContentLoaded', start, { once: true });
-    /* لو hsx7 اتحمّل من كاش الـservice worker قبل كده، مش هيستنى حاجة */
-    setTimeout(function () { if (window.HSX) finish(); }, 1500);
-  })();
-  </script>
-  <script>
-  (function () {
-    function loadAssistantBundle() {
-      var script = document.createElement('script');
-      script.src = 'assistant-bundle.js?v=266';
-      document.head.appendChild(script);
-    }
-    function afterPaint() {
-      var start = function () {
-        requestAnimationFrame(function () { requestAnimationFrame(loadAssistantBundle); });
-      };
-      if (window.requestIdleCallback) window.requestIdleCallback(start, { timeout: 1500 });
-      else setTimeout(start, 700);
-    }
-    document.addEventListener('DOMContentLoaded', afterPaint, { once: true });
-  })();
-  </script>
+  <script src="core.min.js?v=257" defer></script>
+  <script src="hsai-permissions-guard.js?v=257" defer></script>
+  <script src="hsai-data-adapter.js?v=257" defer></script>
+  <script src="hsai-accounting-engine.js?v=257" defer></script>
+  <script src="hsai-analytics-modules.js?v=257" defer></script>
+  <script src="hsai-anomaly-detector.js?v=257" defer></script>
+  <script src="hsai-decision-engine.js?v=257" defer></script>
+  <script src="hsai-report-engine.js?v=257" defer></script>
+  <script src="hsai-ai-provider.js?v=257" defer></script>
+  <script src="hsai-reconciliation.js?v=257" defer></script>
+  <script src="hsai-smart-chat.js?v=257" defer></script>
+  <script src="hsai-smart-engine.js?v=257" defer></script>
+  <script src="hs-tools.js?v=257" defer></script>
+  <script src="hs-assistant.js?v=257" defer></script>
+  <script src="hs-actions.js?v=257" defer></script>
+  <script src="hsai-smart-dashboard.js?v=257" defer></script>
+  <script src="vendor/fuzzball.umd.min.js?v=257" defer></script>
+<script src="hsx-name-match.js?v=257" defer></script>
+<script src="hsx-ar-search.js?v=257" defer></script>
+<script src="app.min.js?v=257" defer></script>
+<script src="vendor/tafqeet-wrapper.js?v=257" defer></script>
+<script src="hsx-icons.js?v=257" defer></script>
+<script src="hsx7.min.js?v=257" defer></script>
+<script src="hsx-tools-agent.js?v=257" defer></script>
+<script src="hsx-prompt.js?v=257" defer></script>
+<script src="hsx-agent.js?v=257" defer></script>
+<script src="hsx-tokenizer.js?v=257" defer></script>
+<script src="hsx-anomaly.js?v=257" defer></script>
+<script src="hsx-selfcheck.js?v=257" defer></script>
+<script src="hsx-filter.js?v=257" defer></script>
+<script src="hsx-say.js?v=257" defer></script>
+<script src="hsx-ai-agent.js?v=257" defer></script>
   <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {
@@ -203,7 +156,7 @@
         refreshing = true;
         window.location.reload();
       });
-      navigator.serviceWorker.register('sw.js?v=266').then(function (reg) {
+      navigator.serviceWorker.register('sw.js?v=257').then(function (reg) {
         if (reg.waiting) showUpdate(reg.waiting);
         reg.addEventListener('updatefound', function () {
           var nw = reg.installing;
@@ -216,5 +169,10 @@
     });
   }
   </script>
+<script src="hsx-followup.js?v=257" defer></script>
+<!-- v169: محرك الوحدات والمخزون والربح والأسعار — بيحمّل بعد كل حاجة عشان يوحّد المصدر -->
+<script src="hsai-v169-fixes.js?v=257" defer></script>
+<!-- v249: ربط وحدات الأصناف بمعاملات التحويل (جدول الوحدات + الطباعة + CSV) -->
+<script src="hs-units.js?v=257" defer></script>
 </body>
 </html>

@@ -306,20 +306,20 @@
     if (!t) return { ok: false, kind: 'error', text: 'طبقة الأدوات مش محمّلة.' };
 
     if (r.action === 'greet') {
-      return { ok: true, kind: 'help', text: 'أهلًا بيك 👋 أنا مساعد الحاج سلامة. بشتغل دلوقتي بالمحرك المحلي على بياناتك الحقيقية (مفيش مفتاح Gemini متسجل).\nاسألني مثلًا: «مين عليه أكتر من ٥٠ ألف» · «كشف حساب طرف تجريبي» · «إجمالي الأرصدة» · «مبيعات الشهر ده».' };
+      return { ok: true, kind: 'help', text: 'أهلًا بيك 👋 أنا مساعد الحاج سلامة. بشتغل دلوقتي بالمحرك المحلي على بياناتك الحقيقية (مفيش مفتاح Gemini متسجل).\nاسألني مثلًا: «مين عليه أكتر من ٥٠ ألف» · «كشف حساب محمد جعفر» · «إجمالي الأرصدة» · «مبيعات الشهر ده».' };
     }
     if (r.action === 'needKey') {
       return { ok: true, kind: 'help', text: 'السؤال ده عام ومش من بياناتك، وأنا دلوقتي بشتغل بالمحرك المحلي اللي بيرد على أسئلة البيانات بس.\nعشان أجاوبك على أي سؤال عام زي جيميناي: افتح ⚙ (إعداد المساعد) → الصق مفتاح Gemini → «حفظ المفتاح». خطوة واحدة وبعدها كل حاجة بتشتغل.' };
     }
     if (r.action === 'overThreshold') {
-      var customerResult = t.getCustomers({ filter: 'positive', sort: 'balance_desc', limit: 500 });
-      if (!customerResult || customerResult.ok !== true) return { ok: false, kind: 'toolFail', text: (customerResult && customerResult.reason) || 'مفيش نتيجة' };
-      var rows = (customerResult.value.rows || []).filter(function (x) { return Number(x.balance) > r.amount; });
+      var res = t.getCustomers({ filter: 'positive', sort: 'balance_desc', limit: 500 });
+      if (!res || res.ok !== true) return { ok: false, kind: 'toolFail', text: (res && res.reason) || 'مفيش نتيجة' };
+      var rows = (res.value.rows || []).filter(function (x) { return Number(x.balance) > r.amount; });
       var total = rows.reduce(function (a, x) { return a + (Number(x.balance) || 0); }, 0);
       var top = rows.slice(0, 10).map(function (x, i) { return (i + 1) + '. ' + x.name + ' (كود ' + x.code + ') — ' + money2(x.balance); }).join('\n');
-      var wrapped = { ok: true, kind: 'result', tool: 'getCustomers', data: customerResult, period: customerResult.period };
+      var wrapped = { ok: true, kind: 'result', tool: 'getCustomers', data: res, period: res.period };
       updateContextFromResult(wrapped);
-      return { ok: true, kind: 'result', tool: 'getCustomers', data: customerResult, period: customerResult.period,
+      return { ok: true, kind: 'result', tool: 'getCustomers', data: res, period: res.period,
         text: 'عملاء عليهم أكتر من ' + money2(r.amount) + ': ' + rows.length + ' عميل · إجمالي ' + money2(total) + '.' + (top ? '\n' + top : '') };
     }
     if (r.action === 'exportPDF' || r.action === 'exportExcel') {

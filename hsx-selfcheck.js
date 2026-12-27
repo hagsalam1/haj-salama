@@ -46,7 +46,7 @@
       });
     });
     var tableRows = rootEl.querySelectorAll('table tbody tr').length;
-    var listRows = rootEl.querySelectorAll('.list > .item-row, .list > .item, .pc-card, .hsx-list > *, .plr-list > .plr-item, [data-hsx-cust], [data-hsx-inv]').length;
+    var listRows = rootEl.querySelectorAll('.list > .item-row, .list > .item, .pc-card, .hsx-list > *, [data-hsx-cust], [data-hsx-inv]').length;
     var rows = Math.max(tableRows, listRows);
     /* صفر صفوف في شاشة المفروض فيها بيانات = فشل أحمر، مش «سليم».
        أداة بتعدّي الفاضي على إنه سليم مش هتلاقي خطأ أبدًا. */
