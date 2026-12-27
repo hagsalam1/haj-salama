@@ -7,13 +7,13 @@
   <meta name="description" content="منصة الحاج سلامة: مبيعات ومشتريات ومخزون وكشوف حساب العملاء والموردين — تقارير وأرقام متحققة من نسختك.">
   <title>الحاج سلامة للمجمدات — HAJ SALAMA AI</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%276%27 fill=%27%230b1120%27/%3E%3Ctext x=%2716%27 y=%2722%27 font-size=%2714%27 text-anchor=%27middle%27 fill=%27%2338bdf8%27%3E%D8%AD%3C/text%3E%3C/svg%3E">
-  <link rel="manifest" href="manifest.webmanifest?v=267">
+  <link rel="manifest" href="manifest.webmanifest?v=268">
   <script>/* v199: قفل العرض — مفيش أي بيانات في الصفحة قبل ما الجلسة تتأكد */
   window.__HSX_LOCKED = true;</script>
-  <link rel="stylesheet" href="styles.css?v=267">
-  <link rel="stylesheet" href="hsx.min.css?v=267">
-<link rel="stylesheet" href="hsx-followup.css?v=267">
-<link rel="stylesheet" href="hsx-prices.css?v=267">
+  <link rel="stylesheet" href="styles.css?v=268">
+  <link rel="stylesheet" href="hsx.min.css?v=268">
+<link rel="stylesheet" href="hsx-followup.css?v=268">
+<link rel="stylesheet" href="hsx-prices.css?v=268">
 </head>
 <body>
   <!-- v265: شاشة تحميل واضحة — ممنوع أي حالة توقف من غير رسالة -->
@@ -81,7 +81,7 @@
         <section class="view" id="view-control" data-view="control"></section>
         <section class="view" id="view-followup" data-view="followup"></section>
       </main>
-      <footer id="buildBadge" role="contentinfo" aria-label="إصدار المنصة" style="padding:10px 16px 14px;text-align:center;font-size:11px;opacity:.68;direction:ltr">v267</footer>
+      <footer id="buildBadge" role="contentinfo" aria-label="إصدار المنصة" style="padding:10px 16px 14px;text-align:center;font-size:11px;opacity:.68;direction:ltr">v268</footer>
     </div>
 
     <!-- شريط التنقل السفلي (موبايل 390px: 5 عناصر نظيفة فقط) -->
@@ -111,7 +111,7 @@
     <div class="drawer-body" id="drawerBody"></div>
   </aside>
 
-  <script src="app-bundle.js?v=267" defer></script>
+  <script src="app-bundle.js?v=268" defer></script>
   <script>
   /* v265: hsx7 (أكبر جزء) بيتحمّل بعد أول رسم. الشاشة فوق بتقول اللي بيحصل،
      ولو التحميل فشل بتظهر الرسالة وزرار «جرّب تاني» — مش شاشة ميتة. */
@@ -138,7 +138,7 @@
       tries++;
       setStage(tries === 1 ? 'بنحمّل الشاشات…' : 'بنحاول تاني…', tries === 1 ? 35 : 55);
       var s = document.createElement('script');
-      s.src = 'hsx7.min.js?v=267';
+      s.src = 'hsx7.min.js?v=268';
       s.async = true;
       s.onload = function () {
         setStage('بنركّب الشاشات…', 80);
@@ -165,7 +165,7 @@
   (function () {
     function loadAssistantBundle() {
       var script = document.createElement('script');
-      script.src = 'assistant-bundle.js?v=267';
+      script.src = 'assistant-bundle.js?v=268';
       document.head.appendChild(script);
     }
     function afterPaint() {
@@ -203,7 +203,7 @@
         refreshing = true;
         window.location.reload();
       });
-      navigator.serviceWorker.register('sw.js?v=267').then(function (reg) {
+      navigator.serviceWorker.register('sw.js?v=268').then(function (reg) {
         if (reg.waiting) showUpdate(reg.waiting);
         reg.addEventListener('updatefound', function () {
           var nw = reg.installing;

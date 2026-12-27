@@ -119,6 +119,10 @@
   function payNm(x) { return String(x == null ? '' : x).replace(/\s+/g, ' ').trim(); }
   function isCashRowX(v) {
     if (!v || v.is_opening_row) return false;
+    /* v266: سداد المورد مستند على جهة المورد — مش «سداد عميل» ومينفعش يتشال
+       بقائمة الدفعات بتاعة العملاء. (كان بيتشال، فرصيد المورد من الحركة يطلع أعلى
+       من الحقيقة بمقدار السدادات النقدية.) */
+    if (String(v.supplier_code == null ? '' : v.supplier_code).trim()) return false;
     var kind = String(v.kind || '').trim().toLowerCase();
     var type = String(v.type_raw || v.type_label || v.type || v.document_type || '').trim().toLowerCase();
     var statement = String(v.statement || '').trim();
