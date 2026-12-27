@@ -3271,6 +3271,7 @@
     try { root.addEventListener('hsbi-local-data', function () { try { if (root.__HSX_LOCKED) hsxLockDom(); } catch (e) {} }); } catch (e4) {}
   })();
   var HSXA = { ready: false, busy: false, user: null, me: null, err: '', fb: null, test: '', signingUp: false, checking: false, loadingMe: false, t0: 0, timer: null, slow: false, authStalled: false, seenOff: false, pendingDocErr: '', guest: false, loginMsg: '', loginKind: '', loginEmail: '' };
+  try { root.HSXA = HSXA; } catch (eHSXA) { }
 
   function hsxAuthClockStop() { if (HSXA.timer) { try { clearTimeout(HSXA.timer); } catch (e) {} HSXA.timer = null; } }
   /* v263: مراقبة مريحة للانتظار، من غير تحويل التأخير إلى شاشة دخول أو مسح كاش الجلسة. */
@@ -3886,6 +3887,9 @@
       A.createUserWithEmailAndPassword(HSXA.fb.auth, email, pw).then(function (cr) {
         /* v183: ممنوع نبعث حقل role وقت الإنشاء — قواعد Firestore بترفض المستند كله
            (403 permission-denied). المنصة القديمة مش بتبعته، وإحنا كمان مش بنبعته. */
+        /* v266: F لازم يتعرّف هنا — كان مستخدم من غير تعريف (ReferenceError عند إنشاء حساب). */
+        var F = HSXA.fb && HSXA.fb.F;
+        if (!F) throw new Error('محتاج تسجيل دخول حقيقي');
         return F.setDoc(F.doc(HSXA.fb.db, 'users', cr.user.uid), {
           email: cr.user.email || email, name: nm.slice(0, 80), phone: ph.slice(0, 20),
           status: 'pending', createdAt: Date.now()
@@ -11805,6 +11809,11 @@
   /* جسم التنزيل + الفك + التطبيق — دالة لوحدها عشان يتنادى عليها من مسارين:
      تنزيل جديد، أو رجوع للكاش المحلي لما البصمة زي ما هي. */
   function downloadAndApply(m, sig0) {
+    /* v266: الدالة اتفصلت بره snapDownload، وكانت بتستخدم F من غير ما تعرّفه
+       → ReferenceError «F is not defined» عند أي تنزيل من السحابة. */
+    var __fb = snapFb();
+    if (!__fb) return Promise.reject(new Error('محتاج تسجيل دخول حقيقي'));
+    var F = __fb.F;
     var parts = [], i = 0;
       dlStep('بينزّل البيانات (' + m.chunks + ' جزء)…', 20);
       function next() {
@@ -14005,7 +14014,8 @@ function bakIngestAndApply(file, onProg) {
           var remoteV = Number(d.version) || 0, localV = Number(local && local.version) || 0;
           if (remoteV && localV && remoteV <= localV) { resolve({ ok: true, skipped: 'local-newer' }); return; }
           if (!remoteV && local && localV) { resolve({ ok: true, skipped: 'local-newer' }); return; }
-          var cfg = { at: remoteAt || new Date().toISOString(), purchases: d.purchases || [], payments: d.payments || [], seed: !!d.seed, cleared: !!d.cleared, fromCloud: true };
+          var __remoteAt = String(d.updatedAt || d.at || '');
+          var cfg = { at: __remoteAt || new Date().toISOString(), version: Number(d.version) || 0, purchases: d.purchases || [], payments: d.payments || [], seed: !!d.seed, cleared: !!d.cleared, fromCloud: true };
           try { __exclApplyingRemote = true; purchExclSave(cfg); } catch (e) { } finally { __exclApplyingRemote = false; }
           resolve({ ok: true, applied: true, count: (cfg.purchases.length + cfg.payments.length) });
         }).catch(function (e) { try { hsxLogErr('exclPull', e); } catch (e2) {} resolve({ ok: false, reason: 'read-failed', message: String(e && e.message || e) }); });
