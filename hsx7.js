@@ -3014,9 +3014,8 @@
   /* مفتاح الربط: false = النسخة دي ما بتكلّمش Firebase خالص (ولا قراءة).
      بيتحوّل لـtrue بس بعد موافقة المالك على الربط. */
   var AUTH_LIVE = true;
-  /* v185: مهلة التحقق من الجلسة — بعد 10 ثواني بنقول للمندوب إن النت/السيرفر مش متاح
-     بدل ما الشاشة تفضل معلقة على «بنتحقق من الجلسة…» للأبد. */
-  var AUTH_TIMEOUT_MS = 8000;   /* v202: مهلة فحص الجلسة 8 ثواني — ممنوع تعليق */
+  /* v263: تحميل Firebase والجلسة قد يتأخر على موبايل بطيء. بعد 30 ثانية نظهر استمرار التحقق، ولا نحوّل التأخير وحده لفشل دخول. */
+  var AUTH_TIMEOUT_MS = 30000;
   /* v199: قفل العرض. أي حاجة فيها أرقام الشركة أو أسماء عملاء ممنوعة تتبني في الصفحة
      قبل ما الجلسة تتأكد — حتى لو البيانات محفوظة على الجهاز. البوابة بتغطي الشاشة،
      لكن الأرقام كانت بتترسم تحتها، فبقى القفل بيمسحها ويمنع رسمها. */
@@ -3043,13 +3042,10 @@
     try { root.addEventListener('hsbi-refresh', function () { try { if (root.__HSX_LOCKED) hsxLockDom(); } catch (e) {} }); } catch (e3) {}
     try { root.addEventListener('hsbi-local-data', function () { try { if (root.__HSX_LOCKED) hsxLockDom(); } catch (e) {} }); } catch (e4) {}
   })();
-  var HSXA = { ready: false, busy: false, user: null, me: null, err: '', fb: null, test: '', signingUp: false, checking: false, loadingMe: false, t0: 0, timer: null, slow: false, seenOff: false, pendingDocErr: '', guest: false, loginMsg: '', loginKind: '', loginEmail: '' };
+  var HSXA = { ready: false, busy: false, user: null, me: null, err: '', fb: null, test: '', signingUp: false, checking: false, loadingMe: false, t0: 0, timer: null, slow: false, authStalled: false, seenOff: false, pendingDocErr: '', guest: false, loginMsg: '', loginKind: '', loginEmail: '' };
 
   function hsxAuthClockStop() { if (HSXA.timer) { try { clearTimeout(HSXA.timer); } catch (e) {} HSXA.timer = null; } }
-  /* v202: حرس مستقل عن أي مسار — بعد 8 ثواني مفيش «بنتحقق من الجلسة» على الشاشة.
-     بيشتغل من لحظة تحميل الملف، مش معتمد على hsxAuthInit ولا على Firebase. */
-  /* v218: شاشة الدخول بتفرّق بين الأسباب — «السيرفر واقع» مش زي «النت واقف».
-     الرسالة دي بتتقال للمندوب، فلازم تكون صحيحة. */
+  /* v263: مراقبة مريحة للانتظار، من غير تحويل التأخير إلى شاشة دخول أو مسح كاش الجلسة. */
   function authErrText(e) {
     var c = String((e && (e.code || e.message)) || e || '');
     if (/resource-exhausted|quota/i.test(c)) return 'الحصة اليومية للمنصة خلصت — بترجع حوالي 10 الصبح بتوقيت القاهرة. البيانات المحفوظة على جهازك شغالة عادي.';
@@ -3057,25 +3053,18 @@
     if (/unauthenticated|auth\/invalid|user-not-found|wrong-password|invalid-credential|invalid_login_credentials|INVALID_LOGIN_CREDENTIALS|INVALID_PASSWORD|EMAIL_NOT_FOUND|INVALID_EMAIL/i.test(c)) return 'البريد أو كلمة السر مش صح';
     if (/unavailable|network|offline|Failed to fetch|ERR_INTERNET|net::/i.test(c)) return 'مفيش نت — اتأكد من اتصال الإنترنت وجرّب تاني.';
     if (/timeout|deadline/i.test(c)) return 'الاتصال بطيء دلوقتي — جرّب تاني بعد شوية.';
-    /* v253: خطأ فاضي مش معناه «السيرفر بطيء» — لو مفيش سبب معروف، مفيش رسالة. */
     if (!c) return '';
     return 'مش قادر أفتح حسابك (' + c + ') — جرّب تاني.';
   }
   (function hsxAuthWatchdog() {
-    var fire = function (tag) {
+    setTimeout(function () {
       try {
-        if (HSXA.ready) return;
-        if (HSXA.user) return;
-        /* v253: Firebase رد «مفيش جلسة» = إجابة نهائية. شاشة دخول عادية، مش خطأ. */
-        if (HSXA.guest) { renderAuthGate(); return; }
-        HSXA.checking = false; HSXA.loadingMe = false; HSXA.busy = false;
-        /* v253: مفيش رسالة إلا لو فيه خطأ حقيقي اتسجل. */
-        if (!HSXA.err && HSXA.lastErr) { HSXA.err = authErrText(HSXA.lastErr); HSXA.slow = true; }
-        try { console.warn('[HSX-AUTH] watchdog(' + tag + '): فتحنا شاشة الدخول'); } catch (e) {}
+        if (HSXA.ready || HSXA.guest || HSXA.user || !HSXA.checking) return;
+        HSXA.authStalled = true;
+        try { console.info('[HSX-AUTH] التحقق ما زال جاريًا بعد ' + AUTH_TIMEOUT_MS + 'ms'); } catch (e) {}
         renderAuthGate();
       } catch (e) {}
-    };
-    [8000, 10000, 14000].forEach(function (ms) { try { setTimeout(function () { fire(ms); }, ms); } catch (e) {} });
+    }, AUTH_TIMEOUT_MS);
   })();
   function hsxAuthClockStart() {
     hsxAuthClockStop();
@@ -3083,23 +3072,22 @@
     HSXA.timer = setTimeout(function () {
       HSXA.timer = null;
       if (HSXA.ready) return;
-      /* v202: المهلة مابتخرجش من غير نتيجة — لو الجلسة ما اتحددتش، بنفتح شاشة الدخول. */
+      HSXA.authStalled = true;
       var ms = Date.now() - HSXA.t0;
-      HSXA.checking = false; HSXA.loadingMe = false; HSXA.busy = false;
-      if (!HSXA.guest && !HSXA.err && HSXA.lastErr) { HSXA.err = authErrText(HSXA.lastErr); HSXA.slow = true; }
-      try { console.warn('[HSX-AUTH] مهلة التحقق خلصت بعد ' + ms + 'ms (الحد ' + AUTH_TIMEOUT_MS + 'ms) — الشاشة اتعرضت برسالة خطأ'); } catch (e) {}
+      try { console.info('[HSX-AUTH] التحقق ما زال جاريًا بعد ' + ms + 'ms، وسيظل الحساب المحلي محفوظًا'); } catch (e) {}
       renderAuthGate();
     }, AUTH_TIMEOUT_MS);
   }
   function hsxAuthClockDone(ok) {
     var ms = HSXA.t0 ? (Date.now() - HSXA.t0) : 0;
     hsxAuthClockStop();
+    HSXA.authStalled = false;
     try { console.info('[HSX-AUTH] زمن التحقق من الجلسة: ' + ms + 'ms — ' + (ok ? 'تم' : 'فشل')); } catch (e) {}
     return ms;
   }
   function hsxRetry() {
     hsxAuthClockStop();
-    HSXA.err = ''; HSXA.lastErr = null; HSXA.slow = false; HSXA.busy = false; HSXA.loadingMe = false;
+    HSXA.err = ''; HSXA.lastErr = null; HSXA.slow = false; HSXA.authStalled = false; HSXA.busy = false; HSXA.loadingMe = false;
     HSXA.guest = false;
     HSXA.t0 = 0;
     if (HSXA.fb && HSXA.fb.auth) {
@@ -3312,8 +3300,9 @@
     if (!AUTH_LIVE) { renderAuthGate(); return; }   /* الربط متوقف لحد موافقة المالك */
     HSXA.busy = true;
     HSXA.checking = true;
+    HSXA.authStalled = false;
     HSXA.t0 = Date.now();
-    hsxAuthClockStart();   /* v185: مهلة 10 ثواني على التحقق كله (تحميل Firebase + الجلسة + بيانات الحساب) */
+    hsxAuthClockStart();   /* v263: 30-second progress timeout, not a failure timeout */
     /* v208: فيه جلسة معتمدة محفوظة؟ المنصة بتفتح فورًا من آخر حالة معروفة،
        والتحقق من الجلسة بيجري في الخلفية — مفيش شاشة «بنتحقق من الجلسة» خالص. */
     var last = authLastGet();
@@ -3371,12 +3360,13 @@
         if (!u) { authLastClear(); HSXA.ready = false; HSXA.guest = true; HSXA.err = ''; HSXA.lastErr = null; HSXA.slow = false; HSXA.user = null; HSXA.me = null; gateLockDom(); renderAuthGate(); return; }
         hsxAuthUser(u);
       });
-      /* مهلة: لو الخلفية ما ردتش في 8 ثواني، بنسيب المنصة شغالة بالمحلي (مفيش تعطيل). */
-      setTimeout(function () { HSXA.busy = false; }, 8000);
+      /* مهلة انتظار الخلفية لا تغيّر حالة الدخول المحلية ولا تمسح الجلسة المحفوظة. */
+      setTimeout(function () { HSXA.busy = false; }, AUTH_TIMEOUT_MS);
     }).catch(function () { HSXA.busy = false; });
   }
   function hsxAuthUser(u) {
     HSXA.checking = false;
+    HSXA.authStalled = false;
     HSXA.user = u || null;
     HSXA.me = null;
     HSXA.loadingMe = false;
@@ -3390,7 +3380,7 @@
     HSXA.loginMsg = ''; HSXA.loginKind = ''; HSXA.loginEmail = '';
     var F = HSXA.fb.F;
     HSXA.loadingMe = true;
-    if (!HSXA.timer) hsxAuthClockStart();   /* v185: قراءة بيانات الحساب كمان ليها مهلة */
+    if (!HSXA.timer) hsxAuthClockStart();   /* v263: مهلة 30 ثانية تعرض استمرار التحقق ولا تعتبره فشلًا */
     var __isOwner = isOwnerUser(u);
     var __cachedSession = authLastGet();
     if (__cachedSession && String(__cachedSession.uid) === String(u.uid) && Number(__cachedSession.checkedAt) > 0 && Date.now() - Number(__cachedSession.checkedAt) < AUTH_SESSION_DOC_TTL) {
@@ -3403,6 +3393,7 @@
       applyAuthUI();
       return;
     }
+    renderAuthGate();
     F.getDoc(F.doc(HSXA.fb.db, 'users', u.uid)).then(function (snap) {
       HSXA.loadingMe = false;
       HSXA.me = snap.exists() ? snap.data() : null;
@@ -3519,9 +3510,18 @@
     try { hsxLockDom(); } catch (eLk) {}
     var g = $('hsxAuthGate');
     if (HSXA.ready) { if (g && g.parentNode) g.parentNode.removeChild(g); return; }
-    /* v202: المهلة خلصت أو السيرفر فشل — بنعرض شاشة الدخول نفسها مع تنبيه وزرار «جرّب تاني»،
-       عشان المستخدم يقدر يدخل بدل ما يتقفل على شاشة خطأ. */
+    /* v263: لو التحقق لسه جاري بعد 30 ثانية، بنسيب شاشة الحالة ظاهرة. الفشل وزر «جرّب تاني» لا يظهران إلا بعد خطأ فعلي. */
     var u = HSXA.user;
+    if ((HSXA.checking || HSXA.loadingMe) && !HSXA.err) {
+      var waitText = HSXA.authStalled
+        ? 'التحقق بياخد وقت أطول من المعتاد. سيكمل تلقائيًا لما الاتصال يرد.'
+        : 'سيكمل التحقق تلقائيًا بعد ما الاتصال يرد.';
+      authGateShell(
+        '<div style="text-align:center;padding:8px 0"><div style="width:46px;height:46px;line-height:46px;margin:0 auto 8px;border-radius:14px;background:#1e293b;color:#93c5fd;font-weight:900;font-size:20px">…</div>' +
+        '<h2 style="margin:8px 0 4px;font-size:18px">بيتحقق من الدخول…</h2>' +
+        '<p role="status" aria-live="polite" style="color:#94a3b8;font-size:13px;line-height:1.7;margin:0">' + esc(waitText) + '</p></div>');
+      return;
+    }
     /* v218: «مستني موافقة المالك» تتعرض بس لو مفيش خطأ حقيقي. فشل قراءة (حصة/نت/مهلة)
        كان بيقول للمندوب المعتمد إنه «مستني موافقة» — رسالة غلط تمامًا. */
     if (u && HSXA.me === null && !HSXA.loadingMe && !HSXA.err) {
