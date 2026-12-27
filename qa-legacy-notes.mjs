@@ -53,7 +53,7 @@ for (const test of synthetic) {
   assert(!/undefined/i.test(displayed), 'The word undefined reached a synthetic note output');
 }
 assert.equal(context.noteText('F+G'), '');
-assert.equal(context.decode('12345'), '12345');
+assert.equal(context.decode('00000'), '00000');
 assert.equal(context.noteText('ملاحظة عربية'), 'ملاحظة عربية');
 assert.equal(context.noteText('ملاحظة test'), '');
 assert.equal(context.noteText('ملاحظة undefined عربية'), '');

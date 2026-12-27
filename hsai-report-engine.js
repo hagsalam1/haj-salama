@@ -43,9 +43,9 @@
 
     if (reportId === 'executive' || reportId === 'daily' || reportId === 'monthly') {
       rows = [
-        ['إجمالي المبيعات', m(a.sales.salesTotal)],
+        ['إجمالي المبيعات قبل المرتجعات', m(a.sales.salesTotal)],
         ['المرتجعات', m(a.sales.returnsTotal)],
-        ['صافي المبيعات', m(a.sales.netSales)],
+        ['صافي بعد المرتجعات', m(a.sales.netSales)],
         ['إجمالي التحصيلات', m(a.sales.totalCollected)],
         ['نسبة التحصيل', a.sales.collectionRatio != null ? (a.sales.collectionRatio + '%') : 'غير متاح'],
         ['إجمالي مديونيات العملاء', a.customers.totalClosing == null ? 'غير متاح' : m(a.customers.totalClosing)],
@@ -58,7 +58,8 @@
     } else if (reportId === 'sales' || reportId === 'collections') {
       rows = [
         ['عدد فواتير البيع', c(a.sales.saleCount)],
-        ['إجمالي المبيعات', m(a.sales.salesTotal)],
+        ['إجمالي المبيعات قبل المرتجعات', m(a.sales.salesTotal)],
+        ['صافي بعد المرتجعات', m(a.sales.netSales)],
         ['المدفوع داخل الفواتير', m(a.sales.invoicePaid)],
         ['التحصيلات المستقلة', m(a.sales.separateReceipts)],
         ['إجمالي التحصيلات', m(a.sales.totalCollected)],
@@ -78,7 +79,10 @@
     } else if (reportId === 'suppliers') {
       rows = (a.suppliers.rows || []).slice(0, 20).map(function (x) { return [x.name + ' (كود ' + (x.code || '—') + ')', m(x.balance)]; });
     } else if (reportId === 'reps') {
-      rows = (a.sales.reps || []).map(function (r) { return [r.name + ' (' + r.invoices + ' فاتورة)', m(r.sales)]; });
+      rows = [
+        ['إجمالي المبيعات قبل المرتجعات', m(a.sales.salesTotal)],
+        ['صافي بعد المرتجعات', m(a.sales.netSales)]
+      ].concat((a.sales.reps || []).map(function (r) { return ['مبيعات المندوب قبل المرتجعات: ' + r.name + ' (' + r.invoices + ' فاتورة)', m(r.sales)]; }));
     } else if (reportId === 'inventory') {
       rows = [
         ['أصناف متاحة', c(a.inventory.availableCount)],

@@ -8,8 +8,8 @@
 
   function lsGet(k) { try { return root.localStorage ? root.localStorage.getItem(k) : null; } catch (e) { return null; } }
   function lsSet(k, v) { try { if (root.localStorage) root.localStorage.setItem(k, v); } catch (e) {} }
-  function getKey() { return String(lsGet(K_KEY) || '').trim(); }
-  function getModel() { return String(lsGet(K_MODEL) || DEFAULT_MODEL).trim(); }
+  function getKey() { var c = root.HSX_AIKEY && root.HSX_AIKEY.cachedKey ? String(root.HSX_AIKEY.cachedKey() || '').trim() : ''; return c || String(lsGet(K_KEY) || '').trim(); }
+  function getModel() { var c = root.HSX_AIKEY && root.HSX_AIKEY.cachedModel ? String(root.HSX_AIKEY.cachedModel() || '').trim() : ''; return c || String(lsGet(K_MODEL) || DEFAULT_MODEL).trim(); }
   function money(n) { return n == null || !isFinite(Number(n)) ? null : Math.round(Number(n) * 100) / 100; }
   function T() { return root.HSTOOLS || null; }
   function call(tool, fn) { var t = T(); if (!t || typeof t[fn] !== 'function') return { ok: false, kind: 'blocked', text: 'طبقة الأدوات مش متاحة.' }; try { return t[fn].apply(t, arguments.length > 2 ? Array.prototype.slice.call(arguments, 2) : []); } catch (e) { return { ok: false, kind: 'blocked', text: 'فشل التنفيذ: ' + (e && e.message || e) }; } }
@@ -153,21 +153,24 @@
     return { ok: false, kind: 'clarify', text: r.reason || 'فيه أكتر من مطابق — حدد.', candidates: r.candidates || [] };
   }
 
+  /* v265: بحث الفواتير بيمر على طبقة الأدوات المحكومة بالدور.
+     قبل كده كان بيقرا HSBI_GET_DATA مباشرة، فالمندوب كان ياخد أي فاتورة
+     (مشتريات · عملاء مناديب تانيين · فواتير مستقبلية) من غير أي فحص صلاحية. */
   function searchInvoices(a) {
-    var d = root.HSBI_GET_DATA && root.HSBI_GET_DATA();
-    if (!d) return { ok: false, kind: 'warn', text: 'مفيش نسخة محمّلة.' };
-    var q = String(a.q || '').trim(), kind = String(a.kind || 'any');
-    if (!q) return { ok: false, kind: 'warn', text: 'اكتب رقم الفاتورة أو اسم العميل.' };
-    var all = (d.invoices || []).concat(d.futureInvoices || []);
-    var rows = all.filter(function (v) {
-      var k = String(v.kind || 'sale');
-      if (kind === 'sale' && k !== 'sale' && k !== 'saleback') return false;
-      if (kind === 'buy' && k !== 'purchase') return false;
-      return String(v.number || '').indexOf(q) >= 0 || String(v.customer_name || v.debtor_name || '').indexOf(q) >= 0;
-    }).slice(0, 50).map(function (v) {
-      return [String(v.number), String(v.date || '').slice(0, 10), String(v.customer_name || ''), money(Number(v.debtor) || 0), String(v.kind || 'sale')];
-    });
-    return { ok: true, tool: 'searchInvoices', value: { rows: rows, count: rows.length }, source: 'النسخة المحمّلة', asOf: new Date().toISOString().slice(0, 10), period: null };
+    var T = root.HSTOOLS;
+    if (!T || typeof T.searchInvoices !== 'function') {
+      return { ok: false, kind: 'warn', text: 'طبقة الأدوات المحكومة بالصلاحيات مش محمّلة — البحث مقفول.' };
+    }
+    var r = T.searchInvoices({ q: a && a.q, kind: a && a.kind });
+    if (!r || r.ok !== true) {
+      return {
+        ok: false,
+        kind: (r && r.denied) ? 'denied' : 'warn',
+        text: String((r && (r.error || r.message)) || 'البحث مرفوض بصلاحيات الدور الحالي.'),
+        denied: !!(r && r.denied)
+      };
+    }
+    return { ok: true, tool: 'searchInvoices', value: (r && r.value) || { rows: [], count: 0 }, source: 'فواتير النسخة بعد تطبيق صلاحيات الدور', asOf: new Date().toISOString().slice(0, 10), period: null };
   }
 
   /* ===== الشبكة: نداء جوجل مباشرة (المفتاح من الجهاز) ===== */
@@ -277,8 +280,17 @@
 
   function askAgent(q) {
     var AG = root.HSXAGENT, TK = root.HSXTOK;
+    /* v266: من غير مفتاح مفيش سكوت — رسالة واضحة للمستخدم (طلب المالك).
+       الفحص قبل أي حاجة تانية عشان الرسالة تظهر حتى لو طبقة الموديل مش محمّلة. */
+    if (!getKey()) {
+      /* v266: رسالة واضحة، ومن غير ما نضيّع المحرك المحلي: لو عنده إجابة جاهزة
+         بنرجّعها ومعاها تنبيه المفتاح عشان الشاشة تعرض الاتنين. */
+      return Promise.resolve(localEngine(q)).then(function (r) {
+        if (r && r.ok === true && r.text) { r.keyNotice = NO_KEY_MSG; r.needKey = true; return r; }
+        return { ok: false, kind: 'no_key', needKey: true, text: NO_KEY_MSG };
+      });
+    }
     if (!AG || !TK) return Promise.resolve(localEngine(q));
-    if (!getKey()) return localEngine(q);
     if (!AG._patched) { extraDefs().forEach(function (d) { AG.defs.push(d); }); AG._patched = true; }
     /* الفلتر الأول (مناطق/مبالغ/فترات) — قبل التوكنة، عشان اسم منطقة زي «ميت رهينة»
        مايتحوّلش لاسم عميل. */
@@ -366,7 +378,7 @@
         return localEngine(q);
       }
       if (r.status === 'bad_call') {
-        return { ok: false, kind: 'clarify', text: 'الأمر اللي رجع من الموديل مش مطابق' + (retried ? ' بعد إعادة المحاولة' : '') + ' — اترفض من غير تنفيذ. اكتب الطلب بصيغة أوضح (مثال: كشف حساب محمد جعفر).' };
+        return { ok: false, kind: 'clarify', text: 'الأمر اللي رجع من الموديل مش مطابق' + (retried ? ' بعد إعادة المحاولة' : '') + ' — اترفض من غير تنفيذ. اكتب الطلب بصيغة أوضح (مثال: كشف حساب طرف تجريبي).' };
       }
       if (r.status === 'fallback') {
         return Promise.resolve(r.result && typeof r.result.then === 'function' ? r.result : (r.result || localEngine(q))).then(function (l) {
@@ -416,30 +428,64 @@
   function panel() {
     var old = document.getElementById('hsxAgentPanel');
     if (old) { old.remove(); return; }
+    /* v266: شاشة المفتاح للمدير بس. المندوب بيشوف رسالة توضيح — المفتاح نفسه مايتعرضش له. */
+    if (!aiIsManager()) {
+      var g = document.createElement('div');
+      g.id = 'hsxAgentPanel';
+      g.setAttribute('dir', 'rtl');
+      g.style.cssText = 'position:fixed;inset:auto 12px 76px 12px;max-width:420px;margin-inline:auto;z-index:9999;background:var(--card,#fff);color:var(--text,#0f172a);border:1px solid var(--line,#e2e8f0);border-radius:14px;padding:14px;box-shadow:0 18px 40px rgba(0,0,0,.28);font-size:14px';
+      g.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b>إعداد المساعد</b><button type="button" id="hsxAPClose2" class="chip">إغلاق</button></div>' +
+        '<div style="font-size:13px;color:var(--muted,#64748b)">مفتاح المساعد بيتسجل من حساب المدير مرة واحدة، وكل الحسابات بتستخدمه. لو المساعد بيقول «' + NO_KEY_MSG + '» كلّم المدير يسجله.</div>';
+      document.body.appendChild(g);
+      var c2 = document.getElementById('hsxAPClose2');
+      if (c2) c2.onclick = function () { g.remove(); };
+      return;
+    }
     var p = document.createElement('div');
     p.id = 'hsxAgentPanel';
     p.setAttribute('dir', 'rtl');
     p.style.cssText = 'position:fixed;inset:auto 12px 76px 12px;max-width:420px;margin-inline:auto;z-index:9999;background:var(--card,#fff);color:var(--text,#0f172a);border:1px solid var(--line,#e2e8f0);border-radius:14px;padding:12px;box-shadow:0 18px 40px rgba(0,0,0,.28);font-size:14px;max-height:70vh;overflow:auto';
     p.innerHTML =
       '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b>إعداد المساعد</b><button type="button" id="hsxAPClose" class="chip">إغلاق</button></div>' +
-      '<label style="display:block;margin:6px 0 2px">مفتاح Gemini (يتخزن على جهازك فقط)</label>' +
+      '<label style="display:block;margin:6px 0 2px">مفتاح Gemini (بيتخزن في السحابة لحساب المدير — كل الحسابات بتستخدمه)</label>' +
       '<input type="password" id="hsxAPKey" placeholder="AIza..." style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line,#cbd5e1);background:var(--bg,#f8fafc);color:inherit" value="' + (getKey() ? '••••••••' : '') + '">' +
+      '<label style="display:block;margin:8px 0 2px">الموديل</label>' +
+      '<select id="hsxAPModel" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line,#cbd5e1);background:var(--bg,#f8fafc);color:inherit">' +
+        (function () { var cur = getModel(); var known = ['gemini-3.1-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-pro']; if (known.indexOf(cur) < 0) known.unshift(cur); return known.map(function (x) { return '<option value="' + x + '"' + (x === cur ? ' selected' : '') + '>' + x + '</option>'; }).join(''); })() +
+      '</select>' +
       '<div style="display:flex;gap:8px;margin-top:8px"><button type="button" class="chip active" id="hsxAPSave">حفظ المفتاح</button><button type="button" class="chip" id="hsxAPClear">مسح</button><button type="button" class="chip" id="hsxAPModels">جلب الموديلات</button></div>' +
-      '<div id="hsxAPStatus" style="margin-top:8px;font-size:12px;color:var(--muted,#64748b)">' + (getKey() ? 'المفتاح محفوظ · الموديل: ' + getModel() : 'مفيش مفتاح — المساعد بيشتغل بالوضع المحلي') + '</div>' +
+      '<div id="hsxAPStatus" style="margin-top:8px;font-size:12px;color:var(--muted,#64748b)">' + (getKey() ? 'المفتاح محفوظ · الموديل: ' + getModel() : NO_KEY_MSG) + '</div>' +
       '<div style="margin-top:12px;border-top:1px solid var(--line,#e2e8f0);padding-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="chip active" id="hsxAPCheck">فحص النسخة</button><button type="button" class="chip" id="hsxAPAnom">افحص البيانات</button><button type="button" class="chip" id="hsxAPSelf">افحص الشاشات</button></div>' +
       '<div style="margin-top:12px;border-top:1px solid var(--line,#e2e8f0);padding-top:8px"><b>الشكل</b>' +
       '<div style="display:flex;gap:8px;align-items:center;margin-top:6px"><span>اللون الأساسي</span><input type="color" id="hsxAPAccent" value="' + (cssVar('accent') || '#10b981') + '"><button type="button" class="chip" id="hsxAPPreview">معاينة</button><button type="button" class="chip" id="hsxAPUndo">تراجع</button></div></div>';
     document.body.appendChild(p);
     var S = function (id) { return document.getElementById(id); };
     S('hsxAPClose').onclick = function () { p.remove(); };
-    S('hsxAPSave').onclick = function () { var v = String(S('hsxAPKey').value || '').trim(); if (v && v.indexOf('•') < 0) { lsSet(K_KEY, v); S('hsxAPStatus').textContent = 'تم حفظ المفتاح على جهازك · الموديل: ' + getModel(); } else S('hsxAPStatus').textContent = 'اكتب المفتاح الأول.'; };
-    S('hsxAPClear').onclick = function () { try { root.localStorage.removeItem(K_KEY); } catch (e) {} S('hsxAPStatus').textContent = 'تم مسح المفتاح — الوضع المحلي.'; };
+    S('hsxAPSave').onclick = function () {
+      var v = String(S('hsxAPKey').value || '').trim();
+      if (!v || v.indexOf('•') >= 0) { S('hsxAPStatus').textContent = 'اكتب المفتاح الأول.'; return; }
+      if (!aiKeyLooks(v)) { S('hsxAPStatus').textContent = 'المفتاح مش شكله مفتاح Gemini (بيبدأ بـAIza).'; return; }
+      var m = String((S('hsxAPModel') && S('hsxAPModel').value) || getModel() || '').trim();
+      if (!m) { S('hsxAPStatus').textContent = 'اختار الموديل الأول.'; return; }
+      S('hsxAPStatus').textContent = 'بتحفظ…';
+      root.HSX_AIKEY.save(v, m).then(function (r) {
+        S('hsxAPStatus').textContent = String(r.text || '');
+        S('hsxAPKey').value = r.ok ? '••••••••' : '';
+      }, function () { S('hsxAPStatus').textContent = 'مقدرتش أحفظ المفتاح.'; });
+    };
+    S('hsxAPClear').onclick = function () {
+      root.HSX_AIKEY.clear().then(function (r) { S('hsxAPStatus').textContent = String(r.text || ''); S('hsxAPKey').value = ''; });
+    };
     S('hsxAPModels').onclick = function () {
       S('hsxAPStatus').textContent = 'بجيب قائمة الموديلات…';
       listModels().then(function (list) {
-        if (!list.length) { S('hsxAPStatus').textContent = 'مفيش موديلات متاحة (المفتاح غلط أو النت مقطوع) — الوضع المحلي.'; return; }
-        var best = pickDefault(list);
-        if (!lsGet(K_MODEL)) lsSet(K_MODEL, best);
+        if (!list.length) { S('hsxAPStatus').textContent = 'مفيش موديلات متاحة (المفتاح غلط أو النت مقطوع).'; return; }
+        var sel = S('hsxAPModel');
+        if (sel) {
+          var cur = getModel();
+          sel.innerHTML = list.map(function (x) { return '<option value="' + x + '"' + (x === cur ? ' selected' : '') + '>' + x + '</option>'; }).join('');
+        }
+        if (!lsGet(K_MODEL)) lsSet(K_MODEL, pickDefault(list));
         S('hsxAPStatus').innerHTML = 'المتاح: ' + list.slice(0, 6).join(' · ') + '<br>المستخدم حاليًا: <b>' + getModel() + '</b>';
       });
     };
@@ -464,6 +510,12 @@
   function mount() {
     wire();
     watchUpload();
+    /* v266: اقرا المفتاح من السحابة أول ما المنصة تفتح (بعد ما الدخول يخلص) */
+    try {
+      if (root.HSX_AIKEY) {
+        setTimeout(function () { root.HSX_AIKEY.load().catch(function () {}); }, 1200);
+      }
+    } catch (e) {}
     if (document.getElementById('hsxAgentBtn')) return;
     var b = document.createElement('button');
     b.id = 'hsxAgentBtn';
@@ -474,6 +526,141 @@
     b.onclick = panel;
     document.body.appendChild(b);
   }
+
+
+  /* ===== v266: مفتاح Gemini · الموديل · تعمية الأسماء قبل الإرسال =====
+     المفتاح بيتخزن في Firestore في مستند واحد للمدير: company/ai/settings
+     (المدير بس بيكتب، وكل الحسابات بتقرا — مدير ومناديب).
+     المفتاح مابيتطبعش في أي log ولا في أي رسالة، ومفيش مفتاح Gemini في الكود. */
+  var AI_PATH = ['company', 'ai', 'settings'];
+  var NO_KEY_MSG = 'المفتاح مش متسجل — سجله من الإعدادات.';
+  var AIMEM = { key: '', model: '', loaded: false, source: 'none', err: '' };
+
+  function aiFb() {
+    var a = root.HSXA;
+    if (!a || !a.fb || !a.fb.db || !a.fb.F || typeof a.fb.F.doc !== 'function') return null;
+    return a.fb;
+  }
+  function aiIsManager() {
+    var a = root.HSXA;
+    return !!(a && a.me && String(a.me.role || '') === 'manager');
+  }
+  function aiDocRef() {
+    var f = aiFb();
+    if (!f) return null;
+    try { return f.F.doc(f.db, AI_PATH[0], AI_PATH[1], AI_PATH[2]); } catch (e) { return null; }
+  }
+  function aiMirror(key, model) {
+    /* نسخة على الجهاز للعمل بدون نت — نفس المكان اللي كان فيه المفتاح قبل v266 */
+    try { if (key) lsSet(K_KEY, key); } catch (e) {}
+    try { if (model) lsSet(K_MODEL, model); } catch (e) {}
+  }
+  function aiKeyLooks(v) { return /^AIza[0-9A-Za-z_\-]{20,}$/.test(String(v || '').trim()); }
+
+  function aiLoad(force) {
+    if (AIMEM.loaded && !force) return Promise.resolve({ key: AIMEM.key, model: AIMEM.model, source: AIMEM.source, err: AIMEM.err });
+    var ref = aiDocRef();
+    var local = { key: String(lsGet(K_KEY) || '').trim(), model: String(lsGet(K_MODEL) || '').trim() };
+    if (!ref) {
+      AIMEM = { key: local.key, model: local.model, loaded: true, source: local.key ? 'device' : 'none', err: '' };
+      return Promise.resolve({ key: AIMEM.key, model: AIMEM.model, source: AIMEM.source, err: '' });
+    }
+    var f = aiFb();
+    return Promise.resolve(f.F.getDoc(ref)).then(function (snap) {
+      var d = (snap && typeof snap.data === 'function') ? (snap.data() || {}) : {};
+      var k = String(d.geminiKey || '').trim(), m = String(d.model || '').trim();
+      if (k) { AIMEM = { key: k, model: m || local.model, loaded: true, source: 'cloud', err: '' }; aiMirror(k, m || local.model); }
+      else AIMEM = { key: local.key, model: local.model, loaded: true, source: local.key ? 'device' : 'none', err: '' };
+      return { key: AIMEM.key, model: AIMEM.model, source: AIMEM.source, err: '' };
+    }, function (e) {
+      AIMEM = { key: local.key, model: local.model, loaded: true, source: local.key ? 'device' : 'none', err: String((e && e.code) || 'read-failed') };
+      return { key: AIMEM.key, model: AIMEM.model, source: AIMEM.source, err: AIMEM.err };
+    });
+  }
+
+  function aiSave(key, model) {
+    if (!aiIsManager()) return Promise.resolve({ ok: false, text: 'المفتاح بيتسجل من حساب المدير بس.', denied: true });
+    var k = String(key == null ? '' : key).trim();
+    var m = String(model == null ? '' : model).trim();
+    if (!aiKeyLooks(k)) return Promise.resolve({ ok: false, text: 'المفتاح مش شكله مفتاح Gemini (بيبدأ بـAIza).' });
+    if (!m) return Promise.resolve({ ok: false, text: 'اختار الموديل الأول.' });
+    var ref = aiDocRef();
+    var payload = { geminiKey: k, model: m, updatedAt: new Date().toISOString(), updatedBy: String((root.HSXA && root.HSXA.user && root.HSXA.user.uid) || ''), updatedByName: String((root.HSXA && root.HSXA.me && root.HSXA.me.name) || '') };
+    if (!ref) {
+      /* بدون اتصال بـFirestore: بنحفظ على الجهاز بس ونقولها للمستخدم صريحة */
+      AIMEM = { key: k, model: m, loaded: true, source: 'device', err: '' };
+      aiMirror(k, m);
+      return Promise.resolve({ ok: true, text: 'اتحفظ على الجهاز بس — مفيش اتصال بالسحابة دلوقتي، جرّب تحفظ تاني لما النت يرجع.', source: 'device' });
+    }
+    var f = aiFb();
+    return Promise.resolve(f.F.setDoc(ref, payload, { merge: true })).then(function () {
+      AIMEM = { key: k, model: m, loaded: true, source: 'cloud', err: '' };
+      aiMirror(k, m);
+      return { ok: true, text: 'اتحفظ في السحابة — كل الحسابات هتستخدمه · الموديل: ' + m, source: 'cloud' };
+    }, function (e) {
+      return { ok: false, text: 'مقدرتش أحفظ في السحابة (' + String((e && e.code) || 'خطأ') + ') — المفتاح ماتغيرش.', err: String((e && e.code) || '') };
+    });
+  }
+
+  function aiClear() {
+    if (!aiIsManager()) return Promise.resolve({ ok: false, text: 'المفتاح بيتغير من حساب المدير بس.', denied: true });
+    try { root.localStorage.removeItem(K_KEY); } catch (e) {}
+    AIMEM = { key: '', model: AIMEM.model, loaded: true, source: 'none', err: '' };
+    var ref = aiDocRef();
+    if (!ref) return Promise.resolve({ ok: true, text: 'اتمسح من الجهاز.' });
+    var f = aiFb();
+    return Promise.resolve(f.F.setDoc(ref, { geminiKey: '', updatedAt: new Date().toISOString(), updatedBy: String((root.HSXA && root.HSXA.user && root.HSXA.user.uid) || '') }, { merge: true }))
+      .then(function () { return { ok: true, text: 'اتمسح من السحابة ومن الجهاز.' }; },
+        function () { return { ok: true, text: 'اتمسح من الجهاز — السحابة مش متاحة دلوقتي.' }; });
+  }
+
+  /* أسماء الموردين زي العملاء: الموديل مايشوفش ولا واحد منهم */
+  function aiSupplierNames() {
+    try {
+      var d = root.HSBI_GET_DATA && root.HSBI_GET_DATA();
+      return ((d && d.suppliers) || []).map(function (s) { return String((s && s.name) || '').trim(); }).filter(Boolean);
+    } catch (e) { return []; }
+  }
+  /* تعمية اللي بيتكتب في السؤال نفسه: أسماء العملاء والموردين بتتحول توكنات قبل الإرسال.
+     بيرجّع { text, hits } — hits أسماء اتلقت واتعمّت (من غير ما ترجع لاسم في أي log). */
+  function aiScrub(text) {
+    var src = String(text == null ? '' : text);
+    var hits = 0;
+    var list = [];
+    try { list = (customers() || []).map(function (c) { return { code: c && c.code, name: c && c.name }; }); } catch (e) { list = []; }
+    aiSupplierNames().forEach(function (n, i) { list.push({ code: 'SUP' + (i + 1), name: n, supplier: true }); });
+    var TK = root.HSXTOK;
+    if (TK && typeof TK.tokenize === 'function' && list.length) {
+      try {
+        var r = TK.tokenize(src, list);
+        if (r && typeof r.text === 'string') { hits = Number(r.tokens) || 0; return { text: r.text, hits: hits }; }
+      } catch (e) {}
+    }
+    /* احتياطي: استبدال حرفي لأي اسم ظاهر في النص */
+    list.forEach(function (c) {
+      var n = String(c.name || '').trim();
+      if (n.length < 3) return;
+      if (src.indexOf(n) >= 0) { src = src.split(n).join(c.supplier ? '⟦S⟧' : '⟦P⟧'); hits++; }
+    });
+    return { text: src, hits: hits };
+  }
+
+  function aiModels() {
+    var key = getKey();
+    if (!key) return Promise.resolve([]);
+    return fetch(API + '/models?key=' + encodeURIComponent(key)).then(function (r) { return r.json(); }).then(function (j) {
+      return ((j && j.models) || []).filter(function (m) {
+        return (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0;
+      }).map(function (m) { return String(m.name || '').replace(/^models\//, ''); });
+    }).catch(function () { return []; });
+  }
+
+  root.HSX_AIKEY = {
+    load: aiLoad, save: aiSave, clear: aiClear, scrub: aiScrub, models: aiModels,
+    isManager: aiIsManager, keyLooks: aiKeyLooks, supplierNames: aiSupplierNames,
+    cachedKey: function () { return AIMEM.key; }, cachedModel: function () { return AIMEM.model; },
+    NO_KEY_MSG: NO_KEY_MSG, PATH: AI_PATH
+  };
 
   root.HSX_AI = { ask: askAgent, wire: wire, mount: mount, panel: panel, transport: transport, listModels: listModels, pickDefault: pickDefault, setTheme: setTheme, commitTheme: commitTheme, cancelTheme: cancelTheme, undoTheme: undoTheme, setFont: setFont, handlers: HANDLERS, getKey: getKey, getModel: getModel, DEFAULT_MODEL: DEFAULT_MODEL };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();

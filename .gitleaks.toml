@@ -1,11 +1,5 @@
-# نسخة مطابقة لـ gitleaks.toml (نفس القواعد بالحرف) — عشان أي أداة تقرأ الملف ده تلاقي نفس الاستثناءات.
+# ملف قديم — مش هو اللي الوركفلو بيستخدمه (الوركفلو بيحدد GITLEAKS_CONFIG=gitleaks.toml).
+# سايبينه هنا بس عشان لو حد شغّل gitleaks من غير --config في الروت، يقرأ نفس القواعد
+# بالظبط بدل ما يقرأ نسخة قديمة فيها مسارات preview/preview2 اللي اتحذفت.
 [extend]
-useDefault = true
-
-[allowlist]
-description = "public Firebase client key value, local storage key name, and html2canvas base64 false positives"
-regexes = [
-  '''AIzaSyCT9k-[0-9A-Za-z_\-]{24}''',
-  '''hsx-period-v1''',
-]
-paths = ['''(^|/)html2canvas\.min\.js$''']
+path = "gitleaks.toml"

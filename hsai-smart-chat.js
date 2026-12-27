@@ -127,7 +127,8 @@
         answer = 'التقرير التنفيذي الشامل متاح للمالك والمدير فقط.';
       } else {
         answer = 'ملخص حالة الشركة:\n' +
-          '• إجمالي المبيعات: ' + m(a.sales.salesTotal) + ' (' + c(a.sales.saleCount) + ' فاتورة)\n' +
+          '• إجمالي المبيعات قبل المرتجعات: ' + m(a.sales.salesTotal) + ' (' + c(a.sales.saleCount) + ' فاتورة)\n' +
+          '• صافي بعد المرتجعات: ' + m(a.sales.netSales) + '\n' +
           '• التحصيلات: ' + m(a.sales.totalCollected) + (a.sales.collectionRatio != null ? (' (' + a.sales.collectionRatio + '%)') : '') + '\n' +
           '• مديونيات العملاء: ' + (a.customers.totalClosing == null ? 'غير متاح' : m(a.customers.totalClosing)) + ' (' + c(a.customers.debtorsCount) + ' عميل مدين)\n' +
           '• مستحق للموردين: ' + m(a.suppliers.totalDue) + '\n' +
@@ -140,7 +141,7 @@
       var list = a.customers.topDebtors || [];
       LAST_LIST = { kind: 'debtors', items: list };
       answer = list.length
-        ? ('أكبر ' + list.length + ' عملاء مديونية (استبعاد «عميل نقدي»):\n' + list.map(function (x, i) { return (i + 1) + '. ' + x.name + ' (كود ' + x.code + '): ' + m(x.closing); }).join('\n') + '\nيمكنك سؤالي: «حلل أول ثلاثة».')
+        ? ('أكبر ' + list.length + ' عملاء مديونية (استبعاد «حساب النقدية»):\n' + list.map(function (x, i) { return (i + 1) + '. ' + x.name + ' (كود ' + x.code + '): ' + m(x.closing); }).join('\n') + '\nيمكنك سؤالي: «حلل أول ثلاثة».')
         : 'لا توجد مديونيات مسجّلة على العملاء غير النقديين.';
     }
     /* 6. Stopped customers */
@@ -256,7 +257,8 @@
       } else {
         var pr0 = null;
         try { pr0 = (root.HSBI_NET_PROFIT && root.HSBI_NET_PROFIT.calc) ? root.HSBI_NET_PROFIT.calc() : null; } catch (e) { pr0 = null; }
-        answer = 'مفيش حساب ربح في المنصة — الأرقام كل واحد لوحده:\n• المبيعات: ' + m(pr0 ? pr0.sales : (a.sales && a.sales.salesTotal)) +
+        answer = 'مفيش حساب ربح في المنصة — الأرقام كل واحد لوحده:\n• إجمالي المبيعات قبل المرتجعات: ' + m(a.sales && a.sales.salesTotal) +
+          '\n• صافي بعد المرتجعات: ' + m(a.sales && a.sales.netSales) +
           '\n• تكلفة البضاعة: ' + m(pr0 ? pr0.cost : (a.profit ? a.profit.costOfGoods : null)) +
           '\n• المصروفات: ' + m(pr0 ? pr0.expenses : null);
       }
@@ -278,7 +280,7 @@
     }
     /* 16. Sales & Collection general */
     else if (/(مبيعات|تحصيل)/.test(q)) {
-      answer = 'المبيعات والتحصيل:\n• إجمالي المبيعات: ' + m(a.sales.salesTotal) + '\n• المرتجعات: ' + m(a.sales.returnsTotal) + '\n• التحصيلات: ' + m(a.sales.totalCollected) + (a.sales.collectionRatio != null ? (' (نسبة التحصيل ' + a.sales.collectionRatio + '%)') : '') + '.';
+      answer = 'المبيعات والتحصيل:\n• إجمالي المبيعات قبل المرتجعات: ' + m(a.sales.salesTotal) + '\n• صافي بعد المرتجعات: ' + m(a.sales.netSales) + '\n• المرتجعات: ' + m(a.sales.returnsTotal) + '\n• التحصيلات: ' + m(a.sales.totalCollected) + (a.sales.collectionRatio != null ? (' (نسبة التحصيل ' + a.sales.collectionRatio + '%)') : '') + '.';
     }
     else {
       answer = 'فهمت سؤالك لكن يفضّل تحديد الموضوع، مثل:\n• ما حالة الشركة اليوم؟\n• هل توجد بيانات غير متطابقة؟\n• من أكبر عشرة عملاء مديونية؟\n• ما العملاء الذين توقفوا عن الشراء؟\n• ما الأصناف الأكثر مبيعًا؟\n• ما الأصناف التي تحتاج إعادة تسعير؟\n• ما المصروفات المسجلة؟\n• ما الأصناف الناقصة أو الراكدة؟\n• قارن هذا الشهر بالشهر السابق.';

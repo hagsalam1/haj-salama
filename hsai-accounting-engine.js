@@ -42,9 +42,12 @@
     return mark && !hasLines;
   }
 
+  /* v265: «عميل نقدي» مش عميل — القاعدة من محرك الحسابات نفسه (HSBI_ACCOUNTS.isCash)،
+     ولو مش متاح: الاسم «عميل نقدي». قبل كده كان بيتحسب عميل بكود "1" وبس،
+     فكان بيظهر في عدّ العملاء وفي أكبر المدينين. */
   function isCashCustomer(c) {
     if (root.HSBI_ACCOUNTS && typeof root.HSBI_ACCOUNTS.isCash === 'function') {
-      return root.HSBI_ACCOUNTS.isCash(c);
+      try { return root.HSBI_ACCOUNTS.isCash(c); } catch (e) { }
     }
     var name = String((c && c.name) || '').trim().replace(/\s+/g, ' ');
     return name === 'عميل نقدي';
@@ -317,9 +320,13 @@
          (فاتورة البيع العكس: creditor = المدفوع.)
          قبل كده كنا بناخد المدفوع من creditor فكل فاتورة كانت بتطلع «مدفوعة بالكامل». */
       var stmtTxt = String(b.statement || '').trim();
-      var isCash = /سداد\s*نقدي/.test(stmtTxt) || String(b.type || '').toLowerCase() === 'payment';
-      var isReturn = b.kind === 'buyback' || b.kind === 'purchaseback' || b.type === 'return' ||
-        /مرتجع/.test(String(b.type_label || b.type || stmtTxt));
+      var cashType = String(b.type || b.type_label || '').trim().toLowerCase();
+      var isCash = /^سداد\s*نقدي$/.test(stmtTxt) || /^(?:payment|cash_payment|سداد نقدي)$/.test(cashType);
+      var returnTypes = [b.kind, b.type_label, b.type, stmtTxt].map(function (x) { return String(x || '').trim().toLowerCase(); });
+      var isReturn = returnTypes.some(function (returnType) {
+        return /^(?:buyback|purchaseback|return|back)$/.test(returnType) ||
+          /^(?:فاتورة\s+)?(?:مرتجع|رد)\s+شراء(?:\s+رقم\s+\d+)?$/.test(returnType);
+      });
       var value = round2(b.creditor != null ? b.creditor : b.total);
       var paid = round2(b.debtor != null ? b.debtor : b.paid);
       if (isCash) {
@@ -408,11 +415,11 @@
           return {
             allowed: true,
             netSales: round2(r.sales),
-            costOfGoods: r.cost == null ? null : round2(r.cost),
+            costOfGoods: (r.gross == null || r.incomplete) ? null : (r.cost == null ? null : round2(r.cost)),
             grossProfit: null, /* مفيش ربح في المنصة */
             noCostQty: round2(r.noCostQty || 0),
             coveredQty: round2(r.coveredQty || 0),
-            incompleteCost: r.tier === 'low',
+            incompleteCost: r.gross == null || !!r.incomplete || r.tier === 'low',
             costTier: r.tier || 'unknown',
             costCoverage: (r.cov && r.cov.pct != null) ? r.cov.pct : null,
             costUnavailable: (r.cov && r.cov.unavailable != null) ? r.cov.unavailable : null,

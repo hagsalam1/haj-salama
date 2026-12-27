@@ -77,60 +77,9 @@
     var scopedTreasury = treasury;
     var scopedExt = ext;
 
-    /* Strict RBAC isolation for rep role: never leak other reps' or owner-only financials */
-    if (role === 'rep') {
-      var repId = (P && typeof P.currentRepId === 'function') ? String(P.currentRepId() || '').trim() : '';
-      var allowedCustomerCodes = new Set();
+    /* v265 (قرار المالك): «المندوب يشوف كل حاجة وياخد كل الأرقام» — مفيش أي تقييد
+       رؤية بالدور. اللي يفضل مقفول للمندوب: الكتابة/التعديل ما عدا قائمة أسعار البيع. */
 
-      if (repId) {
-        scopedInvoices = invoices.filter(function (v) {
-          var vRep = String((v && (v.rep || v.rep_id || v.rep_name || v.employee || v.salesman)) || '').trim();
-          return vRep === repId;
-        });
-        scopedInvoices.forEach(function (v) {
-          var kc = normCode(v && v.customer_code);
-          if (kc) allowedCustomerCodes.add(kc);
-        });
-        scopedCustomers = customers.filter(function (c) {
-          var kc = normCode(c && c.code);
-          var cRep = String((c && (c.rep || c.rep_id || c.rep_name || c.salesman)) || '').trim();
-          return (cRep && cRep === repId) || (kc && allowedCustomerCodes.has(kc));
-        });
-        scopedCustomers.forEach(function (c) {
-          var kc = normCode(c && c.code);
-          if (kc) allowedCustomerCodes.add(kc);
-        });
-        scopedPayments = payments.filter(function (p) {
-          var kp = normCode(p && p.customer_code);
-          var pRep = String((p && (p.rep || p.rep_id || p.rep_name || p.salesman)) || '').trim();
-          return (pRep && pRep === repId) || (kp && allowedCustomerCodes.has(kp));
-        });
-        scopedOpenings = openings.filter(function (o) {
-          var ko = normCode(o && (o.customer_code != null ? o.customer_code : o.code));
-          return ko && allowedCustomerCodes.has(ko);
-        });
-        scopedEmployees = employees.filter(function (e) {
-          return e && (String(e.id || '') === repId || String(e.name || '').trim() === repId);
-        });
-      } else {
-        scopedInvoices = [];
-        scopedCustomers = [];
-        scopedPayments = [];
-        scopedOpenings = [];
-        scopedEmployees = [];
-      }
-
-      /* Strip owner-sensitive financial datasets from rep context */
-      scopedSuppliers = [];
-      scopedBuyInvoices = [];
-      scopedExpenses = [];
-      scopedTreasury = null;
-      scopedExt = {
-        item_prices: itemPrices,
-        stores: stores,
-        employees: scopedEmployees
-      };
-    }
 
     var sources = {
       customers: { available: scopedCustomers.length > 0, count: scopedCustomers.length, label: 'العملاء' },
@@ -154,7 +103,7 @@
     var out = {
       hasData: hasData,
       role: role,
-      raw: role === 'rep' ? null : D,
+      raw: D,   /* v265: المندوب يشوف كل حاجة */
       ext: scopedExt,
       meta: {
         source: meta.source || (policy && policy.daily && policy.daily.fileName) || 'غير محمّل',
@@ -164,7 +113,7 @@
         fingerprint: fingerprintOf(meta, D),
         updatedAt: new Date().toISOString()
       },
-      policy: role === 'rep' ? null : policy,
+      policy: policy,
       sources: sources,
       missingSources: missingSources,
       customers: scopedCustomers,

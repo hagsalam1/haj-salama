@@ -55,12 +55,12 @@
     });
   }
   function money(v) {
-    if (v == null || !isFinite(Number(v))) return '—';
+    if (v == null || !isFinite(Number(v))) return 'غير متاح';
     if (window.HSBI_FMT_MONEY) { try { return window.HSBI_FMT_MONEY(v); } catch (e) {} }
     return Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
   function count(v) {
-    if (v == null || !isFinite(Number(v))) return '—';
+    if (v == null || !isFinite(Number(v))) return 'غير متاح';
     return Number(v).toLocaleString('en-US');
   }
   function num(v, kind) { return '<span class="num">' + esc(kind === 'count' ? count(v) : money(v)) + '</span>'; }
@@ -130,7 +130,7 @@
 
     var customers = [];
     if (has && window.HSBI_CUSTOMERS && typeof window.HSBI_CUSTOMERS.list === 'function') {
-      try { customers = window.HSBI_CUSTOMERS.list() || []; } catch (e) {}
+      try { customers = window.HSBI_CUSTOMERS.list() || []; if (window.HSX && window.HSX._custBal) customers = customers.map(function (c) { var b = window.HSX._custBal(c); return Object.assign({}, c, { balance: b, balance_current: b }); }); } catch (e) {}
     } else if (has && Array.isArray(D.customers)) {
       customers = D.customers.map(function (c) {
         return { code: String(c.code || ''), name: c.name || '', balance: (c.balance_current != null ? Number(c.balance_current) : (c.balance != null ? Number(c.balance) : null)), balance_opening: c.balance_opening != null ? Number(c.balance_opening) : null, sales: null, count: null, last: '' };
@@ -171,7 +171,7 @@
         if (v.kind === 'sale') {
           if (v.is_opening_row || String(v.statement || '').trim() === 'سداد نقدي') return;
           st += (Number(v.total) || 0) - (Number(v.discount) || 0);
-        } else if (v.kind === 'saleback') rt += Number(v.total) || 0;
+        } else if (v.kind === 'saleback') rt += Math.abs((Number(v.total) || 0) - (Number(v.discount) || 0));
       });
       salesTotal = st; returnsTotal = rt;
     }
@@ -206,7 +206,7 @@
           prices = ip.map(function (x) {
             return {
               code: String(x.code || ''), name: x.name || String(x.code || ''),
-              unit: x.unit1 || x.unit || '—', unit2: x.unit2 || '',
+              unit: x.unit1 || x.unit || 'غير متاح (الوحدة غير مسجلة)', unit2: x.unit2 || '',
               buy: x.buy_piece != null ? Number(x.buy_piece) : (x.buy_carton != null ? Number(x.buy_carton) : null),
               sale: x.sell_piece != null ? Number(x.sell_piece) : (x.sell_carton != null ? Number(x.sell_carton) : null),
               qty: x.opening != null ? Number(x.opening) : null
@@ -218,7 +218,7 @@
           return {
             code: String(x.code || ''),
             name: x.name || String(x.code || ''),
-            unit: x.unit || '—',
+            unit: x.unit || 'غير متاح (الوحدة غير مسجلة)',
             unit2: '',
             buy: x.cost != null ? Number(x.cost) : null,
             sale: x.price != null ? Number(x.price) : null,
@@ -236,6 +236,13 @@
         /* v198: الجسر للمحرك مشروط بوجود الرقم نفسه، مش بعدّاد — عشان الشاشة ما تعرضش
            رقم حساب موازي لو العدّاد لسه صفر لحظة الرسم. */
         if (__LT.sales != null) { salesTotal = __LT.sales; __out.salesTotal = salesTotal; }
+        try {
+          var __salesFileRows = window.HSX && window.HSX._srcGet && window.HSX._srcGet().rows.sales;
+          if (Array.isArray(__salesFileRows) && __salesFileRows.length && __salesFileRows.every(function (r) { return r && r.total != null && isFinite(Number(r.total)); })) {
+            salesTotal = Math.round(__salesFileRows.reduce(function (a, r) { return a + Number(r.total); }, 0) * 100) / 100;
+            __out.salesTotal = salesTotal;
+          }
+        } catch (eSalesFile) {}
         if (__LT.payments != null) { receiptsTotal = __LT.payments; __out.receiptsTotal = receiptsTotal; }
         if (__LT.returns != null) { __out.returnsTotal = __LT.returns; }
       }
@@ -299,18 +306,27 @@
     $('moreSheet').hidden = true;
   }
 
+  var __goRenderGeneration = 0;
   function go(id) {
     var v = VIEWS.filter(function (x) { return x.id === id; })[0];
     if (!v) return;
+    var generation = ++__goRenderGeneration;
     state.view = id;
     $('pageTitle').textContent = v.label;
     $('pageSub').textContent = v.sub;
     Array.prototype.forEach.call(document.querySelectorAll('.view'), function (sec) {
       sec.classList.toggle('active', sec.dataset.view === id);
     });
-    renderNav();
-    render();
-    window.scrollTo({ top: 0, behavior: 'auto' });
+    var target = document.querySelector('.view.active');
+    if (target) target.innerHTML = '<div role="status" aria-live="polite" style="margin:12px 0;padding:24px 14px;text-align:center;border-radius:12px;background:var(--hsx-card,#111a2b);color:inherit;font-weight:700">بيحمّل…</div>';
+    var finish = function () {
+      if (generation !== __goRenderGeneration) return;
+      renderNav();
+      render();
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    };
+    if (window.requestAnimationFrame) requestAnimationFrame(function () { requestAnimationFrame(finish); });
+    else setTimeout(finish, 32);
   }
 
   function openDrawer(title, sub, html) {
@@ -431,7 +447,7 @@
         var clickable = !r.opening && r.number != null && (r.type === 'sale' || r.type === 'saleback');
         return '<' + (clickable ? 'button type="button" class="item-row" data-inv="' + esc(r.number) + '" data-inv-kind="' + esc(r.type || 'sale') + '"' : 'div class="item-row"') + '>' +
           '<div class="item-main"><div class="item-title">' + esc(lbl) + ' ' + tag + '</div>' +
-          '<div class="item-sub">' + esc(r.date || '—') + ' · مدين ' + money(r.debit) + ' · دائن ' + money(r.credit) + '</div>' +
+          '<div class="item-sub">' + esc(r.date || 'غير متاح (التاريخ غير مسجل)') + ' · مدين ' + money(r.debit) + ' · دائن ' + money(r.credit) + '</div>' +
           (function () {
             /* الملاحظة بتتعرض بس لو نص حقيقي. «بعد <رصيد الصف>» = ليبل رصيد متولّد
                مش ملاحظة — بنرفضه بالظبط، وبنسيب الملاحظات الحقيقية زي «بعد 20000». */
@@ -500,11 +516,11 @@
         var __k = (r.type === 'purchaseback' || r.kind === 'purchaseback') ? 'purchaseback' : 'purchase';
         return '<' + (clickable ? 'button type="button" class="item-row" data-inv="' + esc(r.number) + '" data-inv-kind="' + __k + '"' : 'div class="item-row"') + '>' +
           '<div class="item-main"><div class="item-title">' + esc(lbl) + '</div>' +
-          '<div class="item-sub">' + esc(r.date || '—') + ' · مشتريات ' + money(r.credit) + ' · مدفوع ' + money(r.debit) + '</div></div>' +
+          '<div class="item-sub">' + esc(r.date || 'غير متاح (التاريخ غير مسجل)') + ' · مشتريات ' + money(r.credit) + ' · مدفوع ' + money(r.debit) + '</div></div>' +
           '<div class="item-val">' + num(miss ? null : r.balance) + '<small>رصيد</small></div>' +
         '</' + (clickable ? 'button' : 'div') + '>';
       }).join('') + '</div>' : '<div class="empty">لا توجد حركات مسجّلة لهذا المورد.</div>');
-    openDrawer(name || ('مورد ' + code), 'كود المورد: ' + (code || '—'), html);
+    openDrawer(name || ('مورد ' + code), 'كود المورد: ' + (code || 'غير متاح (الكود غير مسجل)'), html);
     /* فتح فاتورة الشراء من كشف المورد */
     var dr = document.getElementById('drawerBody') || document.querySelector('.drawer-body');
     if (dr) Array.prototype.forEach.call(dr.querySelectorAll('[data-inv]'), function (b) {
@@ -564,7 +580,7 @@
       var c = s.smart && s.smart.alerts ? s.smart.alerts.counts : { urgent: 0, review: 0, info: 0 };
       return 'التنبيهات الحالية — عاجل: ' + c.urgent + ' · مراجعة: ' + c.review + ' · معلوماتي: ' + c.info + '.';
     }
-    return 'إجمالي المبيعات: ' + money(s.salesTotal) + ' · التحصيل: ' + money(s.receiptsTotal) + ' · المرتجعات: ' + money(s.returnsTotal) + '. اسألني عن: العملاء المديونين، الموردين، المخزون الناقص، الأسعار، أو الربح.';
+    return 'إجمالي المبيعات قبل المرتجعات: ' + money(s.salesTotal) + ' · صافي بعد المرتجعات: ' + money(s.salesTotal != null && s.returnsTotal != null ? (s.salesTotal - s.returnsTotal) : null) + ' · التحصيل: ' + money(s.receiptsTotal) + ' · المرتجعات: ' + money(s.returnsTotal) + '. اسألني عن: العملاء المديونين، الموردين، المخزون الناقص، الأسعار، أو الربح.';
   }
 
   function renderHome(s) {
@@ -613,13 +629,14 @@
 
     el.innerHTML =
       '<div class="hero-stat">' +
-        '<div class="hero-label">إجمالي المبيعات (كل الملف)</div>' +
+        '<div class="hero-label">إجمالي المبيعات قبل المرتجعات</div>' +
         '<div class="hero-value">' + num(s.salesTotal) + '</div>' +
         '<div class="hero-row">' +
           '<div class="hero-sub"><span>التحصيل</span><b>' + num(s.receiptsTotal) + '</b>' + ((state.receiptsUnknown || 0) ? '<i style="font-style:normal;font-size:11px;color:#b45309">جزئي · ' + state.receiptsUnknown + ' دفعة مبلغها غير متاح</i>' : '') + '</div>' +
           '<div class="hero-sub"><span>مديونيات العملاء</span><b>' + ((s.custTotals && s.custTotals.known > 0) ? (money(s.custTotals.closing) + (s.custTotals.unknown > 0 ? ' · جزئي' : '')) : 'غير متاح') + '</b>' +
-            (s.custTotals && s.custTotals.net != null ? ('<i style="font-style:normal;font-size:11px;opacity:.75">صافي مديونية العملاء: ' + money(s.custTotals.net) + '</i>') : '') + ((s.custTotals && s.custTotals.unknown > 0) ? ('<i style="font-style:normal;font-size:11px;opacity:.75">' + s.custTotals.unknown + ' عميل رصيده غير متاح</i>') : '') + '</div>' +
-          '<div class="hero-sub"><span>المرتجعات</span><b>' + num(s.returnsTotal) + '</b></div>' +
+            (s.custTotals && s.custTotals.net != null ? ('<i style="font-style:normal;font-size:11px;opacity:.75">الصافي · ' + money(s.custTotals.net) + '</i>') : '') + (s.custTotals ? ('<i style="font-style:normal;font-size:11px;opacity:.75">' + s.custTotals.debtors + ' مدين · ' + s.custTotals.negCount + ' دائن · ' + s.custTotals.zeroCount + ' بدون رصيد · ' + s.custTotals.count + ' عميل إجمالي · ' + s.custTotals.unknown + ' غير متاح</i>') : '') + '</div>' +
+          '<div class="hero-sub"><span>صافي بعد المرتجعات</span><b>' + num(s.salesTotal != null && s.returnsTotal != null ? (s.salesTotal - s.returnsTotal) : null) + '</b></div>' +
+          '<div class="hero-sub"><span>صافي مرتجعات البيع</span><b>' + num(s.returnsTotal) + '</b></div>' +
         '</div>' +
       '</div>' +
       '<div class="assistant-card">' +
@@ -642,12 +659,10 @@
       '</div>' +
       '<div class="ledger-box">' +
         (function () {
-          /* قيمة المخزون من بطاقات الأصناف في الباك — نفس حساب شاشة المخزون. */
-          var its = (s.D && s.D.items) || [], tot = 0, n = 0;
-          its.forEach(function (it) { var q = Number(it.qty) || 0, c = Number(it.cost) || 0; if (q > 0 && c > 0) { tot += q * c; n++; } });
-          if (!n) return '';
-          return '<div class="ledger-row"><span>قيمة المخزون (من الباك)</span><b class="c-info">' + money(Math.round(tot * 100) / 100) + '</b></div>' +
-            '<div class="item-sub" style="white-space:normal;padding:0 2px 6px">' + n + ' صنف × تكلفة بطاقته · افتح «المخازن» للتفاصيل</div>';
+          var w = s.wh, value = w && w.ok && w.source === 'stock-count' && w.countValueKnown ? w.countValue : null;
+          if (value == null) return '';
+          return '<div class="ledger-row"><span>قيمة المخزون حسب ملف جرد حساباتي</span><b class="c-info">' + money(value) + '</b></div>' +
+            '<div class="item-sub" style="white-space:normal;padding:0 2px 6px">المصدر: ملف الجرد المرفوع فقط</div>';
         })() +
         '<div class="ledger-row"><span>مستحق للموردين (الصافي)</span><b class="c-bad">' + num(supDue) + '</b></div>' +
         (supForUs ? '<div class="item-sub" style="white-space:normal;padding:0 2px 6px">منهم ' + money(supForUs) + ' لصالحنا عند موردين</div>' : '') +
@@ -764,18 +779,20 @@
         var exP = (window.HSBI_EXPENSES && window.HSBI_EXPENSES.periodTotal) ? window.HSBI_EXPENSES.periodTotal() : null;
         var exp = exP ? exP.total : ((s.D && s.D.expensesTotal) || 0);
         var hasExp = exP ? (exP.rows > 0) : !!(s.D && s.D.expenses && s.D.expenses.length);
-        var net = (s.salesTotal != null ? s.salesTotal : 0) - (s.returnsTotal || 0);
-        var afterExp = net - exp;
+        var net = s.salesTotal != null && s.returnsTotal != null ? (s.salesTotal - s.returnsTotal) : null;
+        var afterExp = net != null && hasExp ? net - exp : null;
         return '<div class="strip">' +
-          '<div class="strip-item"><span>إجمالي المبيعات</span><b class="c-info">' + num(s.salesTotal) + '</b></div>' +
-          '<div class="strip-item"><span>المرتجعات</span><b class="c-ret">' + num(s.returnsTotal) + '</b></div>' +
+          '<div class="strip-item"><span>إجمالي المبيعات قبل المرتجعات</span><b class="c-info">' + num(s.salesTotal) + '</b></div>' +
+
+          '<div class="strip-item"><span>صافي مرتجعات البيع</span><b class="c-ret">' + num(s.returnsTotal) + '</b></div>' +
           '<div class="strip-item"><span>المصروفات</span><b>' + num(hasExp ? exp : null) + '</b></div>' +
           '<div class="strip-item"><span>التحصيل</span><b class="c-ok">' + num(s.receiptsTotal) + '</b></div>' +
           '</div>' +
           '<div class="card" style="margin-bottom:10px"><div class="item-title" style="justify-content:space-between">' +
-            '<span>صافي المبيعات</span><b>' + num(hasExp ? afterExp : null) + '</b></div>' +
+            '<span>بعد المرتجعات والمصروفات</span><b>' + num(hasExp ? afterExp : null) + '</b></div>' +
             '<div class="item-sub" style="white-space:normal">إجمالي المبيعات − المرتجعات − المصروفات = ' + money(s.salesTotal) + ' − ' + money(s.returnsTotal) + ' − ' + money(hasExp ? exp : null) + '</div>' +
-            '<div class="item-title" style="justify-content:space-between;margin-top:8px"><span>قبل المصروفات</span><b>' + num(net) + '</b></div>' +
+            '<div class="item-title" style="justify-content:space-between;margin-top:8px"><span>صافي بعد المرتجعات</span><b>' + num(net) + '</b></div>' +
+
             '<div class="item-sub" style="white-space:normal">إجمالي المبيعات − المرتجعات = ' + money(s.salesTotal) + ' − ' + money(s.returnsTotal) + '</div>' +
           '</div>';
       })() +
@@ -830,7 +847,7 @@
             /* صف «سداد نقدي» فلوس محصّلة مش فاتورة: بادج مختلف عن «بيع» وعن «ملاحظة». */
             return '<button type="button" class="item-row' + (isCash ? ' row-cash' : '') + '" data-inv="' + esc(v.number || '') + '" data-inv-kind="' + esc(v.kind || 'sale') + '">' +
               '<div class="item-main"><div class="item-title">' + (isCash ? 'سداد نقدي' : ('فاتورة ' + esc(v.number || ''))) + ' ' + (isCash ? '<span class="tag tag-cash">سداد</span>' : (isRet ? '<span class="tag tag-ret">مرتجع</span>' : '<span class="tag tag-info">بيع</span>')) + ((function () { var st = String(v.statement || '').trim(); return (!isCash && st && !/^فاتورة (بيع|شراء) رقم/.test(st)) ? ' <span class="tag tag-warn" title="' + esc(st) + '">ملاحظة</span>' : ''; })()) + '</div>' +
-              '<div class="item-sub">' + esc(v.customer_name || v.customer_code || '') + ' · ' + esc(v.date || '—') + '</div></div>' +
+              '<div class="item-sub">' + esc(v.customer_name || v.customer_code || '') + ' · ' + esc(v.date || 'غير متاح (التاريخ غير مسجل)') + '</div></div>' +
               '<div class="item-val">' + (isCash ? money(v.creditor) : num(v.debtor != null ? v.debtor : v.total)) + '<small>' + (isCash ? 'سداد نقدي' : ('مدفوع ' + money(v.creditor))) + '</small></div>' +
             '</button>';
           }).join('') + '</div>' : '<div class="empty">' + (s.has ? 'لا توجد فواتير مطابقة.' : 'لا توجد فواتير محمّلة بعد.') + '</div>'));
@@ -1041,29 +1058,16 @@
     var rows = (src || []).filter(function (r) { return !q || qHit('items', q, r.code, [r.name, r.code]); });
 
     if (flt === 'ana') { flt = 'all'; }   /* شاشة تحليل الأصناف اتشالت بطلب المستخدم */
-    if (false) {
-      el.innerHTML = renderItemsAnalytics(s);
-      Array.prototype.forEach.call(el.querySelectorAll('[data-if]'), function (b) { b.onclick = function () { state.invFilter = b.dataset.if; renderInventory(snap()); }; });
-      Array.prototype.forEach.call(el.querySelectorAll('[data-ia]'), function (b) { b.onclick = function () { state.itemsMode = b.dataset.ia; renderInventory(snap()); }; });
-      var sd0 = $('itemsStaleDays');
-      if (sd0) sd0.onchange = function () { state.staleDays = Number(sd0.value) || 180; renderInventory(snap()); };
-      return;
-    }
-    el.innerHTML =
+    var stockReasonHtml = (!s.wh || !s.wh.ok) ? ('<div class="note note-warn" style="white-space:normal;margin:8px 0">' + esc((s.wh && s.wh.reason) || 'ملف جرد المخزون غير مرفوع؛ الكمية والقيمة غير متاحة.') + '</div>') : '';
+    el.innerHTML = stockReasonHtml +
       (function () {
-        var v = (s.D && s.D.inventory && s.D.inventory.valuation) || null;
+        var countValue = s.wh && s.wh.ok && s.wh.source === 'stock-count' && s.wh.countValueKnown ? s.wh.countValue : null;
         return '<div class="strip">' +
-          '<div class="strip-item"><span>قيمة المخزون (تكلفة)</span><b>' + (v && v.cost != null ? money(v.cost) : (v && v.reason ? 'غير مقروءة' : 'غير محتسبة')) + '</b></div>' +
-          '<div class="strip-item"><span>قيمة المخزون (بيع)</span><b>' + (v && v.sale != null ? money(v.sale) : (v && v.reason ? 'غير مقروءة' : 'غير محتسبة')) + '</b></div>' +
-        '</div>' +
-        (v ? '<div class="item-sub" style="white-space:normal;margin:0 0 8px">' + (v.reason ? esc(v.reason) : (v.value_source === 'inventory_table' ? ('من جدول المخزون في البرنامج' + (v.table_rows_expected ? (' (' + v.table_rows + ' من ' + v.table_rows_expected + ' صف)') : '')) : 'محسوبة من الحركة (جدول المخزون مش مقروء)')) + ' · ' + (v.items || 0) + ' صنف · ' + (v.converted_lines || 0) + ' سطر محوّل · ' + (v.negatives_count || 0) + ' صنف برصيد سالب (بيانات ناقصة في حساباتي)' + (v.unit_unknown_lines ? (' · ' + v.unit_unknown_lines + ' سطر وحدة غير معروفة') : '') + '</div>' : '');
+          '<div class="strip-item"><span>قيمة المخزون حسب ملف جرد حساباتي</span><b>' + (countValue != null ? money(countValue) : 'غير متاح') + '</b></div>' +
+          '<div class="strip-item"><span>قيمة البيع حسب الملف</span><b>غير متاح</b></div>' +
+        '</div>' + (countValue != null ? '<div class="item-sub" style="white-space:normal;margin:0 0 8px">المصدر الوحيد لقيمة المخزون هو ملف الجرد المرفوع من حساباتي.</div>' : '');
       })() +
       (function () {
-        /* الجرد نفسه «غير مقروء»؟ مفيش أرقام ناقص/سالب/راكد — النص بس. رقم مبني على
-           جرد ناقص شكله كامل وبيضلّل. */
-        /* الشرائط بتتحسب من نفس مصدر القايمة اللي تحتها (s.wh). «غير متاح» بس لو
-           القايمة نفسها مش متاحة — مش لما قيمة المخزون المالية غير مقروءة. */
-        var v0 = (s.D && s.D.inventory && s.D.inventory.valuation) || null;
         var unread = !(s.wh && s.wh.ok);
         if (unread) {
           return '<div class="strip">' +
@@ -1073,12 +1077,9 @@
             '</div>';
         }
         return '<div class="strip">' +
-          '<div class="strip-item"><span>الناقص</span><b class="c-warn">' + num(s.wh && s.wh.ok ? wh.missing.length : null, 'count') + '</b></div>' +
-          '<div class="strip-item"><span>سالب</span><b class="c-bad">' + (function () {
-            if (v0 && v0.negatives_count != null) return num(v0.negatives_count, 'count');
-            return num(s.wh && s.wh.ok ? wh.neg.length : null, 'count');
-          })() + '</b></div>' +
-          '<div class="strip-item"><span>الراكد</span><b class="c-ret">' + num(s.wh && s.wh.ok ? wh.stale.length : null, 'count') + '</b></div>' +
+          '<div class="strip-item"><span>الناقص</span><b class="c-warn">' + num(wh.missing.length, 'count') + '</b></div>' +
+          '<div class="strip-item"><span>سالب</span><b class="c-bad">' + num(wh.neg.length, 'count') + '</b></div>' +
+          '<div class="strip-item"><span>الراكد</span><b class="c-ret">' + num(wh.stale.length, 'count') + '</b></div>' +
         '</div>';
       })() +
       (function () {
@@ -1120,7 +1121,7 @@
       var html = list.length
         ? '<div class="list">' + list.map(function (x) {
             return '<div class="item-row"><div class="item-main"><div class="item-title">فاتورة ' + esc(x.number) + '</div>' +
-              '<div class="item-sub">' + esc(x.date || '—') + ' · ' + esc(x.kind === 'purchase' ? 'شراء' : (x.kind === 'saleback' ? 'مرتجع' : 'بيع')) + '</div></div>' +
+              '<div class="item-sub">' + esc(x.date || 'غير متاح (التاريخ غير مسجل)') + ' · ' + esc(x.kind === 'purchase' ? 'شراء' : (x.kind === 'saleback' ? 'مرتجع' : 'بيع')) + '</div></div>' +
               '<div class="item-val">' + money(x.total) + '</div></div>';
           }).join('') + '</div>'
         : '<div class="empty">مفيش فواتير ناقصة في هذه النسخة.</div>';
@@ -1137,9 +1138,13 @@
     }
     var p = s.profit;
     var exP2 = (window.HSBI_EXPENSES && window.HSBI_EXPENSES.periodTotal) ? window.HSBI_EXPENSES.periodTotal() : null;
+    var netSales = s.salesTotal != null && s.returnsTotal != null ? (s.salesTotal - s.returnsTotal) : null;
     el.innerHTML =
       '<div class="ledger-box">' +
-        '<div class="ledger-row"><span>المبيعات (بعد المرتجعات)</span><b class="c-info">' + num(p ? p.net : s.salesTotal) + '</b></div>' +
+        '<div class="ledger-row"><span>إجمالي المبيعات قبل المرتجعات</span><b class="c-info">' + num(s.salesTotal) + '</b></div>' +
+        '<div class="ledger-row"><span>صافي بعد المرتجعات</span><b class="c-info">' + num(netSales) + '</b></div>' +
+        '<div class="ledger-row"><span>مبيعات السطور بعد المرتجعات (أساس تكلفة الأصناف)</span><b class="c-info">' + num(p ? p.net : null) + '</b></div>' +
+
         '<div class="ledger-row"><span>تكلفة المبيعات (كتالوج الأصناف — بوحدة كل سطر)</span><b class="c-warn">' + num(p ? p.cost : null) + '</b></div>' +
         '<div class="item-sub" style="white-space:normal;color:#b45309"><b>تقديري</b> — التكلفة بأسعار كتالوج الأصناف موحّدة على وحدة السطر' +
         (p && p.cov ? (' · سطور بالكرتونة: ' + (p.cov.cartonLines || 0) + ' · بالقطعة/الكيلو: ' + (p.cov.pieceLines || 0) + ' · وحدة غير معروفة (مستبعدة): ' + (p.cov.unknownUnit || 0)) : '') + '</div>' +
@@ -1359,7 +1364,13 @@
     var s = snap();
     var r = getRole();
     var rp = $('rolePill');
-    if (rp) rp.textContent = { owner: 'مالك', manager: 'مدير', rep: 'مندوب', local: 'عرض محلي' }[r] || r;
+    if (rp) {
+      var __roleLabels = { owner: 'مالك', manager: 'مدير', rep: 'مندوب', local: 'عرض محلي' };
+      var __roleLabel = __roleLabels[r] || '';
+      rp.textContent = __roleLabel;
+      rp.hidden = !__roleLabel;
+      rp.setAttribute('aria-hidden', __roleLabel ? 'false' : 'true');
+    }
     var sm = $('sideMeta');
     if (sm) sm.innerHTML = '<span class="dot ' + (s.has ? 'dot-ok' : 'dot-idle') + '"></span><span>' + (s.has ? esc(verLine(s)) : 'بانتظار النسخة') + '</span>';
 
@@ -1385,7 +1396,28 @@
     off(); window.addEventListener('online', off); window.addEventListener('offline', off);
     var refreshAll = function () {
       if (window.HSAI_ENGINE && typeof window.HSAI_ENGINE.invalidate === 'function') window.HSAI_ENGINE.invalidate();
-      render();
+      var active = document.querySelector('.view.active');
+      if (active && window.HSX && typeof window.HSX._force === 'function' && typeof window.HSX._refreshCurrent === 'function') {
+        var viewId = active.id, token = (window.__hsxRefreshToken || 0) + 1;
+        window.__hsxRefreshToken = token;
+        active.innerHTML = '<div role="status" aria-live="polite" style="margin:12px 0;padding:24px 14px;text-align:center;border-radius:12px;background:var(--hsx-card,#111a2b);color:inherit;font-weight:700">بيحدّث البيانات…</div>';
+        var finishRefresh = function () {
+          if (window.__hsxRefreshToken !== token || !document.getElementById(viewId) || !document.getElementById(viewId).classList.contains('active')) return;
+          try { window.HSX._force(); } catch (e) { console.error('refresh compute', e); }
+          if (window.__hsxRefreshToken === token && document.getElementById(viewId).classList.contains('active')) window.HSX._refreshCurrent();
+        };
+        if (window.requestAnimationFrame) requestAnimationFrame(function () { requestAnimationFrame(finishRefresh); });
+        else setTimeout(finishRefresh, 32);
+        return;
+      }
+      if (window.HSX && typeof window.HSX._refreshCurrent === 'function' && window.__hsxActiveView) {
+        window.HSX._refreshCurrent();
+        return;
+      }
+      if (active) active.innerHTML = '<div role="status" aria-live="polite" style="margin:12px 0;padding:24px 14px;text-align:center;border-radius:12px;background:var(--hsx-card,#111a2b);color:inherit;font-weight:700">بيحمّل…</div>';
+      var finish = function () { render(); };
+      if (window.requestAnimationFrame) requestAnimationFrame(function () { requestAnimationFrame(finish); });
+      else setTimeout(finish, 32);
     };
     if ($('btnRefresh')) $('btnRefresh').onclick = refreshAll;
     if ($('btnPrint')) $('btnPrint').onclick = function () { window.print(); };

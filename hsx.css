@@ -14,6 +14,9 @@
 }
 .sec-head h2 { font-weight: 800; letter-spacing: 0; }
 .topbar h1 { color: var(--text); }
+
+/* v259: header actions need a full touch target at every viewport. */
+.topbar-end .icon-btn { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
 .ai-kpi .kpi-value, .ai-kpi b, .hero-value { font-variant-numeric: tabular-nums; }
 
 @media print {
@@ -341,14 +344,15 @@ html[data-theme="light"] .hsai-msg, html[data-theme="light"] .hsai-in input, htm
   .container, .view, .hsx-list, main { padding-bottom: 92px; }
 }
 .hsai-btn.hsai-top { position: static; width: 34px; height: 34px; border-radius: 10px; box-shadow: none; background: transparent; color: inherit; font-size: 16px; display: inline-flex; align-items: center; justify-content: center; }
-.hsai-btn.hsai-top .ico { width: 18px; height: 18px; }
+.icon-btn.hsai-top .ico { width: 18px; height: 18px; }
 
 /* شريط علوي مرتب على الموبايل: أيقونات أصغر ومسافات أضيق */
 @media (width <= 560px) {
   .topbar-end { gap: 4px !important; }
-  .topbar-end .icon-btn { width: 32px; height: 32px; }
-  .topbar-end .icon-btn .ico { width: 16px; height: 16px; }
-  .topbar-end .chip { padding: 5px 8px; font-size: 11px; }
+  .topbar-end { gap: 4px !important; }
+  .topbar-end .icon-btn { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
+  .topbar-end .icon-btn .ico { width: 18px; height: 18px; }
+  .topbar-end .chip { min-height: 44px; padding: 5px 8px; font-size: 11px; }
 }
 
 /* ===== HAJ SALAMA AI — Upgraded Mobile-First RTL Styles ===== */
@@ -441,11 +445,16 @@ html[data-theme="light"] .segmented .seg-btn.active { background: #16324f !impor
   .topbar-start h1 { font-size: 15px; line-height: 1.2; }
   .topbar-start p { display: none; }
   .topbar-end { flex: 0 0 auto; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
-  .topbar-end .icon-btn { width: 32px; height: 32px; }
-  .pill-role { font-size: 10.5px; padding: 2px 6px; }
+  .topbar-end .icon-btn { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
+  .pill-role[hidden] { display: none !important; }
+.pill-role { font-size: 10.5px; padding: 2px 6px; }
   #hsxUpHeader { padding: 0 6px; font-size: 11.5px; }
   #hsxUpHeader span { display: none; }
 }
+
+@media (max-width: 600px) { #btnSavedCopy { display: none !important; } }
+@media (min-width: 601px) { #hsxSavedCopyMore { display: none !important; } }
+.pill-role[hidden] { display: none !important; }
 
 /* ===== v162: تحسينات بصرية خفيفة دون تغيير هوية المنصة الأصلية ===== */
 .pc-b b,
@@ -652,3 +661,11 @@ html, body { max-width: 100%; overflow-x: hidden; }
 html[data-theme="light"] .hint { color: #2b3a4a !important; }
 html[data-theme="light"] .bnav-btn, html[data-theme="light"] .bnav-btn span { color: #475569 !important; }
 html[data-theme="light"] .bnav-btn.is-active, html[data-theme="light"] .bnav-btn.is-active span, html[data-theme="light"] .bnav-btn.active, html[data-theme="light"] .bnav-btn.active span { color: #16324f !important; }
+
+/* v258 mobile tables: keep full columns reachable inside the table viewport. */
+@media (max-width: 600px) {
+  .view, .container { min-width: 0; }
+  .hsx-tbl-wrap { display: block; width: 100%; max-width: 100%; overflow-x: auto !important; overflow-y: hidden; touch-action: pan-x pan-y; scrollbar-width: thin; }
+  .hsx-tbl { width: max-content; min-width: 100%; }
+  .hsx-tbl th, .hsx-tbl td { white-space: nowrap; }
+}
