@@ -28,6 +28,12 @@
   function num(v) { var x = Number(v); return isFinite(x) ? x : 0; }
   function nn(v) { if (v == null || v === '') return null; var x = Number(v); return isFinite(x) ? x : null; }
   function r2(v) { return Math.round(v * 100) / 100; }
+  /* v257: money كانت معرّفة جوّه install() بس، وnoteHtml() بقت بتنادي عليها من
+     سكوب الـIIFE → ReferenceError كان بيتاكل في catch فاضي والملاحظة تختفي في صمت. */
+  function money(v) {
+    if (v == null || !isFinite(Number(v))) return 'غير متاح';
+    return Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
   function r3(v) { return Math.round(v * 1000) / 1000; }
   function pad(t) { var m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(String(t || '')); return m ? m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2) : ''; }
   function lineDate(r) { var t = String((r && r.date) || '').trim().replace(/\//g, '-'); return /^\d{4}-\d{1,2}-\d{1,2}/.test(t) ? t : ''; }
@@ -424,10 +430,6 @@
         expensesRecorded: expRows > 0
       };
     }
-    function money(v) {
-      if (v == null || !isFinite(Number(v))) return 'غير متاح';
-      return Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    }
     function render() {
       var host = document.getElementById('t-profit');
       if (!host) return;
@@ -506,7 +508,10 @@
       if (box && box.nextSibling) host.insertBefore(wrap.firstChild, box.nextSibling);
       else host.appendChild(wrap.firstChild);
       __noteSig = html;
-    } catch (e) {}
+    } catch (e) {
+      /* v257: ممنوع الاختفاء في صمت — أي خطأ هنا لازم يبان في الكونسول. */
+      try { console.error('v169 attachProfitNote:', e); } catch (e2) {}
+    }
   }
   function watchProfit() {
     try {

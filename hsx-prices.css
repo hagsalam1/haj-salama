@@ -1,0 +1,128 @@
+/* ===== v257 · قائمة الأسعار للمندوب =====
+   نفس هوية المنصة (كروت، حدود، ألوان الوضعين) لكن بمقاسات أكبر للمندوب:
+   صف واحد لكل صنف، سعر الوحدة رقم كبير، وسعر الكرتونة سطر تحته.
+   كل القيم من متغيّرات المنصة (--card --line --text --muted) فالفايت والغامق شغالين. */
+
+.plr-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 10px; }
+.plr-tile {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  min-height: 62px; padding: 8px 6px; border-radius: 14px; cursor: pointer;
+  background: var(--card, #151f32); border: 1px solid var(--line, rgba(148,163,184,.16));
+  color: var(--text, #f1f5f9); font: inherit;
+}
+.plr-tile b { font-size: 24px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+.plr-tile span { font-size: 12.5px; color: var(--muted, #94a3b8); }
+.plr-tile.on { border-color: #38bdf8; box-shadow: inset 0 0 0 1px #38bdf8; }
+.plr-tile.on b { color: #38bdf8; }
+
+.plr-note {
+  font-size: 12.5px; line-height: 1.7; color: var(--muted, #94a3b8);
+  background: var(--card, #151f32); border: 1px solid var(--line, rgba(148,163,184,.16));
+  border-radius: 12px; padding: 8px 10px; margin: 0 0 10px;
+}
+.plr-note b { color: var(--text, #f1f5f9); }
+
+.plr-search { margin: 0 0 8px; }
+.plr-search input {
+  width: 100%; height: 52px; padding: 0 14px; border-radius: 14px; font: inherit;
+  font-size: 17px; color: var(--text, #f1f5f9); background: var(--card, #151f32);
+  border: 1px solid var(--line, rgba(148,163,184,.16));
+}
+.plr-search input:focus { outline: none; border-color: #38bdf8; }
+
+.plr-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; }
+.plr-btn {
+  min-height: 46px; padding: 0 14px; border-radius: 12px; cursor: pointer; font: inherit;
+  font-size: 15px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px;
+  color: var(--text, #f1f5f9); background: var(--card, #151f32);
+  border: 1px solid var(--line, rgba(148,163,184,.16));
+}
+.plr-btn.on { background: #0e7490; border-color: #0e7490; color: #fff; }
+.plr-btn.ghost { background: transparent; }
+select.plr-btn { padding-inline-end: 28px; }
+
+.plr-list { display: flex; flex-direction: column; gap: 8px; }
+.plr-item {
+  background: var(--card, #151f32); border: 1px solid var(--line, rgba(148,163,184,.16));
+  border-radius: 14px; overflow: hidden;
+}
+.plr-item.editing { border-color: #38bdf8; }
+.plr-row { display: flex; align-items: center; gap: 10px; padding: 12px 12px; cursor: pointer; }
+.plr-main { flex: 1 1 auto; min-width: 0; }
+.plr-name { font-size: 16.5px; font-weight: 800; color: var(--text, #f1f5f9); line-height: 1.35; word-break: break-word; }
+.plr-sub { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 3px; font-size: 12.5px; color: var(--muted, #94a3b8); }
+.plr-right { flex: 0 0 auto; text-align: center; min-width: 82px; }
+.plr-price { display: block; font-size: 23px; font-weight: 900; color: #38bdf8; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.plr-right small { display: block; font-size: 11.5px; color: var(--muted, #94a3b8); margin-top: 2px; }
+html[data-theme="light"] .plr-price { color: #0369a1; }
+html[data-theme="light"] .plr-tile.on b { color: #0369a1; }
+html[data-theme="light"] .plr-tile.on { border-color: #0369a1; box-shadow: inset 0 0 0 1px #0369a1; }
+
+.plr-pen {
+  flex: 0 0 auto; width: 40px; height: 40px; border-radius: 10px; cursor: pointer;
+  font-size: 17px; color: var(--text, #f1f5f9); background: transparent;
+  border: 1px solid var(--line, rgba(148,163,184,.16));
+}
+.plr-badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; }
+.plr-badge.new { background: #052e16; color: #4ade80; border: 1px solid #166534; }
+.plr-badge.stale { background: #3b1d05; color: #fbbf24; border: 1px solid #92400e; }
+.plr-badge.mine { background: #0c2a4d; color: #7dd3fc; border: 1px solid #0369a1; }
+.plr-badge.bad { background: #3b0a0a; color: #fca5a5; border: 1px solid #991b1b; }
+html[data-theme="light"] .plr-badge.new { background: #dcfce7; color: #166534; border-color: #86efac; }
+html[data-theme="light"] .plr-badge.stale { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
+html[data-theme="light"] .plr-badge.mine { background: #e0f2fe; color: #075985; border-color: #7dd3fc; }
+html[data-theme="light"] .plr-badge.bad { background: #fee2e2; color: #991b1b; border-color: #fca5a5; }
+
+.plr-edit {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px 12px 12px;
+  border-top: 1px dashed var(--line, rgba(148,163,184,.16));
+}
+.plr-edit label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted, #94a3b8); }
+.plr-in {
+  height: 46px; padding: 0 10px; border-radius: 10px; font: inherit; font-size: 17px; font-weight: 700;
+  color: var(--text, #f1f5f9); background: var(--card-2, #1b2840);
+  border: 1px solid var(--line, rgba(148,163,184,.16)); font-variant-numeric: tabular-nums;
+}
+.plr-edit-a { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; }
+
+.plr-sugg { display: flex; flex-direction: column; gap: 6px; margin: 0 0 8px; }
+.plr-sugg-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%;
+  padding: 10px 12px; min-height: 48px; border-radius: 12px; cursor: pointer; font: inherit; text-align: right;
+  background: var(--card-2, #1b2840); border: 1px solid var(--line, rgba(148,163,184,.16)); color: var(--text, #f1f5f9);
+}
+.plr-sugg-n { font-size: 15.5px; font-weight: 700; }
+.plr-sugg-p { font-size: 16px; font-weight: 900; color: #38bdf8; white-space: nowrap; }
+.plr-sugg-p small { display: block; font-size: 11px; font-weight: 600; color: var(--muted, #94a3b8); text-align: center; }
+html[data-theme="light"] .plr-sugg-p { color: #0369a1; }
+
+@media (min-width: 720px) {
+  .plr-name { font-size: 18px; }
+  .plr-price { font-size: 26px; }
+  .plr-row { padding: 14px 16px; }
+  .plr-strip { max-width: 520px; }
+}
+
+.plr-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 0 0 10px; }
+.plr-h-t { font-size: 17px; font-weight: 900; color: var(--text, #f1f5f9); }
+.plr-h-s { font-size: 12px; color: var(--muted, #94a3b8); }
+.plr-name .plr-badge { margin-inline-start: 6px; vertical-align: middle; }
+
+/* الأرقام الأربعة تحت اسم الصنف: كرتونة · شراء · ربح */
+.plr-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; }
+.plr-cell { display: inline-flex; align-items: baseline; gap: 4px; font-size: 12.5px; }
+.plr-cell i { font-style: normal; color: var(--muted, #94a3b8); }
+.plr-cell b { font-weight: 800; color: var(--text, #f1f5f9); font-variant-numeric: tabular-nums; }
+.plr-cell b.bad { color: #f87171; }
+html[data-theme="light"] .plr-cell b.bad { color: #b91c1c; }
+
+/* كارت الرقم الواحد الكبير (المخزون) */
+.plr-big { background: var(--card, #151f32); border: 1px solid var(--line, rgba(148,163,184,.16)); border-radius: 16px; padding: 14px 16px; margin: 0 0 10px; display: flex; flex-direction: column; gap: 2px; }
+.plr-big span { font-size: 12.5px; color: var(--muted, #94a3b8); }
+.plr-big b { font-size: 30px; font-weight: 900; color: var(--text, #f1f5f9); line-height: 1.15; font-variant-numeric: tabular-nums; }
+.plr-big i { font-style: normal; font-size: 12.5px; color: var(--muted, #94a3b8); }
+.plr-cell.profit { font-size: 14px; }
+.plr-cell.profit b { color: #38bdf8; }
+html[data-theme="light"] .plr-cell.profit b { color: #0369a1; }
+
+.plr-hint { font-size: 11.5px; color: var(--muted, #94a3b8); margin: 0 0 6px; line-height: 1.6; }

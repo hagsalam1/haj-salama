@@ -13,7 +13,8 @@
   var ROLE_CAPABILITIES = {
     owner:   { executive: true,  profits: true,  allReps: true,  sensitiveAlerts: true,  backupMeta: true,  chat: true,  reports: true },
     manager: { executive: true,  profits: true,  allReps: true,  sensitiveAlerts: true,  backupMeta: true,  chat: true,  reports: true },
-    local:   { executive: true,  profits: true,  allReps: true,  sensitiveAlerts: true,  backupMeta: true,  chat: true,  reports: true },
+    /* v257: الدور الفاضي (لسه ما اتأكدش / مندوب) مش بياخد صلاحيات المالك. */
+    local:   { executive: false, profits: false, allReps: false, sensitiveAlerts: false, backupMeta: false, chat: true,  reports: false },
     rep:     { executive: false, profits: false, allReps: false, sensitiveAlerts: false, backupMeta: false, chat: true,  reports: false }
   };
 

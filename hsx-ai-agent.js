@@ -221,7 +221,7 @@
   var DATA_HINT = /(رصيد|ارصده|أرصدة|فاتور|كشف|حساب|مبيعات|مبيعات|عميل|عملاء|مورد|مندوب|مناديب|صنف|اصناف|أصناف|سعر|اسعار|أسعار|مديون|متأخر|تحصيل|داخل|تقرير|تقارير|خزنه|خزنة|دفع|سداد|باقي|متبقي|اكتر من|أكتر من|اقل من|أقل من)/;
   function isDataQuestion(text, tok) {
     if (tok && (tok.tokens > 0 || (tok.ambiguous && tok.ambiguous.length))) return true;
-    return DATA_HINT.test(String(text || ''));
+    return DATA_HINT.test(String(text || '').slice(0, 400));
   }
   function chatOnce(question) {
     var key = getKey();

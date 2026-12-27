@@ -16,11 +16,11 @@
 | Notyf | https://github.com/caroso1222/notyf | MIT | 3.10.0 | 7,646 (+ 5,159 CSS) | رسائل التنبيه | ✓ محمّلة |
 | tafqeet | https://github.com/gamal215/tafqeet | Apache-2.0 | dist/tafqeet.min.js | 5,959 (+ 3,859 غلاف) | تفقيط المبلغ كتابة في الفاتورة وكشف الحساب | ✓ ٥١/٥١ حالة قبول |
 | Print.js | https://github.com/crabbly/Print.js | MIT | 1.6.0 | 16,810 | الطباعة المنسّقة | ✓ الطباعة شغالة |
-| fflate | https://github.com/101arrowz/fflate | MIT | — | 32,665 | فك ضغط ملف النسخة (.bak / ZIP) وسطور الفواتير | ✓ بيتحمّل عند الحاجة وبيفك النسخة |
+| fflate | https://github.com/101arrowz/fflate | MIT | 0.8.3 | 33,044 | فك ضغط ملف النسخة (.bak / ZIP) وسطور الفواتير | ✓ بيتحمّل عند الحاجة وبيفك النسخة |
 | fuzzball | https://github.com/nol13/fuzzball.js | MIT | — | 20,932 | مطابقة أسماء العملاء العربية الضبابية (اقتراح بس) | ✓ محمّلة من `vendor/fuzzball.umd.min.js` |
 | MiniSearch | https://github.com/lucaong/minisearch | MIT | — | 90,622 | فهرس بحث عربي في خانات البحث (بيتحمّل عند أول تفاعل) | ✓ بيرجع فهرس، ولو مش محمّل البحث القديم شغال |
 | Cairo (خط) | https://github.com/google/fonts/tree/main/ofl/cairo | SIL Open Font License 1.1 | — | 26,464 | خط الواجهة العربي | ✓ الخط بيظهر |
-| SheetJS (xlsx) | https://github.com/SheetJS/sheetjs | Apache-2.0 | 0.18.5 | 250,826 | قراءة ملفات الإكسل (مبيعات · مديونات · مخزون) في شاشة المطابقة | ✓ 7,233 صف اتقروا |
+| SheetJS (xlsx) | https://cdn.sheetjs.com/ (0.20.2) | Apache-2.0 | 0.20.2 | 276,801 | قراءة ملفات الإكسل (مبيعات · مديونات · مخزون) في شاشة المطابقة | ✓ 7,233 صف اتقروا |
 | sql.js | https://github.com/sql-js/sql.js | MIT | 1.10.3 | 49,857 (+ 655,300 WASM) | قاعدة SQLite داخل المتصفح لاستعلامات المدير الذكي | ✓ القاعدة بتبني والاستعلام بيرجع صفوف |
 | pdf-lib | https://github.com/Hopding/pdf-lib | MIT | 1.17.1 | 525,099 | بناء ملف PDF حقيقي للفاتورة وكشف الحساب | ✓ PDF بيتنزّل |
 | Fuse.js | https://github.com/krisk/Fuse | Apache-2.0 | 7.0.0 | 23,850 | اقتراح أقرب اسم عميل للاسم غير المتطابق (اقتراح بس) | ✓ بيقترح ومش بيدمج |
@@ -32,3 +32,10 @@
 
 - **tafqeet** (Apache-2.0): ملف المكتبة في `vendor/tafqeet.min.js` **زي ما هو** من غير أي تعديل، و`vendor/tafqeet-NOTICE.txt` محفوظ معاه زي ما الرخصة بتطلب. كل قواعد الصياغة العربية في `vendor/tafqeet-wrapper.js` (خمس قواعد) — مش في المكتبة.
 - مفيش مكتبة في الملف ده مش موجودة في `vendor/`، ومفيش مكتبة في `vendor/` مش مذكورة هنا.
+
+## v257 — تحديثات أمان
+
+- **SheetJS 0.18.5 ← 0.20.2** (GHSA-4r6h-8v6p-xvw6 تلوّث prototype · GHSA-5pgg-2g8v-p4x9 ReDoS). المصدر الرسمي `cdn.sheetjs.com` لأن 0.20.x مش على npm. اتأكدنا إن قراءة ملفي المالك (مبيعات 7,294 صف · مخزون 382 صف) طلعت **نفس الصفوف بالحرف** قبل وبعد.
+- **fflate 0.8.2 ← 0.8.3** (GHSA-px8p-9vwx-vf98 لوب لا نهائي في ZIP تالف). فك حزمة v256 بالنسختين طلع **نفس 84 ملف بنفس البايتات**.
+- **Zod 3.24.1**: مش اتحدّث (Zod 4 مش UMD للمتصفح). التحصين البديل: سقف `.max()` على كل `z.array` في سكيما الاستيراد (20,000 عميل/مورد · 50,000 صنف · 300,000 فاتورة).
+- **ReDoS**: سقف طول على أي نص مستخدم قبل الـregex في hsx-filter · hsx-say · hsx-ai-agent · hs-assistant · شاشة المرتجعات.

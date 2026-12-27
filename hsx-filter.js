@@ -34,7 +34,8 @@
   var MULT = { 'الف': 1000, 'ألف': 1000, 'الاف': 1000, 'آلاف': 1000, 'مليون': 1e6, 'ملايين': 1e6, 'k': 1000 };
 
   function amount(text) {
-    var t = num(norm(text));
+    /* v257: سقف طول قبل أي regex — إدخال طويل مش هيعلّق التبويب. */
+    var t = num(norm(String(text == null ? '' : text).slice(0, 200)));
     function val(m, mult) { var v = Number(m); if (mult && MULT[mult]) v *= MULT[mult]; return v; }
     var m;
     if ((m = t.match(/(?:بين)\s*(\d+(?:\.\d+)?)\s*(الف|ألف|الاف|آلاف|مليون|ملايين)?\s*(?:و|ل)\s*(\d+(?:\.\d+)?)\s*(الف|ألف|الاف|آلاف|مليون|ملايين)?/))) {

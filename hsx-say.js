@@ -165,11 +165,13 @@
     var datesInText = String(text || '').match(/\d{4}-\d{2}-\d{2}/g) || [];
     var strayDates = datesInText.filter(function (d) { return !allowed.dates.has(d); });
     var stray = [];
-    var t = String(text || '').replace(/[٠-٩]/g, function (d) { return String(AR_D.indexOf(d)); });
-    textNumbers(text).forEach(function (n) {
+    /* v257: السقف بيتطبق على النص اللي بيتفحص فعلاً، ومفيش RegExp مبني من نص
+       متغيّر من غير هروب — والمدخل الطويل بيتقطع قبل أي مطابقة. */
+    var t = String(text || '').slice(0, 250).replace(/[٠-٩]/g, function (d) { return String(AR_D.indexOf(d)); });
+    textNumbers(t).forEach(function (n) {
       if (allowed.nums.has(n)) return;
       /* رقم فاتورة/كود: مسموح لو مكتوب بعده أو قبله كود/رقم/فاتورة */
-      var lit = String(n);
+      var lit = String(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       var near = new RegExp('(كود|رقم|فاتورة|invoice|code)\\s*[:#]?\\s*' + lit + '\\b|\\b' + lit + '\\s*(كود|رقم)');
       if (allowed.dates.has('#' + n) && near.test(t)) return;
       stray.push(n);
