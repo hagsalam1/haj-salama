@@ -2,6 +2,20 @@
    1) الموردين زي العملاء  2) فتح عميل/مورد  3) أسعار البيع/الشراء من الفواتير  4) فتح الفاتورة
    قراءة فقط · أي رقم ناقص = «غير متاح» */
 (function (root) {
+  /* v266: قياس فتح الجهاز الحقيقي — بيتسجل تلقائيًا وبيتعرض في شاشة التشخيص،
+     عشان نقيس على موبايل المالك نفسه بدل التخمين. مفيش أي أثر على الأرقام. */
+  var __openT0 = (root.performance && root.performance.now) ? root.performance.now() : Date.now();
+  try { root.__hsxOpen = { t0: Math.round(__openT0), marks: {} }; } catch (eO0) { }
+  function openMark(name) {
+    try {
+      if (!root.__hsxOpen) root.__hsxOpen = { t0: 0, marks: {} };
+      if (root.__hsxOpen.marks[name] != null) return;
+      var now = (root.performance && root.performance.now) ? root.performance.now() : Date.now();
+      root.__hsxOpen.marks[name] = Math.round(now - __openT0);
+      root.__hsxOpen.at = new Date().toISOString();
+      try { root.localStorage.setItem('hsx.open.last.v1', JSON.stringify(root.__hsxOpen)); } catch (eS) { }
+    } catch (e) { }
+  }
   'use strict';
   var NA = 'غير متاح';
 
@@ -2800,7 +2814,14 @@
          ' · أثرها على إجمالي المشتريات: ' + money(__pe.hitValue) +
          (__pe.seed ? ' · القائمة المبدئية' : ' · قائمة محفوظة'))
       : 'مفيش قائمة مستبعدين.';
+    /* v266: أزمنة الفتح على الجهاز ده — من أول بايت لحد كل مرحلة. */
+    var __om = (root.__hsxOpen && root.__hsxOpen.marks) || {};
+    var __omLine = Object.keys(__om).map(function (k) {
+      var nm = { screen: 'أول رسم', localData: 'البيانات جاهزة من الجهاز', numbers: 'الأرقام' }[k] || k;
+      return nm + ': ' + (__om[k] / 1000).toFixed(2) + 'ث';
+    }).join(' · ') || 'لسه ما اتقاسش';
     var rows = [
+      ['زمن الفتح على الجهاز ده', __omLine],
       ['أصناف سعر شرائها غير متاح', __pu.unavailable + ' من ' + __pu.total + (__puReasons ? (' — ' + __puReasons) : '')],
       ['المستبعدون (مشتريات/مدفوعات)', __peLine],
       ['مزامنة الاستبعادات', (function () {
@@ -4021,6 +4042,7 @@
     } catch (e) {}
     try { if (typeof rerenderCurrent === 'function') setTimeout(function () { try { rerenderCurrent(); } catch (e) {} }, 60); } catch (e) {}
     try { renderBadge(); } catch (eBd) {}
+    try { openMark('screen'); } catch (eOm0) {}
     try { renderQuickSearch(); } catch (eQs) {}
     /* البحث السريع لازم يبقى موجود أول ما البيانات تحل — بنعيد المحاولة كام مرة
        بدل ما نستنى أي رسم جديد. */
@@ -8106,6 +8128,7 @@
     if (__asOf.sig !== sig) { __asOf = { sig: sig }; }
     if (__asOf[to]) return __asOf[to];
     var cust = Object.create(null), sup = Object.create(null), hasOpenRow = Object.create(null), openSum = Object.create(null);
+    var hasOpenRowSup = Object.create(null), openSumSup = Object.create(null);
     invoices().forEach(function (v) {
       if (!v) return;
       var dt = normDate(v.date);
@@ -8154,6 +8177,7 @@
       /* نفس استبعاد الشراء المطبَّق على إجمالي المشتريات لازم يطبَّق هنا كمان،
          وإلا الإجمالي يتغيّر ورصيد المورد يفضل قديم. */
       try { if (root.HSX_PURCH_EXCL && root.HSX_PURCH_EXCL.hit(b)) return; } catch (eX) {}
+      if (b.is_opening_row || stb === 'رصيد سابق') { hasOpenRowSup[kb] = 1; openSumSup[kb] = (openSumSup[kb] || 0) + (num(b.creditor) || 0); }
       var ob = sup[kb] || (sup[kb] = { bal: 0 });
       var crb = num(b.creditor), drb = num(b.debtor);
       /* المورد معاكس: دائن بيزوّد اللي علينا، ومدين (سداد أو مرتجع) بيقلّله. */
@@ -8161,6 +8185,23 @@
       if (drb !== null) ob.bal -= drb;
       sup[kb] = ob;
     });
+    /* v266 (قرار المالك 27/12 — عيب مش قرار): الرصيد الافتتاحي للمورد هو **نقطة بداية
+       أي فترة**. لو مالوش مستند في الباك كان بيتسقط، فرصيد الفترة يطلع أقل من الكارت
+       (كود 62 كان 30,000 في الكارت و−5,700 في الفترة). دلوقتي بيتضاف كبداية،
+       ولو فيه مستند «رصيد سابق» بالباك مابنضيفهوش تاني عشان ميتحسبش مرتين. */
+    try {
+      var __dS = D() || {};
+      var __extS = (__dS.ext && __dS.ext.suppliers) || [];
+      __extS.forEach(function (s) {
+        var ks = normCode(s && s.code);
+        if (!ks) return;
+        if (hasOpenRowSup[ks] && Math.abs(openSumSup[ks] || 0) >= 0.005) return;
+        var opS = num(s.opening);
+        if (opS === null || Math.abs(opS) < 0.005) return;
+        var ooS = sup[ks] || (sup[ks] = { bal: 0 });
+        ooS.bal += opS;
+      });
+    } catch (eOpS) { }
     var out = { cust: cust, sup: sup, to: to };
     __asOf[to] = out;
     return out;
@@ -11986,6 +12027,7 @@
       try { __snapApplied = { at: rec.at || 0, chunks: rec.chunks || 0, bytes: rec.bytes || 0, sig: rec.sig }; __appliedSig = rec.sig; } catch (e6) {}
       try { __noteMap = null; __noteFor = null; __bakAgg = null; } catch (e7) {}
       try { renderBadge(); } catch (e8) {}
+      try { openMark('localData'); } catch (eOm1) {}
       try { renderQuickSearch(); } catch (e9) {}
       return true;
     }).catch(function () { return false; });
@@ -16007,7 +16049,7 @@ function bakIngestAndApply(file, onProg) {
     }
   };
 
-  root.HSX = { _version: 'v266', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } return (c && c.totals) || null; } catch (e) { return null; } }, _force: function () { try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v266', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} } return (c && c.totals) || null; } catch (e) { return null; } }, _force: function () { try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {
