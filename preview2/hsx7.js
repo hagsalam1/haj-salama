@@ -745,10 +745,15 @@
     var closing = null;
     if (isSup) closing = num(party.balance);
     else {
-      try {
-        var acc = root.HSBI_ACCOUNTS && root.HSBI_ACCOUNTS.account && root.HSBI_ACCOUNTS.account(d, normCode(code));
-        if (acc) closing = withFuture(code, num(acc.closing));
-      } catch (e) { closing = null; }
+      /* v266 (عطل 491): صفحة العميل بتعرض **نفس** رقم القايمة المعتمد.
+         قبل كده كانت بتحسب من الحركات لوحدها، فكان بيطلع رقم تالت. */
+      try { closing = custBal(party); } catch (eCB) { closing = null; }
+      if (closing == null) {
+        try {
+          var acc = root.HSBI_ACCOUNTS && root.HSBI_ACCOUNTS.account && root.HSBI_ACCOUNTS.account(d, normCode(code));
+          if (acc) closing = withFuture(code, num(acc.closing));
+        } catch (e) { closing = null; }
+      }
     }
     if (closing === null) closing = mv.closing;
 
@@ -6406,7 +6411,10 @@
       o.customers++;
       var iv = byCust[String(c.code == null ? '' : c.code)];
       if (iv && iv.last > o.last) o.last = iv.last;
-      var b = Number(c.balance_current != null ? c.balance_current : c.balance);
+      /* v266 (عطل 491): رقم واحد معتمد في كل الشاشات. */
+      var b = null;
+      try { b = custBal(c); } catch (eB) { b = null; }
+      if (b == null) b = Number(c.balance_current != null ? c.balance_current : c.balance);
       if (isFinite(b)) o.balance += b; else o.unknown++;
     });
     /* فواتير لعميل مش موجود في جدول العملاء → «بدون مندوب»، مش بتتسقط */
