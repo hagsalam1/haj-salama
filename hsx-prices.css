@@ -87,14 +87,24 @@ html[data-theme="light"] .plr-badge.bad { background: #fee2e2; color: #991b1b; b
 
 .plr-sugg { display: flex; flex-direction: column; gap: 6px; margin: 0 0 8px; }
 .plr-sugg-row {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%;
-  padding: 10px 12px; min-height: 48px; border-radius: 12px; cursor: pointer; font: inherit; text-align: right;
+  display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: 100%;
+  padding: 10px 12px; min-height: 48px; border-radius: 12px;
   background: var(--card-2, #1b2840); border: 1px solid var(--line, rgba(148,163,184,.16)); color: var(--text, #f1f5f9);
 }
 .plr-sugg-n { font-size: 15.5px; font-weight: 700; }
-.plr-sugg-p { font-size: 16px; font-weight: 900; color: #38bdf8; white-space: nowrap; }
-.plr-sugg-p small { display: block; font-size: 11px; font-weight: 600; color: var(--muted, #94a3b8); text-align: center; }
-html[data-theme="light"] .plr-sugg-p { color: #0369a1; }
+.plr-sugg-n small { color: var(--muted, #94a3b8); font-size: 12px; font-weight: 600; }
+.plr-sugg-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.plr-sugg-option {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+  min-width: 0; min-height: 54px; padding: 7px; border-radius: 9px; cursor: pointer; font: inherit;
+  color: var(--text, #f1f5f9); background: var(--card, #111827); border: 1px solid var(--line, rgba(148,163,184,.22));
+}
+.plr-sugg-option span { font-size: 12px; text-align: center; }
+.plr-sugg-option b { color: #38bdf8; font-size: 16px; font-variant-numeric: tabular-nums; }
+.plr-sugg-option input[data-margin] { width: 48px; padding: 2px 4px; text-align: center; font: inherit; font-size: 12px; }
+.plr-sugg-unavailable { grid-column: 1 / -1; padding: 8px; color: var(--muted, #94a3b8); font-size: 12px; text-align: center; }
+html[data-theme="light"] .plr-sugg-option b { color: #0369a1; }
+@media (max-width: 390px) { .plr-sugg-options { gap: 5px; } .plr-sugg-option { padding: 5px 3px; } .plr-sugg-option span { font-size: 11px; } }
 
 @media (min-width: 720px) {
   .plr-name { font-size: 18px; }

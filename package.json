@@ -72,6 +72,7 @@
     "madge": "*",
     "puppeteer-core": "^26.3.0",
     "size-limit": "*",
+    "terser": "^5.51.4",
     "zod": "^4.6.7"
   }
 }
