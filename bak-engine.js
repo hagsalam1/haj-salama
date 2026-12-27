@@ -467,7 +467,7 @@
                     debtor,
                     remaining: Math.round((creditor - debtor) * 100) / 100,
                     statement,
-                    type: type || (statement && statement.includes('سداد') ? 'payment' : ''),
+                    type: type || (/^سداد\s*نقدي$/.test(String(statement || '').trim()) ? 'payment' : ''),
                   });
                 }
               }
@@ -645,11 +645,12 @@
                   const typeRaw = String(readVarSlot(page, sl.sOff, sl.endOff, 3, 'cp1256') || '').trim();
                   const itemName = readVarSlot(page, sl.sOff, sl.endOff, 4, 'cp1256');
                   const unitName = readVarSlot(page, sl.sOff, sl.endOff, 5, 'cp1256');
-                  const isOpening = typeRaw.indexOf('رصيد افتتاحي') >= 0;
-                  const kind = isOpening ? 'opening'
-                    : (/back|مرتجع|رد/i.test(typeRaw) ? 'return'
-                      : (/buy|شراء/i.test(typeRaw) ? 'buy'
-                        : (/sale|بيع/i.test(typeRaw) ? 'sale' : '')));
+                  const label = typeRaw.trim().toLowerCase();
+                  const isOpening = /^(?:رصيد افتتاحي|رصيد سابق)$/.test(label);
+                  const isReturn = /^(?:saleback|purchaseback|buyback|return|back)$/.test(label) || /^(?:فاتورة\s+)?(?:مرتجع|رد)\s+(?:بيع|شراء)(?:\s+رقم\s+\d+)?$/.test(label);
+                  const isBuy = /^(?:buy|purchase|فاتورة\s+شراء|شراء)$/.test(label) || /^(?:فاتورة\s+)?(?:مرتجع|رد)\s+شراء(?:\s+رقم\s+\d+)?$/.test(label);
+                  const isSale = /^(?:sale|فاتورة\s+بيع|بيع)$/.test(label) || /^(?:فاتورة\s+)?(?:مرتجع|رد)\s+بيع(?:\s+رقم\s+\d+)?$/.test(label);
+                  const kind = isOpening ? 'opening' : (isReturn ? 'return' : (isBuy ? 'buy' : (isSale ? 'sale' : '')));
                   if (invNum > 0) {
                     if (invoiceLines.length < MAX_INVOICE_LINES) invoiceLines.push({ line_id: lineId, num: String(invNum), date, type_raw: typeRaw, kind, supplier_code: supCode, customer_code: custCode, party_code: partyCode, item_code: itemCode, item_name: itemName, unit: unitName, unit_code: unitCode, qty, price, total: lineTotal, qty_base: qtyBase, cand: { d136: cand136, d144: cand144, d160: cand160 } });
                     else linesOverCap = true;
@@ -831,7 +832,7 @@
         const s = structuredSuppliers.get(bi.supplier_code);
         /* الرصيد محتاج المشتريات والمدفوع بس. الخصم مش شرط: لو ناقص في مستند
            بنعدّه ونقول كده، وما بنلغيش رصيد المورد عشانه. */
-        const isSabq = String(bi.statement || bi.type || '').indexOf('رصيد سابق') >= 0;
+        const isSabq = /^(?:رصيد سابق|رصيد افتتاحي)$/.test(String(bi.statement || bi.type || '').trim());
         if (isSabq) { s.rows += 1; bi.supplier_name = s.name; continue; }
         if (bi.creditor == null || bi.debtor == null) s.incomplete = true;
         if (bi.creditor != null) s.purchases += bi.creditor;
@@ -1604,7 +1605,8 @@
     var invs = [];
     (ex.sale_invoices || []).forEach(function (h) {
       if (!h || h.number == null) return;
-      var back = /back|return|مرتجع/i.test(String(h.type_label || h.type || ''));
+      var backText = String(h.type_label || h.type || '').trim().toLowerCase();
+      var back = h.kind === 'saleback' || /^(?:saleback|return|back)$/.test(backText) || /^(?:فاتورة\s+)?(?:مرتجع|رد)\s+بيع(?:\s+رقم\s+\d+)?$/.test(backText);
       invs.push({
         number: code(h.number), date: h.date || '', kind: back ? 'saleback' : 'sale',
         customer_code: code(h.customer_code), customer_name: h.customer_name || '',
@@ -1668,7 +1670,7 @@
        فسطور مرتجع الشراء (buyback) كانت بتتلزق في مستند بيع بنفس الرقم،
        أو تفضل مش مربوطة خالص. المستخدم كان بيفتح المرتجع فيلاقي بنود ناقصة
        أو بنود مش بتاعته. */
-    var __isBuyBack = function (r) { return /buy|شراء/i.test(String((r && (r.statement || r.type_raw || r.type)) || '')); };
+    var __isBuyBack = function (r) { var ts = [r && r.kind, r && r.type_raw, r && r.type, r && r.statement].map(function (x) { return String(x || '').trim().toLowerCase(); }); return ts.some(function (t) { return /^(?:buyback|purchaseback|buy|purchase)$/.test(t) || /^(?:فاتورة\s+)?(?:مرتجع|رد)\s+شراء(?:\s+رقم\s+\d+)?$/.test(t); }); };
     var __ret = (L.returns || []);
     var stSaleBack = attach(__ret.filter(function (r) { return !__isBuyBack(r); }), 'saleback', { isReturn: true });
     var stBuyBack = attach(__ret.filter(__isBuyBack), 'purchase', { isReturn: true });

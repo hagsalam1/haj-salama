@@ -65,7 +65,15 @@
     return m;
   }
   function payNm(x) { return String(x == null ? '' : x).replace(/\s+/g, ' ').trim(); }
-  function isCashRowX(v) { return !!(v && String(v.kind || 'sale') === 'sale' && !v.is_opening_row && String(v.statement || '').trim() === 'سداد نقدي'); }
+  function isCashRowX(v) {
+    if (!v || v.is_opening_row) return false;
+    var kind = String(v.kind || '').trim().toLowerCase();
+    var type = String(v.type_raw || v.type_label || v.type || v.document_type || '').trim().toLowerCase();
+    var statement = String(v.statement || '').trim();
+    return v.is_cash_payment === true || kind === 'payment' || kind === 'cash_payment' ||
+      type === 'payment' || type === 'cash_payment' || type === 'سداد نقدي' ||
+      statement === 'سداد نقدي';
+  }
   /* v243: المصادر الحرجة للأرصدة — من غيرها الأرقام ناقصة ولازم تنبيه ظاهر. */
   function srcGaps() {
     var g = { sales: false, pay: false, any: false };
@@ -237,8 +245,7 @@
     var heads = {}, headsN = 0, headNet = 0;
     buyHeaders().forEach(function (b) {
       if (!b) return;
-      var st = String(b.statement == null ? '' : b.statement).replace(/\s+/g, ' ').trim();
-      if (/مرتجع/.test(st) || !/فاتورة شراء/.test(st)) return;
+      if (!isPurchaseDocument(b)) return;
       heads[String(b.number)] = 1; headsN++;
       headNet += (num(b.total) || 0) - (num(b.discount) || 0);
     });
@@ -634,7 +641,7 @@
        وأي فاتورة اتدفع منها جزء. التبويب لازم يطابق اللي الكارت بيقوله. */
     var isCashSettle = function (r) {
       if (!r || r.type !== 'invoice') return false;
-      return /سداد/.test(String(r.number || '')) || /سداد/.test(String(r.statement || ''));
+      return isCashRow(r);
     };
     var payRows = rows.filter(function (r) {
       return r.type === 'payment' || isCashSettle(r) || (r.type === 'invoice' && Number(r.paid) > 0);
@@ -739,7 +746,7 @@
           return normCode(kk) === normCode(code);
         });
         __onlyZeroOpening = __hs.length > 0 && __hs.every(function (h) {
-          return String(h.statement || '').indexOf('رصيد سابق') >= 0 && !Number(h.total) && !Number(h.debtor) && !Number(h.creditor);
+          return /^(?:رصيد سابق|رصيد افتتاحي)$/.test(String(h.statement || '').trim()) && !Number(h.total) && !Number(h.debtor) && !Number(h.creditor);
         });
       } catch (e0) {}
       __emptyState = '<div class="note" style="white-space:normal;margin:8px 0"><b>مفيش حركات على الطرف ده في النسخة.</b> ' +
@@ -1107,8 +1114,7 @@
     var heads = {}, __pHead = {};
     buyHeaders().forEach(function (b) {
       heads[String(b.number)] = b;
-      var st = String(b.statement == null ? '' : b.statement).replace(/\s+/g, ' ').trim();
-      if (!/مرتجع/.test(st) && /فاتورة شراء/.test(st)) __pHead[String(b.number)] = 1;
+      if (isPurchaseDocument(b)) __pHead[String(b.number)] = 1;
     });
     buyLines().forEach(function (l) {
       /* v197: سطر مش تابع لرأس فاتورة شراء = يتيم → ممنوع يدخل قائمة أسعار الشراء. */
@@ -1286,7 +1292,7 @@
     var t = String(name == null ? '' : name);
     if (!/[\u0621-\u064A]/.test(t)) return false;
     var n = arNorm(t);
-    for (var i = 0; i < PL_NOT_ITEM.length; i++) if (n.indexOf(arNorm(PL_NOT_ITEM[i])) !== -1) return false;
+    for (var i = 0; i < PL_NOT_ITEM.length; i++) if (n === arNorm(PL_NOT_ITEM[i])) return false;
     return true;
   }
   var AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
@@ -1579,7 +1585,7 @@
   var plSimple = true;       /* العرض البسيط (المندوب) هو الافتراضي */
   var plRepFilter = 'all';   /* all | new | stale */
   var plRepQ = '';
-  var plSort = 'name';       /* name | profit | pct */
+  var plSort = 'profit';    /* name | profit | pct */
   var plEditing = '';
   var plBuild = null;        /* { id, title, rows:[{code,name,unit,u,c}] } */
   var plMineOpen = false;
@@ -1877,7 +1883,9 @@
             '<small>' + esc(r.unit || 'الوحدة') + '</small></div>' +
           '<button type="button" class="plr-pen" data-pl-edit="' + esc(r.code) + '" aria-label="تعديل السعر" title="تعديل السعر">✎</button>' +
         '</div>' + edit + '</div>';
-    }).join('') : '<div class="empty">مفيش صنف مطابق' + (plRepQ ? (' لـ «' + esc(plRepQ) + '»') : '') + '.</div>';
+    }).join('') : (all.length
+      ? '<div class="empty">مفيش صنف مطابق' + (plRepQ ? (' لـ «' + esc(plRepQ) + '»') : '') + '.</div>'
+      : '<div class="empty">قائمة الأسعار غير متاحة لأن بيانات الأصناف أو فواتير البيع غير موجودة في النسخة الحالية.</div>');
 
     v.innerHTML = '<div class="plr-head"><div class="plr-h-t">قائمة الأسعار</div>' +
         '<div class="plr-h-s">' + (me.manager ? 'سعر البيع والشراء والربح لكل صنف' : 'سعر الوحدة وسعر الكرتونة') + ' · ' + esc(plDataMax()) + '</div></div>' +
@@ -4851,7 +4859,7 @@
 
   /* ---------- الربط مع تنقل المنصة ---------- */
   var current = null;
-  var CUSTOM_IDS = ['view-customers-x', 'view-late-x', 'view-debts-x', 'view-suppliers', 'view-prices-x', 'view-schema-x', 'view-reps-x', 'view-aging-x', 'view-diag-x', 'view-upload-x', 'view-backup-x', 'view-vault-x', 'view-users-x', 'view-messages-x', 'view-login-x', 'view-reports-x', 'view-test-x'];
+  var CUSTOM_IDS = ['view-customers-x', 'view-late-x', 'view-debts-x', 'view-suppliers', 'view-prices-x', 'view-schema-x', 'view-reps-x', 'view-aging-x', 'view-diag-x', 'view-upload-x', 'view-backup-x', 'view-vault-x', 'view-users-x', 'view-messages-x', 'view-login-x', 'view-reports-x', 'view-test-x', 'view-saved-copy'];
   function hideCustom(except) {
     CUSTOM_IDS.forEach(function (id) {
       if (id === except) return;
@@ -4864,13 +4872,17 @@
   function reapply() {
     if (!current) { refreshBack('home'); return; }
     refreshBack(current);
-    var map = { home: 'view-home-x', match: 'view-match-x', stock: 'view-stock-x', customers: 'view-customers-x', late: 'view-late-x', debts: 'view-debts-x', suppliers: 'view-suppliers', prices: 'view-prices-x', schema: 'view-schema-x', reps: 'view-reps-x', aging: 'view-aging-x', diag: 'view-diag-x', upload: 'view-upload-x', backup: 'view-backup-x', vault: 'view-vault-x', users: 'view-users-x', messages: 'view-messages-x', login: 'view-login-x', reports: 'view-reports-x', sales: 'view-sales-x', purch: 'view-purch-x', pay: 'view-pay-x', best: 'view-best-x', followup: 'view-followup-x', check: 'view-check-x', audit: 'view-audit-x', selfcheck: 'view-selfcheck-x', anomaly: 'view-anom-x', anom: 'view-anom-x' };
+    var map = { home: 'view-home-x', match: 'view-match-x', stock: 'view-stock-x', customers: 'view-customers-x', late: 'view-late-x', debts: 'view-debts-x', suppliers: 'view-suppliers', prices: 'view-prices-x', schema: 'view-schema-x', reps: 'view-reps-x', aging: 'view-aging-x', diag: 'view-diag-x', upload: 'view-upload-x', backup: 'view-backup-x', vault: 'view-vault-x', users: 'view-users-x', messages: 'view-messages-x', login: 'view-login-x', reports: 'view-reports-x', 'saved-copy': 'view-saved-copy', sales: 'view-sales-x', purch: 'view-purch-x', pay: 'view-pay-x', best: 'view-best-x', followup: 'view-followup-x', check: 'view-check-x', audit: 'view-audit-x', selfcheck: 'view-selfcheck-x', anomaly: 'view-anom-x', anom: 'view-anom-x' };
     var id = map[current] || 'view-diag-x';
     Array.prototype.forEach.call(document.querySelectorAll('.view'), function (v) {
       var on = v.id === id;
       v.classList.toggle('active', on);
       v.style.display = on ? 'block' : '';
     });
+    var activeView = document.getElementById(id);
+    if (activeView && !String(activeView.innerHTML || '').trim()) {
+      activeView.innerHTML = '<div class="empty">لا توجد بيانات متاحة لهذه الشاشة في النسخة الحالية.</div>';
+    }
     markShown(id);
   }
   /* بعد أي رفع/تبديل بيانات: الشاشة المفتوحة لازم تترسم من جديد.
@@ -4915,7 +4927,18 @@
     });
   } catch (e) {}
   function showSuppliers() { current = 'suppliers'; activate('view-suppliers', 'الموردين', 'كل الموردين وأرصدتهم وكشوفهم'); renderSuppliers(); reapply(); }
-  function showPrices() { current = 'prices'; activate('view-prices-x', 'قائمة الأسعار', 'أسعار من فواتير البيع والشراء'); renderPrices(); reapply(); }
+  function showPrices() {
+    current = 'prices';
+    var v = ensureView('view-prices-x');
+    try { renderPrices(); }
+    catch (e) {
+      v.innerHTML = toolbar('قائمة الأسعار', 'أسعار من فواتير البيع والشراء') + '<div class="empty">تعذر تحميل قائمة الأسعار من النسخة الحالية. جرّب فتح الشاشة مرة أخرى بعد تحميل البيانات.</div>';
+      try { console.error('prices', e); } catch (x) {}
+    }
+    activate('view-prices-x', 'قائمة الأسعار', 'أسعار من فواتير البيع والشراء');
+    reapply();
+    forceView('view-prices-x', 'قائمة الأسعار', 'أسعار من فواتير البيع والشراء');
+  }
   function showUpload() {
     if (!hsxIsManager()) { toast('رفع النسخة للمالك أو المدير فقط', 'error'); return; }
     /* v234: zod بيتحمّل هنا — وقت ما حد بيفتح شاشة الرفع، مش مع أول تحميل للمنصة. */
@@ -5804,7 +5827,7 @@
         var nmx = nm(dc);
         var o = noteAgg[nmx] || (noteAgg[nmx] = { name: nmx, sales: 0, invoices: 0, notes: {} });
         /* الفاتورة الزبالة (إجمالي صفر ومفيش سطور) مابتتحسبش في العدّ — المبلغ زي ما هو. */
-        var garbage0 = (Number(v.total) || 0) === 0 && !(v.lines && v.lines.length) && !/سداد/.test(String(v.statement || '')) && !v.is_opening_row;
+        var garbage0 = (Number(v.total) || 0) === 0 && !(v.lines && v.lines.length) && !isCashRow(v) && !v.is_opening_row;
         o.sales += amt; if (!garbage0) o.invoices++;
       } else {
         noteUnmatched++;
@@ -5836,7 +5859,7 @@
       var repSlot = slot(known2 ? nm(dc2) : 'بدون بائع');
       repSlot.sales += saleAmt(v);
       repSlot.paid += Number(v.creditor) || 0;
-      var garbageR = (Number(v.total) || 0) === 0 && !(v.lines && v.lines.length) && !/سداد/.test(String(v.statement || '')) && !v.is_opening_row;
+      var garbageR = (Number(v.total) || 0) === 0 && !(v.lines && v.lines.length) && !isCashRow(v) && !v.is_opening_row;
       if (!garbageR) repSlot.invoices++;
       if (v.date && String(v.date) > repSlot.last) repSlot.last = String(v.date);
     });
@@ -6185,6 +6208,8 @@
       if (!el) return;
       Array.prototype.forEach.call(document.querySelectorAll('.view'), function (x) { if (x !== el) x.classList.remove('active'); });
       el.classList.add('active');
+      el.style.display = 'block';
+      if (!String(el.innerHTML || '').trim()) el.innerHTML = '<div class="empty">لا توجد بيانات متاحة لهذه الشاشة في النسخة الحالية.</div>';
       try { root.__hsxActiveView = viewId; } catch (e) {}
       var t = $('pageTitle') || document.querySelector('.topbar h1');
       var sub = $('pageSub') || document.querySelector('.topbar p');
@@ -6252,6 +6277,7 @@
           /* زر «المزيد» لازم يفضل ظاهر: هو المدخل الوحيد للشاشات اللي مش في الشريط. */
           var bm = document.getElementById('btnMore');
           if (bm && bm.style.display === 'none') bm.style.display = '';
+          try { ensureSavedCopyButton(); } catch (eSaved) {}
           watchMoreGrid();
           /* علامة الشاشة المفتوحة على أزرارنا (app.js بيحط active على أزراره القديمة) */
           try { syncFocusActive(); } catch (e) {}
@@ -6314,8 +6340,7 @@
     wrap.id = 'hsxAdvSheet';
     wrap.setAttribute('style', 'position:fixed;inset:0;z-index:2147483000;background:rgba(6,10,18,.72);display:flex;align-items:flex-end;justify-content:center;padding:12px;direction:rtl');
     var panel = document.createElement('div');
-    panel.setAttribute('style', 'width:100%;max-width:520px;max-height:80vh;overflow:auto;background:var(--hsx-card,#111a2b);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:14px;pointer-events:none');
-    setTimeout(function () { try { panel.style.pointerEvents = ''; } catch (e) {} }, 350);
+    panel.setAttribute('style', 'width:100%;max-width:520px;max-height:80vh;overflow:auto;background:var(--hsx-card,#111a2b);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:14px;pointer-events:auto');
     var h = document.createElement('div');
     h.setAttribute('style', 'display:flex;align-items:center;justify-content:space-between;margin-bottom:10px');
     var t = document.createElement('strong');
@@ -6779,13 +6804,14 @@
     var exp = 0, expCount = 0;
     (d.expenses || []).forEach(function (e) { var a = num(e.amount != null ? e.amount : e.total); if (a) { exp += a; expCount++; } });
     var r2 = function (x) { return Math.round((Number(x) || 0) * 100) / 100; };
+    var incomplete = (noCostLines + unitDiff) > 0;
     return {
-      sales: r2(sales), salesCount: salesCount, cost: r2(cost), costLines: costLines,
+      sales: r2(sales), salesCount: salesCount, cost: incomplete ? null : r2(cost), costLines: costLines,
       noCostLines: noCostLines, noCostValue: r2(noCostValue),
       unitDiff: unitDiff, unitDiffValue: r2(unitDiffValue),
       expenses: r2(exp), expensesCount: expCount,
-      gross: r2(sales - cost), net: r2(sales - cost - exp),
-      incomplete: (noCostLines + unitDiff) > 0
+      gross: incomplete ? null : r2(sales - cost), net: incomplete ? null : r2(sales - cost - exp),
+      incomplete: incomplete
     };
   }
   /* شاشة الأرقام: مبيعات · تكلفة البضاعة · المصروفات — كل رقم لوحده، مفيش حساب ربح. */
@@ -6959,7 +6985,7 @@
         neg.slice().sort(function (a, b) { return a.bal - b.bal; }).map(rowHtml).join('') + '</tbody></table></div>'
       : '';
     var details = kpiRow([
-        { label: 'مجموع الأصناف الموجبة', value: money(Math.round(totalVal * 100) / 100), sub: 'من غير السالبة' },
+        { label: __useFile ? 'إجمالي السعر في الملف' : 'قيمة الأصناف الموجبة', value: money(__useFile ? __sfVal : Math.round(totalVal * 100) / 100), sub: __useFile ? 'مجموع عمود «اجمالي السعر» كما ورد' : 'من غير السالبة' },
 
         { label: 'أصناف رصيدها سالب', value: String(neg.length), cls: neg.length ? 'c-bad' : '', sub: money(negVal) + ' — مش محسوبة' },
         { label: 'أصناف في الجرد', value: String(all.length), sub: 'صفر: ' + fZero + ' · راكد: ' + fStale + ' · ناقص: ' + fShort },
@@ -7016,7 +7042,7 @@
       .reduce(function (a, r) { return a + (Number(r.value) || 0); }, 0) * 100) / 100;
     var __negValSum = Math.round(__inFile.filter(function (r) { return r.bal != null && r.bal < -0.0005; })
       .reduce(function (a, r) { return a + (Number(r.value) || 0); }, 0) * 100) / 100;
-    var __exactVal = Math.round((__posVal + __negValSum) * 100) / 100;
+    var __exactVal = __useFile ? Math.round(__sfVal * 100) / 100 : Math.round((__posVal + __negValSum) * 100) / 100;
     try { console.log('[hsx257] المخزون: موجب', __posVal, '· سالب', __negValSum, '· المجموع', __exactVal, '· العنوان', money(__exactVal)); } catch (e) {}
     v.innerHTML = toolbar('المخزون', __useFile ? 'قيمة المخزون = مجموع الأصناف الموجبة والسالبة' : 'قيمة المخزون = الرصيد الحالي × سعر شراء الوحدة') +
       '<div class="plr-big"><span>قيمة المخزون</span><b>' + (__exactVal ? money(__exactVal) : 'غير متاح') + '</b>' +
@@ -8466,7 +8492,7 @@
     var garbageSale = 0, garbageBuy = 0;
     allInv.forEach(function (v) {
       var k = String(v.kind || 'sale');
-      var garbage = (Number(v.total) || 0) === 0 && !(v.lines && v.lines.length) && !/سداد/.test(String(v.statement || '')) && !v.is_opening_row;
+      var garbage = (Number(v.total) || 0) === 0 && !(v.lines && v.lines.length) && !isCashRow(v) && !v.is_opening_row;
       if (k === 'purchase') { buy++; if (garbage) garbageBuy++; }
       else if (k === 'saleback') { rets++; }
       else {
@@ -9092,11 +9118,32 @@
   function isOpeningRow(v) {
     if (!v) return false;
     if (v.is_opening_row) return true;
-    return /رصيد سابق|رصيد افتتاحي/.test(String(v.statement || '') + ' ' + String(v.type_label || ''));
+    var fields = [v.type_raw, v.type_label, v.type, v.document_type, v.statement].map(function (x) { return String(x || '').trim(); });
+    return fields.some(function (x) { return x === 'رصيد سابق' || x === 'رصيد افتتاحي'; });
   }
   function isCashRow(v) {
+    if (!v || isOpeningRow(v)) return false;
+    var kind = String(v.kind || '').trim().toLowerCase();
+    var fields = [v.type_raw, v.type_label, v.type, v.document_type, v.statement].map(function (x) { return String(x || '').trim().toLowerCase(); });
+    return v.is_cash_payment === true || kind === 'payment' || kind === 'cash_payment' || fields.some(function (x) {
+      return x === 'payment' || x === 'cash_payment' || x === 'سداد نقدي' || x === 'سداد نقدى';
+    });
+  }
+  function isPurchaseReturn(v) {
     if (!v) return false;
-    return /سداد/.test(String(v.statement || '') + ' ' + String(v.type_label || ''));
+    var kind = String(v.kind || '').trim().toLowerCase();
+    var fields = [v.type_raw, v.type_label, v.type_code, v.document_type, v.type, v.statement].map(function (x) { return String(x || '').trim().toLowerCase(); });
+    return kind === 'purchaseback' || kind === 'buyback' || fields.some(function (x) {
+      return x === 'purchaseback' || x === 'buyback' || /^(?:فاتورة\s+)?(?:مرتجع|رد)\s+شراء(?:\s+رقم\s+\d+)?$/.test(x);
+    });
+  }
+  function isPurchaseDocument(v) {
+    if (!v || isOpeningRow(v) || isCashRow(v) || isReturnDoc(v)) return false;
+    var kind = String(v.kind || '').trim().toLowerCase();
+    var fields = [v.type_raw, v.type_label, v.type_code, v.document_type, v.type, v.statement].map(function (x) { return String(x || '').trim().toLowerCase(); });
+    return kind === 'purchase' || kind === 'buy' || fields.some(function (x) {
+      return x === 'purchase' || x === 'buy' || /^فاتورة\s+شراء(?:\s+رقم\s+\d+)?$/.test(x);
+    });
   }
   /* v226: تعريف واحد مكتوب لعدد المستندات — نفس عدد الصفوف اللي في البيانات بالظبط،
      ومكوّن من بنود بتتجمع للرقم نفسه (مفيش صف بيدخل أو بيطلع من غير ما يبان). */
@@ -9176,15 +9223,21 @@
   }
   function isReturnDoc(v) {
     if (!v) return false;
-    var k = String(v.kind || '');
-    if (k === 'saleback' || k === 'purchaseback') return true;
-    return /مرتجع/.test(String(v.statement || '') + ' ' + String(v.type_label || ''));
+    var k = String(v.kind || '').trim().toLowerCase();
+    if (k === 'saleback' || k === 'purchaseback' || k === 'buyback' || k === 'return' || k === 'back') return true;
+    var fields = [v.type_raw, v.type_label, v.type_code, v.document_type, v.type, v.statement].map(function (x) { return String(x || '').trim().toLowerCase(); });
+    return fields.some(function (type) {
+      return type === 'saleback' || type === 'purchaseback' || type === 'buyback' || type === 'return' || type === 'back' ||
+        /^(?:فاتورة\s+)?(?:مرتجع|رد)\s+(?:بيع|شراء)(?:\s+رقم\s+\d+)?$/.test(type);
+    });
   }
   function docKind(v) {
-    var k = String((v && v.kind) || 'sale');
+    v = v || {};
+    var k = String(v.kind || 'sale');
     var ret = isReturnDoc(v);
-    var buyWord = /شراء/.test(String((v && v.statement) || '') + ' ' + String((v && v.type_label) || ''));
-    var isBuy = (k === 'purchase' || k === 'purchaseback') || (ret && buyWord);
+    var fields = [v.type_raw, v.type_label, v.type_code, v.document_type, v.type, v.statement].map(function (x) { return String(x || '').trim().toLowerCase(); });
+    var isBuy = k === 'purchase' || k === 'purchaseback' || k === 'buy' || k === 'buyback' || isPurchaseReturn(v) ||
+      fields.some(function (type) { return type === 'purchase' || type === 'buy' || /^(?:فاتورة\s+)?(?:مرتجع|رد)\s+شراء(?:\s+رقم\s+\d+)?$/.test(type); });
     var badge = 'فاتورة';
     if (ret) badge = isBuy ? 'مرتجع شراء' : 'مرتجع بيع';
     else if (k === 'purchase' || k === 'buy') badge = 'فاتورة شراء';
@@ -10363,6 +10416,258 @@
     }
     return bad;
   }
+  /* Permanent shared snapshot: separate chunk names and metadata from the daily snapshot. */
+  var SAVED_COPY_META_ID = 'savedMeta';
+  var SAVED_COPY_AUDIT_ID = 'savedAudit';
+  var __hsxSavedMode = false, __hsxSavedPayload = null, __hsxSavedMeta = null;
+  var __hsxSavedReturnCurrent = 'home', __hsxSavedReturnScroll = 0, __hsxSavedOriginal = null;
+  var __hsxSavedOpening = false;
+  function savedCopyDoc(id) { return snapDocRef(id); }
+  function savedCopyActor() {
+    return String((HSXA.me && (HSXA.me.name || HSXA.me.displayName)) || (HSXA.user && HSXA.user.displayName) || 'المالك');
+  }
+  function savedCopyMeta() {
+    var fb = snapFb();
+    if (!fb) return Promise.reject(new Error('محتاج تسجيل دخول واتصال بالإنترنت لفتح النسخة المحفوظة.'));
+    return fb.F.getDoc(savedCopyDoc(SAVED_COPY_META_ID)).then(function (s) {
+      var m = s && s.exists() ? s.data() : null;
+      return (m && !m.deleted && m.prefix && Number(m.chunks) > 0) ? m : null;
+    });
+  }
+  function savedCopyRead() {
+    var fb = snapFb();
+    if (!fb) return Promise.reject(new Error('محتاج تسجيل دخول واتصال بالإنترنت لفتح النسخة المحفوظة.'));
+    return savedCopyMeta().then(function (meta) {
+      if (!meta) return null;
+      var parts = [], i = 0;
+      function next() {
+        if (i >= Number(meta.chunks)) return Promise.resolve();
+        var ix = i;
+        return fb.F.getDoc(savedCopyDoc(meta.prefix + '_' + ix)).then(function (s) {
+          if (!s || !s.exists()) throw new Error('جزء ناقص في النسخة المحفوظة.');
+          var d = s.data();
+          if (Number(d.i) !== ix || Number(d.n) !== Number(meta.chunks)) throw new Error('ترتيب أجزاء النسخة المحفوظة غير سليم.');
+          parts.push(snapB64ToU8(d.d)); i++; return next();
+        });
+      }
+      return next().then(function () {
+        var size = parts.reduce(function (a, p) { return a + p.length; }, 0);
+        var all = new Uint8Array(size), off = 0;
+        parts.forEach(function (p) { all.set(p, off); off += p.length; });
+        return loadJs(vendorBase() + 'fflate.min.js').then(function (ok) {
+          if (!ok || !root.fflate) throw new Error('تعذر فتح ملف النسخة المحفوظة.');
+          var un = root.fflate.unzipSync(all), file = un['sources.json'];
+          if (!file) throw new Error('ملف النسخة المحفوظة ناقص.');
+          var payload = JSON.parse(root.fflate.strFromU8(file));
+          if (!payload || !payload.bak || !payload.bak.meta || payload.bak.meta.ok !== true) throw new Error('النسخة المحفوظة لا تحتوي بيانات كاملة صالحة.');
+          return { meta: meta, payload: payload };
+        });
+      });
+    });
+  }
+  function savedCopyDeleteChunks(meta) {
+    var fb = snapFb();
+    if (!fb || !meta || !meta.prefix) return Promise.resolve(false);
+    var i = 0, n = Number(meta.chunks) || 0;
+    function next() {
+      if (i >= n) return Promise.resolve(true);
+      var id = meta.prefix + '_' + i++;
+      return fb.F.deleteDoc(savedCopyDoc(id)).then(next);
+    }
+    return next();
+  }
+  function savedCopySave() {
+    if (!hsxIsOwner()) { toast('حفظ النسخة المحفوظة متاح للمالك فقط.', 'error'); return Promise.resolve(false); }
+    if (__hsxSavedMode) { toast('ارجع للنسخة الحالية الأول.', 'warn'); return Promise.resolve(false); }
+    var fb = snapFb();
+    if (!fb) return Promise.reject(new Error('محتاج تسجيل دخول واتصال بالإنترنت.'));
+    return savedCopyMeta().then(function (old) {
+      var ask = old ? 'استبدال النسخة المحفوظة الحالية بنسخة كاملة جديدة؟ النسخة اليومية ستظل منفصلة.' : 'حفظ نسخة كاملة مستقلة عن النسخة اليومية؟';
+      if (!root.confirm(ask)) return { cancelled: true };
+      return packSources().then(function (blob) { return blob.arrayBuffer(); }).then(function (buf) {
+        var bytes = new Uint8Array(buf), chunks = Math.ceil(bytes.length / SNAP_CHUNK_BYTES);
+        var prefix = 'saved_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+        var i = 0;
+        function upload() {
+          if (i >= chunks) return Promise.resolve();
+          var ix = i++, slice = bytes.subarray(ix * SNAP_CHUNK_BYTES, (ix + 1) * SNAP_CHUNK_BYTES);
+          return fb.F.setDoc(savedCopyDoc(prefix + '_' + ix), { i: ix, n: chunks, d: snapU8ToB64(slice) }).then(upload);
+        }
+        return upload().then(function () {
+          var d = D() || {}, nextMeta = {
+            prefix: prefix, chunks: chunks, bytes: bytes.length, at: Date.now(),
+            day: String((d.meta && (d.meta.day || d.meta.period_to)) || ''),
+            customers: (d.customers || []).length, invoices: (d.invoices || []).length,
+            files: Object.keys(srcState() || {}).filter(function (k) { return srcState()[k] && srcState()[k].at; }).length,
+            savedBy: savedCopyActor(), deleted: false
+          };
+          return fb.F.setDoc(savedCopyDoc(SAVED_COPY_META_ID), nextMeta).then(function () {
+            __hsxSavedMeta = nextMeta;
+            return fb.F.setDoc(savedCopyDoc(SAVED_COPY_AUDIT_ID), { createdAt: nextMeta.at, createdBy: nextMeta.savedBy, deletedAt: null, deletedBy: '' }, { merge: true });
+          }).then(function () { return old ? savedCopyDeleteChunks(old) : true; }).then(function () { return nextMeta; });
+        });
+      });
+    }).then(function (r) {
+      if (r && r.cancelled) return false;
+      refreshSavedCopyStatus();
+      toast('اتحفظت النسخة المحفوظة الكاملة.', 'ok');
+      return true;
+    }).catch(function (e) {
+      toast('تعذر حفظ النسخة المحفوظة: ' + String(e && e.message || e), 'error');
+      throw e;
+    });
+  }
+  function savedCopyDelete() {
+    if (!hsxIsOwner()) { toast('حذف النسخة المحفوظة متاح للمالك فقط.', 'error'); return Promise.resolve(false); }
+    if (__hsxSavedMode) { toast('ارجع للنسخة الحالية الأول.', 'warn'); return Promise.resolve(false); }
+    var fb = snapFb();
+    if (!fb) return Promise.reject(new Error('محتاج تسجيل دخول واتصال بالإنترنت.'));
+    return savedCopyMeta().then(function (meta) {
+      if (!meta) return false;
+      if (!root.confirm('حذف النسخة المحفوظة نهائيًا؟ لا يمكن التراجع عن الحذف.')) return false;
+      return savedCopyDeleteChunks(meta).then(function () {
+        var now = Date.now(), actor = savedCopyActor();
+        return fb.F.setDoc(savedCopyDoc(SAVED_COPY_META_ID), Object.assign({}, meta, { deleted: true, deletedAt: now, deletedBy: actor, prefix: '', chunks: 0 }), { merge: false }).then(function () {
+          return fb.F.setDoc(savedCopyDoc(SAVED_COPY_AUDIT_ID), { deletedAt: now, deletedBy: actor }, { merge: true });
+        }).then(function () { __hsxSavedMeta = null; refreshSavedCopyStatus(); toast('اتحذفت النسخة المحفوظة نهائيًا.'); return true; });
+      });
+    }).catch(function (e) { toast('تعذر حذف النسخة المحفوظة: ' + String(e && e.message || e), 'error'); throw e; });
+  }
+  function savedCopyStamp(ms) {
+    var d = new Date(Number(ms) || 0);
+    return isNaN(d.getTime()) ? 'غير متاح' : pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1) + '/' + d.getFullYear() + ' · ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+  function refreshSavedCopyStatus() {
+    var el = $('hsxSavedCopyStatus');
+    if (!el) return Promise.resolve(null);
+    el.textContent = 'بيتحقق من النسخة المحفوظة…';
+    return savedCopyMeta().then(function (m) {
+      __hsxSavedMeta = m;
+      el.textContent = m ? ('آخر حفظ: ' + savedCopyStamp(m.at) + ' · بواسطة ' + String(m.savedBy || 'المالك') + ' · ' + (Number(m.invoices) || 0).toLocaleString('en-US') + ' فاتورة') : 'مفيش نسخة محفوظة بعد.';
+      return m;
+    }).catch(function (e) { el.textContent = 'تعذر قراءة حالة النسخة المحفوظة — ' + String(e && e.message || e); return null; });
+  }
+  function savedCopyCardHtml() {
+    return '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>النسخة المحفوظة الكاملة</h2></div>' +
+      '<p class="hint">نسخة مستقلة تشمل ملخص الباك وملفات المبيعات والمديونات والجرد. رفع ملفات جديدة لا يستبدلها.</p>' +
+      '<div class="item-sub" id="hsxSavedCopyStatus">بيتحقق من النسخة المحفوظة…</div>' +
+      (hsxIsOwner() ? '<div class="chips" style="margin-top:8px"><button type="button" class="chip" id="hsxSavedCopySave">احفظ / استبدل النسخة</button><button type="button" class="chip chip-quiet" id="hsxSavedCopyDelete">احذف النسخة المحفوظة</button></div>' : '<div class="hint">الحفظ والحذف للمالك فقط.</div>') +
+      '</div>';
+  }
+  function ensureSavedCopyStyles() {
+    if ($('hsxSavedCopyStyles')) return;
+    var st = document.createElement('style'); st.id = 'hsxSavedCopyStyles';
+    st.textContent = '.topbar{flex-wrap:wrap}.hsx-saved-open{width:auto;min-width:36px;padding:0 8px;display:flex;grid-auto-flow:column;gap:5px;align-items:center;font-size:11px;font-weight:700}.hsx-saved-open[hidden]{display:none!important}.hsx-saved-banner{width:100%;flex:1 0 100%;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid #b45309;border-radius:10px;background:#78350f;color:#fff;font-size:12px;font-weight:700}.hsx-saved-banner[hidden]{display:none!important}.hsx-saved-return{border:0;border-radius:8px;padding:7px 10px;background:#fbbf24;color:#1f2937;font:inherit;font-weight:800;white-space:nowrap}.hsx-saved-open[aria-pressed="true"]{outline:2px solid #fbbf24}.hsx-saved-empty{max-width:620px;margin:24px auto;text-align:center;padding:24px}.hsx-saved-empty h2{margin-top:0}.hsx-saved-empty p{color:var(--muted,#94a3b8);line-height:1.7}';
+    document.head.appendChild(st);
+  }
+  function savedCopyPlaceholder(title, body, error) {
+    var v = ensureView('view-saved-copy');
+    v.innerHTML = '<div class="card hsx-saved-empty"><div aria-hidden="true" style="font-size:30px;margin-bottom:8px">' + (error ? '!' : '▣') + '</div><h2>' + esc(title) + '</h2><p>' + esc(body) + '</p>' +
+      (error ? '<button type="button" class="chip" id="hsxSavedTryAgain">حاول تاني</button>' : '') +
+      '<button type="button" class="chip" id="hsxSavedBack" style="margin-inline-start:6px">رجوع</button></div>';
+    current = 'saved-copy';
+    activate('view-saved-copy', title, 'عرض النسخة المحفوظة دون تغيير النسخة الحالية');
+    var back = $('hsxSavedBack'); if (back) back.onclick = savedCopyReturn;
+    var retry = $('hsxSavedTryAgain'); if (retry) retry.onclick = openSavedCopy;
+  }
+  function savedCopySetBanner(meta) {
+    ensureSavedCopyStyles();
+    var b = $('hsxSavedBanner'), t = $('hsxSavedBannerText');
+    if (t) t.textContent = 'انت في النسخة المحفوظة · آخر حفظ: ' + savedCopyStamp(meta.at) + ' · بواسطة ' + String(meta.savedBy || 'المالك');
+    if (b) b.hidden = false;
+    var btn = $('btnSavedCopy'); if (btn) { btn.setAttribute('aria-pressed', 'true'); btn.disabled = true; }
+  }
+  function savedCopySetSource(rec) {
+    var p = rec.payload || {}, saved = p.bak;
+    if (!saved || !saved.meta || saved.meta.ok !== true) throw new Error('النسخة المحفوظة لا تحتوي بيانات صالحة.');
+    __hsxSavedOriginal = {
+      get: root.HSBI_GET_DATA, use: root.HSBI_USE_DATA, raw: root.HSBI_LAST_RAW,
+      rows: __srcRows, lines: __srcLines, last: current,
+      cache: root.__HSX_CACHE, memo: root.__hsxMemo, dashDone: root.__hsDashDone,
+      dashData: root.__hsDashData, dashHtml: root.__hsDashHtml, scroll: window.scrollY || 0
+    };
+    __hsxSavedReturnCurrent = current || 'home'; __hsxSavedReturnScroll = window.scrollY || 0;
+    __hsxSavedPayload = p; __hsxSavedMeta = rec.meta; __hsxSavedMode = true;
+    __srcRows = Object.assign({}, p.rows || {}); __srcLines = Object.assign({}, p.lines || {});
+    root.HSBI_LAST_RAW = saved;
+    root.HSBI_GET_DATA = function () { return saved; };
+    root.HSBI_USE_DATA = function () { return saved; };
+    root.__HSX_CACHE = null; root.__hsxMemo = {}; root.__hsDashDone = false; root.__hsDashData = null; root.__hsDashHtml = null;
+    try { __sqlDb = null; __sqlFor = null; __sqlP = null; __noteMap = null; __noteFor = null; __bakAgg = null; } catch (e) {}
+    savedCopySetBanner(rec.meta);
+    root.dispatchEvent(new Event('hsbi-refresh'));
+    rerenderCurrent();
+  }
+  function openSavedCopy() {
+    if (__hsxSavedMode || __hsxSavedOpening) return;
+    __hsxSavedReturnCurrent = current || 'home'; __hsxSavedReturnScroll = window.scrollY || 0;
+    __hsxSavedOpening = true;
+    savedCopyPlaceholder('النسخة المحفوظة', 'بيتم تحميل النسخة المحفوظة للقراءة فقط…', false);
+    savedCopyRead().then(function (rec) {
+      __hsxSavedOpening = false;
+      if (!rec) { savedCopyPlaceholder('مفيش نسخة محفوظة بعد', 'المالك لم يحفظ نسخة مستقلة بعد. النسخة اليومية الحالية لم تتغير.', false); return; }
+      savedCopySetSource(rec);
+    }).catch(function (e) {
+      __hsxSavedOpening = false;
+      savedCopyPlaceholder('تعذر فتح النسخة المحفوظة', String(e && e.message || 'تعذر تحميل النسخة الآن.'), true);
+    });
+  }
+  function savedCopyReturn() {
+    if (__hsxSavedMode && __hsxSavedOriginal) {
+      var o = __hsxSavedOriginal;
+      __hsxSavedMode = false; __hsxSavedPayload = null; __hsxSavedMeta = null;
+      root.HSBI_GET_DATA = o.get; root.HSBI_USE_DATA = o.use; root.HSBI_LAST_RAW = o.raw;
+      __srcRows = o.rows; __srcLines = o.lines;
+      root.__HSX_CACHE = null; root.__hsxMemo = {}; root.__hsDashDone = false; root.__hsDashData = null; root.__hsDashHtml = null;
+      __hsxSavedOriginal = null;
+    }
+    var b = $('hsxSavedBanner'); if (b) b.hidden = true;
+    var btn = $('btnSavedCopy'); if (btn) { btn.setAttribute('aria-pressed', 'false'); btn.disabled = false; }
+    current = __hsxSavedReturnCurrent || 'home';
+    rerenderCurrent();
+    try { window.scrollTo({ top: __hsxSavedReturnScroll || 0, behavior: 'auto' }); } catch (e) {}
+  }
+  function ensureSavedCopyButton() {
+    ensureSavedCopyStyles();
+    var print = $('btnPrint'), end = print && print.parentNode;
+    if (!end) return;
+    var btn = $('btnSavedCopy');
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.type = 'button'; btn.id = 'btnSavedCopy'; btn.className = 'icon-btn hsx-saved-open';
+      btn.setAttribute('aria-label', 'افتح النسخة المحفوظة'); btn.title = 'افتح النسخة المحفوظة';
+      btn.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4z"/><path d="M8 4v6h8V4M8 20v-6h8v6"/></svg><span>المحفوظة</span>';
+      print.insertAdjacentElement('afterend', btn);
+    }
+    btn.hidden = false;
+    if (!btn.__hsxSavedBound) { btn.onclick = openSavedCopy; btn.__hsxSavedBound = true; }
+    var bar = $('hsxSavedBanner');
+    if (!bar) {
+      bar = document.createElement('div'); bar.id = 'hsxSavedBanner'; bar.className = 'hsx-saved-banner'; bar.hidden = true; bar.setAttribute('role', 'status'); bar.setAttribute('aria-live', 'polite');
+      bar.innerHTML = '<span id="hsxSavedBannerText"></span><button type="button" class="hsx-saved-return" id="hsxSavedReturn">رجوع للنسخة الحالية</button>';
+      end.parentNode.insertBefore(bar, end.nextSibling);
+    }
+    var back = $('hsxSavedReturn'); if (back) back.onclick = savedCopyReturn;
+  }
+  function savedCopyWriteBlocked() {
+    if (!__hsxSavedMode) return false;
+    toast('ارجع للنسخة الحالية الأول. النسخة المحفوظة للقراءة فقط.', 'warn');
+    return true;
+  }
+  function savedCopyClickGuard(e) {
+    if (!__hsxSavedMode) return;
+    var el = e.target && e.target.closest ? e.target.closest('button,a,input[type="submit"],input[type="file"],[role="button"]') : null;
+    if (!el) return;
+    if (el.id === 'hsxSavedReturn' || el.id === 'btnSavedCopy' || el.closest('#sideNav,#bottomNav,#moreGrid,#moreSheet') || el.matches('#btnPrint,#drawerClose,[data-go],[data-nav],[data-hsx-view],[data-trace],[data-hsx-suggest],#hsxChatSend,#hsaiChatForm button,#plrSort,#plrDetailed,#plrMine,#plrAudit,#plrPrint,#plrWa,[data-plf],[data-pl-open]')) return;
+    var id = String(el.id || '').toLowerCase(), attrs = String(el.className || '') + ' ' + Array.prototype.map.call(el.attributes || [], function (a) { return a.name + '=' + a.value; }).join(' ');
+    var label = String(el.innerText || el.value || el.getAttribute('aria-label') || '').trim();
+    var write = /حفظ|تعديل|حذف|اضاف|إضاف|اعتماد|تعطيل|إيقاف|رفع|استيراد|استرجاع|إنشاء|جديد|إرسال|سداد|دفع|استبدال|ترقية|موافقة|رفض|مسح|تأكيد|تنفيذ/i.test(label) ||
+      /edit|save|delete|upload|import|restore|approve|suspend|remove|mutate|update|add|create/i.test(id + ' ' + attrs) ||
+      el.matches('[data-pl-edit],[data-pl-save],[data-save],[data-delete],[data-edit],[data-approve],[data-user-action],[data-upload],[data-src]');
+    if (write) { e.preventDefault(); e.stopImmediatePropagation(); savedCopyWriteBlocked(); }
+  }
+  document.addEventListener('click', savedCopyClickGuard, true);
+  document.addEventListener('submit', function (e) { if (__hsxSavedMode && !e.target.matches('#hsxChatForm,#hsaiChatForm')) { e.preventDefault(); e.stopImmediatePropagation(); savedCopyWriteBlocked(); } }, true);
   function snapUpload(onProg) {
     var fb = snapFb();
     if (!fb) return Promise.reject(new Error('محتاج تسجيل دخول حقيقي الأول'));
@@ -10664,7 +10969,7 @@
       '<div class="item-sub" id="hsxSnapLine" style="white-space:normal">' + line + '</div>' + pushLine + auditLine +
       '<button type="button" class="chip" id="hsxSnapUp" style="margin-top:8px;font-weight:800">ارفع البيانات للسحابة</button>' +
       '<button type="button" class="chip" id="hsxSnapDown" style="margin-top:8px">نزّل بيانات المنصة</button>' +
-      '<div class="hint" id="hsxSnapMsg" style="margin-top:6px"></div></div>';
+      '<div class="hint" id="hsxSnapMsg" style="margin-top:6px"></div></div>' + savedCopyCardHtml();
   }
   function wireSnapCard(v) {
     var dn = v.querySelector('#hsxSnapDown');
@@ -10683,6 +10988,18 @@
           : ('❌ ' + String(e && (e.message || e.code) || e));
         dn.disabled = false; dn.textContent = lbl;
       });
+    };
+    var savedStatus = v.querySelector('#hsxSavedCopyStatus');
+    if (savedStatus) refreshSavedCopyStatus();
+    var savedSave = v.querySelector('#hsxSavedCopySave');
+    if (savedSave) savedSave.onclick = function () {
+      savedSave.disabled = true;
+      savedCopySave().then(function () { savedSave.disabled = false; }).catch(function () { savedSave.disabled = false; });
+    };
+    var savedDelete = v.querySelector('#hsxSavedCopyDelete');
+    if (savedDelete) savedDelete.onclick = function () {
+      savedDelete.disabled = true;
+      savedCopyDelete().then(function () { savedDelete.disabled = false; }).catch(function () { savedDelete.disabled = false; });
     };
     var b = v.querySelector('#hsxSnapUp');
     if (!b) return;
@@ -12324,17 +12641,16 @@
       out.source = 'ext';
       S.forEach(function (s) {
         if (!s) return;
-        var st = String(s.statement == null ? '' : s.statement).replace(/\s+/g, ' ').trim();
-        var ty = String(s.type == null ? '' : s.type);
-        var k = (s.is_opening_row || st === 'رصيد سابق') ? 'opening'
-          : (/سداد/.test(st) ? 'cash' : ((/مرتجع/.test(st) || ty === 'saleback') ? 'saleback' : (ty === 'sale' ? 'sale' : 'other')));
+        var ty = String(s.type || s.type_label || '').trim().toLowerCase();
+        var isCash = isCashRow(s), isRet = isReturnDoc(s);
+        var k = (s.is_opening_row || String(s.statement || '').trim() === 'رصيد سابق') ? 'opening'
+          : (isCash ? 'cash' : (isRet ? 'saleback' : ((ty === 'sale' || /^فاتورة\s+بيع(?:\s+رقم\s+\d+)?$/.test(ty)) ? 'sale' : 'other')));
         salesDocs.push({ kind: k, num: num(s.number), date: dd(s.date), cust: num(s.customer_code), total: n(s.total), disc: n(s.discount), creditor: n(s.creditor), debtor: n(s.debtor), id: s.id });
       });
       var heads = {};
       (B || []).forEach(function (b) {
         if (!b) return;
-        var st = String(b.statement == null ? '' : b.statement).replace(/\s+/g, ' ').trim();
-        if (/مرتجع/.test(st) || !/فاتورة شراء/.test(st)) return;
+        if (!isPurchaseDocument(b)) return;
         var k = num(b.number);
         heads[k] = 1;
         buyDocs.push({ num: k, total: n(b.total), disc: n(b.discount) });
@@ -12516,12 +12832,11 @@
           var bP = 0, bR = 0, bPay = 0, bOpen = 0, nP = 0, nR = 0, nPay = 0, nOpen = 0;
           bex.forEach(function (b) {
             if (!b) return;
-            var st = String(b.statement == null ? '' : b.statement).replace(/\s+/g, ' ').trim();
             var net = n(b.total) - n(b.discount);
-            if (/مرتجع/.test(st)) { bR += Math.abs(net); nR++; }
-            else if (/فاتورة شراء/.test(st)) { bP += net; nP++; }
-            else if (/سداد/.test(st)) { bPay += n(b.debtor) || Math.abs(net); nPay++; }
-            else if (/رصيد سابق/.test(st)) { bOpen += n(b.creditor) || Math.abs(net); nOpen++; }
+            if (isPurchaseReturn(b)) { bR += Math.abs(net); nR++; }
+            else if (isPurchaseDocument(b)) { bP += net; nP++; }
+            else if (isCashRow(b)) { bPay += n(b.debtor) || Math.abs(net); nPay++; }
+            else if (isOpeningRow(b)) { bOpen += n(b.creditor) || Math.abs(net); nOpen++; }
           });
           buyTyped = { purchases: r2(bP), returns: r2(bR), paid: r2(bPay), opening: r2(bOpen), nP: nP, nR: nR, nPay: nPay, nOpen: nOpen };
         }
@@ -12586,9 +12901,8 @@
              «سداد نقدي» و«رصيد سابق» (مش فواتير، مايدخلوش عدّ ولا مبلغ). */
           /* نوع المستند مكتوب في رقم المستند نفسه (مفيش حقل statement في الباك):
              «فاتورة شراء رقم …» / «فاتورة مرتجع شراء رقم …» / «سداد نقدي» / «رصيد سابق». */
-          var pNum = String(doc.number == null ? '' : doc.number);
-          var pIsRet = /مرتجع/.test(pNum);
-          var pIsInv = !pIsRet && !/سداد|رصيد سابق/.test(pNum);
+          var pIsRet = isPurchaseReturn(doc);
+          var pIsInv = isPurchaseDocument(doc);
           if (!pIsInv) {
             if (pIsRet) tot.purchReturns += Math.abs(n(doc.total) - n(doc.discount));
             if (ck) sup[ck] = (sup[ck] || 0) - net;
@@ -13012,8 +13326,7 @@
       if (Bk.length) {
         Bk.forEach(function (b) {
           if (!b) return;
-          var st = String(b.statement == null ? '' : b.statement).replace(/\s+/g, ' ').trim();
-          if (/مرتجع/.test(st) || !/فاتورة شراء/.test(st)) return;
+          if (!isPurchaseDocument(b)) return;
           out.push({ number: txt(b.number), date: dt(b.date), party: txt(b.supplier_name || b.supplier) || ('مورد بكود ' + txt(b.supplier_code)), who: '', total: (Number(b.total) || 0) - (Number(b.discount) || 0), qty: null, paid: null, rest: null });
         });
       } else {
@@ -13046,10 +13359,9 @@
           if (!s) return;
           var cr = Number(s.creditor) || 0;
           if (cr <= 0) return;
-          var st = String(s.statement == null ? '' : s.statement).replace(/\s+/g, ' ').trim();
-          var ty = String(s.type == null ? '' : s.type);
+          var ty = String(s.type || s.type_label || '').trim().toLowerCase();
           var num = txt(s.number);
-          var what = /سداد/.test(st) ? 'سداد نقدي' : ((/مرتجع/.test(st) || ty === 'saleback') ? 'مرتجع' : (ty === 'sale' ? 'فاتورة' : ''));
+          var what = isCashRow(s) ? 'سداد نقدي' : (isReturnDoc(s) ? 'مرتجع' : ((ty === 'sale' || /^فاتورة\s+بيع(?:\s+رقم\s+\d+)?$/.test(ty)) ? 'فاتورة' : ''));
           if (!what) return;
           if (what === 'فاتورة' && xS[num]) return;
           if (what === 'سداد نقدي') {
@@ -13096,7 +13408,7 @@
       if (!v) return;
       var kd = String(v.kind || '');
       var isSaleRet = kd === 'saleback';
-      var isBuyRet = kd === 'purchase' && (/back|مرتجع|رد/i.test(String(v.type_raw || v.type || '')) || /مرتجع/.test(String(v.statement || '')));
+      var isBuyRet = kd === 'purchase' && isPurchaseReturn(v);
       if (!isSaleRet && !isBuyRet) return;
       var party = isSaleRet
         ? (String(v.customer_name || '').trim() || (customerRow(v.customer_code) || {}).name || 'عميل غير محدد')
@@ -13129,7 +13441,7 @@
       (__L.returns || []).forEach(function (r) {
         if (!r) return;
         var k = String(r.num != null ? r.num : r.number).trim();
-        var isBuy = /buy|شراء/i.test(String(r.statement || r.type_raw || r.type || ''));
+        var isBuy = isPurchaseReturn(r);
         if ((isBuy ? haveBuy : haveSale)[k]) __linked++; else __orphan++;
       });
     } catch (e) { __linked = linesN; __orphan = 0; }
@@ -13233,15 +13545,19 @@
       ? '<div class="note" style="white-space:normal;margin:0 0 8px">ارفع ملف المبيعات عشان الأرقام تطابق حساباتي — دلوقتي كل فواتير الباك محسوبة (مفيش استبعاد).</div>'
       : '';
     var __tt = null; try { __tt = (root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last() || {}).totals || null; } catch (e) { __tt = null; }
-    var kpi = kpiRow(kind === 'pay' ? [
-      { label: 'عدد الدفعات', value: (__tt && __tt.paymentsN ? Number(__tt.paymentsN).toLocaleString('en-US') : String(shown.length)) },
-      { label: 'إجمالي المدفوع', value: money(__tt && __tt.payments ? __tt.payments : sumT), cls: 'kpi-v-big' },
-      { label: 'المصدر', value: (function () {
-        /* v186: ملف الدفعات هو المستند + المستندات اللي بعد يوم النسخة (قاعدة «بعد يوم النسخة يتحسب»). */
-        try { var __pf2 = srcFileRows('payments'); if (__pf2 && __pf2.length) return 'ملف الدفعات + النسخة'; } catch (eP) {}
-        return 'النسخة';
-      })() }
-    ] : (function () {
+    var kpi = kpiRow(kind === 'pay' ? (function () {
+      var saleRows = srcFileRows('sales') || [];
+      var payRows = srcFileRows('pay') || [];
+      if (!payRows.length) payRows = srcFileRows('payments') || [];
+      var invCount = 0, invPaid = 0;
+      saleRows.forEach(function (r) { var a = Number(r && r.paid); if (isFinite(a) && a > 0) { invCount++; invPaid += a; } });
+      var payTotal = 0;
+      payRows.forEach(function (r) { var a = Number(r && (r.amount != null ? r.amount : r.total)); if (isFinite(a)) payTotal += a; });
+      return [
+        { label: 'المحصّل المسجّل داخل الفواتير', value: saleRows.length ? invCount.toLocaleString('en-US') : 'غير متاح', sub: saleRows.length ? money(invPaid) : '', cls: 'kpi-v-big' },
+        { label: 'سندات ملف الدفعات', value: payRows.length ? payRows.length.toLocaleString('en-US') : 'غير متاح', sub: payRows.length ? money(payTotal) : '', cls: 'kpi-v-big' }
+      ];
+    })() : (function () {
       /* v186: صفر تعارض — نفس رقم المحرك على شاشة المبيعات، إلا لو فيه فلتر/بحث فالأرقام بتبقى نتيجة الفلتر. */
       var __noFilter = !String(LED_Q['sales'] || '').trim() && !((PERIOD && PERIOD.from) || (PERIOD && PERIOD.to));
       if (__noFilter && __tt && __tt.salesN) {
@@ -13274,7 +13590,7 @@
       var cT = null; try { cT = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } catch (e) { cT = null; }
       note = 'المشتريات = رؤوس «فاتورة شراء» (الإجمالي − الخصم) من جدول فواتير الشراء في النسخة، بدون المرتجعات والسداد والرصيد السابق — ' + ((cT && cT.totals && cT.totals.purchasesN) || shown.length) + ' مستند.';
     }
-    if (!note && kind === 'pay') note = 'الدفعات = مدفوع الفواتير الحية (بدون الفواتير المستبعدة: اللي مش في ملف المبيعات) + سطور «سداد نقدي» + مرتجعات البيع اللي عليها دائن. مفيش أي بند تاني داخل في الرقم.';
+    if (kind === 'pay') note = 'الفرق راجع لمرتجعات وسدادات في الملف مش مربوطة بفاتورة — التفصيل الكامل محتاج الباك.';
     v.innerHTML = toolbar(title, sub) + __salesNote + kpi +
       (note ? '<div class="note" style="white-space:normal">' + esc(note) + '</div>' : '') +
       perBar +
@@ -13807,7 +14123,7 @@
     }).slice(0, 25);
     var retOut = salePool.filter(function (v) {
       var st = String(v.type || '') + ' ' + String(v.statement || '');
-      return /مرتجع|return/i.test(st) && (String(v.number || '').indexOf(q) >= 0 || hsxNormQ(st).indexOf(q) >= 0);
+      return isReturnDoc(v) && (String(v.number || '').indexOf(q) >= 0 || hsxNormQ(st).indexOf(q) >= 0);
     }).slice(0, 20);
     return { customers: cOut.slice(0, 25), suppliers: sOut, items: iOut, invoices: invOut, returns: retOut };
   }
@@ -13827,7 +14143,7 @@
     }).sort(function (a, b) { return String(b.pay_date || '').localeCompare(String(a.pay_date || '')); });
     if (!debtRow && !salePool.length && !payPool.length) return { ok: false, error: 'العميل غير موجود في البيانات المحملة' };
     var retCount = (Array.isArray(e.sale_invoices) ? e.sale_invoices : []).filter(function (v) {
-      return /مرتجع|return/i.test(String(v.type || '') + ' ' + String(v.statement || '')) && hsxNormQ(v.customer_name || '').indexOf(q) >= 0;
+      return isReturnDoc(v) && hsxNormQ(v.customer_name || '').indexOf(q) >= 0;
     }).length;
     return {
       ok: true,
@@ -13858,7 +14174,7 @@
       var target = String(no || '').trim();
       var ctx = hsxDataOf(o);
       var pool = (Array.isArray(ctx.e.sale_invoices) ? ctx.e.sale_invoices : []).filter(function (v) {
-        return /مرتجع|return/i.test(String(v.type || '') + ' ' + String(v.statement || ''));
+        return isReturnDoc(v);
       });
       var matches = target ? pool.filter(function (v) { return String(v.number || '').trim() === target || String(v.id || '') === target; }) : pool;
       return { ok: matches.length > 0, count: matches.length, matches: matches.slice(0, 50) };
