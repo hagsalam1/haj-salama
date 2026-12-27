@@ -642,10 +642,12 @@
       '</div>' +
       '<div class="ledger-box">' +
         (function () {
-          var w = s.wh, value = w && w.ok && w.source === 'stock-count' && w.countValueKnown ? w.countValue : null;
-          if (value == null) return '';
-          return '<div class="ledger-row"><span>قيمة المخزون حسب ملف جرد حساباتي</span><b class="c-info">' + money(value) + '</b></div>' +
-            '<div class="item-sub" style="white-space:normal;padding:0 2px 6px">المصدر: ملف الجرد المرفوع فقط</div>';
+          /* قيمة المخزون من بطاقات الأصناف في الباك — نفس حساب شاشة المخزون. */
+          var its = (s.D && s.D.items) || [], tot = 0, n = 0;
+          its.forEach(function (it) { var q = Number(it.qty) || 0, c = Number(it.cost) || 0; if (q > 0 && c > 0) { tot += q * c; n++; } });
+          if (!n) return '';
+          return '<div class="ledger-row"><span>قيمة المخزون (من الباك)</span><b class="c-info">' + money(Math.round(tot * 100) / 100) + '</b></div>' +
+            '<div class="item-sub" style="white-space:normal;padding:0 2px 6px">' + n + ' صنف × تكلفة بطاقته · افتح «المخازن» للتفاصيل</div>';
         })() +
         '<div class="ledger-row"><span>مستحق للموردين (الصافي)</span><b class="c-bad">' + num(supDue) + '</b></div>' +
         (supForUs ? '<div class="item-sub" style="white-space:normal;padding:0 2px 6px">منهم ' + money(supForUs) + ' لصالحنا عند موردين</div>' : '') +
@@ -1039,16 +1041,29 @@
     var rows = (src || []).filter(function (r) { return !q || qHit('items', q, r.code, [r.name, r.code]); });
 
     if (flt === 'ana') { flt = 'all'; }   /* شاشة تحليل الأصناف اتشالت بطلب المستخدم */
-    var stockReasonHtml = (!s.wh || !s.wh.ok) ? ('<div class="note note-warn" style="white-space:normal;margin:8px 0">' + esc((s.wh && s.wh.reason) || 'ملف جرد المخزون غير مرفوع؛ الكمية والقيمة غير متاحة.') + '</div>') : '';
-    el.innerHTML = stockReasonHtml +
+    if (false) {
+      el.innerHTML = renderItemsAnalytics(s);
+      Array.prototype.forEach.call(el.querySelectorAll('[data-if]'), function (b) { b.onclick = function () { state.invFilter = b.dataset.if; renderInventory(snap()); }; });
+      Array.prototype.forEach.call(el.querySelectorAll('[data-ia]'), function (b) { b.onclick = function () { state.itemsMode = b.dataset.ia; renderInventory(snap()); }; });
+      var sd0 = $('itemsStaleDays');
+      if (sd0) sd0.onchange = function () { state.staleDays = Number(sd0.value) || 180; renderInventory(snap()); };
+      return;
+    }
+    el.innerHTML =
       (function () {
-        var countValue = s.wh && s.wh.ok && s.wh.source === 'stock-count' && s.wh.countValueKnown ? s.wh.countValue : null;
+        var v = (s.D && s.D.inventory && s.D.inventory.valuation) || null;
         return '<div class="strip">' +
-          '<div class="strip-item"><span>قيمة المخزون حسب ملف جرد حساباتي</span><b>' + (countValue != null ? money(countValue) : 'غير متاح') + '</b></div>' +
-          '<div class="strip-item"><span>قيمة البيع حسب الملف</span><b>غير متاح</b></div>' +
-        '</div>' + (countValue != null ? '<div class="item-sub" style="white-space:normal;margin:0 0 8px">المصدر الوحيد لقيمة المخزون هو ملف الجرد المرفوع من حساباتي.</div>' : '');
+          '<div class="strip-item"><span>قيمة المخزون (تكلفة)</span><b>' + (v && v.cost != null ? money(v.cost) : (v && v.reason ? 'غير مقروءة' : 'غير محتسبة')) + '</b></div>' +
+          '<div class="strip-item"><span>قيمة المخزون (بيع)</span><b>' + (v && v.sale != null ? money(v.sale) : (v && v.reason ? 'غير مقروءة' : 'غير محتسبة')) + '</b></div>' +
+        '</div>' +
+        (v ? '<div class="item-sub" style="white-space:normal;margin:0 0 8px">' + (v.reason ? esc(v.reason) : (v.value_source === 'inventory_table' ? ('من جدول المخزون في البرنامج' + (v.table_rows_expected ? (' (' + v.table_rows + ' من ' + v.table_rows_expected + ' صف)') : '')) : 'محسوبة من الحركة (جدول المخزون مش مقروء)')) + ' · ' + (v.items || 0) + ' صنف · ' + (v.converted_lines || 0) + ' سطر محوّل · ' + (v.negatives_count || 0) + ' صنف برصيد سالب (بيانات ناقصة في حساباتي)' + (v.unit_unknown_lines ? (' · ' + v.unit_unknown_lines + ' سطر وحدة غير معروفة') : '') + '</div>' : '');
       })() +
       (function () {
+        /* الجرد نفسه «غير مقروء»؟ مفيش أرقام ناقص/سالب/راكد — النص بس. رقم مبني على
+           جرد ناقص شكله كامل وبيضلّل. */
+        /* الشرائط بتتحسب من نفس مصدر القايمة اللي تحتها (s.wh). «غير متاح» بس لو
+           القايمة نفسها مش متاحة — مش لما قيمة المخزون المالية غير مقروءة. */
+        var v0 = (s.D && s.D.inventory && s.D.inventory.valuation) || null;
         var unread = !(s.wh && s.wh.ok);
         if (unread) {
           return '<div class="strip">' +
@@ -1058,9 +1073,12 @@
             '</div>';
         }
         return '<div class="strip">' +
-          '<div class="strip-item"><span>الناقص</span><b class="c-warn">' + num(wh.missing.length, 'count') + '</b></div>' +
-          '<div class="strip-item"><span>سالب</span><b class="c-bad">' + num(wh.neg.length, 'count') + '</b></div>' +
-          '<div class="strip-item"><span>الراكد</span><b class="c-ret">' + num(wh.stale.length, 'count') + '</b></div>' +
+          '<div class="strip-item"><span>الناقص</span><b class="c-warn">' + num(s.wh && s.wh.ok ? wh.missing.length : null, 'count') + '</b></div>' +
+          '<div class="strip-item"><span>سالب</span><b class="c-bad">' + (function () {
+            if (v0 && v0.negatives_count != null) return num(v0.negatives_count, 'count');
+            return num(s.wh && s.wh.ok ? wh.neg.length : null, 'count');
+          })() + '</b></div>' +
+          '<div class="strip-item"><span>الراكد</span><b class="c-ret">' + num(s.wh && s.wh.ok ? wh.stale.length : null, 'count') + '</b></div>' +
         '</div>';
       })() +
       (function () {
@@ -1341,13 +1359,7 @@
     var s = snap();
     var r = getRole();
     var rp = $('rolePill');
-    if (rp) {
-      var __roleLabels = { owner: 'مالك', manager: 'مدير', rep: 'مندوب', local: 'عرض محلي' };
-      var __roleLabel = __roleLabels[r] || '';
-      rp.textContent = __roleLabel;
-      rp.hidden = !__roleLabel;
-      rp.setAttribute('aria-hidden', __roleLabel ? 'false' : 'true');
-    }
+    if (rp) rp.textContent = { owner: 'مالك', manager: 'مدير', rep: 'مندوب', local: 'عرض محلي' }[r] || r;
     var sm = $('sideMeta');
     if (sm) sm.innerHTML = '<span class="dot ' + (s.has ? 'dot-ok' : 'dot-idle') + '"></span><span>' + (s.has ? esc(verLine(s)) : 'بانتظار النسخة') + '</span>';
 

@@ -103,14 +103,6 @@
       { label: 'العملاء المتوقفون', display: c(st.ctx.hasData ? a.customers.stoppedCount : null), tone: 'purple', foot: 'أكثر من 45 يومًا', source: 'تواريخ فواتير العملاء', period: 'حتى ' + (a.sales.refDate || '—'), formula: 'عملاء غير نقديين بدون فاتورة منذ > 45 يومًا', count: c(a.customers.total) },
       { label: 'أصناف ناقصة / سالبة', display: a.inventory.available ? c(a.inventory.missing.length + a.inventory.negative.length) : 'غير متاح في هذه النسخة', tone: 'teal', foot: a.inventory.available ? ('سالب: ' + a.inventory.negative.length) : 'غير متاح', source: 'حركة المخزون (HSBI_WAREHOUSE)', period: a.inventory.ref || periodLabel, formula: 'الأصناف عند الصفر/الحد الأدنى + الرصيد السالب', count: c(a.inventory.totalItems), note: a.inventory.valueNote }
     ];
-    var __dashHasData = !!st.ctx.hasData;
-    var __dashUnavailableReason = 'السبب: نسخة .bak المقروءة غير محمّلة على هذا الجهاز.';
-    if (!__dashHasData) kpis.forEach(function (k) {
-      k.display = 'غير متاح';
-      k.count = 'غير متاح';
-      k.foot = __dashUnavailableReason;
-      k.note = __dashUnavailableReason;
-    });
     /* v189: الأرقام المعتمدة هي أرقام المحرك (bakLedger) — مفيش حساب موازي على الرئيسية. */
     try {
       var __LT = (root.HSX && root.HSX._totals) ? root.HSX._totals() : null;
@@ -138,12 +130,6 @@
         }
       });
     } catch (eLed) {}
-    if (!__dashHasData) kpis.forEach(function (k) {
-      k.display = 'غير متاح';
-      k.count = 'غير متاح';
-      k.foot = __dashUnavailableReason;
-      k.note = __dashUnavailableReason;
-    });
     if (false) { /* المستخدم طلب مفيش ربح خالص — الكارت متشال */
       kpis.push({
         label: 'مجمل الربح',
@@ -177,9 +163,9 @@
     }
     /* كارت «هامش ضعيف» اتشال — المنصة مابتحسبش هامش/ربح. */
 
-    var alerts = __dashHasData ? st.anomalies.filter(function (x) { return activeAlertFilter === 'all' || x.severity === activeAlertFilter; }) : [];
-    var urgentCnt = __dashHasData ? st.anomalies.filter(function (x) { return x.severity === 'high'; }).length : 'غير متاح';
-    var medCnt = __dashHasData ? st.anomalies.filter(function (x) { return x.severity === 'medium'; }).length : 'غير متاح';
+    var alerts = st.anomalies.filter(function (x) { return activeAlertFilter === 'all' || x.severity === activeAlertFilter; });
+    var urgentCnt = st.anomalies.filter(function (x) { return x.severity === 'high'; }).length;
+    var medCnt = st.anomalies.filter(function (x) { return x.severity === 'medium'; }).length;
     var chatMsgs = root.HSAI_CHAT ? root.HSAI_CHAT.history() : [];
     var reportBtns = (root.HSAI_REPORTS && root.HSAI_REPORTS.CATALOG || []).slice(0, 6);
 
@@ -228,7 +214,7 @@
       '</div>' +
 
       /* 4. مركز التنبيهات المصنف */
-      '<div class="sec-head"><h2>مركز التنبيهات (' + (__dashHasData ? st.anomalies.length : 'غير متاح') + ')</h2><span class="tag tag-bad">عاجل ' + urgentCnt + ' · مراجعة ' + medCnt + '</span></div>' +
+      '<div class="sec-head"><h2>مركز التنبيهات (' + st.anomalies.length + ')</h2><span class="tag tag-bad">عاجل ' + urgentCnt + ' · مراجعة ' + medCnt + '</span></div>' +
       '<div class="chips">' +
         '<button type="button" class="chip' + (activeAlertFilter === 'all' ? ' active' : '') + '" data-af="all">الكل</button>' +
         '<button type="button" class="chip' + (activeAlertFilter === 'high' ? ' active' : '') + '" data-af="high">عاجل</button>' +
@@ -243,7 +229,7 @@
             '<p class="ai-alert-desc">' + esc(al.description) + '</p>' +
             '<div class="ai-alert-meta"><span>النوع: ' + esc(al.factVsForecast) + '</span><span>الثقة: ' + esc(al.confidence) + '</span><span>الفترة: ' + esc(al.period) + '</span></div>' +
           '</div>';
-        }).join('') : (__dashHasData ? '<div class="empty">لا توجد تنبيهات ضمن هذا التصنيف.</div>' : '<div class="note note-warn">غير متاح. ' + esc(__dashUnavailableReason) + '</div>')) +
+        }).join('') : '<div class="empty">لا توجد تنبيهات ضمن هذا التصنيف.</div>') +
       '</div>' +
 
       /* 5. القرارات والتوصيات المقترحة */
