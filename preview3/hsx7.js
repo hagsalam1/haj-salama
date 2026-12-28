@@ -11424,14 +11424,37 @@
     debtRows.forEach(function (r) { if (r && r.customer) debtNames[matchKey(r.customer)] = 1; });
     /* v266 (قرار المالك 27/12): عميل اسمه زي اسم صف مديونات لكن الصف مش ليه (صاحبه كود تاني)
        ليه كشف من الملفات برصيده زي أي عميل برّه المديونات — من غير ما يتحسب «متطبَّق». */
+    /* v285 (قرار المستخدم 28/12): عميل الباك يتضاف **بس لو له حركة** (فاتورة بيع/شراء
+       أو سداد أو مرتجع في الباك أو في ملفات المالك) **أو موجود في ملف**. اللي بلا حركة
+       ومش في أي ملف مايتضافش كسجل — كان بيدخل بعدد ويظهر كأنه عميل جديد (554). */
+    var __mvCode = Object.create(null), __mvName = Object.create(null), __dropped = [];
+    try {
+      (salesRows || []).forEach(function (r) { var k = matchKey(r && r.customer); if (k) __mvName[k] = 1; });
+      (paymentRows || []).forEach(function (r) { var k = matchKey(r && r.customer); if (k) __mvName[k] = 1; });
+      var __ex = d.ext || {};
+      [d.invoices, d.allInvoices, d.futureInvoices, __ex.sale_invoices,
+       d.payments, __ex.sale_payments, __ex.payments].forEach(function (arr) {
+        (arr || []).forEach(function (v) {
+          if (!v) return;
+          var cc = normCode(v.customer_code || v.supplier_code); if (cc) __mvCode[cc] = 1;
+          var nn = matchKey(v.customer_name || v.supplier_name || v.customer || v.supplier); if (nn) __mvName[nn] = 1;
+        });
+      });
+    } catch (eMV) { }
     try {
       (d.customers || []).forEach(function (c) {
         if (!c || !c.balance_source || c.balance_source === 'debts' || c.balance_source === 'files') return;
         var cd = normCode(c.code); if (!cd || matched[cd]) return;
+        var hasMv = !!__mvCode[cd] || !!__mvName[matchKey(c.name)] || !!debtNames[matchKey(c.name)];
+        if (!hasMv) { c.__dropNoMove = 1; __dropped.push(String(c.name || '') + ' (' + cd + ')'); return; }
         c.balance = Math.round((Number(c.balance) || 0) * 100) / 100;
         c.balance_ledger = c.balance; c.balance_source = 'files';
         c.balance_reason = 'مفيش حركة في الملفين — أول مدة = رصيد الباك';
       });
+      if (__dropped.length) {
+        d.customers = (d.customers || []).filter(function (c) { return !c || !c.__dropNoMove; });
+        try { d.meta = Object.assign({}, d.meta, { customers_no_movement: __dropped.length, customers_no_movement_sample: __dropped.slice(0, 8) }); } catch (eDM) {}
+      }
     } catch (eF3) { }
     var salesByName = Object.create(null), payByName = Object.create(null);
     salesRows.forEach(function (r) {
@@ -17423,7 +17446,7 @@ function bakIngestAndApply(file, onProg) {
     }
   };
 
-  root.HSX = { _version: 'v284', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} } return (c && c.totals) || null; } catch (e) { return null; } }, _force: function () { try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v285', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} } return (c && c.totals) || null; } catch (e) { return null; } }, _force: function () { try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {
