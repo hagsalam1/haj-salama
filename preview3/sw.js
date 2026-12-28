@@ -5,7 +5,7 @@ const PREFIX = 'hsbi-shell:' + BASE.pathname + ':';
 /* v371 (طلب صاحب المنصة): اسم الكاش مش مرتبط بإصدار الكود. تحديث المنصة
    ما يمسحش كاش البيانات — البيانات في IndexedDB بمفاتيح ثابتة أصلاً،
    والكاش ده للكود بس. الملفات بتتغير من ?v= في index.html. */
-const CACHE = PREFIX + 'shell-v9';
+const CACHE = PREFIX + 'shell-v10';
 const INDEX = new URL('index.html', BASE).href;
 /* v302 (طلب المالك 28/12): الشل بس اللي بيتكاش مقدمًا — كود المنصة والتصميم والخطوط.
    المكتبات (exceljs · xlsx · pdf-lib · jspdf · chart · sql-wasm · zod · fflate …)
@@ -16,7 +16,7 @@ const SHELL_FILES = [
   'app-bundle.js', 'app-lazy.js', 'assistant-bundle.js', 'mod-reports.js', 'logo.jpg', 'manifest.webmanifest',
   'hsx7.min.js',
   /* v374: عامل البيانات وملفات التخزين والحساب — كود بس، مفيش بيانات في الكاش. */
-  'flags.js', 'store.js', 'calc.js', 'migrate.js', 'data-worker.js',
+  'flags.js', 'store.js', 'calc.js', 'migrate.js', 'store-cache.js', 'data-worker.js',
   /* الخطوط محتاجة عند أول رسم — بتفضل في الكاش المقدم. */
   'vendor/Cairo-Regular.woff2', 'vendor/Cairo-Bold.woff2'
 ];
