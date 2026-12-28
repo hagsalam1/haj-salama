@@ -243,4 +243,11 @@ test('بوابة التحقق: مهلة قصوى قصيرة ورسالة مفه�
   assert.match(clock, /renderAuthGate/, 'المهلة لازم تعيد رسم شاشة الدخول');
   assert.match(src, /id="hsxGateRetry"/, 'لازم يكون فيه زرار «جرّب تاني»');
   assert.ok(/محتاج تسجل دخول تاني/.test(src), 'رسالة permission-denied لازم تكون مفهومة للمندوب');
+  /* v277: المهلة المطلقة — لازم تشتغل حتى لو فيه مستخدم قديم من الكاش، والأوفيرلاي
+     مايفضلش من غير مؤقّت. القياس اللايف 28/12: أوفيرلاي «بيتحقق…» فضل 18 ثانية. */
+  assert.match(src, /function hsxAuthDeadlineArm/, 'لازم يكون فيه مهلة مطلقة مستقلة عن المستخدم القديم');
+  assert.match(src, /if \(!HSXA\.deadline\) hsxAuthDeadlineArm\(\)/, 'أوفيرلاي الانتظار لازم يشغّل المؤقّت');
+  assert.match(src, /مفيش رد من Firebase بعد/, 'مسار «مفيش رد» لازم يسجّل وينزل شاشة الدخول');
+  assert.ok(!/if \(HSXA\.ready \|\| HSXA\.guest \|\| HSXA\.user \|\| !HSXA\.checking\) return;/.test(src),
+    'الحارس القديم اللي بيخرج لو فيه مستخدم قديم لازم يكون اتشال');
 });

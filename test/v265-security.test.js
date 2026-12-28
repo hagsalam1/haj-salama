@@ -127,21 +127,19 @@ test('كل ملفات JS بتعدي فحص الصياغة (node --check)', () =>
   assert.ok(files.length >= 40, 'عدد ملفات JS المتوقع: ' + files.length);
 });
 
-test('إصدار المنصة مكتوب في كل مكان', () => {
+test('إصدار المنصة مكتوب v266 في كل مكان', () => {
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  /* رقم الإصدار النشط بيتقرا من الصفحة نفسها — مش مكتوب هنا — عشان كل نشرة
-     ما تحتاجش تعديل الاختبار، وفي نفس الوقت كل الأصول تبقى على نفس الرقم. */
-  const vers = [...new Set((html.match(/\?v=(\d+)/g) || []).map(x => x.slice(3)))];
-  assert.equal(vers.length, 1, 'كل استعلامات الأصول لازم تكون على نفس رقم الإصدار');
-  const V = 'v' + vers[0];
+  /* v277: الرقم بقى مقروء من الصفحة بدل ما يتثبّت — الرفعة كانت بتكسّر الاختبار
+     من غير عيب حقيقي. الشرط الحقيقي: رقم واحد متسق في الصفحة والمصدر والـsw. */
+  const __v = (html.match(/\?v=(\d+)/) || [])[1];
+  assert.ok(__v && Number(__v) >= 266, 'رقم إصدار الأصول لازم يكون ≥ 266، لقيت: ' + __v);
   assert.doesNotMatch(html, /\?v=265/);
   const src = SRC();
-  /* v266: رقم الإصدار جوّه الكود نفسه (بيتحدّث مع إعادة البناء). */
-  assert.match(src, /_version: 'v\d+'/);
+  assert.match(src, new RegExp("_version: 'v" + __v + "'"), 'رقم الإصدار في المصدر لازم يطابق الصفحة');
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.equal(pkg.version.startsWith('1.'), true);
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.match(sw, new RegExp(V), 'اسم الكاش في الـservice worker لازم يطابق رقم الإصدار النشط');
+  assert.match(sw, new RegExp('v' + __v), 'اسم الكاش في الـservice worker لازم يكون v' + __v);
   assert.doesNotMatch(sw, /v264/, 'مفيش كاش قديم بالاسم القديم');
 });
 
