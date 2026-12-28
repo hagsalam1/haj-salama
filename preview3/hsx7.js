@@ -108,8 +108,18 @@
   /* v266: الشاشة اللي بتترسم قبل ما البيانات توصل من السحابة مش «غير متاح» —
      دي شاشة انتظار. قبل كده كانت بتقول «ارفع نسخة bak» والمالك فاكر إن النسخة ضاعت. */
   function snapBusy() { try { return !!(__syncBusy || __dlT0 || root.__hsxSnapBusy); } catch (e) { return false; } }
+  /* v280 (عيب موبايل مقيس على v279): شاشة «بيتم تجهيز بياناتك من السحابة…» كانت بتلف
+     للأبد لما مفيش حزمة مرفوعة أصلًا. دلوقتي الانتظار ليه سقف: بعده بتظهر حالة فاضية
+     واضحة برسالة وزرار «ارفع النسخة» بدل اللافّة اللانهائية. */
+  var __snapWaitT0 = 0, SNAP_WAIT_MS = 8000;
+  function snapWaiting() {
+    if (!snapBusy()) { __snapWaitT0 = 0; return false; }
+    if (!__snapWaitT0) __snapWaitT0 = Date.now();
+    if (Date.now() - __snapWaitT0 > SNAP_WAIT_MS) return false;
+    return true;
+  }
   function renderUnavailable(v, title, key, reason, labels, subtitle) {
-    if (snapBusy()) {
+    if (snapWaiting()) {
       v.innerHTML = toolbar(title, 'بيتم تجهيز البيانات') +
         '<div class="note" style="white-space:normal"><b>بيتم تجهيز بياناتك من السحابة…</b> الشاشة هتتحدّث لوحدها أول ما تخلص. متعملش حاجة ومترفعش ملف تاني.</div>' +
         '<div class="hint" style="margin-top:6px">لو الكلام ده قعد أكتر من دقيقة، اقفل الصفحة وافتحها تاني.</div>';
@@ -119,12 +129,22 @@
       return;
     }
     var detail = 'السبب: ' + reason;
+    /* v280: حالة فاضية مفهومة — رسالة + زرار يودّي على شاشة الرفع (للمالك/المدير). */
+    var __canUpload = false;
+    try { __canUpload = hsxIsManager(); } catch (eCU) { __canUpload = false; }
     v.innerHTML = toolbar(title, subtitle || 'الأرقام غير متاحة') +
       kpiRow((labels || []).map(function (label) { return { label: label, value: 'غير متاح', sub: detail }; })) +
-      '<div class="note note-warn" style="white-space:normal"><b>غير متاح.</b> ' + esc(detail) + '</div>';
+      '<div class="note note-warn" style="white-space:normal"><b>مفيش بيانات على الجهاز.</b> ' + esc(detail) +
+      (__canUpload ? '<div style="margin-top:10px"><button type="button" id="hsxGoUpload" style="padding:10px 16px;border-radius:10px;border:0;background:#10b981;color:#04140d;font-weight:800;cursor:pointer">ارفع النسخة</button></div>'
+        : '<div style="margin-top:8px;color:#94a3b8">البيانات بتتحدّث من حساب المالك.</div>') +
+      '</div>';
     current = key;
     activate(v.id, title, subtitle || detail);
     reapply();
+    try {
+      var __ub = v.querySelector('#hsxGoUpload');
+      if (__ub) __ub.onclick = function () { try { showUpload(); } catch (eU2) { try { if (root.HSX && root.HSX.upload) root.HSX.upload(); } catch (eU3) {} } };
+    } catch (eU1) {}
   }
   function debtFileSummary() {
     var rows = (srcFileRows('debts') || []).filter(function (r) { return r && String(r.customer || '').trim() && num(r.balance) != null; });
@@ -465,6 +485,12 @@
     if (id && id !== lastShown) { lastShown = id; scrollTopNow(); try { resetDrill(); } catch (e) {} }
   }
   function activate(id) {
+    /* v280: قفل ضد التفعيل المتأخر — شاشة قديمة (زي العملاء) بتسيب مؤقّتات بتعيد
+       تفعيل نفسها بعد ما المستخدم راح لشاشة تانية، فضغطة زرار التنقل متبانش.
+       بعد أي forceView بنقفل التفعيل على الشاشة المطلوبة لثانية ونص. */
+    try {
+      if (Date.now() < (root.__hsxNavLockUntil || 0) && id !== root.__hsxNavTarget) return;
+    } catch (eLock) {}
     /* أي انتقال لشاشة جوه المنصة بيرجّع الهيدر والتنقل لو كانوا مخفيين لشاشة الدخول. */
     Array.prototype.forEach.call(document.querySelectorAll('[data-hsxGateHidden="1"]'), function (el) {
       el.style.display = '';
@@ -4599,8 +4625,9 @@
     v.innerHTML =
       __payDupNote +
       (banner ? '<div class="card" style="margin-bottom:10px;border-color:#f59e0b"><div class="note note-warn">⚠ ' + esc(banner) + '</div></div>' : '') +
-      box('النسخة النشطة', active) +
+      /* v280: أزرار الرفع المخصصة بقت أول حاجة في الشاشة — كانت تحت سكرول طويل على الموبايل. */
       srcUploadPanel() +
+      box('النسخة النشطة', active) +
       snapUploadCard() +
       '' +
       '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>النسخة المحفوظة (الأرشيف)</h2></div>' +
@@ -4609,7 +4636,7 @@
       '<button type="button" class="chip" id="hsxArchSave" style="margin-top:8px">احفظ نسخة محفوظة</button></div>' +
       '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>افتح نسخة من الجهاز</h2></div>' +
       '<div class="upload-box"><strong>ملف النسخة (.bak أو JSON)</strong>الملف اللي بيطلع من زر «نزّل نسخة» تحت، أو أي نسخة اتحفظت من نفس المنصة.' +
-      '<label class="chip" style="display:inline-block;margin-top:10px;cursor:pointer">اختار ملف النسخة<input type="file" id="hsxUpInput" accept="*/*" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden"></label>' +
+      '<label class="chip" style="display:inline-block;margin-top:10px;cursor:pointer">اختار ملف النسخة<input type="file" id="hsxUpInput" accept=".bak,.json,application/json,application/zip" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden"></label>' +
       '<div id="hsxUpName" class="hint" style="margin-top:6px">مفيش ملف مختار</div>' +
       '<div id="hsxUpBarWrap" hidden style="margin-top:10px">' +
       '<div style="height:8px;background:#334155;border-radius:4px;overflow:hidden"><div id="hsxUpFill" style="height:100%;width:0;background:#10b981;transition:width .2s"></div></div>' +
@@ -4986,6 +5013,27 @@
       showPick(f);
       /* ملف .bak: بيبدأ القراءة لوحده أول ما تختار الملف — الزرار تحت للطوارئ بس. */
       if (/\.bak$/i.test(name)) { try { readBak(f); } catch (e) { } return; }
+      /* v280 (عيب مقيس): حقل «اختار ملف النسخة» كان بياخد أي ملف ويسكت على Excel.
+         دلوقتي: ملف Excel بيتوجّه لزراره المخصص، أو رسالة عربية واضحة. */
+      if (/\.(xlsx|xlsm|xls|csv)$/i.test(name)) {
+        var __sid = excelSlotFor(name), __lbl = '';
+        try { __lbl = ((SRC_SLOTS || []).filter(function (x) { return x.id === __sid; })[0] || {}).name || ''; } catch (eSL) { __lbl = ''; }
+        if (__sid && __lbl) {
+          say('ده ملف Excel — بيتقرأ من زرار «ارفع ' + __lbl + '» المخصص، مش من «اختار ملف النسخة». الزرار اتحط قصادك فوق.', 'warn');
+          try {
+            var __b = document.querySelector('[data-src="' + __sid + '"]');
+            if (__b && __b.scrollIntoView) {
+              __b.scrollIntoView({ block: 'center' });
+              var __oldOut = __b.style.outline;
+              __b.style.outline = '3px solid #f59e0b';
+              setTimeout(function () { try { __b.style.outline = __oldOut || ''; } catch (eO) {} }, 3000);
+            }
+          } catch (eSC) {}
+          return;
+        }
+        say('ده ملف Excel — استخدم الأزرار المخصصة فوق: «ارفع المبيعات» · «ارفع الدفعات» · «ارفع المديونات» · «ارفع المخزون». الملف ده مش نسخة .bak ولا JSON.', 'warn');
+        return;
+      }
       if (!/\.json$/i.test(name)) {
         say('الملف «' + name + '» مش نسخة. الملفات المقبولة: نسخة JSON من زر «نزّل نسخة» تحت، أو نسخة قاعدة البيانات .bak.', 'warn');
         return;
@@ -5767,7 +5815,29 @@
       setTimeout(rerenderCurrent, 60);
     });
   } catch (e) {}
-  function showSuppliers() { current = 'suppliers'; activate('view-suppliers', 'الموردين', 'كل الموردين وأرصدتهم وكشوفهم'); renderSuppliers(); reapply(); }
+  /* v280 (عيب موبايل مقيس على v279): زرار «الموردين» في شريط التنقل مكانش بيفتح
+     شاشته — الدالة كانت بتنادي activate على view مش موجود من غير ensureView،
+     فالتفعيل بيفشل والشاشة تفضل على اللي قبلها. */
+  function showSuppliers() {
+    current = 'suppliers';
+    ensureView('view-suppliers');
+    activate('view-suppliers', 'الموردين', 'كل الموردين وأرصدتهم وكشوفهم');
+    renderSuppliers();
+    reapply();
+    try { forceView('view-suppliers', 'الموردين', 'كل الموردين وأرصدتهم وكشوفهم'); } catch (eF) {}
+    /* v280: شاشة العملاء بتسيب مؤقّتات بتعيد تفعيل نفسها بعد الرسم، فكانت بترجّع
+       العرض عليها وضغطة «الموردين» متبانش. بنثبّت الشاشة المطلوبة طول ما هي الحالية. */
+    [120, 450, 900].forEach(function (ms) {
+      setTimeout(function () {
+        try {
+          if (current !== 'suppliers') return;
+          var a = document.querySelector('.view.active');
+          if (a && a.id === 'view-suppliers') return;
+          forceView('view-suppliers', 'الموردين', 'كل الموردين وأرصدتهم وكشوفهم');
+        } catch (eP) {}
+      }, ms);
+    });
+  }
   function showPrices() {
     current = 'prices';
     var v = ensureView('view-prices-x');
@@ -7100,7 +7170,7 @@
       el.classList.add('active');
       el.style.display = 'block';
       if (!String(el.innerHTML || '').trim()) el.innerHTML = '<div class="empty">لا توجد بيانات متاحة لهذه الشاشة في النسخة الحالية.</div>';
-      try { root.__hsxActiveView = viewId; } catch (e) {}
+      try { root.__hsxActiveView = viewId; root.__hsxNavTarget = viewId; root.__hsxNavLockUntil = Date.now() + 1500; } catch (e) {}
       var t = $('pageTitle') || document.querySelector('.topbar h1');
       var sub = $('pageSub') || document.querySelector('.topbar p');
       if (t && label) t.textContent = label;
@@ -7110,18 +7180,34 @@
   }
   var __VIEW_LABELS = { home: 'المدير الذكي', match: 'مطابقة الملفات', stock: 'المخزون', inventory: 'المخزون', recon: 'المطابقة', sheet: 'ورقة المطابقة', customers: 'العملاء', late: 'العملاء المتأخرين', debts: 'أكبر المديونيات', suppliers: 'الموردون', prices: 'قائمة الأسعار', schema: 'تشخيص النسخة', reps: 'تحليل المناديب', aging: 'أعمار الديون', diag: 'التشخيص', upload: 'رفع نسخة', backup: 'النسخ الاحتياطي', vault: 'الخزنة', users: 'المستخدمون', messages: 'الرسائل', reports: 'التقارير', sales: 'المبيعات', purch: 'المشتريات', pay: 'الدفعات', best: 'الأكثر مبيعًا', followup: 'متابعة التحصيل', check: 'فحص النسخة', audit: 'تدقيق الاكتمال', returns: 'المرتجعات', visits: 'سجل الدخول', login: 'سجل الدخول', selfcheck: 'فحص الشاشات', anomaly: 'فحص البيانات' };
   function focusGo(key) {
-    if (key === 'saved-copy' || !__VIEW_IDS[key]) return focusGoNow(key);
+    if (key === 'saved-copy' || !__VIEW_IDS[key]) { __navIntent = __VIEW_IDS[key] || ''; return focusGoNow(key); }
     var viewId = __VIEW_IDS[key], title = __VIEW_LABELS[key] || 'الشاشة';
-    var token = navBump(), view = ensureView(viewId);
+    __navIntent = viewId;
+    navBump();   /* v280: كل تنقل بيزوّد الجيل — يلغي أي تنفيذ قديم معلّق */
+    var view = ensureView(viewId);
     view.innerHTML = '<div role="status" aria-live="polite" style="margin:12px 0;padding:24px 14px;text-align:center;border-radius:12px;background:var(--hsx-card,#111a2b);color:inherit;font-weight:700">بيحمّل…</div>';
     forceView(viewId, title, 'بيحمّل…');
     try { root.__hsxUserNav = Date.now(); } catch (e) {}
     var run = function () {
-      if (token !== __navGen) return;
+      if (__navIntent !== viewId) return;   /* المستخدم غيّر الشاشة — التنفيذ ده بقى قديم */
       try {
         var result = focusGoNow(key);
         if (result && typeof result.then === 'function') result.catch(function (e) { showRouteUnavailable(viewId, title, e); });
       } catch (e) { showRouteUnavailable(viewId, title, e); }
+      /* v280 (عيب موبايل مقيس على v279): بعض الشاشات بتعمل تفعيل متأخر بعد الرسم
+         (setTimeout جوه رسمها) فبترجع تسحب العرض لشاشتها هي، والزرار اللي المستخدم
+         داس عليه مبيبانش. بنثبّت الشاشة المطلوبة شوية — وبس لو المستخدم مغيرش بنفسه. */
+      [140, 420, 900].forEach(function (ms) {
+        setTimeout(function () {
+          if (__navIntent !== viewId) return;   /* المستخدم راح لشاشة تانية — منسحبش العرض */
+          try {
+            var act = document.querySelector('.view.active');
+            if (act && act.id === viewId) return;
+            var el = document.getElementById(viewId);
+            if (el && String(el.innerHTML || '').trim()) forceView(viewId, title, root.__hsxSub || '');
+          } catch (eR) {}
+        }, ms);
+      });
     };
     if (root.requestAnimationFrame) root.requestAnimationFrame(function () { root.requestAnimationFrame(run); });
     else setTimeout(run, 32);
@@ -7293,6 +7379,7 @@
   /* v214: كل نقرة تنقّل بترفع رقم جيل. أي تأكيد مؤجل من نقرة قديمة بيتلغي،
      فمافيش شاشة بتتسرق بعد ما المستخدم اختار شاشة تانية. */
   var __navGen = 0;
+  var __navIntent = '';   /* v280: الشاشة اللي المستخدم طلبها آخر مرة — حماية من التفعيل المتأخر */
   function navBump() { __navGen++; return __navGen; }
   function rebuildMoreGrid(g) {
     try {
@@ -13047,7 +13134,10 @@
     var d = document.createElement('div');
     d.id = 'hsxPushBar';
     d.dir = 'rtl';
-    d.style.cssText = 'position:fixed;inset-inline:12px;bottom:10px;z-index:9001;background:#3b1414;border:1px solid #7f1d1d;border-radius:12px;padding:10px 12px;display:flex;gap:10px;align-items:center;justify-content:space-between;font-size:12.5px;color:#fecaca';
+    /* v280: نفس إصلاح شريط المشكلة — فوق شريط التنقل، مش فوقه. */
+    var __navH2 = 0;
+    try { var __n2 = document.getElementById('bottomNav'); if (__n2 && __n2.offsetParent !== null) { var __r2 = __n2.getBoundingClientRect(); if (__r2.height > 0) __navH2 = Math.round(__r2.height); } } catch (eN2) { __navH2 = 0; }
+    d.style.cssText = 'position:fixed;inset-inline:12px;bottom:calc(' + (__navH2 > 0 ? (__navH2 + 10) : 10) + 'px + env(safe-area-inset-bottom,0px));z-index:9001;background:#3b1414;border:1px solid #7f1d1d;border-radius:12px;padding:10px 12px;display:flex;gap:10px;align-items:center;justify-content:space-between;font-size:12.5px;color:#fecaca';
     d.innerHTML = '<span style="white-space:normal">⚠ ' + esc(msg) + '</span>' +
       '<button type="button" id="hsxPushRetry" style="padding:8px 14px;border-radius:9px;border:0;background:#10b981;color:#04140d;font-weight:800;white-space:nowrap">جرّب الرفع تاني</button>';
     document.body.appendChild(d);
@@ -13061,10 +13151,14 @@
     var d = document.createElement('div');
     d.id = 'hsxSnapEmpty';
     d.dir = 'rtl';
-    d.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9996;background:#7c2d12;color:#fff;padding:10px 12px;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;font-size:13px';
+    /* v280 (عيب موبايل مقيس على v279): البانر كان fixed فوق الهيدر (z-index 9996)
+       وبيغطي أزرار التحديث/الحساب/القائمة. دلوقتي بيدخل المسار العادي جوه محتوى
+       الصفحة تحت الهيدر — مفيش طبقة fixed فوق الهيدر خالص. */
+    d.style.cssText = 'position:relative;z-index:1;margin:8px 0 0;background:#7c2d12;color:#fff;padding:10px 12px;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;font-size:13px;border-radius:12px';
     d.innerHTML = '<span id="hsxSnapEmptyMsg" style="white-space:normal">' + esc(msg) + '</span>' +
       '<button type="button" id="hsxSnapEmptyDown" style="padding:8px 14px;border-radius:9px;border:0;background:#10b981;color:#04140d;font-weight:800">نزّل بيانات المنصة</button>';
-    document.body.appendChild(d);
+    var __host = document.querySelector('main.container') || document.querySelector('.container');
+    if (__host && __host.insertBefore) __host.insertBefore(d, __host.firstChild); else document.body.appendChild(d);
     var b = $('hsxSnapEmptyDown');
     if (b) b.onclick = function () {
       b.disabled = true; b.textContent = 'بينزّل…';
@@ -13230,7 +13324,21 @@ function snapProblem(msg, canRetry) {
     var d = document.createElement('div');
     d.id = 'hsxSnapBar';
     d.dir = 'rtl';
-    d.style.cssText = 'position:fixed;inset-inline:12px;bottom:10px;z-index:9000;background:#3b1414;border:1px solid #7f1d1d;border-radius:12px;padding:10px 12px;display:flex;gap:10px;align-items:center;justify-content:space-between;font-size:12.5px;color:#fecaca;box-shadow:0 10px 30px rgba(0,0,0,.35)';
+    /* v280 (عيب موبايل مقيس على v279): الشريط كان بيقعد على ارتفاع 10px من تحت
+       وبيغطي 59 من 68 بكسل من #bottomNav. دلوقتي بيترفع فوق ارتفاع شريط التنقل
+       الفعلي من الـDOM + مساحة الأمان، فمفيش زرار تنقل بيتغطى. */
+    var __navH = 0;
+    try {
+      var __nav = document.getElementById('bottomNav');
+      if (__nav) {
+        var __r = __nav.getBoundingClientRect();
+        var __cs = root.getComputedStyle ? root.getComputedStyle(__nav) : null;
+        var __vis = __nav.offsetParent !== null && (!__cs || __cs.display !== 'none');
+        if (__vis && __r.height > 0) __navH = Math.round(__r.height);
+      }
+    } catch (eNV) { __navH = 0; }
+    var __barBottom = __navH > 0 ? (__navH + 10) : 10;
+    d.style.cssText = 'position:fixed;inset-inline:12px;bottom:calc(' + __barBottom + 'px + env(safe-area-inset-bottom,0px));z-index:9000;background:#3b1414;border:1px solid #7f1d1d;border-radius:12px;padding:10px 12px;display:flex;gap:10px;align-items:center;justify-content:space-between;font-size:12.5px;color:#fecaca;box-shadow:0 10px 30px rgba(0,0,0,.35)';
     d.innerHTML = '<span id="hsxSnapProblemMsg" style="white-space:normal">' + esc(msg) + '</span>' +
       (canRetry ? '<button type="button" id="hsxSnapRetry" style="padding:8px 14px;border-radius:9px;border:0;background:#10b981;color:#04140d;font-weight:800;cursor:pointer;white-space:nowrap">حاول تاني</button>' : '');
     document.body.appendChild(d);
@@ -13322,7 +13430,16 @@ function snapBoot() {
     }
   }
 
-function srcUploadPanel() {
+/* v280: اسم ملف Excel → خانة الرفع الصح (مبيعات/دفعات/مديونات/مخزون). */
+  function excelSlotFor(name) {
+    var n2 = String(name || '').toLowerCase();
+    if (/مبيع|sales/.test(n2)) return 'sales';
+    if (/دفع|مدفوع|سداد|payment|pay/.test(n2)) return 'pay';
+    if (/مديون|ذمم|debt/.test(n2)) return 'debts';
+    if (/مخزون|جرد|stock|inventory/.test(n2)) return 'stock';
+    return '';
+  }
+  function srcUploadPanel() {
     var st = srcStateLive();
     var sb = srcStatusBlock({});
     var rows = SRC_SLOTS.map(function (sl) {
@@ -17237,7 +17354,7 @@ function bakIngestAndApply(file, onProg) {
     }
   };
 
-  root.HSX = { _version: 'v279', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} } return (c && c.totals) || null; } catch (e) { return null; } }, _force: function () { try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v280', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} } return (c && c.totals) || null; } catch (e) { return null; } }, _force: function () { try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {
