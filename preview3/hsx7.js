@@ -9687,6 +9687,7 @@
     if (__hsxInited) return;
     __hsxInited = true;
     var go = function () {
+      try { sumCacheLoad().then(function (rec) { if (rec) { try { rerenderCurrent(); } catch (eRc) { } try { sumBadge(); } catch (eBd) { } } }); } catch (eSc) { }
       try { pruneNoMovementCustomers(); } catch (ePn) { }
       try { init(); } catch (e) { hsxLogErr('init', e); }
       try { hsxExclBoot(); } catch (e) {}
@@ -17572,7 +17573,7 @@ function bakIngestAndApply(file, onProg) {
     }
   };
 
-  root.HSX = { _version: 'v289', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} } return (c && c.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v290', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {
@@ -17773,6 +17774,56 @@ function bakIngestAndApply(file, onProg) {
       return dropped.length;
     } catch (e) { return 0; }
   }
+  /* v290 (خطة التسريع المعتمدة): summary_cache في IndexedDB — الأرقام المحسوبة جاهزة
+     للعرض قبل أي حساب، ومعاها بصمة النسخة (version + exclVersion) وتاريخ البيانات. */
+  var __sumCache = null, __SUM_ID = '__summary';
+  function sumVersion() {
+    try {
+      var ex = '';
+      try { ex = String(root.localStorage.getItem(PURCH_EXCL_KEY) || ''); } catch (e0) { }
+      var st = srcState() || {}, at = 0, rows = 0;
+      Object.keys(st).forEach(function (k) { var r = st[k] || {}; at = Math.max(at, Number(r.at) || 0); rows += Number(r.rows) || 0; });
+      var dd = '';
+      try { var d = D() || {}; dd = String((d.meta && (d.meta.day || d.meta.period_to)) || ''); } catch (e1) { }
+      return { version: String(at) + ':' + rows, exclVersion: String(ex.length) + ':' + String(ex.slice(-40)), dataDate: dd };
+    } catch (e) { return { version: '', exclVersion: '', dataDate: '' }; }
+  }
+  function sumCacheLoad() {
+    return srcDbAll().then(function (all) {
+      var r = all && all[__SUM_ID];
+      if (!r || !r.totals) return null;
+      var v = sumVersion();
+      /* exclVersion جوّه المفتاح: أي تعديل في المستبعدين يبطل الكاش حتى بدون ملفات جديدة. */
+      if (r.version !== v.version || r.exclVersion !== v.exclVersion) return null;
+      __sumCache = r;
+      return r;
+    }).catch(function () { return null; });
+  }
+  function sumCacheSave(patch) {
+    try {
+      var v = sumVersion();
+      var rec = Object.assign({}, __sumCache || {}, patch || {}, { version: v.version, exclVersion: v.exclVersion, dataDate: v.dataDate, at: Date.now() });
+      __sumCache = rec;
+      return srcDbPut(__SUM_ID, rec).catch(function () { return false; });
+    } catch (e) { return Promise.resolve(false); }
+  }
+  function sumBadge() {
+    try {
+      var b = document.getElementById('hsxDataDate');
+      var dd = (__sumCache && __sumCache.dataDate) || sumVersion().dataDate;
+      if (!dd) { if (b) b.textContent = ''; return; }
+      if (!b) {
+        b = document.createElement('span');
+        b.id = 'hsxDataDate';
+        b.setAttribute('style', 'display:inline-block;margin-inline-start:6px;font-size:10.5px;padding:2px 7px;border-radius:999px;background:#e8eef6;color:#16324f;vertical-align:middle');
+        var host = document.querySelector('#pageTitle') || document.querySelector('.topbar-title');
+        if (host && host.parentNode) host.parentNode.insertBefore(b, host.nextSibling);
+        else return;
+      }
+      b.textContent = 'بيانات ' + dd;
+      b.title = 'تاريخ آخر بيانات محسوبة على الجهاز';
+    } catch (e) { }
+  }
   var __ctMemo = null;
   try {
     (function () {
@@ -17804,6 +17855,7 @@ function bakIngestAndApply(file, onProg) {
         var v = raw.apply(null, arguments);
         __ctMemo = { sig: sig, val: v };
         try { root.localStorage.setItem(__ctKey, JSON.stringify({ sig: sig, val: v })); } catch (eW) { }
+        try { sumCacheSave({ custTotals: v }); } catch (eS2) { }
         return v;
       };
       root.HSX._custTotalsClear = function () { __ctMemo = null; try { root.localStorage.removeItem(__ctKey); } catch (e) { } };
