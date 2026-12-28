@@ -915,9 +915,14 @@
        (HSBI_SUPPLIERS.list) بترجع أرصدة قبل الاستبعاد، وكانت بتخلي العنوان
        والكروت يختلفوا عن بعض. */
     try {
-      var __dd = (typeof D === 'function') ? D() : null;
-      if (__dd && Array.isArray(__dd.suppliers) && __dd.suppliers.length) list = __dd.suppliers;
-      else list = (root.HSBI_SUPPLIERS && root.HSBI_SUPPLIERS.list && root.HSBI_SUPPLIERS.list()) || [];
+      /* v377: مصدر واحد — القايمة المحسوبة في المحرك (HSBI_SUPPLIERS.list) اللي
+         بتطبق نافذة 1/1/2026. قبل كده كانت الشاشة تقرا d.suppliers الخام،
+         فالعنوان والكروت يطلعوا رقمين مختلفين. */
+      list = (root.HSBI_SUPPLIERS && root.HSBI_SUPPLIERS.list && root.HSBI_SUPPLIERS.list()) || [];
+      if (!list.length) {
+        var __dd = (typeof D === 'function') ? D() : null;
+        if (__dd && Array.isArray(__dd.suppliers) && __dd.suppliers.length) list = __dd.suppliers;
+      }
     } catch (e0) { list = []; }
     /* A zero-purchase label must follow the normalized invoice set used by the
        purchases screen, not the raw supplier summary, whose document counts
@@ -1034,7 +1039,9 @@
     var due = __supT.after;
     /* v317 (طلب المالك 28/12): السطر لازم يقول «بعد» كمان، والكارت فوق هو نفس رقم «بعد». */
     /* v319 (طلب المالك): السطر يظهر دايمًا — حتى لو «استُبعد: 0». */
-    var __exclLine = 'قبل الاستبعاد: ' + money(__supT.pre) + ' · استُبعد: ' + money(__supT.excl) + ' (' + __supT.hits + ' بنود) · بعد: ' + money(__supT.after);
+    /* v377 (طلب صاحب المنصة): سطر «قبل الاستبعاد · استُبعد · بعد» اتشال خالص —
+       أرقامه ما كانتش بتتفق مع العنوان ولا مع عدد البنود. الإجمالي فوق هو المعتمد. */
+    var __exclLine = '';
     var unknown = rows.filter(function (s) { return num(s.balance) === null; }).length;
     var noOpen = rows.filter(function (s) { return s.noOpening; }).length;
     var supPurch = rows.reduce(function (a, x) { return a + (num(x.purchases) || 0); }, 0);
@@ -4139,12 +4146,12 @@
      مفيش أي تغيير على المشروع ولا على قواعد Firestore.
      الكتابة الوحيدة من هنا: مستند users/{uid} وقت التسجيل، وسطر في سجل الدخول company/data/visits. */
   var FBCFG = {
-    apiKey: 'AIzaSyCRP3CxItDvvmoYXjSIz90NDS_PbJSA_D0',
-    authDomain: 'haj-salama-trial.firebaseapp.com',
-    projectId: 'haj-salama-trial',
-    storageBucket: 'haj-salama-trial.firebasestorage.app',
-    messagingSenderId: '774373169603',
-    appId: '1:774373169603:web:b82000c03164724c308576'
+    apiKey: 'AIzaSyCT9k-dwBJ85S6nnidcxqScwVQND_KyWpA',
+    authDomain: 'haj-salama-accounts.firebaseapp.com',
+    projectId: 'haj-salama-accounts',
+    storageBucket: 'haj-salama-accounts.firebasestorage.app',
+    messagingSenderId: '503430747305',
+    appId: '1:503430747305:web:17fc3bea52bfc09ebe45b8'
   };
   var ADMIN_UID = 'frjHQvIvlYWFnkAbEwxOfzxOdOz2';   /* حساب المالك — زي المنصة القديمة */
   /* مفتاح الربط: false = النسخة دي ما بتكلّمش Firebase خالص (ولا قراءة).
@@ -9952,17 +9959,32 @@
     if (b == null) return null;
     return Number(b);
   }
-  function supBal(x) {
+  /* v378: D() كانت بتتنادى مرة لكل مورد جوه supBal (57 مرة في الرسمة الواحدة،
+     وكل نداء بيعيد deadApply على 8,000 فاتورة). بنكاش نتيجة D() وبنصفّرها في
+     HSX._force (نفس مكان تصفير كاش الموردين) — أي تغيير في البيانات بيسقطها. */
+  var __dMemo = null;
+  function Dmemo() {
+    if (__dMemo) return __dMemo;
+    try { __dMemo = (typeof D === 'function') ? D() : null; } catch (e) { __dMemo = null; }
+    return __dMemo;
+  }
+  try { root.__dMemoClear = function () { __dMemo = null; }; } catch (eDM) { }
+  function supBal(x, dRef) {
+    /* v376: الرصيد المحسوب بنافذة 1/1/2026 (صف «رصيد سابق» + حركة 2026 بس) هو
+       المرجع. لازم نلتقطه قبل أي استبدال بكائن المحرك — المحرك بيرجّع رصيد
+       الجدول اللي بيجمع مستندات 2024/2025 (ده اللي كان بيطلّع للجهاد −102,800). */
+    var __winBal = (x && x.windowFrom && x.balance != null && isFinite(Number(x.balance))) ? Number(x.balance) : null;
     /* v266: صفوف الشاشة نسخ من كائنات المحرك، والاستبعاد بيتطبق على الأصل بعد النسخ.
        بنقرا الرصيد من الكائن الحالي في المحرك عشان العنوان والكارت ما يختلفوش. */
     var __ddRef = null;
     try {
-      __ddRef = (typeof D === 'function') ? D() : null;
+      __ddRef = dRef || Dmemo();
       if (x && x.code != null) {
         var __hit = supIdx(__ddRef).live[normCode(x.code)];
         if (__hit) x = __hit;
       }
     } catch (eLive) { }
+    if (__winBal != null) return Math.round(__winBal * 100) / 100;
     var cur = num(x.balance);
     /* v319: حساب «حتى تاريخ» مش بيمرّ على استبعاد المستندات ولا على إعادة بناء
        رصيد المورد من المستندات المفلترة — فكان بيرجّع البركة 13,870 والجهاد −102,800
@@ -14106,7 +14128,7 @@ var REPORTS = [
   var DERIVED_BAL_KEY = '__derived_bal';
   /* v372: رقم إصدار صيغة الحساب — أي تغيير في معادلة أرصدة الموردين/العملاء
      بيترقّم هنا، والصفوف المشتقة القديمة بتتجاهل تلقائيًا بدل ما تغلب الحساب الجديد. */
-  var BAL_FORMULA_V = 2;
+  var BAL_FORMULA_V = 3;
   var __snapDerivedRec = null;
   function debtsFingerprint() {
     try {
@@ -18904,7 +18926,7 @@ function bakIngestAndApply(file, onProg) {
   /* v313: البذرة مطفية لحد ما المالك يأكد التاريخ/المستندات — تشغيلها بيغيّر أرقام
      الموردين (إجمالي المشتريات والافتتاحي)، ومش هشغّلها من غير تحقق كامل. */
   try { if (root.localStorage.getItem('hsx.excl.seed.enable') !== '0') exclDocsSeed(); } catch (eSeed) { }
-  root.HSX = { _version: 'v375', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { /* v343: مفيش حساب في الجلسة — لو فيه ملخص محفوظ بنفس إصدار البيانات نرجّعه فورًا ونحسب في الخلفية، بدل ما أول فتح يستنى الحساب الكامل. */ var v0 = null; try { v0 = sumVersion(); } catch (eV) { } if (__sumCache && __sumCache.totals && v0 && __sumCache.version === v0.version && __sumCache.exclVersion === v0.exclVersion) { try { if (root.requestIdleCallback) root.requestIdleCallback(function () { try { var rr = computeOnce(true); if (rr && rr.totals) sumCacheSave({ totals: rr.totals }); } catch (eBG) { } }, { timeout: 2500 }); else setTimeout(function () { try { var rr2 = computeOnce(true); if (rr2 && rr2.totals) sumCacheSave({ totals: rr2.totals }); } catch (eBG2) { } }, 800); } catch (eSch) { } return __sumCache.totals; } try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v378', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { /* v343: مفيش حساب في الجلسة — لو فيه ملخص محفوظ بنفس إصدار البيانات نرجّعه فورًا ونحسب في الخلفية، بدل ما أول فتح يستنى الحساب الكامل. */ var v0 = null; try { v0 = sumVersion(); } catch (eV) { } if (__sumCache && __sumCache.totals && v0 && __sumCache.version === v0.version && __sumCache.exclVersion === v0.exclVersion) { try { if (root.requestIdleCallback) root.requestIdleCallback(function () { try { var rr = computeOnce(true); if (rr && rr.totals) sumCacheSave({ totals: rr.totals }); } catch (eBG) { } }, { timeout: 2500 }); else setTimeout(function () { try { var rr2 = computeOnce(true); if (rr2 && rr2.totals) sumCacheSave({ totals: rr2.totals }); } catch (eBG2) { } }, 800); } catch (eSch) { } return __sumCache.totals; } try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { if (root.__supMemoClear) root.__supMemoClear(); } catch (eSM2) {} try { if (root.__dMemoClear) root.__dMemoClear(); } catch (eDM2) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {
@@ -19186,7 +19208,7 @@ function bakIngestAndApply(file, onProg) {
   /* v290 (خطة التسريع المعتمدة): summary_cache في IndexedDB — الأرقام المحسوبة جاهزة
      للعرض قبل أي حساب، ومعاها بصمة النسخة (version + exclVersion) وتاريخ البيانات. */
   var __sumCache = null, __SUM_ID = '__summary';
-  var SUM_FORMULA_V = 2;
+  var SUM_FORMULA_V = 3;
   function sumVersion() {
     try {
       var ex = '';

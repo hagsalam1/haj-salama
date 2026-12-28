@@ -118,6 +118,32 @@
     });
   }
 
+  /* putAll: كل المفاتيح في transaction واحدة — يا كلها تتكتب يا مفيش حاجة. */
+  function putAll(entries) {
+    entries = Array.isArray(entries) ? entries : [];
+    if (!entries.length) return Promise.resolve(true);
+    return Promise.all(entries.map(function (e) {
+      var text;
+      try { text = JSON.stringify(e[1]); } catch (err) { return Promise.reject(err); }
+      return compress(text).then(function (rec) { return [e[0], rec]; });
+    })).then(function (recs) {
+      return open().then(function (db) {
+        if (!db) {
+          try { recs.forEach(function (r) { root.localStorage.setItem(LS_PREFIX + r[0], JSON.stringify(r[1])); }); return true; } catch (e) { return false; }
+        }
+        return new Promise(function (res) {
+          var t;
+          try { t = db.transaction(STORE, 'readwrite'); } catch (e) { return res(false); }
+          var os = t.objectStore(STORE);
+          recs.forEach(function (r) { os.put(r[1], r[0]); });
+          t.oncomplete = function () { res(true); };
+          t.onerror = function () { res(false); };
+          t.onabort = function () { res(false); };
+        });
+      });
+    });
+  }
+
   function persist() {
     try {
       if (root.navigator && root.navigator.storage && root.navigator.storage.persist) return root.navigator.storage.persist();
@@ -125,5 +151,5 @@
     return Promise.resolve(false);
   }
 
-  root.HSX_STORE = { set: set, get: get, del: del, clear: clear, persist: persist, dbName: DB, storeName: STORE, hasIDB: hasIDB };
+  root.HSX_STORE = { set: set, get: get, putAll: putAll, del: del, clear: clear, persist: persist, dbName: DB, storeName: STORE, hasIDB: hasIDB };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

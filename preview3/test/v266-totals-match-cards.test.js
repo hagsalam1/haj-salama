@@ -9,13 +9,13 @@ const { makeSandbox, rawData, loadData } = require('./helpers/sandbox.js');
 const EXT = {
   suppliers: [{ code: '52', name: 'مورد أ' }, { code: '51', name: 'مورد ب' }, { code: '31', name: 'مورد ج' }],
   buy_invoices: [
-    { number: '1264', supplier_code: '52', supplier_name: 'مورد أ', date: '2025-10-28', total: 30748.10, creditor: 0, debtor: 30748.10 },
-    { number: '1270', supplier_code: '52', supplier_name: 'مورد أ', date: '2025-11-01', total: 5000, creditor: 5000, debtor: 0 },
-    { number: '1280', supplier_code: '52', supplier_name: 'مورد أ', date: '2025-11-02', total: 20000, creditor: 20000, debtor: 0 },
-    { number: '1290', supplier_code: '52', supplier_name: 'مورد أ', date: '2025-11-03', total: 207.79, creditor: 0, debtor: 207.79 },
-    { number: 'سداد نقدي', supplier_code: '51', supplier_name: 'مورد ب', date: '2025-11-25', total: 19260, creditor: 0, debtor: 19260, type: 'سداد نقدي' },
-    { number: 'سداد نقدي', supplier_code: '31', supplier_name: 'مورد ج', date: '2024-10-27', total: 60000, creditor: 0, debtor: 60000, type: 'سداد نقدي' },
-    { number: 'سداد نقدي', supplier_code: '31', supplier_name: 'مورد ج', date: '2024-12-31', total: 42800, creditor: 0, debtor: 42800, type: 'سداد نقدي' }
+    { number: '1264', supplier_code: '52', supplier_name: 'مورد أ', date: '2026-10-28', total: 30748.10, creditor: 0, debtor: 30748.10 },
+    { number: '1270', supplier_code: '52', supplier_name: 'مورد أ', date: '2026-11-01', total: 5000, creditor: 5000, debtor: 0 },
+    { number: '1280', supplier_code: '52', supplier_name: 'مورد أ', date: '2026-11-02', total: 20000, creditor: 20000, debtor: 0 },
+    { number: '1290', supplier_code: '52', supplier_name: 'مورد أ', date: '2026-11-03', total: 207.79, creditor: 0, debtor: 207.79 },
+    { number: 'سداد نقدي', supplier_code: '51', supplier_name: 'مورد ب', date: '2026-11-25', total: 19260, creditor: 0, debtor: 19260, type: 'سداد نقدي' },
+    { number: 'سداد نقدي', supplier_code: '31', supplier_name: 'مورد ج', date: '2026-10-27', total: 60000, creditor: 0, debtor: 60000, type: 'سداد نقدي' },
+    { number: 'سداد نقدي', supplier_code: '31', supplier_name: 'مورد ج', date: '2026-12-31', total: 42800, creditor: 0, debtor: 42800, type: 'سداد نقدي' }
   ]
 };
 
@@ -29,9 +29,11 @@ const round2 = n => Math.round(Number(n) * 100) / 100;
 
 /* مجموع الكروت زي ما الشاشة بترسمها: نفس دالة رصيد الكارت على نفس ليستة الموردين. */
 function cardsSum(sb) {
-  /* الكروت بتترسم من ليستة الموردين المحسوبة في المحرك (d.suppliers). */
-  const list = (sb.HSBI_GET_DATA() || {}).suppliers || [];
-  return round2(list.reduce((a, s) => a + (Number(sb.HSX._supBal(s)) || 0), 0));
+  /* v377: الكروت والعنوان بيتحسبوا من نفس القايمة المحسوبة (HSBI_SUPPLIERS.list)
+     اللي بتطبق نافذة 1/1/2026 — مصدر واحد للرقمين. */
+  const list = sb.HSBI_SUPPLIERS.list() || [];
+  /* v372: «مستحق للموردين» = مجموع الكروت الموجبة بس (السالب بيتعرض «لينا عنده»). */
+  return round2(list.reduce((a, s) => { const b = Number(sb.HSX._supBal(s)); return a + (isFinite(b) && b > 0 ? b : 0); }, 0));
 }
 
 test('عنوان الموردين = مجموع الكروت بعد الاستبعاد', () => {

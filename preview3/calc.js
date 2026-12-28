@@ -3,7 +3,7 @@
    CALC_VERSION بيزيد مع أي تغيير في المعادلة أو شكل الملخص — وأي عرض محفوظ بإصدار
    قديم بيتبني من جديد بدل ما يترسم غلط. */
 (function (root) {
-  var CALC_VERSION = 1;
+  var CALC_VERSION = 2;
 
   function num(v) { var n = Number(v); return isFinite(n) ? n : 0; }
   function r2(v) { return Math.round(num(v) * 100) / 100; }

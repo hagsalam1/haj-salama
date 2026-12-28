@@ -1674,6 +1674,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
   function buyRows() {
     var e = ext();
     var rows = e && Array.isArray(e.buy_invoices) ? e.buy_invoices : (e && Array.isArray(e.buyInvoices) ? e.buyInvoices : []);
+
     /* v266: قائمة المستبعدين المحفوظة (مشتريات/مدفوعات) بتتشال من هنا — ده المصدر
        الوحيد اللي أرصدة الموردين وإجمالي المشتريات بيتبنوا منه. */
     return rows.filter(function (r) {
@@ -1683,8 +1684,22 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     });
   }
 
+  /* v378: كاش لبناء قايمة الموردين — الشاشة كانت بتنادي suppliers() 3 مرات في
+     الرسمة الواحدة (84 مللي على 1,203 مستند). المفتاح = نفس كائن البيانات +
+     نسخة الاستبعاد، فأي تغيير في البيانات بيسقط الكاش تلقائيًا. */
+  var __supMemo = null;
+  try { window.__supMemoClear = function () { __supMemo = null; }; } catch (eSM) { }
+  function supMemoKey() {
+    var d = null;
+    try { d = D(); } catch (e) { d = null; }
+    /* مفتاح رخيص: هوية كائن البيانات بس. أي تغيير بيمر على HSX._force اللي
+       بينضّف الكاش (__supMemoClear) — مش بنحسب JSON لكل نداء. */
+    return d ? { d: d, ev: '' } : null;
+  }
   /* قايمة موحّدة: جداول الموردين + حركات الشراء + العملاء المسجلين «(مورد)» */
   function suppliers() {
+    var __k = supMemoKey();
+    if (__k && __supMemo && __supMemo.d === __k.d && __supMemo.ev === __k.ev) return __supMemo.out.slice();
     var map = new Map();
     function key(code, name) { return code != null && String(code).trim() !== '' ? 'c:' + String(code).trim() : 'n:' + String(name || '').trim(); }
     function add(code, name, src) {
@@ -1757,6 +1772,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
         it.purchases += num(b.creditor != null ? b.creditor : b.total);
         it.purchaseDocs += 1;
       }
+      /* v376: للمورد في نافذة 2026 بنجمع (دائن − مدين) زي ما القاعدة بتقول بالحرف.
+         صف المرتجع اللي فيه دائن ومدين مع بعض كان بيتحسب مرتين في معادلة
+         (مشتريات − مرتجعات − مدفوع)، فكنا بنطلع فرق 1,815.06 على الملف الحقيقي. */
+      it.creditWin = (it.creditWin || 0) + num(b.creditor != null ? b.creditor : b.total);
+      it.debitWin = (it.debitWin || 0) + num(b.debtor != null ? b.debtor : b.paid);
       it.paid += num(b.debtor != null ? b.debtor : b.paid);
       it.discount += num(b.discount);
       it.rows += 1;
@@ -1847,7 +1867,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       var __hasDocs = (v.rows > 0) || (v.preWindow > 0);
       if (__hasDocs) {
         v.preRebuildBalance = (v.tableBalance != null) ? v.tableBalance : Math.round((openingUsed + v.purchases - (v.returns || 0) - v.paid) * 100) / 100;
-        v.balance = Math.round((openingUsed + v.purchases - (v.returns || 0) - v.paid + __exclAdj - __exclAdjTotals) * 100) / 100;
+        v.balance = Math.round((openingUsed + num(v.creditWin) - num(v.debitWin) + __exclAdj - __exclAdjTotals) * 100) / 100;
         v.balanceFromFile = false; v.rebuiltFromDocs = true;
         v.exclAdjust = Math.round((__exclAdj - __exclAdjTotals) * 100) / 100;
         v.exclDocs = __exclDocN;
@@ -1918,6 +1938,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     }
     out.invoiceOnly = invoiceOnly;
     out.sort(function (a, b) { return b.balance - a.balance || String(a.name).localeCompare(String(b.name), 'ar'); });
+    if (__k) __supMemo = { d: __k.d, ev: __k.ev, out: out };
     return out;
   }
 
