@@ -644,8 +644,10 @@
     /* v353 (عطل 28/12): أثناء التنزيل الطويل كانت الرئيسية بتقول «غير متاح».
        طول ما فيه تنزيل/تجهيز شغال، بنعرض «بيجهز… + نسبة» بدلها. */
     try {
-      var __busy = !!(window.__hsxSnapBusy || window.__hsxBootBusy);
-      if (!s.has && __busy && el) {
+      /* v372: من غير بيانات مفيش أرقام أصلاً — بنعرض «بيجهز + نسبة» دايمًا
+         (قبل كده كانت بتقول «غير متاح» لحد ما التنزيل يبدأ). */
+      var __busy = true;
+      if (!s.has && el) {
         var __ct2 = null;
         try { __ct2 = (window.HSX_SHELL && window.HSX_SHELL._cache && window.HSX_SHELL._cache.totals) || null; } catch (eCT2) { }
         firstPaintBusy(el, __ct2);

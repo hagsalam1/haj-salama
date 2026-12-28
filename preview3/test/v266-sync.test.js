@@ -42,7 +42,7 @@ test('من غير تسجيل دخول: القراءة والكتابة بترج�
 
 test('الحفظ المحلي بيفضل شغال حتى لو المزامنة مش متاحة', () => {
   const { sb } = env();
-  sb.HSX_PURCH_EXCL.save({ purchases: [{ number: '1300', code: '52', date: '2025-12-01', amount: 1500.5 }], payments: [] });
+  sb.HSX_PURCH_EXCL.save({ purchases: [{ number: '1300', code: '52', date: '2026-12-01', amount: 1500.5 }], payments: [] });
   const cfg = sb.HSX_PURCH_EXCL.load();
   assert.equal(cfg.purchases.length, 1);
   assert.equal(cfg.purchases[0].number, '1300');

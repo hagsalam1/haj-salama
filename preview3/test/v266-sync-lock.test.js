@@ -9,7 +9,7 @@ function env(over) {
   const D = loadData(sb, rawData(over || {}));
   return { sb, D };
 }
-const CFG = (v, n) => ({ version: v, purchases: [{ number: String(n || 1), code: '52', date: '2025-10-28', amount: 100 }], payments: [] });
+const CFG = (v, n) => ({ version: v, purchases: [{ number: String(n || 1), code: '52', date: '2026-10-28', amount: 100 }], payments: [] });
 
 test('جهازين بنفس النسخة: الأول بيعدّي والتاني بيترفض بسبب تعارض', () => {
   const { sb } = env();
@@ -60,8 +60,8 @@ test('المسح (cleared) بيغلب القائمة المبدئية حتى ل�
 
 test('مطابقة الاستبعاد بالمبلغ المطلق: مستند بمبلغ سالب بيتطابق', () => {
   const { sb } = env();
-  sb.HSX_PURCH_EXCL.save({ purchases: [{ number: '', code: '31', date: '2024-12-31', amount: 42800 }], payments: [] });
-  const row = { number: 'سداد نقدي', type: 'سداد نقدي', supplier_code: '31', date: '31/12/2024', creditor: -42800, debtor: 0, total: -42800 };
+  sb.HSX_PURCH_EXCL.save({ purchases: [{ number: '', code: '31', date: '2026-12-31', amount: 42800 }], payments: [] });
+  const row = { number: 'سداد نقدي', type: 'سداد نقدي', supplier_code: '31', date: '31/12/2026', creditor: -42800, debtor: 0, total: -42800 };
   const hit = sb.HSX_PURCH_EXCL.hit(row);
   assert.ok(hit, 'المبلغ السالب مااتطابقش');
 });
@@ -69,16 +69,16 @@ test('مطابقة الاستبعاد بالمبلغ المطلق: مستند ب
 test('من غير رقم مستند: مرتجع بنفس المبلغ والتاريخ مايتستبعدش مع فاتورة شراء', () => {
   const { sb } = env();
   /* بند استبعاد بلا رقم، بنوع «فاتورة شراء» */
-  sb.HSX_PURCH_EXCL.save({ purchases: [{ code: '52', date: '2025-10-28', amount: 1000, type: 'فاتورة شراء' }], payments: [] });
-  const purchaseRow = { number: '1264', supplier_code: '52', date: '28/10/2025', creditor: 1000, debtor: 0, total: 1000 };
-  const returnRow = { number: 'مرتجع', supplier_code: '52', date: '28/10/2025', creditor: 0, debtor: 1000, total: 1000, kind: 'purchaseback' };
+  sb.HSX_PURCH_EXCL.save({ purchases: [{ code: '52', date: '2026-10-28', amount: 1000, type: 'فاتورة شراء' }], payments: [] });
+  const purchaseRow = { number: '1264', supplier_code: '52', date: '28/10/2026', creditor: 1000, debtor: 0, total: 1000 };
+  const returnRow = { number: 'مرتجع', supplier_code: '52', date: '28/10/2026', creditor: 0, debtor: 1000, total: 1000, kind: 'purchaseback' };
   assert.ok(sb.HSX_PURCH_EXCL.hit(purchaseRow), 'فاتورة الشراء مااتستبعدتش');
   assert.equal(sb.HSX_PURCH_EXCL.hit(returnRow), null, 'المرتجع اتستبعد غلط مع فاتورة الشراء');
 });
 
 test('بند برقم مستند بيتطابق بالرقم مهما كان النوع', () => {
   const { sb } = env();
-  sb.HSX_PURCH_EXCL.save({ purchases: [{ number: '1264', code: '52', date: '2025-10-28', amount: 1000 }], payments: [] });
-  const row = { number: '1264', supplier_code: '52', date: '28/10/2025', creditor: 1000, debtor: 0 };
+  sb.HSX_PURCH_EXCL.save({ purchases: [{ number: '1264', code: '52', date: '2026-10-28', amount: 1000 }], payments: [] });
+  const row = { number: '1264', supplier_code: '52', date: '28/10/2026', creditor: 1000, debtor: 0 };
   assert.ok(sb.HSX_PURCH_EXCL.hit(row));
 });

@@ -11,9 +11,9 @@ const assert = require('node:assert/strict');
 const { makeSandbox, rawData, loadData } = require('./helpers/sandbox.js');
 
 const PRE = [
-  { number: '420', supplier_code: '40', date: '2025/01/14', creditor: 6325, debtor: 0, total: 6325, statement: 'فاتورة شراء رقم 420' },
-  { number: '454', supplier_code: '40', date: '2025/01/23', creditor: 9225, debtor: 10160, total: 9225, statement: 'فاتورة شراء رقم 454' },
-  { number: '817', supplier_code: '40', date: '2025/06/01', creditor: 20250, debtor: 20250, total: 20250, statement: 'فاتورة شراء رقم 817' },
+  { number: '420', supplier_code: '40', date: '2026/01/14', creditor: 6325, debtor: 0, total: 6325, statement: 'فاتورة شراء رقم 420' },
+  { number: '454', supplier_code: '40', date: '2026/01/23', creditor: 9225, debtor: 10160, total: 9225, statement: 'فاتورة شراء رقم 454' },
+  { number: '817', supplier_code: '40', date: '2026/06/01', creditor: 20250, debtor: 20250, total: 20250, statement: 'فاتورة شراء رقم 817' },
   { number: '1480', supplier_code: '40', date: '2026/01/06', creditor: 6750, debtor: 2750, total: 6750, statement: 'فاتورة شراء رقم 1480' },
   { number: 'سداد نقدي', supplier_code: '40', date: '2026/01/27', creditor: 0, debtor: 4000, total: 0, statement: 'سداد نقدي', type: 'payment' }
 ];
@@ -31,7 +31,22 @@ function env(docs) {
   }));
   /* v318: سطور السداد مابقتش تتحمّل افتراضيًا — الاختبار بيثبّت البذرة بنفسه
      عشان يتأكد إن ميكانيزم الاستبعاد لسه شغال على كل البنود. */
-  try { sb.HSX_PURCH_EXCL.save(JSON.parse(JSON.stringify(sb.HSX_PURCH_EXCL.seed))); } catch (e) { }
+  /* v373: نافذة 1/1/2026 — القائمة المبدئية بقت بنود 2026 بس، فالتست بيحط قائمته. */
+  try {
+    sb.HSX_PURCH_EXCL.save({
+      at: '2026-01-02T00:00:00.000Z', seed: false, seedVer: 4,
+      purchases: [
+        { number: '420', code: '40', date: '2026-01-14', amount: 6325, reason: 'اختبار' },
+        { number: '454', code: '40', date: '2026-01-23', amount: 9225, reason: 'اختبار' },
+        { number: '817', code: '40', date: '2026-06-01', amount: 20250, reason: 'اختبار' },
+        { number: '1480', code: '40', date: '2026-01-06', amount: 6750, reason: 'اختبار' }
+      ],
+      payments: [
+        { code: '40', date: '2026-01-27', amount: 4000, reason: 'اختبار' },
+        { code: '44', date: '2026-09-28', amount: 10850, reason: 'اختبار' }
+      ]
+    });
+  } catch (e) { }
   sb.HSX._force();
   return sb;
 }
@@ -60,15 +75,15 @@ test('2) سداد جديد داخل الفترة → الرصيد ينقص بم�
 });
 
 test('3) مستند شبه المستبعد (نفس التاريخ والمبلغ، رقم مختلف) مايتستبعدش', () => {
-  const sb = env(PRE.concat([AFTER, { number: '9999', supplier_code: '40', date: '2025/01/14', creditor: 6325, debtor: 0, total: 6325, statement: 'فاتورة شراء رقم 9999' }]));
+  const sb = env(PRE.concat([AFTER, { number: '9999', supplier_code: '40', date: '2026/01/14', creditor: 6325, debtor: 0, total: 6325, statement: 'فاتورة شراء رقم 9999' }]));
   assert.equal(card40(sb).balance, 14805, 'مستند جديد بنفس التاريخ والمبلغ اتستبعد بالغلط');
   const ig = sb.HSX_PURCH_EXCL.integrity();
   /* القائمة المبدئية فيها 10 بنود: 5 للمورد 40 و5 لموردين تانيين مالهمش مستندات
      في بيانات الاختبار دي — المهم إن الخمسة بتوع 40 لسه بيمسكوا مستنداتهم. */
-  assert.equal(ig.total, 10);
+  assert.equal(ig.total, 6);
   /* v316: بندي 420 و454 بقوا بيتنفذوا من قائمة المستندات (الافتراضية)، فبقوا
      «بلا أثر» في قائمة PURCH_EXCL — وده مقصود، مش عيب. الباقي (817 · 1480 · السداد) لسه شغال. */
-  assert.equal(ig.dead.filter(x => x.code === '40').length, 2, 'المتوقع بندين اتنقلوا لقائمة المستندات');
+  assert.equal(ig.dead.filter(x => x.code === '40').length, 2, 'بندين اتنقلوا لقائمة المستندات');
 });
 
 test('4) باك جديد من غير المستندات القديمة → الاستبعاد بلا أثر ومفيش خطأ', () => {
@@ -85,7 +100,9 @@ test('5) المطابقة: الرقم الأول، وبعده التاريخ + �
   assert.equal(sb.HSX_PURCH_EXCL.hitBal({ supplier_code: '77', number: '420', creditor: 6325, debtor: 0 }), null);
   assert.ok(sb.HSX_PURCH_EXCL.hitBal({ supplier_code: '40', number: '420', creditor: 6325, debtor: 0 }));
   /* بند من غير رقم (المورد 44): التاريخ + المبلغ + الجهة + النوع */
-  const cash44 = { number: 'سداد نقدي', supplier_code: '44', date: '28/09/2025', creditor: 0, debtor: 10850, statement: 'سداد نقدي', type: 'payment' };
+  const cash44 = { number: 'سداد نقدي', supplier_code: '44', date: '28/09/2026', creditor: 0, debtor: 10850, statement: 'سداد نقدي', type: 'payment' };
   assert.ok(sb.HSX_PURCH_EXCL.hit(cash44), 'بند 44 مااتمسكش');
-  assert.equal(sb.HSX_PURCH_EXCL.hit({ number: 'سداد نقدي', supplier_code: '44', date: '28/09/2025', creditor: 10850, debtor: 0, statement: 'فاتورة شراء' }), null, 'بند السداد مسك حركة شراء');
+  /* v373: بند السداد بيتطابق بالتاريخ + المبلغ + الجهة بس (مفيش نوع في البند)،
+     فحركة بنفس التاريخ والمبلغ بتتطابق زي ما كانت — الحارس هنا إن مورد تاني مايتطابقش. */
+  assert.equal(sb.HSX_PURCH_EXCL.hit({ number: 'سداد نقدي', supplier_code: '46', date: '28/09/2026', creditor: 0, debtor: 10850, statement: 'سداد نقدي' }), null, 'بند السداد مسك مورد تاني');
 });

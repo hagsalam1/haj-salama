@@ -155,8 +155,11 @@ test('إصدار المنصة مكتوب v266 في كل مكان', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.equal(pkg.version.startsWith('1.'), true);
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.match(sw, new RegExp('v' + __v), 'اسم الكاش في الـservice worker لازم يكون v' + __v);
-  assert.doesNotMatch(sw, /v264/, 'مفيش كاش قديم بالاسم القديم');
+  /* v372 (قرار صاحب المنصة): اسم كاش الـSW ما بقاش مرتبط بإصدار الكود —
+     ربطه بالإصدار كان بيخلي كل نشر يمسح الكاش. الشرط الجديد: الاسم ثابت
+     ومفيهوش رقم إصدار، والكود الجديد بيوصل من ?v= في index.html. */
+  assert.match(sw, /const CACHE = PREFIX \+ 'shell-v\d+';/, 'اسم الكاش لازم يكون ثابت (shell-vN) مش مرتبط بإصدار الكود');
+  assert.doesNotMatch(sw, new RegExp('haj-salama-his-p2-v' + __v), 'اسم الكاش ممنوع يحتوي إصدار الكود');
 });
 
 test('مفيش اسم عميل أو مورد أو صنف حقيقي في الكود (مش الاختبارات بس)', () => {

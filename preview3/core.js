@@ -1709,7 +1709,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
          الفواتير كانت بتطلع رقم تالت. */
       var tb = (s.balance != null) ? Number(s.balance) : (s.bal != null ? Number(s.bal) : null);
       if (tb != null && isFinite(tb)) it.tableBalance = Math.round(tb * 100) / 100;
-      if (known && s.opening != null && isFinite(Number(s.opening))) { it.opening = Number(s.opening); it.openingKnown = true; }
+      if (known && s.opening != null && isFinite(Number(s.opening))) {
+        /* v373: صف «رصيد سابق» جوه فواتير الشراء هو المعتمد؛ عمود الجدول احتياطي بس. */
+        if (!it.openingKnown) { it.opening = Number(s.opening); it.openingKnown = true; it.openingFrom = 'table'; }
+      }
       else if (!it.openingKnown) it.openingKnown = false;
       /* مفيش صف افتتاحي: بناخد رصيد بطاقة المورد لو مسجّل، وإلا صفر. */
       if (!it.openingKnown) {
@@ -1719,10 +1722,30 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       }
     });
     /* سطر «رصيد سابق» = رصيد أول المدة، وبيتحسب مرة واحدة من العمود. */
-    function isSabq(b) { return /^(?:رصيد سابق|رصيد افتتاحي)$/.test(String(b && (b.type || b.statement) || '').trim()); }
+    function isSabq(b) { return /^(?:رصيد سابق|رصيد افتتاحي)$/.test(String(b && (b.type || b.statement || b.number) || '').trim()); }
+    /* v373 (قاعدة صاحب المنصة النهائية): نافذة المورد من 1/1/2026.
+       رصيد أول المدة = صف «رصيد سابق» اللي جوه فواتير الشراء بتاعة المورد نفسه —
+       مش جدول أرصدة العملاء (openings)، لأن أكواد الموردين بتتصادم مع أكواد
+       العملاء (كود 31 كان بياخد 1,345 بتاعة عميل فطلع للجهاد رصيد مش بتاعه).
+       رصيد المورد = رصيد أول المدة + (دائن − مدين) من 1/1/2026 لآخر تاريخ. */
+    var SUP_WINDOW_FROM = '2026-01-01';
     buyRows().forEach(function (b) {
-      if (isSabq(b)) { add(b.supplier_code, b.supplier_name, 'buy'); return; }
+      if (isSabq(b)) {
+        var it0 = add(b.supplier_code, b.supplier_name, 'buy');
+        it0.opening = Math.round((num(b.creditor) - num(b.debtor)) * 100) / 100;
+        it0.openingKnown = true;
+        it0.openingFrom = 'buy';
+        it0.openingRow = String(b.number || 'رصيد سابق');
+        return;
+      }
+      var __d = String(b.date || '').slice(0, 10);
+      if (__d && __d < SUP_WINDOW_FROM) {
+        var itx = add(b.supplier_code, b.supplier_name, 'buy');
+        itx.preWindow = (itx.preWindow || 0) + 1;
+        return;
+      }
       var it = add(b.supplier_code, b.supplier_name, 'buy');
+
       /* «فاتورة مرتجع شراء» مش مشتريات: بتتجمّع في بند مرتجعات لوحدها وبتقلل اللي علينا. */
       var retTexts = [b.kind, b.type_label, b.type, b.statement].map(function (x) { return String(x || '').trim().toLowerCase(); });
       var isRet = retTexts.some(function (retText) { return /^(?:purchaseback|buyback|return|back)$/.test(retText) || /^(?:فاتورة\s+)?(?:مرتجع|رد)\s+شراء(?:\s+رقم\s+\d+)?$/.test(retText); });

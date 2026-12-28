@@ -11,12 +11,13 @@ function env(over) {
   return sb;
 }
 
-test('القائمة المبدئية فيها الـ5 بنود بتاعة المورد 40 بسببها', () => {
+test('القائمة المبدئية فيها بنود 2026 بتاعة المورد 40 بس', () => {
   const sb = env();
   const seed = sb.HSX_PURCH_EXCL.seed;
   const list = (seed.purchases || []).concat(seed.payments || []).filter(x => String(x.code) === '40');
-  assert.equal(list.length, 5, 'عدد بنود المورد 40');
-  assert.equal(list.filter(x => x.number).map(x => String(x.number)).sort().join(','), '1480,420,454,817');
+  /* v373: بنود 2025 اتشالت — نافذة الموردين بتبدأ 1/1/2026. */
+  assert.equal(list.length, 2, 'عدد بنود المورد 40');
+  assert.equal(list.filter(x => x.number).map(x => String(x.number)).sort().join(','), '1480');
   list.forEach(x => {
     assert.equal(x.balanceOnly, true, 'لازم رصيد فقط: ' + JSON.stringify(x));
     assert.match(String(x.reason || ''), /31\/01\/2026/, 'السبب مش مكتوب');
@@ -26,14 +27,14 @@ test('القائمة المبدئية فيها الـ5 بنود بتاعة ال�
 
 test('بند «رصيد فقط» بيتطابق في رصيد المورد ومش في الإجماليات', () => {
   const sb = env();
-  const doc = { supplier_code: '40', number: '420', date: '2025-01-14', creditor: 6325, debtor: 0 };
+  const doc = { supplier_code: '40', number: '1480', date: '2026-01-06', creditor: 6750, debtor: 0 };
   assert.equal(sb.HSX_PURCH_EXCL.hit(doc), null, 'البند أثّر على الإجماليات');
   assert.ok(sb.HSX_PURCH_EXCL.hitBal(doc), 'البند مش بيتطابق في رصيد المورد');
 });
 
 test('نفس رقم المستند لمورد تاني ما بيتأثرش', () => {
   const sb = env();
-  assert.equal(sb.HSX_PURCH_EXCL.hitBal({ supplier_code: '99', number: '420', date: '2025-01-14', creditor: 6325, debtor: 0 }), null);
+  assert.equal(sb.HSX_PURCH_EXCL.hitBal({ supplier_code: '99', number: '1480', date: '2026-01-06', creditor: 6750, debtor: 0 }), null);
 });
 
 test('رصيد المورد 40 = 8,480.00 وإجمالي المشتريات ما بيتغيّرش', () => {
@@ -41,7 +42,7 @@ test('رصيد المورد 40 = 8,480.00 وإجمالي المشتريات ما
     suppliers: [{ code: '40', name: 'مورد أ', balance: 13870, purchases: 14805, paid: 0 }],
     invoices: [
       { kind: 'purchase', number: '420', supplier_code: '40', date: '2025-01-14', total: 6325, debtor: 0, creditor: 6325, statement: 'فاتورة شراء رقم 420', lines: [] },
-      { kind: 'purchase', number: '2602', supplier_code: '40', date: '2026-12-16', total: 8480, debtor: 0, creditor: 8480, statement: 'فاتورة شراء رقم 2602', lines: [] }
+      { kind: 'purchase', number: '2602', supplier_code: '40', date: '2025-12-16', total: 8480, debtor: 0, creditor: 8480, statement: 'فاتورة شراء رقم 2602', lines: [] }
     ],
     ext: Object.assign({}, rawData().ext, {
       suppliers: [{ code: '40', name: 'مورد أ', opening: 0, openingKnown: true, purchases: 14805, paid: 0, balance: 13870 }],
