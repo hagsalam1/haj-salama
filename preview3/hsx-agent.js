@@ -117,10 +117,12 @@
         systemInstruction: opt.system ? { parts: [{ text: String(opt.system) }] } : undefined,
         contents: [{ role: 'user', parts: [{ text: String(question || '') }] }],
         tools: [{ functionDeclarations: declarations() }],
-        generationConfig: {
-          temperature: 0,
-          tool_choice: { allowed_tools: { mode: 'any', tools: declarations().map(function (d) { return d.name; }) } }
-        }
+        generationConfig: { temperature: 0 },
+        /* v284 (عيب مقيس على اللايف 28/12): الـpayload القديم كان بيبعت
+           generationConfig.tool_choice.allowed_tools — وده **مش موجود في Gemini API**،
+           فجوجل بترد 400 INVALID_ARGUMENT: Unknown name "tool_choice".
+           الشكل الصح: toolConfig.functionCallingConfig. */
+        toolConfig: { functionCallingConfig: { mode: 'ANY', allowedFunctionNames: declarations().map(function (d) { return d.name; }) } }
       }
     };
   }
@@ -168,7 +170,12 @@
     catch (e) { return Promise.reject(e); }
     return p.then(function (res) {
       if (res && res.status === 429) return { status: 'rate_limited' };
-      if (res && res.status >= 400) return { status: 'http_error', code: res.status };
+      if (res && res.status >= 400) {
+        /* v284: لازم نوصل سبب جوجل للمستخدم بدل ما نبلعه ونرجع للمحلي بسكوت. */
+        var __e = (res && res.error) || {};
+        var __d = String(__e.status || '') + (__e.message ? (' — ' + String(__e.message).slice(0, 140)) : '');
+        return { status: 'http_error', code: res.status, detail: __d };
+      }
       var read = readResponse(res);
       if (read.type === 'blocked') return { status: 'blocked', reason: read.reason };
       if (read.type === 'text') return { status: 'no_tool_call', text: read.text };
@@ -192,7 +199,7 @@
       return turn(question, handlers, transport, opt).then(function (r) {
         if (r.status === 'ok') return r;
         if (r.status === 'rate_limited' || r.status === 'http_error' || r.status === 'blocked') {
-          return { status: 'fallback', reason: r.status, result: localFallback ? localFallback(question) : null };
+          return { status: 'fallback', reason: r.status, code: r.code, detail: r.detail || '', result: localFallback ? localFallback(question) : null };
         }
         if (r.status === 'no_tool_call' && n < retries) return attempt(n + 1);
         if (r.status === 'no_tool_call') return { status: 'fallback', reason: 'no_tool_call', result: localFallback ? localFallback(question) : null };

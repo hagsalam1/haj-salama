@@ -454,7 +454,15 @@
       if (r.status === 'fallback') {
         return Promise.resolve(r.result && typeof r.result.then === 'function' ? r.result : (r.result || localEngine(q))).then(function (l) {
           var o = (l && typeof l === 'object') ? l : { ok: false, kind: 'warn', text: 'الوضع المحلي.' };
-          o.localMode = true; o.reason = r.reason; return o;
+          o.localMode = true; o.reason = r.reason;
+          /* v284 (طلب المستخدم 28/12): ممنوع الرجوع للمحلي بسكوت. بنقول سبب جوجل
+             بالعربي، والرد المحلي بيبان كخطة بديلة مش كأنه رد الموديل. */
+          var __why = (r.reason === 'http_error')
+            ? ('جيميناي رجّع خطأ (' + (r.code || '?') + (r.detail ? (' · ' + r.detail) : '') + ')')
+            : (r.reason === 'rate_limited' ? 'جيميناي مشغول دلوقتي (حد الاستخدام)' : 'مش قادر أوصل لجيميناي');
+          o.aiError = __why;
+          o.text = __why + ' — الرد ده من المحرك المحلي (خطة بديلة): ' + String(o.text || '');
+          return o;
         });
       }
       return localEngine(q);
