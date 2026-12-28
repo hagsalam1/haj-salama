@@ -1372,3 +1372,13 @@ html[data-theme=light] .ai-kpi span {
   color: #10233a !important;
 }
 html[data-theme=light] .ai-kpi-note { color: #9a5b00 !important; }
+
+/* v439: هيدر الدرج (.pc-head) غامق في الوضعين بقرار سابق — فنصوصه الفاتحة
+   اللي كانت بتاخد --muted (غامق) لازم تتثبت على ألوان الغامق. */
+html[data-theme=light] .pc-head .pc-due-l,
+html[data-theme=light] .pc-head .pc-last,
+html[data-theme=light] .pc-head .pc-meta,
+html[data-theme=light] .pc-head .pc-name span {
+  color: #c7d2e0 !important;
+}
+html[data-theme=light] .pc-head .pc-name { color: #f1f5f9 !important; }

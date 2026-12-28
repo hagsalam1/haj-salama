@@ -1352,12 +1352,24 @@
         /* v438 (قرار صاحب المنصة 28/12): التكلفة بتتعرض للسطور المعروفة،
            والناقص بيتقال بالعدد والقيمة والاسم — ممنوع أي مجهول يتحوّل لصفر. */
         (p && p.noCost ? ('<div class="item-sub" style="white-space:normal;color:#b45309;font-weight:700">ناقص ' + num(p.noCost, 'count') + ' سطر · ' + money(p.noCostValue) + ' — وحدتها مش موجودة في كارت الصنف</div>') : '') +
-        (p && p.missingUnits && p.missingUnits.length ? ('<details style="margin:4px 0 8px"><summary style="cursor:pointer;font-size:12px;color:#b45309">أسماء الوحدات الناقصة (' + p.missingUnits.length + ')</summary>' +
-          '<div class="hsx-tbl-wrap" style="margin-top:6px"><table class="hsx-tbl"><thead><tr><th>الوحدة</th><th>سطور</th><th>قيمتها</th><th>السبب</th></tr></thead><tbody>' +
-          p.missingUnits.slice(0, 40).map(function (u) {
-            return '<tr><td>' + esc(u.unit) + '</td><td class="n">' + num(u.count, 'count') + '</td><td class="n">' + money(u.value) + '</td><td>' +
-              (u.why === 'noCost' ? 'الصنف مش في الكتالوج أو من غير تكلفة' : 'الوحدة مش في كارت الصنف') + '</td></tr>';
-          }).join('') + '</tbody></table></div></details>') : '') +
+        (p && p.missingUnits && p.missingUnits.length ? (function () {
+          /* v439 (قرار صاحب المنصة): الناقص مفصول بالسبب — صنف مش في الكتالوج
+             مش زي وحدة مش في كارت الصنف — ومرتب بالأكبر مبلغًا. */
+          function tbl(rows, title) {
+            if (!rows.length) return '';
+            var sum = rows.reduce(function (a, u) { return a + (Number(u.value) || 0); }, 0);
+            var cnt = rows.reduce(function (a, u) { return a + (Number(u.count) || 0); }, 0);
+            return '<div style="margin-top:8px;font-weight:700;color:#b45309">' + title + ' — ' + num(cnt, 'count') + ' سطر · ' + money(sum) + '</div>' +
+              '<div class="hsx-tbl-wrap" style="margin-top:4px"><table class="hsx-tbl"><thead><tr><th>الوحدة</th><th>عدد السطور</th><th>المبلغ</th></tr></thead><tbody>' +
+              rows.map(function (u) {
+                return '<tr><td>' + esc(u.unit) + '</td><td class="n">' + num(u.count, 'count') + '</td><td class="n">' + money(u.value) + '</td></tr>';
+              }).join('') + '</tbody></table></div>';
+          }
+          var byNoCost = p.missingUnits.filter(function (u) { return u.why === 'noCost'; });
+          var byUnit = p.missingUnits.filter(function (u) { return u.why !== 'noCost'; });
+          return '<details style="margin:4px 0 8px"><summary style="cursor:pointer;font-size:12.5px;color:#b45309;font-weight:700">تفاصيل الناقص (' + num(p.noCost, 'count') + ' سطر · ' + money(p.noCostValue) + ')</summary>' +
+            tbl(byNoCost, 'صنف مش في الكتالوج') + tbl(byUnit, 'وحدة مش في كارت الصنف') + '</details>';
+        })() : '') +
         (function () {
           /* كل رقم هنا مقروء من تقرير القراءة نفسه — مفيش رقم مثبّت في الكود. */
           var rep = (s.meta && s.meta.report) || null;
