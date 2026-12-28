@@ -3626,7 +3626,11 @@
     if (/resource-exhausted|quota/i.test(c)) return 'الحصة اليومية للمنصة خلصت — بترجع حوالي 10 الصبح بتوقيت القاهرة. البيانات المحفوظة على جهازك شغالة عادي.';
     if (/permission-denied/i.test(c)) return 'مفيش صلاحية لقراءة حسابك — القواعد الحالية هي الحكم، كلّم المالك.';
     if (/unauthenticated|auth\/invalid|user-not-found|wrong-password|invalid-credential|invalid_login_credentials|INVALID_LOGIN_CREDENTIALS|INVALID_PASSWORD|EMAIL_NOT_FOUND|INVALID_EMAIL/i.test(c)) return 'البريد أو كلمة السر مش صح';
-    if (/unavailable|network|offline|Failed to fetch|ERR_INTERNET|net::/i.test(c)) return 'مفيش نت — اتأكد من اتصال الإنترنت وجرّب تاني.';
+    if (/unavailable|network|offline|Failed to fetch|ERR_INTERNET|net::/i.test(c)) {
+      var __on2 = true;
+      try { __on2 = !(root.navigator && root.navigator.onLine === false); } catch (eOn2) { }
+      return __on2 ? 'تعذّر الاتصال بالسيرفر — جرّب تاني.' : 'مفيش نت — اتأكد من اتصال الإنترنت وجرّب تاني.';
+    }
     if (/timeout|deadline/i.test(c)) return 'الاتصال بطيء دلوقتي — جرّب تاني بعد شوية.';
     if (!c) return '';
     return 'مش قادر أفتح حسابك (' + c + ') — جرّب تاني.';
@@ -3727,7 +3731,13 @@
     if (/TOO_MANY_ATTEMPTS|too-many-requests/i.test(all)) return 'محاولات كتير، جرّب بعد شوية';
     if (/USER_DISABLED/i.test(all)) return 'الحساب ده متوقف — كلّم المالك';
     if (/INVALID_EMAIL/i.test(all)) return 'البريد الإلكتروني غير صحيح';
-    if (/NETWORK|offline|Failed to fetch/i.test(all)) return 'مفيش نت — اتأكد من الاتصال وجرّب تاني';
+    /* v294 (قاعدة المستخدم): «مفيش نت» تظهر بس لما الجهاز فعلاً offline. أي فشل تاني
+       (400 من السيرفر مثلًا) بيقول السبب الحقيقي مش رسالة نت كاذبة. */
+    if (/NETWORK|offline|Failed to fetch/i.test(all)) {
+      var __online = true;
+      try { __online = !(root.navigator && root.navigator.onLine === false); } catch (eOn) { }
+      return __online ? ('تعذّر الاتصال بالسيرفر — جرّب تاني' + (code ? ' (' + code + ')' : '')) : 'مفيش نت — اتأكد من الاتصال وجرّب تاني';
+    }
     return 'تعذّر الدخول — جرّب تاني' + (code ? ' (' + code + ')' : '');
   }
   function deviceOf(ua) {
@@ -17656,7 +17666,7 @@ function bakIngestAndApply(file, onProg) {
     }
   };
 
-  root.HSX = { _version: 'v293', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v294', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {
