@@ -14,7 +14,9 @@
     { id: 'cust-st', name: 'كشف حساب عميل', filter: 'pick' },
     { id: 'sup-st', name: 'كشف حساب مورد', filter: 'pick' },
     { id: 'sup-bal', name: 'أرصدة الموردين', filter: 'bal' },
-    { id: 'reps', name: 'مبيعات المناديب', filter: 'date' }
+    { id: 'reps', name: 'مبيعات المناديب', filter: 'date' },
+    /* v426 (جرد 59 بند): التقرير السابع اللي العنوان كان بيوعد بيه. */
+    { id: 'stopped', name: 'توقفوا عن الشراء', filter: 'date' }
   ];
   var repId = '', repFrom = '', repTo = '', repPick = '';
   function C(v, t) { return { v: v, t: t || 'text' }; }
@@ -143,6 +145,31 @@
       } else {
         note = who2 ? 'مفيش مورد مطابق لـ«' + who2 + '».' : 'اكتب اسم المورد أو كوده فوق.';
       }
+    } else if (id === 'stopped') {
+      /* v426: عميل كان بيشتري وبقى من غير فواتير بيع من مدة (العتبة 60 يوم، قابلة للتغيير). */
+      title = 'تقرير توقفوا عن الشراء';
+      cols = ['العميل', 'الكود', 'آخر فاتورة', 'أيام من غير شراء', 'الرصيد'];
+      var __stopDays = 60;
+      var __today = INT.normDate(INT.refDay ? INT.refDay() : '') || new Date().toISOString().slice(0, 10);
+      var __lastByCust = {};
+      INT.invoices().forEach(function (v) {
+        if (!v || String(v.kind || 'sale') !== 'sale') return;
+        var ck = INT.normCode(v.customer_code);
+        var dtx = INT.normDate(v.date);
+        if (!ck || !dtx) return;
+        if (!__lastByCust[ck] || dtx > __lastByCust[ck]) __lastByCust[ck] = dtx;
+      });
+      rows = (d.customers || []).map(function (c) {
+        var ck = INT.normCode(c.code);
+        var last = __lastByCust[ck];
+        if (!last) return null;
+        var diff = Math.round((Date.parse(__today) - Date.parse(last)) / 86400000);
+        if (!isFinite(diff) || diff < __stopDays) return null;
+        return [C(String(c.name || '').trim() || ('كود ' + c.code)), C(String(c.code == null ? '' : c.code)), C(INT.dmy ? INT.dmy(last) : last), C(diff, 'INT.num'), C(INT.custBal(c), 'INT.money')];
+      }).filter(Boolean);
+      rows.sort(function (a, b) { return (b[3].v || 0) - (a[3].v || 0); });
+      total = [C('الإجمالي'), C(''), C(rows.length + ' عميل'), C(''), C(moneySum(rows, 4), 'INT.money')];
+      note = 'العملاء اللي كانوا بيشتروا ومعدّوش ' + __stopDays + ' يوم من غير فاتورة بيع، حتى ' + INT.refDay() + '.';
     } else if (id === 'reps') {
       title = 'تقرير مبيعات المناديب';
       filter = 'date';
