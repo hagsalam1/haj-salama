@@ -84,9 +84,30 @@
     });
     return Object.keys(map).map(function (k) { return { rep: k, total: Math.round(map[k] * 100) / 100 }; }).sort(function (a, b) { return b.total - a.total; });
   }
+  /* v396 — نفس مصدر شاشة الموردين (HSBI_SUPPLIERS.list) بدل الجدول الخام،
+     عشان رد المساعد = رقم الكارت بالقرش. */
+  function supSourceList() {
+    var l = null;
+    try { if (root.HSBI_SUPPLIERS && root.HSBI_SUPPLIERS.list) l = root.HSBI_SUPPLIERS.list(); } catch (e) { l = null; }
+    if (!l || !l.length) { try { l = (D().suppliers || []); } catch (e2) { l = []; } }
+    return l || [];
+  }
+  function supplierInText(txt) {
+    var t = String(txt || '');
+    var list = supSourceList(), best = null;
+    for (var i = 0; i < list.length; i++) {
+      var nm = String((list[i] && list[i].name) || '').trim();
+      if (nm.length < 3) continue;
+      if (t.indexOf(nm) >= 0 && (!best || nm.length > String(best.name || '').length)) best = list[i];
+    }
+    return best;
+  }
   function supplierBalance(name) {
     var t = String(name || '').trim();
-    var list = (D().suppliers || []).filter(function (s) { return String(s.name || '').indexOf(t) >= 0; });
+    if (!t) return null;
+    var list = supSourceList().filter(function (s) {
+      return String((s && s.name) || '').indexOf(t) >= 0 || String((s && s.code) || '') === t;
+    });
     if (!list.length) return null;
     var s = list[0];
     return { code: String(s.code || ''), name: String(s.name || ''), balance: Math.round((Number(s.balance) || 0) * 100) / 100 };
@@ -379,8 +400,22 @@
       var tsc = totals(); steps.push('totals()');
       if (tsc && tsc.suppliers && tsc.suppliers.count != null) return { text: 'عدد الموردين: **' + Number(tsc.suppliers.count).toLocaleString('en-US') + '** مورد · إجمالي اللي عندهم بعد الاستبعاد **' + m2(tsc.suppliers.after) + '**.', steps: steps, data: tsc.suppliers };
     }
+    /* v396 — «رصيد المورد <اسم>» بيروح للمورد نفسه، مش لإجمالي الموردين. */
+    if (/مورد/.test(t) && !/موردين|اكبر|أكبر|عدد/.test(t)) {
+      var __sup = supplierInText(t);
+      if (__sup) {
+        var __sb = supplierBalance(String(__sup.name || ''));
+        if (__sb) {
+          steps.push('supplierBalance');
+          return {
+            text: 'رصيد المورد ' + __sb.name + (__sb.code ? ' (كود ' + __sb.code + ')' : '') + ': **' + m2(__sb.balance) + '**',
+            steps: steps, data: __sb
+          };
+        }
+      }
+    }
     /* إجمالي الموردين */
-    if (/مورد|موردين/.test(t) && /اجمالي|إجمالي|كام|مجموع/.test(t) && !/اكبر|أكبر/.test(t) && !/(عدد)/.test(t)) {
+    if (/مورد|موردين/.test(t) && /اجمالي|إجمالي|كام|مجموع/.test(t) && !/اكبر|أكبر/.test(t) && !/(عدد)/.test(t) && !supplierInText(t)) {
       var ts = totals(); steps.push('totals()');
       if (ts && ts.suppliers) return { text: 'إجمالي اللي عند الموردين (بعد الاستبعاد): **' + m2(ts.suppliers.after) + '** — قبل الاستبعاد ' + m2(ts.suppliers.pre) + ' · مستبعد ' + m2(ts.suppliers.excl) + ' (' + ts.suppliers.hits + ' بنود).', steps: steps, data: ts.suppliers };
     }
