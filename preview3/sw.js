@@ -2,7 +2,7 @@
    Uses safe update lifecycle (SKIP_WAITING message) so old and new assets are never mixed. */
 const BASE = new URL(self.registration.scope);
 const PREFIX = 'hsbi-shell:' + BASE.pathname + ':';
-const CACHE = PREFIX + 'haj-salama-his-p2-v364';
+const CACHE = PREFIX + 'haj-salama-his-p2-v366';
 const INDEX = new URL('index.html', BASE).href;
 /* v302 (طلب المالك 28/12): الشل بس اللي بيتكاش مقدمًا — كود المنصة والتصميم والخطوط.
    المكتبات (exceljs · xlsx · pdf-lib · jspdf · chart · sql-wasm · zod · fflate …)
@@ -60,20 +60,17 @@ self.addEventListener('fetch', event => {
   const url = new URL(req.url);
   if (url.origin !== BASE.origin) return;
   if (req.mode === 'navigate' || url.pathname === new URL(INDEX, BASE).pathname) {
-    /* v341: التنقل بقى stale-while-revalidate — بنسلّم النسخة المتكاشة فورًا
-       وبنحدّثها في الخلفية. قبل كده كان fetch(cache:'reload') في كل تنقل،
-       يعني الكاش بيتضرب كل مرة والصفحة بتستنى الشبكة. النسخة الجديدة بتوصل
-       من نفسها (sw.js بيتغير اسم الكاش مع كل إصدار، والملفات عليها ?v=). */
+    /* v365: التنقل بقى network-first — النسخة القديمة المتكاشة كانت بتفضل تظهر
+       بعد كل نشر (الفوتر فضل v361 والكود v364). بنجيب من الشبكة الأول (TTFB صغير
+       على الكاش) وبنحدّث الكاش، ولو الشبكة وقعت بنسلّم المتكاش. */
     event.respondWith((async () => {
       const c = await caches.open(CACHE);
+      try {
+        const res = await fetch(req, { cache: 'no-cache' });
+        if (res && res.ok) { try { c.put(INDEX, res.clone()); } catch (eP) { } return res; }
+      } catch (eNet) { }
       const cached = await c.match(INDEX);
-      const net = fetch(req).then(res => {
-        if (res && res.ok) { try { c.put(INDEX, res.clone()); } catch (eP) { } }
-        return res;
-      }).catch(() => null);
-      if (cached) { try { event.waitUntil(net); } catch (eW) { } return cached; }
-      const res = await net;
-      if (res) return res;
+      if (cached) return cached;
       return new Response('المنصة مش متاحة من غير اتصال لأن النسخة المحلية لسه ما اتحفظتش.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
     })());
     return;
