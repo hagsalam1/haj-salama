@@ -10666,10 +10666,41 @@
     });
     return out;
   }
+  /* v427 (سرعة الفتح): كروت الرئيسية بتتحفظ بعد كل حساب، وأول ما الصفحة تفتح
+     بنرسمها من الكاش فورًا قبل أي شبكة — والفتح اليومي يبقى فوري. */
+  var DASH_CACHE_KEY = 'hsx.dash.cache.v1';
+  function dashCacheGet() {
+    try { var c = JSON.parse(localStorage.getItem(DASH_CACHE_KEY) || 'null'); return (c && c.cards && c.cards.length) ? c : null; } catch (e) { return null; }
+  }
+  function dashCachePut(cards, sig) {
+    try { localStorage.setItem(DASH_CACHE_KEY, JSON.stringify({ at: Date.now(), sig: sig || '', cards: cards })); } catch (e) { }
+  }
+  function dashCacheHtml(c) {
+    var cards = (c.cards || []).map(function (x) {
+      return '<button type="button" class="hs-dash-card hs-dash-' + (x.cls || 'up') + '" data-hs-dash="' + (x.go || '') + '">' +
+        '<b>' + (x.n == null ? 'مش محسوب' : String(x.n)) + '</b><span>' + esc(x.t) + '</span><i>' + esc(x.s || '') + '</i></button>';
+    }).join('');
+    return '<div class="note" style="margin-bottom:8px;white-space:normal">من آخر نسخة محفوظة على الجهاز — بيتم التحديث دلوقتي…</div><div class="hs-dash">' + cards + '</div>';
+  }
   function homeDash(container) {
     if (!container) return;
     var old = container.querySelector('.hs-dash');
     if (old) old.remove();
+    /* قبل أي حساب: لو مفيش بيانات في الذاكرة وفيه كاش كروت → اعرضه فورًا. */
+    var __cachedDash = null;
+    try {
+      var __hasData = false;
+      try { __hasData = !!(root.HSBI_HAS_DATA || ((D() || {}).invoices || []).length); } catch (eHD) { }
+      if (!__hasData) {
+        __cachedDash = dashCacheGet();
+        if (__cachedDash) {
+          var box0 = document.createElement('div');
+          box0.className = 'hs-dash-wrap';
+          box0.innerHTML = dashCacheHtml(__cachedDash);
+          container.appendChild(box0);
+        }
+      }
+    } catch (eHC) { }
     var st = homeDashStats();
     var ct = null, led = null;
     try { ct = root.HSX && root.HSX._custTotals ? root.HSX._custTotals() : null; } catch (eCt) {}
@@ -10729,6 +10760,14 @@
     if (!__banner && __missingNames.length) __banner = ('<div class="note hs-dash-warn" style="white-space:normal;border-color:var(--bad, #fca5a5);background:var(--bad-bg, #fef2f2);color:var(--bad, #991b1b);margin-bottom:10px">' +
          '<b>⚠️ البيانات ناقصة — ' + esc(__missingNames.join(' · ')) + '.</b> الأرقام اللي تحت مش نهائية ومينفعش تتقال لعميل.' +
          '<div class="chips" style="margin-top:6px"><button type="button" class="chip" data-hs-dash="upload">ارفع الناقص</button></div></div>');
+    /* v427: نحفظ الأرقام المحسوبة عشان الفتح الجاي يرسمها فورًا. */
+    try {
+      if (!__snapLoading) {
+        var __sig = '';
+        try { var __mm = JSON.parse(localStorage.getItem('hsx.snap.meta.v1') || 'null'); __sig = (__mm && __mm.m && (__mm.m.sha256 || __mm.m.uploadId)) || ''; } catch (eSg) { }
+        dashCachePut(cards.map(function (c) { return { n: c.n, t: c.t, s: c.s, go: c.go, cls: c.cls }; }), __sig);
+      }
+    } catch (eDP) { }
     var html = __banner + '<div class="hs-dash">' + cards.map(function (c) {
       return '<button type="button" class="hs-dash-card hs-dash-' + c.cls + '" data-hs-dash="' + c.go + '">' +
         '<b>' + (c.n == null ? 'مش محسوب' : String(c.n)) + '</b><span>' + esc(c.t) + '</span><i>' + esc(c.s) + '</i></button>';
@@ -14694,6 +14733,19 @@ var REPORTS = [
           /* v422: بعد الدخول/أول فتح في الجلسة → الرئيسية دايمًا، حتى لو التطبيق
              كان استرجع آخر شاشة (كان بيرجع «قائمة الأسعار»). */
           try { focusGo('home'); } catch (eH2) { }
+          /* v427: أول ما الشاشة تفتح، اعرض كروت آخر نسخة محفوظة فورًا لو مفيش بيانات لسه. */
+          try {
+            var __hc = document.getElementById('view-home-x') || document.querySelector('.view.active');
+            if (__hc && !__hc.querySelector('.hs-dash') && typeof dashCacheGet === 'function') {
+              var __cc = dashCacheGet();
+              if (__cc) {
+                var __b0 = document.createElement('div');
+                __b0.className = 'hs-dash-wrap';
+                __b0.innerHTML = dashCacheHtml(__cc);
+                __hc.appendChild(__b0);
+              }
+            }
+          } catch (eHC2) { }
         } catch (eH) { }
       }, 700);
     });
@@ -19605,7 +19657,7 @@ function bakIngestAndApply(file, onProg) {
   /* v313: البذرة مطفية لحد ما المالك يأكد التاريخ/المستندات — تشغيلها بيغيّر أرقام
      الموردين (إجمالي المشتريات والافتتاحي)، ومش هشغّلها من غير تحقق كامل. */
   try { if (root.localStorage.getItem('hsx.excl.seed.enable') !== '0') exclDocsSeed(); } catch (eSeed) { }
-  root.HSX = { _version: 'v426', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { /* v343: مفيش حساب في الجلسة — لو فيه ملخص محفوظ بنفس إصدار البيانات نرجّعه فورًا ونحسب في الخلفية، بدل ما أول فتح يستنى الحساب الكامل. */ var v0 = null; try { v0 = sumVersion(); } catch (eV) { } if (__sumCache && __sumCache.totals && v0 && __sumCache.version === v0.version && __sumCache.exclVersion === v0.exclVersion) { try { if (root.requestIdleCallback) root.requestIdleCallback(function () { try { var rr = computeOnce(true); if (rr && rr.totals) sumCacheSave({ totals: rr.totals }); } catch (eBG) { } }, { timeout: 2500 }); else setTimeout(function () { try { var rr2 = computeOnce(true); if (rr2 && rr2.totals) sumCacheSave({ totals: rr2.totals }); } catch (eBG2) { } }, 800); } catch (eSch) { } return __sumCache.totals; } try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { if (root.__dMemoClear) root.__dMemoClear(); } catch (eDM2) {} try { if (root.__arNormClear) root.__arNormClear(); } catch (eAN2) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v427', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { /* v343: مفيش حساب في الجلسة — لو فيه ملخص محفوظ بنفس إصدار البيانات نرجّعه فورًا ونحسب في الخلفية، بدل ما أول فتح يستنى الحساب الكامل. */ var v0 = null; try { v0 = sumVersion(); } catch (eV) { } if (__sumCache && __sumCache.totals && v0 && __sumCache.version === v0.version && __sumCache.exclVersion === v0.exclVersion) { try { if (root.requestIdleCallback) root.requestIdleCallback(function () { try { var rr = computeOnce(true); if (rr && rr.totals) sumCacheSave({ totals: rr.totals }); } catch (eBG) { } }, { timeout: 2500 }); else setTimeout(function () { try { var rr2 = computeOnce(true); if (rr2 && rr2.totals) sumCacheSave({ totals: rr2.totals }); } catch (eBG2) { } }, 800); } catch (eSch) { } return __sumCache.totals; } try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { if (root.__dMemoClear) root.__dMemoClear(); } catch (eDM2) {} try { if (root.__arNormClear) root.__arNormClear(); } catch (eAN2) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {
