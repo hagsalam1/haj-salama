@@ -1394,17 +1394,61 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       }
       var __openShown = __outside && __hasBakOpen ? __bakOpen : opening;
       out.push({ label: 'رصيد أول المدة (قبل أول فاتورة في ملف المبيعات)', opening: true, derived: false, type: 'opening', date: '', number: '', debit: __openShown > 0 ? __openShown : 0, credit: __openShown < 0 ? -__openShown : 0, balance: __openShown, note: __outside ? (__hasBakOpen ? 'رصيد أول المدة من الباك + مبيعات الملف − دفعات الملف' : (__openShown < 0 ? 'مفيش رصيد افتتاحي مسجّل في الباك — رصيد دائن في الباك (دفع أكتر مما اشترى)' : 'مفيش رصيد افتتاحي مسجّل في الباك — الرصيد من حركة الملفين')) : 'رصيد المديونات − (مبيعات الملف − دفعات الملف)' });
+      /* v308 (طلب المستخدم 28/12): «الدفعة اللي جوه الفاتورة تبقى مع الفاتورة».
+         الباك بيسجّل الدفع الداخلي في رأس الفاتورة (حقل «دائن»). بنعرضه في سطر
+         الفاتورة نفسها، وبنشيل سطر الدفعة المنفصل المقابل له من ملف الدفعات —
+         من غير ما نغيّر أي إجمالي: نفس الصفوف بتتوزّع على العرض بس.
+         لو مالقيناش صف دفعة يغطي المبلغ بالظبط، سطر الدفعة بيفضل زي ما هو. */
+      var __inPaidByNo = Object.create(null);
+      try {
+        (d.invoices || []).forEach(function (v) {
+          if (!v) return;
+          var no = String(v.number == null ? '' : v.number).trim();
+          if (!no) return;
+          var cr = Number(v.creditor);
+          if (!isFinite(cr) || cr <= 0.004) return;
+          var sameCode = String(v.customer_code == null ? '' : v.customer_code) === __code;
+          var sameName = false;
+          try { sameName = __resolve({ customer: (v.customer_name || v.customer || '') }); } catch (eN) { sameName = false; }
+          if (sameCode || sameName) __inPaidByNo[no] = r2(cr);
+        });
+      } catch (eIP) { }
+      var __pool = mineP.map(function (v) {
+        var ty = String((v.type != null ? v.type : (v.kind != null ? v.kind : (v['النوع'] != null ? v['النوع'] : ''))) || '').trim();
+        return { v: v, date: String(v.date || ''), amt: r2(v.amount), isRet: /مرتجع|return|استرجاع/.test(ty), done: false };
+      });
+      /* بناخد صف/صفين بنفس تاريخ الفاتورة يساووا مبلغ الدفع الداخلي بالظبط. */
+      function __takeExact(invDate, want) {
+        var avail = __pool.filter(function (p) { return !p.done && !p.isRet && p.amt > 0.004; });
+        var i;
+        for (i = 0; i < avail.length; i++) { if (avail[i].date === invDate && Math.abs(avail[i].amt - want) < 0.005) { avail[i].done = true; return want; } }
+        for (i = 0; i < avail.length; i++) { if (Math.abs(avail[i].amt - want) < 0.005) { avail[i].done = true; return want; } }
+        var sd = avail.filter(function (p) { return p.date === invDate; });
+        for (i = 0; i < sd.length; i++) {
+          for (var j = i + 1; j < sd.length; j++) {
+            if (Math.abs(sd[i].amt + sd[j].amt - want) < 0.005) { sd[i].done = true; sd[j].done = true; return want; }
+          }
+        }
+        return 0;
+      }
       var rows = [];
       mineS.forEach(function (v) {
         var amt = r2(v.total);
         if (!amt) return;
-        rows.push({ date: String(v.date || ''), kind: 'invoice', number: String(v.number || ''), debit: amt, credit: 0, note: String(v.note || '') });
+        var no = String(v.number || '');
+        var want = __inPaidByNo[no] ? Math.min(__inPaidByNo[no], amt) : 0;
+        var folded = want > 0.004 ? __takeExact(String(v.date || ''), want) : 0;
+        var note = String(v.note || '');
+        if (folded > 0.004) note = (note ? note + ' · ' : '') + 'دفع منها ' + folded.toFixed(2);
+        rows.push({ date: String(v.date || ''), kind: 'invoice', number: no, debit: amt, credit: r2(folded), note: note });
       });
       /* v266: ملف الدفعات فيه الدفعات والمرتجعات مع بعض. لو فيه عمود نوع بيفرّقهم
          بنعرضهم بسطرين مختلفين، ولو مفيش (زي ملف المالك) بنعتبرهم كلهم دفعات
          في الحساب — والأهم: **كل صف بيتخصم مرة واحدة بس** (مفيش خصم مرتين). */
       var __payTyped = false;
-      mineP.forEach(function (v) {
+      __pool.forEach(function (pp) {
+        if (pp.done) return;
+        var v = pp.v;
         var amt = r2(v.amount);
         if (!amt) return;
         var __ty = String((v.type != null ? v.type : (v.kind != null ? v.kind : (v['النوع'] != null ? v['النوع'] : ''))) || '').trim();

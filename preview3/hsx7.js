@@ -2997,7 +2997,12 @@
     var __om = (root.__hsxOpen && root.__hsxOpen.marks) || {};
     var __omLine = Object.keys(__om).map(function (k) {
       var nm = { screen: 'أول رسم', localData: 'البيانات جاهزة من الجهاز', numbers: 'الأرقام' }[k] || k;
-      return nm + ': ' + (__om[k] / 1000).toFixed(2) + 'ث';
+      /* v308 (ملاحظة المراجع 28/12): الرقم كان بيقيس «من أول تحميل الصفحة» مش «وقت
+         الرسم» — فلو الشاشة اتفتحت بعد دقيقة كان يكتب 41ث ويوهم ببطء مش موجود.
+         أي قياس فوق 15 ثانية معناه إن العلامة اتسجلت متأخر — بنكتب «—» مش رقم غلط. */
+      var v = Number(__om[k]);
+      if (!isFinite(v) || v > 15000) return nm + ': —';
+      return nm + ': ' + (v / 1000).toFixed(2) + 'ث';
     }).join(' · ') || 'لسه ما اتقاسش';
     var rows = [
       ['زمن الفتح على الجهاز ده', __omLine],
@@ -3670,7 +3675,11 @@
         HSXA.guest = true;
         HSXA.user = null;
         HSXA.me = null;
-        HSXA.err = 'محتاج تسجل دخول تاني — التحقق من الحساب ما ردّش في الوقت المتوقع. اضغط «جرّب تاني» أو سجّل دخول من جديد.';
+        /* v308 (ملاحظة المراجع 28/12): زائر جديد ملوش جلسة أصلًا مايتقالهوش «الجلسة انتهت».
+           التحذير بقى للحالة اللي فيها جلسة محفوظة بس Firebase ماردّش. */
+        var __hadSession = false;
+        try { __hadSession = !!(root.localStorage.getItem('hsx.auth.last.v1')); } catch (eHS) { __hadSession = false; }
+        HSXA.err = __hadSession ? 'محتاج تسجل دخول تاني — التحقق من الحساب ما ردّش في الوقت المتوقع. اضغط «جرّب تاني» أو سجّل دخول من جديد.' : '';
         try { authLastClear(); } catch (eL) {}
         try { console.info('[HSX-AUTH] مفيش رد من Firebase بعد ' + AUTH_TIMEOUT_MS + 'ms — شاشة الدخول'); } catch (e1) {}
         renderAuthGate();
@@ -17521,7 +17530,7 @@ function bakIngestAndApply(file, onProg) {
     }
   };
 
-  root.HSX = { _version: 'v307', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v308', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {
