@@ -7439,17 +7439,23 @@
       } catch (e) { try { hsxLogErr('mountHome', e); } catch (x) { } }
       return false;
     }
+    /* v307 (مراجعة 28/12): installHomeDash بيلفّ حوالين mountHome مرة واحدة عند الإقلاع؛
+       لو الحزمة مكانتش موجودة ساعتها بيرجع من غير لف — فبنعيده مع كل محاولة. */
+    try { if (typeof installHomeDash === 'function') installHomeDash(); } catch (eID) { }
     if (mounted()) return;
     try { vh.innerHTML = '<div class="empty" style="padding:24px;text-align:center">بيتم تحميل الرئيسية…</div>'; } catch (e0) { }
     var settled = false;
     function giveUp(e) {
       settled = true;
-      try { vh.innerHTML = '<div class="note note-warn" style="margin:12px;white-space:normal">تعذّر تحميل الرئيسية — جرّب تحديث الصفحة.</div>'; } catch (e1) { }
       try { hsxLogErr('mountHome', e || new Error('HSAI_ASSIST.mountHome مش متاح')); } catch (e2) { }
+      try { showRouteUnavailable('view-home-x', 'المدير الذكي', e || new Error('assistant bundle did not load')); return; } catch (e3) { }
+      try { vh.innerHTML = '<div class="note note-warn" style="margin:12px;white-space:normal">تعذّر تحميل الرئيسية — جرّب تحديث الصفحة.</div>'; } catch (e1) { }
     }
     try {
       if (root.__hsxEnsureLazy) {
+        try { if (root.__hsxEnsureAssistant) root.__hsxEnsureAssistant(); } catch (eA) { }
         root.__hsxEnsureLazy().then(function () {
+          try { if (typeof installHomeDash === 'function') installHomeDash(); } catch (eID2) { }
           if (mounted()) { settled = true; return; }
           giveUp(null);
         }).catch(function (e) { giveUp(e); });
@@ -17515,7 +17521,7 @@ function bakIngestAndApply(file, onProg) {
     }
   };
 
-  root.HSX = { _version: 'v306', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v307', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {
