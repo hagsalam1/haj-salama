@@ -1593,7 +1593,10 @@
     var verTxt = '';
     if (hasData) { try { verTxt = verLine(s) || ''; } catch (eVl) { verTxt = ''; } }
     /* v394: «بانتظار النسخة» كانت بتقعد 11–20 ثانية والتنزيل شغال — بقت تقول إنه بينزّل. */
-    var __sideLabel = hasData ? (verTxt || 'نسخة نشطة') : (__dlBusy ? 'بينزّل بيانات السحابة…' : 'بانتظار النسخة');
+    /* v399 — نص التنزيل الحقيقي (جزء X من Y + النسبة) بدل كلمة عامة. */
+    var __dlTxt = '';
+    try { __dlTxt = String(window.__hsxDlText || ''); } catch (eDl) { __dlTxt = ''; }
+    var __sideLabel = hasData ? (verTxt || 'نسخة نشطة') : (__dlBusy ? (__dlTxt || 'بينزّل بيانات السحابة…') : 'بانتظار النسخة');
     sm.innerHTML = '<span class="dot ' + (hasData ? 'dot-ok' : 'dot-idle') + '"></span><span>' + esc(__sideLabel) + '</span>';
   }
 
