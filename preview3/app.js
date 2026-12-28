@@ -377,7 +377,8 @@
       if (generation !== __goRenderGeneration) return;
       renderNav();
       render();
-      window.scrollTo({ top: 0, behavior: 'auto' });
+      /* v391: مفيش scrollTo هنا — forceView/scrollTopNow بيتولاه بعد الرسم،
+         وكل نداء زيادة بيفرض Layout على صفحة طويلة (كان 66 مللي في القياس). */
     };
     if (window.requestAnimationFrame) requestAnimationFrame(function () { requestAnimationFrame(finish); });
     else setTimeout(finish, 32);
