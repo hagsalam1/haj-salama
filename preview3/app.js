@@ -1568,6 +1568,19 @@
   function updateSideMeta(s) {
     var sm = $('sideMeta');
     if (!sm) return;
+    /* v390: من غير snap() — snap() بتبني ملخص كامل على 10,559 فاتورة. بنقرا
+       الحقول الرخيصة من البيانات نفسها (أطوال المصفوفات وmeta). */
+    var __live0 = null;
+    try { __live0 = (window.HSBI_GET_DATA ? window.HSBI_GET_DATA() : null); } catch (eL0) { __live0 = null; }
+    if (__live0 && __live0.meta) {
+      var __m = __live0.meta || {};
+      var __file = String(__m.filename || __m.source || 'نسخة نشطة');
+      var __day = String(__m.day || __m.period_to || '').slice(0, 10);
+      var __cust = (__live0.customers || []).length;
+      var __docs = (__live0.invoices || []).length + (__live0.payments || []).length;
+      sm.innerHTML = '<span class="dot dot-ok"></span><span>' + esc(__file + (__day ? ' · يوم البيانات ' + __day : '') + (__cust ? ' · ' + __cust + ' عميل' : '') + (__docs ? ' · ' + __docs.toLocaleString('en-US') + ' مستند' : '')) + '</span>';
+      return;
+    }
     s = s || snap();
     var live = null;
     try { live = (window.HSBI_GET_DATA ? window.HSBI_GET_DATA() : null); } catch (eLv) { live = null; }
@@ -1718,7 +1731,10 @@
     if (window.HSBI_LIVE && typeof window.HSBI_LIVE.on === 'function') window.HSBI_LIVE.on(refreshAll);
     /* v340: أي إشارة إن البيانات اتغيّرت بتلغي كاش الشاشات كلها. */
     ['hsbi-refresh', 'hsbi-core-ready', 'hsbi-local-data', 'hsx-unlock'].forEach(function (ev) {
-      try { window.addEventListener(ev, function () { invalidateViews(); try { updateSideMeta(); } catch (eSm) { } }); } catch (eEv) { }
+      /* v390: تحديث شريط النسخة كان بيتنفّذ جوه نفس الحدث وبينادي snap()/verLine
+         (حساب كامل) — فكان بيضيف ~1,000 مللي على كل تحميل بيانات. بقى مؤجّل
+         بعد ما الحدث يخلص، فالتركيب ما بيتعطلش. */
+      try { window.addEventListener(ev, function () { invalidateViews(); setTimeout(function () { try { updateSideMeta(); } catch (eSm) { } }, 80); }); } catch (eEv) { }
     });
     window.HSBI_UI = { go: go, refresh: refreshAll, openCustomer: openCustomer, openSupplier: openSupplier, openDrawer: openDrawer, closeDrawer: closeDrawer };
   }
