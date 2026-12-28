@@ -1561,7 +1561,9 @@
         return;
       }
     }
+    try { if (window.HSX && window.HSX._mark) window.HSX._mark('boot:render-start'); } catch (eM0) { }
     var s = snap();
+    try { if (window.HSX && window.HSX._mark) window.HSX._mark('boot:snap-done'); } catch (eM1) { }
     var r = getRole();
     var rp = $('rolePill');
     if (rp) {
