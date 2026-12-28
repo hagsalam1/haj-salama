@@ -4,6 +4,10 @@
 (function (root) {
   'use strict';
   var K_PROVIDER = 'hsbi_ai_provider', K_ENDPOINT = 'hsbi_ai_endpoint';
+  /* v335 (طلب المالك): مزوّد احتياطي — endpoint ومفتاح وموديل لوحده، بيتستخدم لما
+     المزوّد الأساسي يفشل (شبكة · رد فاضي · أي كود HTTP). */
+  var K_FB_ENDPOINT = 'hsbi_ai_fb_endpoint', K_FB_KEY = 'hsbi_ai_fb_key', K_FB_MODEL = 'hsbi_ai_fb_model';
+  var FB_DEFAULT_MODEL = 'mimo-2.6-flash';
   var DEFAULT_PROVIDER = 'gemini';
   function lsGet(k) { try { return root.localStorage.getItem(k) || ''; } catch (e) { return ''; } }
   function lsSet(k, v) { try { if (v == null || v === '') root.localStorage.removeItem(k); else root.localStorage.setItem(k, String(v)); } catch (e) { } }
@@ -41,6 +45,16 @@
     if (cfg.endpoint != null) lsSet(K_ENDPOINT, String(cfg.endpoint || '').trim());
     return settings();
   }
+  function fallback() {
+    return { endpoint: String(lsGet(K_FB_ENDPOINT) || '').trim(), key: String(lsGet(K_FB_KEY) || '').trim(), model: String(lsGet(K_FB_MODEL) || FB_DEFAULT_MODEL).trim() || FB_DEFAULT_MODEL };
+  }
+  function saveFallback(cfg) {
+    cfg = cfg || {};
+    if (cfg.endpoint != null) lsSet(K_FB_ENDPOINT, String(cfg.endpoint || '').trim());
+    if (cfg.key != null) lsSet(K_FB_KEY, String(cfg.key || '').trim());
+    if (cfg.model != null) lsSet(K_FB_MODEL, String(cfg.model || '').trim());
+    return fallback();
+  }
   function send(req) {
     req = req || {};
     var pid = PROVIDERS[String(req.provider || '')] ? String(req.provider) : providerId();
@@ -63,5 +77,5 @@
       });
     }, function () { return { ok: false, kind: 'network', error: 'مفيش اتصال بالمزوّد — المساعد بيشتغل محليًا لحد ما الشبكة ترجع.' }; });
   }
-  root.HSX_PROVIDER = { PROVIDERS: PROVIDERS, list: list, settings: settings, save: save, send: send, providerId: providerId, _errText: errText };
+  root.HSX_PROVIDER = { PROVIDERS: PROVIDERS, list: list, settings: settings, save: save, send: send, providerId: providerId, fallback: fallback, saveFallback: saveFallback, FB_DEFAULT_MODEL: FB_DEFAULT_MODEL, _errText: errText };
 })(typeof window !== 'undefined' ? window : this);

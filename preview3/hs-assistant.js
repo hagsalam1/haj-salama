@@ -378,7 +378,7 @@
           },
           source: st.source,
           asOf: st.asOf,
-          formula: 'الرصيد = افتتاحي + إجمالي المدين − إجمالي الدائن',
+          formula: 'الرصيد = افتتاحي + إجمالي اللي عليه − إجمالي اللي دفع',
           note: Math.abs((v.accountClosing || 0) - calcClosing) < 0.02
             ? 'الحساب مطابق تمامًا بدون أي فرق غير مفسر.'
             : 'يوجد فرق يحتاج مراجعة (تحقق من حركات بدون تاريخ صالح أو رصيد بطاقة مكرر).'
@@ -872,7 +872,7 @@
       return '<div class="hsai-msg">' + aiLead + '<b>' + esc(who) + '</b>' +
         '<div class="hsai-big">' + money(v.closing != null ? v.closing : v.balance) + '</div>' +
         '<div class="hint">افتتاحي: ' + money(v.opening) + ' · عدد الحركات: ' + (v.count || 0) + '</div>' +
-        renderTable(['التاريخ', 'مرجع', 'مدين', 'دائن', 'الرصيد'], rows) + metaHtml + actionsHtml + '</div>';
+        renderTable(['التاريخ', 'مرجع', 'عليه', 'دفع', 'الرصيد'], rows) + metaHtml + actionsHtml + '</div>';
     }
     if (res.tool === 'getCustomers') {
       var s = v.summary || {};
@@ -919,8 +919,8 @@
       return '<div class="hsai-msg"><b>تفسير رصيد ' + esc(v.customer.name) + '</b>' +
         renderTable(['البند', 'القيمة'], [
           ['رصيد أول المدة', v.opening],
-          ['إجمالي المدين', v.totalDebit],
-          ['إجمالي الدائن', v.totalCredit],
+          ['إجمالي اللي عليه', v.totalDebit],
+          ['إجمالي اللي دفع', v.totalCredit],
           ['الناتج المحسوب', v.computedClosing],
           ['الرصيد بالبطاقة', v.accountClosing],
           ['الفرق', v.diff]

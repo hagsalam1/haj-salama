@@ -90,12 +90,12 @@
     var periodLabel = (meta.periodFrom && meta.periodTo) ? (meta.periodFrom + ' ← ' + meta.periodTo) : (meta.periodTo ? ('حتى ' + meta.periodTo) : 'كل الملف');
 
     var kpis = [
-      { label: 'إجمالي المبيعات قبل المرتجعات', display: m(st.ctx.hasData ? a.sales.salesTotal : null), tone: 'blue', foot: a.sales.saleCount + ' فاتورة بيع (بدون صفوف سداد نقدي)', source: 'الفواتير (sale)', period: periodLabel, formula: 'مجموع المدين/الإجمالي لفواتير البيع قبل خصم المرتجعات', count: c(a.sales.saleCount) },
+      { label: 'إجمالي المبيعات قبل المرتجعات', display: m(st.ctx.hasData ? a.sales.salesTotal : null), tone: 'blue', foot: a.sales.saleCount + ' فاتورة بيع (بدون صفوف سداد نقدي)', source: 'الفواتير (sale)', period: periodLabel, formula: 'مجموع قيمة فواتير البيع قبل خصم المرتجعات', count: c(a.sales.saleCount) },
       { label: 'إجمالي التحصيلات', display: m(st.ctx.hasData ? a.sales.totalCollected : null), tone: 'green', foot: a.sales.collectionRatio != null ? ('نسبة التحصيل ' + a.sales.collectionRatio + '%') : 'سداد + إيصالات', source: 'الفواتير + التحصيلات المستقلة', period: periodLabel, formula: 'المدفوع داخل الفواتير (بما فيها صفوف «سداد نقدي») + التحصيلات المستقلة، على نفس cutoff المبيعات', count: c(st.ctx.payments.length), note: (function(){ try { var pc=(root.HSBI_GET_DATA && root.HSBI_GET_DATA().payments_after_cutoff)||null; if(pc&&pc.count>0) return 'مستبعد: ' + pc.count + ' دفعة بتاريخ بعد النسخة (' + m(pc.value) + ')'; } catch(e){} return ''; })() },
-      { label: 'مديونيات العملاء', display: (!st.ctx.hasData || a.customers.totalClosing == null) ? 'غير متاح' : m(a.customers.totalClosing), tone: 'red', foot: a.customers.debtorsCount + ' مدين · ' + a.customers.creditCount + ' دائن', source: 'دفتر العملاء (HSAI_ACCOUNTING)', period: periodLabel, formula: 'مجموع الأرصدة الموجبة (Σمدين − Σدائن لكل عميل)', count: c(a.customers.total), note: a.customers.partial ? (a.customers.unknownCount + ' عميل رصيده غير متاح' + (a.customers.completeCount ? ' — الرقم جزئي' : ' — الرقم غير متاح')) : '' },
+      { label: 'مديونيات العملاء', display: (!st.ctx.hasData || a.customers.totalClosing == null) ? 'غير متاح' : m(a.customers.totalClosing), tone: 'red', foot: a.customers.debtorsCount + ' عليه · ' + a.customers.creditCount + ' ليه عندنا', source: 'دفتر العملاء (HSAI_ACCOUNTING)', period: periodLabel, formula: 'مجموع الأرصدة الموجبة (مجموع اللي عليه − اللي ليه عندنا لكل عميل)', count: c(a.customers.total), note: a.customers.partial ? (a.customers.unknownCount + ' عميل رصيده غير متاح' + (a.customers.completeCount ? ' — الرقم جزئي' : ' — الرقم غير متاح')) : '' },
       /* كارت مستقل: «صافي بعد الدائنين» كان مدفون في سطر صغير بيتقص بـ ellipsis
          فمكانش بيظهر. بقى قيمته في وش الكارت. */
-      { label: 'صافي مديونية العملاء', display: (!st.ctx.hasData || a.customers.totalNet == null) ? 'غير متاح' : m(a.customers.totalNet), tone: 'purple', foot: 'مدين − دائن لكل العملاء', source: 'دفتر العملاء (HSAI_ACCOUNTING)', period: periodLabel, formula: 'Σ(مدين − دائن) لكل العملاء = مجموع الأرصدة الموجبة + أرصدة الدائنين (سالبة)', count: c(a.customers.completeCount), note: a.customers.partial ? (a.customers.unknownCount + ' عميل رصيده غير متاح — الرقم على المكتمل فقط') : '' },
+      { label: 'صافي مديونية العملاء', display: (!st.ctx.hasData || a.customers.totalNet == null) ? 'غير متاح' : m(a.customers.totalNet), tone: 'purple', foot: 'اللي عليه − اللي ليه عندنا لكل العملاء', source: 'دفتر العملاء (HSAI_ACCOUNTING)', period: periodLabel, formula: 'مجموع (اللي عليه − اللي ليه عندنا) لكل العملاء = الأرصدة الموجبة + الأرصدة السالبة', count: c(a.customers.completeCount), note: a.customers.partial ? (a.customers.unknownCount + ' عميل رصيده غير متاح — الرقم على المكتمل فقط') : '' },
       /* صافي الموردين = مجموع أرصدة الجدول (موجب + سالب). الموجب لوحده كان
          بيتعرض كأنه «علينا» وهو رقم أكبر من الصافي الحقيقي. */
       { label: 'مستحق للموردين (الصافي)', display: m(st.ctx.hasData ? (a.suppliers.totalNet != null ? a.suppliers.totalNet : a.suppliers.totalDue) : null), tone: 'amber', foot: a.suppliers.rows.length + ' مورد', source: 'جدول الموردين (HSBI_SUPPLIERS)', period: periodLabel, formula: 'Σ أرصدة الموردين كما هي في الجدول', count: c(a.suppliers.rows.length), note: [(a.suppliers.totalForUs > 0 ? ('منهم ' + m(a.suppliers.totalForUs) + ' لصالحنا عند موردين') : ''), (a.suppliers.unknown > 0 ? ('جزئي · ' + a.suppliers.unknown + ' مورد رصيده غير متاح') : '')].filter(Boolean).join(' · ') },
@@ -140,12 +140,12 @@
         }
         if (__CT && k.label === 'مديونيات العملاء') {
           k.display = m(__CT.positive); k.count = c(__CT.count); k.note = '';
-          k.foot = __CT.debtors + ' مدين · ' + __CT.negCount + ' دائن';
+          k.foot = __CT.debtors + ' عليه · ' + __CT.negCount + ' ليه عندنا';
         }
         if (__CT && k.label === 'صافي مديونية العملاء') {
           k.display = m(__CT.net); k.count = c(__CT.count); k.note = '';
           k.foot = '\u2066' + m(__CT.positive) + ' − ' + m(Math.abs(Number(__CT.negative || 0))) + ' = ' + m(__CT.net) + '\u2069';
-          k.formula = 'إجمالي الأرصدة الموجبة − مجموع أرصدة العملاء الدائنة (السالبة) = الصافي';
+          k.formula = 'إجمالي الأرصدة الموجبة − مجموع الأرصدة السالبة = الصافي';
         }
         if (__CT && k.label === 'الصافي العام') {
           k.display = m(Math.round((Number(__CT.net || 0) - __supNet) * 100) / 100);

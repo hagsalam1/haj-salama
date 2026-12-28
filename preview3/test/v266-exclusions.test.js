@@ -25,6 +25,10 @@ const EXT = {
 function env(over) {
   const sb = makeSandbox();
   const D = loadData(sb, rawData(Object.assign({ ext: EXT }, over || {})));
+  /* v318 (قرار المالك 28/12): سطور السداد مابقتش تتحمّل افتراضيًا — لأن السداد ده
+     موجود في حساباتي واستبعاده بيرفع أرصدة الموردين 31 و51 و44 غلط. الاختبارات دي
+     بتثبّت القايمة بنفسها عشان تتأكد إن **الميكانيزم** لسه شغال. */
+  try { sb.HSX_PURCH_EXCL.save(JSON.parse(JSON.stringify(sb.HSX_PURCH_EXCL.seed))); } catch (e) { }
   return { sb, D };
 }
 const supOf = (sb, code) => Array.from(sb.HSBI_SUPPLIERS.list()).filter(s => String(s.code) === String(code))[0];

@@ -327,6 +327,151 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     dateStats.unparsed++;return '';
   }
   function finite(x){return (typeof x==='number'||(typeof x==='string'&&x.trim()))&&Number.isFinite(Number(x));}
+  function buildMovementStock(raw, inv) {
+      const ext=raw.ext||{};
+      const lines=ext.invoice_lines||{};
+      const packing=Array.isArray(ext.item_packing)?ext.item_packing:[];
+      const hasLines=(lines.sale&&lines.sale.length)||(lines.buy&&lines.buy.length)||(lines.opening&&lines.opening.length)||(lines.returns&&lines.returns.length);
+      if(!hasLines)return;
+      const cat=new Map(),packF=new Map(),unit2=new Map();
+      packing.forEach(p=>{if(p&&p.code!=null){const k=String(p.code);cat.set(k,String(p.category||''));const f=Number(p.pack_factor);if(Number.isFinite(f)&&f>0)packF.set(k,f);unit2.set(k,String(p.unit2||'').trim());}});
+      /* قرار الوحدة على مستوى الصنف مش السطر: لو الصنف ظهر بـqty_base في أي سطر،
+         بنستخدم qty_base لكل سطوره، والناقص بنحوّله بمعامل التعبئة (كرتونة × كام قطعة).
+         لو مفيش qty_base خالص للصنف، بنستخدم الكمية الخام لكل سطوره. */
+      const hasBase=new Set();
+      ['opening','buy','sale','returns'].forEach(g=>{(lines[g]||[]).forEach(r=>{if(r&&r.item_code!=null&&Number(r.qty_base)>0)hasBase.add(String(r.item_code));});});
+      const acc=new Map();
+      const noBase={opening:0,buy:0,sale:0,returns:0};
+      const add=(r,delta,g)=>{ if(!r||r.item_code==null)return; const k=String(r.item_code);
+        const o=acc.get(k)||{code:r.item_code,name:r.item_name||('صنف '+k),unit:r.unit||'',qty:0,in:0,out:0};
+        let q=Number(r.qty_base);
+        if(!(q>0)){
+          if(noBase[g]!=null)noBase[g]++;
+          const raw=Number(r.qty);
+          if(!Number.isFinite(raw))return;
+          if(hasBase.has(k)){
+            const f=packF.get(k)||0;
+            const u=String(r.unit||'').trim();
+            if(f>0&&u&&unit2.get(k)&&u===unit2.get(k)){ q=raw*f; o.assumed=(o.assumed||0)+1; }
+            else if(f>0&&!u){ q=raw*f; o.assumed=(o.assumed||0)+1; }
+            else { q=raw; o.mixed=(o.mixed||0)+1; }
+          } else q=raw;
+        }
+        if(!Number.isFinite(q))return;
+        o.qty+=delta*q; if(delta>0)o.in+=q; else o.out+=q; acc.set(k,o); };
+      /* الافتتاحي من سطور «رصيد افتتاحي» نفسها — item_opening مشتق منها، فلو جمعنا
+         الاتنين يبقى الافتتاحي مضاعف. */
+      (lines.opening||[]).forEach(r=>add(r,1,'opening'));
+      (lines.buy||[]).forEach(r=>add(r,1,'buy'));
+      (lines.sale||[]).forEach(r=>add(r,-1,'sale'));
+      (lines.returns||[]).forEach(r=>{ const ts=[r.kind,r.type_raw,r.type_label,r.type,r.statement].map(x=>String(x||'').trim().toLowerCase()); const isBuy=ts.some(t=>/^(?:buyback|purchaseback|buy|purchase)$/.test(t)||/^(?:فاتورة\s+)?(?:مرتجع|رد)\s+شراء(?:\s+رقم\s+\d+)?$/.test(t)); add(r, isBuy?-1:1, 'returns'); });
+      const rows=[];let services=0;
+      acc.forEach(o=>{
+        const c=String(o.code);
+        if(cat.get(c)==='خدمة'){services++;return;}
+        rows.push({code:o.code,name:o.name,unit:o.unit,store:'',qty:Math.round(o.qty*1000)/1000,value:null,moved_in:Math.round(o.in*1000)/1000,moved_out:Math.round(o.out*1000)/1000});
+      });
+      rows.sort((a,b)=>(b.qty||0)-(a.qty||0));
+      const mixedItems=rows.filter(r=>r.mixed>0).length;
+      const undocumented=(raw.items||[]).filter(it=>it&&it.code!=null&&!packF.has(String(it.code))&&String(it.category||cat.get(String(it.code))||'')!=='خدمة').map(it=>({code:String(it.code),name:String(it.name||('صنف '+it.code)),unit:String(it.unit||'—')})).sort((a,b)=>a.name.localeCompare(b.name,'ar'));
+      inv.unit_diagnostics={opening_no_base:noBase.opening,buy_no_base:noBase.buy,sale_no_base:noBase.sale,returns_no_base:noBase.returns,mixed_items:mixedItems,undocumented_factor_count:undocumented.length,undocumented_items:undocumented,trusted:undocumented.length===0&&mixedItems===0};
+      if(undocumented.length){
+        inv.balances={available:false,rows:[],count:0,source:'unavailable',services_excluded:services,undocumented_factor_count:undocumented.length,undocumented_items:undocumented,
+          reason:'رصيد الحركة غير متاح: معامل تحويل الوحدة غير موثق لـ '+undocumented.length+' صنف. جرد الكمية المعتمد هو ملف جرد المخزون؛ لم يتم جمع كميات بوحدات مختلفة.'};
+      }else{
+        inv.balances={available:true,rows,count:rows.length,source:'movement',services_excluded:services,
+          note:'الرصيد = افتتاحي الصنف + Σ(داخل − خارج) من سطور الحركة، مع استثناء الأصناف الخدمية. مجمّع على كل الفروع لأن سطر الحركة في النسخة مفيهوش فرع.'};
+      }
+  }
+
+  function valuation(raw, inv) {
+      const ext=raw.ext||{};
+      const prices=Array.isArray(ext.item_prices)?ext.item_prices:[];
+      const packing=Array.isArray(ext.item_packing)?ext.item_packing:[];
+      const openingRows=Array.isArray(ext.item_opening)?ext.item_opening:[];
+      const lines=ext.invoice_lines||{};
+      if(!prices.length)return;
+      const key=(v)=>String(v==null?'':v).trim();
+      const priceBy=new Map(),packBy=new Map();
+      prices.forEach(p=>{ if(!p||p.code==null)return; const k=key(p.code);
+        priceBy.set(k,{buy:Number(p.buy_piece),sell:Number(p.sell_piece),name:p.name||'',unit1:key(p.unit1),unit2:key(p.unit2)});
+      });
+      packing.forEach(p=>{ if(!p||p.code==null)return; const k=key(p.code); const pf=Number(p.pack_factor);
+        if(pf>1)packBy.set(k,{pack:pf,big:key(p.unit_big!=null?p.unit_big:p.unit2),base:key(p.unit_base!=null?p.unit_base:p.unit1)}); });
+      const acc=new Map();
+      const get=(c)=>{ let o=acc.get(c); if(!o){o={open:0,buy:0,sale:0};acc.set(c,o);} return o; };
+      openingRows.forEach(r=>{ if(!r)return; const k=key(r.code!=null?r.code:r.item_code); const q=Number(r.qty); if(Number.isFinite(q))get(k).open+=q; });
+      let converted=0, unitMismatch=0, noPack=0;
+      const conv=(r)=>{ const q=Number(r&&r.qty); if(!Number.isFinite(q))return 0; const k=key(r.item_code); const info=packBy.get(k); const u=key(r.unit);
+        if(info&&u&&u===info.big){ converted++; return q*info.pack; }
+        if(info&&u&&u===info.base)return q;
+        /* «وحدة غير معروفة» = وحدة السطر مش مطابقة لأي وحدة للصنف، أو الصنف مالوش
+           معامل تعبئة مسجّل. الحالتين بيتعدّوا منفصلين عشان الأرقام تبقى مفهومة. */
+        if(u){ if(info)unitMismatch++; else noPack++; }
+        return q; };
+      (lines.buy||[]).forEach(r=>{ get(key(r.item_code)).buy+=conv(r); });
+      (lines.sale||[]).forEach(r=>{ get(key(r.item_code)).sale+=conv(r); });
+      (lines.returns||[]).forEach(r=>{ const ts=[r.kind,r.type_raw,r.type_label,r.type,r.statement].map(x=>String(x||'').trim().toLowerCase()); const isBuy=ts.some(st=>/^(?:buyback|purchaseback|buy|purchase)$/.test(st)||/^(?:فاتورة\s+)?(?:مرتجع|رد)\s+شراء(?:\s+رقم\s+\d+)?$/.test(st)); const sign=isBuy?-1:1; get(key(r.item_code)).sale+=sign*conv(r); });
+      let cost=0,sale=0,valued=0;
+      const neg=[];
+      acc.forEach((o,k)=>{ const p=priceBy.get(k); if(!p)return; valued++;
+        const bal=o.open+o.buy-o.sale;
+        if(bal<-0.001)neg.push({code:k,name:p.name,qty:Math.round(bal*1000)/1000,unit:p.unit1||''});
+        if(Number.isFinite(p.buy))cost+=bal*p.buy;
+        if(Number.isFinite(p.sell))sale+=bal*p.sell;
+      });
+      neg.sort((a,b)=>a.qty-b.qty);
+      inv.valuation={available:true,cost:Math.round(cost*100)/100,sale:Math.round(sale*100)/100,items:valued,items_total:acc.size,
+        converted_lines:converted,unit_unknown_lines:unitMismatch+noPack,unit_mismatch_lines:unitMismatch,no_pack_lines:noPack,
+        negatives:neg.slice(0,40),negatives_count:neg.length,
+        source:'movement+item_prices',
+        note:'الرصيد بالوحدة الأساسية × سعر القطعة. التحويل بالوحدة المكتوبة في كل سطر (مقارنة نص حرفي). الأصناف السالبة تحذير بيانات.'};
+      /* جدول inventory هو رقم البرنامج نفسه (الرصيد × التكلفة) — بياخد الأولوية في
+         العرض. الحساب من الحركة بيفضل موجود في valuation.computed_* للمقارنة. */
+      const tblRaw=raw.inventory_table||null;
+      const tbl=(tblRaw&&tblRaw.rows>0&&tblRaw.complete!==false)?tblRaw:null;
+      /* الرقم المحسوب من الحركة بيتحفظ للتشخيص بس — مش بيتعرض على الشاشة أبدًا. */
+      inv.valuation.computed_cost=inv.valuation.cost;
+      inv.valuation.computed_sale=inv.valuation.sale;
+      if(!tbl){
+        /* الجدول مقروء جزئيًا: ممنوع نعرض رقم ناقص كأنه رقم البرنامج. */
+        var why = (inv.unit_diagnostics&&inv.unit_diagnostics.undocumented_factor_count)
+          ? ('قيمة الحركة غير متاحة: معامل تحويل الوحدة غير موثق لـ '+inv.unit_diagnostics.undocumented_factor_count+' صنف؛ استخدم قيمة ملف الجرد فقط إن كانت موجودة.')
+          : (tblRaw
+          ? ('قيمة المخزون غير مقروءة من البرنامج (' + (tblRaw.rows || 0) + ' من ' + (tblRaw.rows_expected || '?') + ' صف)')
+          : 'قيمة المخزون غير مقروءة من البرنامج (جدول المخزون مش مقروء من الملف)');
+        inv.valuation.available=false;
+        inv.valuation.reason=why;
+        inv.valuation.rows=tblRaw?tblRaw.rows:0;
+        inv.valuation.rows_expected=tblRaw?tblRaw.rows_expected:null;
+        /* الرقم المحسوب من الحركة ميتعرضش خالص (اتحفظ في computed_cost للتشخيص). */
+        inv.valuation.cost=null;
+        inv.valuation.sale=null;
+        inv.estimated_value=null;
+        inv.value_source='unavailable';
+        inv.value_reason=why;
+        return;
+      }
+      if(tbl){
+        inv.valuation.computed_cost=inv.valuation.cost;
+        inv.valuation.computed_sale=inv.valuation.sale;
+        inv.valuation.cost=tbl.value;
+        inv.valuation.sale=null;
+        inv.valuation.value_source='inventory_table';
+        inv.valuation.table_rows=tbl.rows;
+        inv.valuation.table_rows_expected=tbl.rows_expected||null;
+        inv.valuation.table_complete=tbl.complete!==false;
+        inv.valuation.table_negatives=tbl.negatives;
+        inv.estimated_value=tbl.value;
+        inv.value_source='inventory_table';
+        inv.value_reason=null;
+      } else {
+        inv.estimated_value=inv.valuation.cost;
+        inv.value_source='movement';
+        inv.value_reason='جدول المخزون مش مقروء من البرنامج — الرقم محسوب من الحركة ومعلَّم كده.';
+      }
+  }
+
   function shape(raw,opts){
     opts=opts||{};
     /* shape() كانت بترمي لو اتنادت من غير داتا (المسار الحيّ بينده قبل التحميل). */
@@ -707,62 +852,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
        مع استثناء الأصناف الخدمية (item_categorey = «خدمة»). بنحسبه من سطور الحركة المستخرجة:
        افتتاحي (+) · شراء (+) · بيع (−) · مرتجع بيع (+) · مرتجع شراء (−).
        لو السطور مش موجودة، بنسيب أرصدة جدول inventory ونقول إن مصدرها مختلف. */
-    (function buildMovementStock(){
-      const ext=raw.ext||{};
-      const lines=ext.invoice_lines||{};
-      const packing=Array.isArray(ext.item_packing)?ext.item_packing:[];
-      const hasLines=(lines.sale&&lines.sale.length)||(lines.buy&&lines.buy.length)||(lines.opening&&lines.opening.length)||(lines.returns&&lines.returns.length);
-      if(!hasLines)return;
-      const cat=new Map(),packF=new Map(),unit2=new Map();
-      packing.forEach(p=>{if(p&&p.code!=null){const k=String(p.code);cat.set(k,String(p.category||''));const f=Number(p.pack_factor);if(Number.isFinite(f)&&f>0)packF.set(k,f);unit2.set(k,String(p.unit2||'').trim());}});
-      /* قرار الوحدة على مستوى الصنف مش السطر: لو الصنف ظهر بـqty_base في أي سطر،
-         بنستخدم qty_base لكل سطوره، والناقص بنحوّله بمعامل التعبئة (كرتونة × كام قطعة).
-         لو مفيش qty_base خالص للصنف، بنستخدم الكمية الخام لكل سطوره. */
-      const hasBase=new Set();
-      ['opening','buy','sale','returns'].forEach(g=>{(lines[g]||[]).forEach(r=>{if(r&&r.item_code!=null&&Number(r.qty_base)>0)hasBase.add(String(r.item_code));});});
-      const acc=new Map();
-      const noBase={opening:0,buy:0,sale:0,returns:0};
-      const add=(r,delta,g)=>{ if(!r||r.item_code==null)return; const k=String(r.item_code);
-        const o=acc.get(k)||{code:r.item_code,name:r.item_name||('صنف '+k),unit:r.unit||'',qty:0,in:0,out:0};
-        let q=Number(r.qty_base);
-        if(!(q>0)){
-          if(noBase[g]!=null)noBase[g]++;
-          const raw=Number(r.qty);
-          if(!Number.isFinite(raw))return;
-          if(hasBase.has(k)){
-            const f=packF.get(k)||0;
-            const u=String(r.unit||'').trim();
-            if(f>0&&u&&unit2.get(k)&&u===unit2.get(k)){ q=raw*f; o.assumed=(o.assumed||0)+1; }
-            else if(f>0&&!u){ q=raw*f; o.assumed=(o.assumed||0)+1; }
-            else { q=raw; o.mixed=(o.mixed||0)+1; }
-          } else q=raw;
-        }
-        if(!Number.isFinite(q))return;
-        o.qty+=delta*q; if(delta>0)o.in+=q; else o.out+=q; acc.set(k,o); };
-      /* الافتتاحي من سطور «رصيد افتتاحي» نفسها — item_opening مشتق منها، فلو جمعنا
-         الاتنين يبقى الافتتاحي مضاعف. */
-      (lines.opening||[]).forEach(r=>add(r,1,'opening'));
-      (lines.buy||[]).forEach(r=>add(r,1,'buy'));
-      (lines.sale||[]).forEach(r=>add(r,-1,'sale'));
-      (lines.returns||[]).forEach(r=>{ const ts=[r.kind,r.type_raw,r.type_label,r.type,r.statement].map(x=>String(x||'').trim().toLowerCase()); const isBuy=ts.some(t=>/^(?:buyback|purchaseback|buy|purchase)$/.test(t)||/^(?:فاتورة\s+)?(?:مرتجع|رد)\s+شراء(?:\s+رقم\s+\d+)?$/.test(t)); add(r, isBuy?-1:1, 'returns'); });
-      const rows=[];let services=0;
-      acc.forEach(o=>{
-        const c=String(o.code);
-        if(cat.get(c)==='خدمة'){services++;return;}
-        rows.push({code:o.code,name:o.name,unit:o.unit,store:'',qty:Math.round(o.qty*1000)/1000,value:null,moved_in:Math.round(o.in*1000)/1000,moved_out:Math.round(o.out*1000)/1000});
-      });
-      rows.sort((a,b)=>(b.qty||0)-(a.qty||0));
-      const mixedItems=rows.filter(r=>r.mixed>0).length;
-      const undocumented=(raw.items||[]).filter(it=>it&&it.code!=null&&!packF.has(String(it.code))&&String(it.category||cat.get(String(it.code))||'')!=='خدمة').map(it=>({code:String(it.code),name:String(it.name||('صنف '+it.code)),unit:String(it.unit||'—')})).sort((a,b)=>a.name.localeCompare(b.name,'ar'));
-      inv.unit_diagnostics={opening_no_base:noBase.opening,buy_no_base:noBase.buy,sale_no_base:noBase.sale,returns_no_base:noBase.returns,mixed_items:mixedItems,undocumented_factor_count:undocumented.length,undocumented_items:undocumented,trusted:undocumented.length===0&&mixedItems===0};
-      if(undocumented.length){
-        inv.balances={available:false,rows:[],count:0,source:'unavailable',services_excluded:services,undocumented_factor_count:undocumented.length,undocumented_items:undocumented,
-          reason:'رصيد الحركة غير متاح: معامل تحويل الوحدة غير موثق لـ '+undocumented.length+' صنف. جرد الكمية المعتمد هو ملف جرد المخزون؛ لم يتم جمع كميات بوحدات مختلفة.'};
-      }else{
-        inv.balances={available:true,rows,count:rows.length,source:'movement',services_excluded:services,
-          note:'الرصيد = افتتاحي الصنف + Σ(داخل − خارج) من سطور الحركة، مع استثناء الأصناف الخدمية. مجمّع على كل الفروع لأن سطر الحركة في النسخة مفيهوش فرع.'};
-      }
-    })();
+    buildMovementStock(raw, inv);
 
     /* ---------- قيمة المخزون ----------
        القاعدة (بالحرف زي ما اتقررت): كل سطر بيتحوّل بالوحدة المكتوبة فيه هو نفسه.
@@ -772,93 +862,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
        سطور غلط). القيمة = الرصيد بالوحدة الأساسية × سعر القطعة.
        الأصناف اللي رصيدها بيطلع سالب بتتعرض كتحذير بيانات (البرنامج نفسه بيبيع
        أكتر مما اشترى) مش كعطل حساب. */
-    (function valuation(){
-      const ext=raw.ext||{};
-      const prices=Array.isArray(ext.item_prices)?ext.item_prices:[];
-      const packing=Array.isArray(ext.item_packing)?ext.item_packing:[];
-      const openingRows=Array.isArray(ext.item_opening)?ext.item_opening:[];
-      const lines=ext.invoice_lines||{};
-      if(!prices.length)return;
-      const key=(v)=>String(v==null?'':v).trim();
-      const priceBy=new Map(),packBy=new Map();
-      prices.forEach(p=>{ if(!p||p.code==null)return; const k=key(p.code);
-        priceBy.set(k,{buy:Number(p.buy_piece),sell:Number(p.sell_piece),name:p.name||'',unit1:key(p.unit1),unit2:key(p.unit2)});
-      });
-      packing.forEach(p=>{ if(!p||p.code==null)return; const k=key(p.code); const pf=Number(p.pack_factor);
-        if(pf>1)packBy.set(k,{pack:pf,big:key(p.unit_big!=null?p.unit_big:p.unit2),base:key(p.unit_base!=null?p.unit_base:p.unit1)}); });
-      const acc=new Map();
-      const get=(c)=>{ let o=acc.get(c); if(!o){o={open:0,buy:0,sale:0};acc.set(c,o);} return o; };
-      openingRows.forEach(r=>{ if(!r)return; const k=key(r.code!=null?r.code:r.item_code); const q=Number(r.qty); if(Number.isFinite(q))get(k).open+=q; });
-      let converted=0, unitMismatch=0, noPack=0;
-      const conv=(r)=>{ const q=Number(r&&r.qty); if(!Number.isFinite(q))return 0; const k=key(r.item_code); const info=packBy.get(k); const u=key(r.unit);
-        if(info&&u&&u===info.big){ converted++; return q*info.pack; }
-        if(info&&u&&u===info.base)return q;
-        /* «وحدة غير معروفة» = وحدة السطر مش مطابقة لأي وحدة للصنف، أو الصنف مالوش
-           معامل تعبئة مسجّل. الحالتين بيتعدّوا منفصلين عشان الأرقام تبقى مفهومة. */
-        if(u){ if(info)unitMismatch++; else noPack++; }
-        return q; };
-      (lines.buy||[]).forEach(r=>{ get(key(r.item_code)).buy+=conv(r); });
-      (lines.sale||[]).forEach(r=>{ get(key(r.item_code)).sale+=conv(r); });
-      (lines.returns||[]).forEach(r=>{ const ts=[r.kind,r.type_raw,r.type_label,r.type,r.statement].map(x=>String(x||'').trim().toLowerCase()); const isBuy=ts.some(st=>/^(?:buyback|purchaseback|buy|purchase)$/.test(st)||/^(?:فاتورة\s+)?(?:مرتجع|رد)\s+شراء(?:\s+رقم\s+\d+)?$/.test(st)); const sign=isBuy?-1:1; get(key(r.item_code)).sale+=sign*conv(r); });
-      let cost=0,sale=0,valued=0;
-      const neg=[];
-      acc.forEach((o,k)=>{ const p=priceBy.get(k); if(!p)return; valued++;
-        const bal=o.open+o.buy-o.sale;
-        if(bal<-0.001)neg.push({code:k,name:p.name,qty:Math.round(bal*1000)/1000,unit:p.unit1||''});
-        if(Number.isFinite(p.buy))cost+=bal*p.buy;
-        if(Number.isFinite(p.sell))sale+=bal*p.sell;
-      });
-      neg.sort((a,b)=>a.qty-b.qty);
-      inv.valuation={available:true,cost:Math.round(cost*100)/100,sale:Math.round(sale*100)/100,items:valued,items_total:acc.size,
-        converted_lines:converted,unit_unknown_lines:unitMismatch+noPack,unit_mismatch_lines:unitMismatch,no_pack_lines:noPack,
-        negatives:neg.slice(0,40),negatives_count:neg.length,
-        source:'movement+item_prices',
-        note:'الرصيد بالوحدة الأساسية × سعر القطعة. التحويل بالوحدة المكتوبة في كل سطر (مقارنة نص حرفي). الأصناف السالبة تحذير بيانات.'};
-      /* جدول inventory هو رقم البرنامج نفسه (الرصيد × التكلفة) — بياخد الأولوية في
-         العرض. الحساب من الحركة بيفضل موجود في valuation.computed_* للمقارنة. */
-      const tblRaw=raw.inventory_table||null;
-      const tbl=(tblRaw&&tblRaw.rows>0&&tblRaw.complete!==false)?tblRaw:null;
-      /* الرقم المحسوب من الحركة بيتحفظ للتشخيص بس — مش بيتعرض على الشاشة أبدًا. */
-      inv.valuation.computed_cost=inv.valuation.cost;
-      inv.valuation.computed_sale=inv.valuation.sale;
-      if(!tbl){
-        /* الجدول مقروء جزئيًا: ممنوع نعرض رقم ناقص كأنه رقم البرنامج. */
-        var why = (inv.unit_diagnostics&&inv.unit_diagnostics.undocumented_factor_count)
-          ? ('قيمة الحركة غير متاحة: معامل تحويل الوحدة غير موثق لـ '+inv.unit_diagnostics.undocumented_factor_count+' صنف؛ استخدم قيمة ملف الجرد فقط إن كانت موجودة.')
-          : (tblRaw
-          ? ('قيمة المخزون غير مقروءة من البرنامج (' + (tblRaw.rows || 0) + ' من ' + (tblRaw.rows_expected || '?') + ' صف)')
-          : 'قيمة المخزون غير مقروءة من البرنامج (جدول المخزون مش مقروء من الملف)');
-        inv.valuation.available=false;
-        inv.valuation.reason=why;
-        inv.valuation.rows=tblRaw?tblRaw.rows:0;
-        inv.valuation.rows_expected=tblRaw?tblRaw.rows_expected:null;
-        /* الرقم المحسوب من الحركة ميتعرضش خالص (اتحفظ في computed_cost للتشخيص). */
-        inv.valuation.cost=null;
-        inv.valuation.sale=null;
-        inv.estimated_value=null;
-        inv.value_source='unavailable';
-        inv.value_reason=why;
-        return;
-      }
-      if(tbl){
-        inv.valuation.computed_cost=inv.valuation.cost;
-        inv.valuation.computed_sale=inv.valuation.sale;
-        inv.valuation.cost=tbl.value;
-        inv.valuation.sale=null;
-        inv.valuation.value_source='inventory_table';
-        inv.valuation.table_rows=tbl.rows;
-        inv.valuation.table_rows_expected=tbl.rows_expected||null;
-        inv.valuation.table_complete=tbl.complete!==false;
-        inv.valuation.table_negatives=tbl.negatives;
-        inv.estimated_value=tbl.value;
-        inv.value_source='inventory_table';
-        inv.value_reason=null;
-      } else {
-        inv.estimated_value=inv.valuation.cost;
-        inv.value_source='movement';
-        inv.value_reason='جدول المخزون مش مقروء من البرنامج — الرقم محسوب من الحركة ومعلَّم كده.';
-      }
-    })();
+    valuation(raw, inv);
 
     /* ---------- النواقص من نفس مصدر الأرصدة ----------
        الحد الأدنى بييجي من بطاقة الصنف (item_prices.min). الكمية من نفس أرصدة الحركة،
@@ -1064,6 +1068,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     __DATA_IX.set(D,ix);
     return ix;
   }
+  /* v333 (باتش المراجع): مفتاح رقم المستند — نفس منطق hsx7.docNoKey. رقم الفاتورة
+     ممكن ييجي 19557.0 أو فيه مسافة أو أرقام عربية، فالمقارنة النصية الخام بتفشل. */
+  function docNoKey(v) {
+    var x = String(v == null ? '' : v).trim();
+    if (!x) return '';
+    x = x.replace(/[\u0660-\u0669]/g, function (c) { return String(c.charCodeAt(0) - 0x0660); })
+         .replace(/[\u06F0-\u06F9]/g, function (c) { return String(c.charCodeAt(0) - 0x06F0); })
+         .replace(/\s+/g, '');
+    if (/^[0-9]+\.0+$/.test(x)) x = x.replace(/\.0+$/, '');
+    return x;
+  }
   function movements(D,code){
     const ix=dataIndex(D);
     const key=normCode(code);
@@ -1147,7 +1162,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     const closing=cardClosing;
     return {customer,opening,openingMissing:!opening.available,openingAssumed:assumed,openingFromCard:cardAsOpening,cardWithMoves:(assumed&&hasMoves&&cardBal!=null&&cardBal!==0),rows,unresolved,debit:debit.total,credit:credit.total,missing:debit.missing+credit.missing+unresolved.length,closing,count:rows.length,complete:!unresolved.length&&!debit.missing&&!credit.missing,
       undatedCount:unresolved.length,
-      reason:openingsMissing?'الأرصدة الافتتاحية غير متاحة — جدول العملاء مش مقروء من الملف.':(debit.missing||credit.missing)?'توجد مبالغ غير صالحة؛ الرصيد النهائي غير معتمد.':(unresolved.length?'فيه '+unresolved.length+' حركة بدون تاريخ صالح — داخلة في الرصيد ومعلّمة للتنبيه.':'')};
+      reason:(openingsMissing||(!opening.available&&opening.record))?'الأرصدة الافتتاحية غير متاحة — جدول العملاء مش مقروء من الملف.':(debit.missing||credit.missing)?'توجد مبالغ غير صالحة؛ الرصيد النهائي غير معتمد.':(unresolved.length?'فيه '+unresolved.length+' حركة بدون تاريخ صالح — داخلة في الرصيد ومعلّمة للتنبيه.':'')};
   }
   /* Rows carry their running balance; the undated opening is always first and has
      no invented date. A range shows a derived opening that says it is derived. */
@@ -1393,7 +1408,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
         } catch (eOp) { __hasBakOpen = false; }
       }
       var __openShown = __outside && __hasBakOpen ? __bakOpen : opening;
-      out.push({ label: 'رصيد أول المدة (قبل أول فاتورة في ملف المبيعات)', opening: true, derived: false, type: 'opening', date: '', number: '', debit: __openShown > 0 ? __openShown : 0, credit: __openShown < 0 ? -__openShown : 0, balance: __openShown, note: __outside ? (__hasBakOpen ? 'رصيد أول المدة من الباك + مبيعات الملف − دفعات الملف' : (__openShown < 0 ? 'مفيش رصيد افتتاحي مسجّل في الباك — رصيد دائن في الباك (دفع أكتر مما اشترى)' : 'مفيش رصيد افتتاحي مسجّل في الباك — الرصيد من حركة الملفين')) : 'رصيد المديونات − (مبيعات الملف − دفعات الملف)' });
+      out.push({ label: 'رصيد أول المدة (قبل أول فاتورة في ملف المبيعات)', opening: true, derived: false, type: 'opening', date: '', number: '', debit: __openShown > 0 ? __openShown : 0, credit: __openShown < 0 ? -__openShown : 0, balance: __openShown, note: __outside ? (__hasBakOpen ? 'رصيد أول المدة من الباك + مبيعات الملف − دفعات الملف' : (__openShown < 0 ? 'مفيش رصيد افتتاحي مسجّل في الباك — الرصيد ليه عندنا في الباك (دفع أكتر مما اشترى)' : 'مفيش رصيد افتتاحي مسجّل في الباك — الرصيد من حركة الملفين')) : 'رصيد المديونات − (مبيعات الملف − دفعات الملف)' });
       /* v308 (طلب المستخدم 28/12): «الدفعة اللي جوه الفاتورة تبقى مع الفاتورة».
          الباك بيسجّل الدفع الداخلي في رأس الفاتورة (حقل «دائن»). بنعرضه في سطر
          الفاتورة نفسها، وبنشيل سطر الدفعة المنفصل المقابل له من ملف الدفعات —
@@ -1403,7 +1418,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       try {
         (d.invoices || []).forEach(function (v) {
           if (!v) return;
-          var no = String(v.number == null ? '' : v.number).trim();
+          var no = docNoKey(v.number == null ? '' : v.number);
           if (!no) return;
           var cr = Number(v.creditor);
           if (!isFinite(cr) || cr <= 0.004) return;
@@ -1435,8 +1450,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       mineS.forEach(function (v) {
         var amt = r2(v.total);
         if (!amt) return;
-        var no = String(v.number || '');
-        var want = __inPaidByNo[no] ? Math.min(__inPaidByNo[no], amt) : 0;
+        var no = docNoKey(v.number || '');
+        var want = (no && __inPaidByNo[no]) ? Math.min(__inPaidByNo[no], amt) : 0;
         var folded = want > 0.004 ? __takeExact(String(v.date || ''), want) : 0;
         var note = String(v.note || '');
         if (folded > 0.004) note = (note ? note + ' · ' : '') + 'دفع منها ' + folded.toFixed(2);
@@ -1769,12 +1784,56 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
             try { h = (window.HSX_PURCH_EXCL.hitBal || window.HSX_PURCH_EXCL.hit)(b); } catch (eH) { h = null; }
             try { hT = window.HSX_PURCH_EXCL.hit(b); } catch (eH2) { hT = null; }
             var __eff = (Number(b.debtor) || 0) - (Number(b.creditor) || 0);
-            if (h) __exclAdj += __eff;
+            /* v315: منع الحساب مرتين — مستند مستبعد من قائمة المستندات مش بيتحسب هنا كمان. */
+            var __isDocEx = false;
+            try { __isDocEx = !!(window.HSX && window.HSX._exclDocs && window.HSX._exclDocs.has && window.HSX._exclDocs.has('buy', b.number, b.supplier_code)); } catch (eDX0) { __isDocEx = false; }
+            if (h && !__isDocEx) __exclAdj += __eff;
             /* البنود اللي بتتشال من الإجماليات بتحسب في المشتريات/المدفوعات خلاص. */
             if (hT) __exclAdjTotals += __eff;
           });
         }
       } catch (eEx) { __exclAdj = 0; __exclAdjTotals = 0; }
+      /* v315: المستندات المستبعدة اتشالت من قايمة حركات المورد قبل التجميع،
+         فرصيد البطاقة (الجاي من الجدول ومحسوب على كل المستندات) لازم يتصحّح
+         بمقدار أثرها بالظبط: (مدين − دائن) لكل مستند مستبعد لنفس المورد. */
+      /* v315: المورد اللي عليه مستندات مستبعدة بنعيد بناء رصيده من المستندات
+         المفلترة نفسها (افتتاحي + مشتريات − مرتجعات − مدفوع) بدل رصيد الجدول
+         المحسوب على كل المستندات. */
+      var __rebuilt315 = false;
+      try {
+        var __L315 = (window.HSX && window.HSX._exclDocs && window.HSX._exclDocs.list) ? window.HSX._exclDocs.list() : [];
+        var __c315 = String(v.code == null ? '' : v.code).trim();
+        if (__c315 && __L315.length) {
+          for (var __i315 = 0; __i315 < __L315.length; __i315++) {
+            var __x315 = __L315[__i315];
+            if (!__x315) continue;
+            if (String(__x315.code == null ? '' : __x315.code).trim() !== __c315) continue;
+            if (__x315.kind && String(__x315.kind) !== 'buy') continue;
+            __rebuilt315 = true; break;
+          }
+        }
+      } catch (eDX2) { __rebuilt315 = false; }
+      if (__rebuilt315) {
+        /* v319: بنحفظ الرصيد قبل إعادة البناء عشان شاشة الموردين تعرف تعرض
+           «استُبعد» بالمقدار الصح. */
+        v.preRebuildBalance = (v.tableBalance != null) ? v.tableBalance : Math.round((openingUsed + v.purchases - (v.returns || 0) - v.paid) * 100) / 100;
+        v.balance = Math.round((openingUsed + v.purchases - (v.returns || 0) - v.paid) * 100) / 100;
+        /* v324: كان `exclAdjust = 0` هنا، والمسار ده بيمسح البنود المستبعدة من الحساب
+           قبل التجميع فـ`__exclAdj` بيفضل صفر (منع الحساب مرتين) — والنتيجة إن سطر
+           «استُبعد» يطلع 0 والمصدر الوحيد يبقى فرق preRebuildBalance−balance اللي
+           ممكن يطلع صفر كمان. بنحسب أثر المستندات المستبعدة صريح هنا. */
+        var __exSum324 = 0;
+        try {
+          (Array.isArray(e.buy_invoices) ? e.buy_invoices : []).forEach(function (b) {
+            if (!b) return;
+            if (String(b.supplier_code == null ? '' : b.supplier_code).trim() !== String(v.code == null ? '' : v.code).trim()) return;
+            var __isEx324 = false;
+            try { __isEx324 = !!(window.HSX && window.HSX._exclDocs && window.HSX._exclDocs.has && window.HSX._exclDocs.has('buy', b.number, b.supplier_code)); } catch (eX324) { __isEx324 = false; }
+            if (__isEx324) __exSum324 += (Number(b.debtor) || 0) - (Number(b.creditor) || 0);
+          });
+        } catch (eS324) { __exSum324 = 0; }
+        v.balanceFromFile = false; v.rebuiltFromDocs = true; v.exclAdjust = Math.round(__exSum324 * 100) / 100;
+      } else
       if (v.tableBalance != null && v.sources && v.sources.table) { v.balance = Math.round((v.tableBalance + __exclAdj) * 100) / 100; v.balanceFromFile = true; v.exclAdjust = __exclAdj; }
       else if (v.balanceFromFile) { /* الرصيد من الملف مباشرة — مفيش إعادة حساب */ }
       else {

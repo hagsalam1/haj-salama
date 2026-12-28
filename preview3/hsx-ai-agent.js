@@ -232,13 +232,58 @@
     try {
       var PR = root.HSX_PROVIDER;
       if (PR && typeof PR.send === 'function' && req && typeof req.prompt === 'string') {
-        return PR.send({ prompt: req.prompt, key: key, model: getModel(), provider: (PR.settings() || {}).provider }).then(function (r) {
-          if (r && r.ok) return { candidates: [{ content: { parts: [{ text: r.text }] } }] };
-          var err = new Error((r && r.error) || 'provider-error');
-          err.kind = (r && r.kind) || 'provider';
-          err.status = (r && r.status) || 0;
-          throw err;
-        });
+        var __pid = String((PR.settings() || {}).provider || 'gemini');
+        /* v330 (قرار المالك 28/12): سلسلة بديلة تلقائية على البوابة — الموديل
+           المختار، وبعده mimo-2.6-flash، وبعده deepseek-v4.1-flash. أي فشل
+           شبكة/سيرفر/رد فاضي بينقل للي بعده بدل ما المساعد يسقط للمحرك المحلي. */
+        /* v335 (طلب المالك 28/12): السلسلة = المزوّد الأساسي، وبعده المزوّد الاحتياطي
+           (endpoint ومفتاح وموديل من الإعدادات، الافتراضي mimo-2.6-flash)، وبعده
+           المحرك المحلي. نفس التعمية ونفس الحساب المحلي على المسارين — الطلب
+           اللي بيتبعت للاحتياطي هو نفس النص المعمّى. */
+        var __chain = [];
+        if (__pid !== 'gemini') {
+          [getModel(), 'mimo-2.6-flash', 'deepseek-v4.1-flash'].forEach(function (m) {
+            m = String(m || '').trim();
+            if (m && __chain.indexOf(m) < 0) __chain.push(m);
+          });
+        } else {
+          __chain = [getModel()];
+        }
+        /* خطوات الاحتياطي: {model, provider, key, endpoint} */
+        var __fbSteps = [];
+        try {
+          var __fb = (typeof PR.fallback === 'function') ? PR.fallback() : null;
+          if (__fb && __fb.endpoint && __fb.key) {
+            [__fb.model || PR.FB_DEFAULT_MODEL || 'mimo-2.6-flash', 'deepseek-v4.1-flash'].forEach(function (m) {
+              m = String(m || '').trim();
+              if (!m) return;
+              if (__fbSteps.some(function (x) { return x.model === m; })) return;
+              __fbSteps.push({ model: m, provider: 'openai', key: __fb.key, endpoint: __fb.endpoint });
+            });
+          }
+        } catch (eFb) { __fbSteps = []; }
+        var __steps = __chain.map(function (m) { return { model: m, provider: __pid, key: key, endpoint: '' }; }).concat(__fbSteps);
+        var __tryNext = function (i, lastErr) {
+          if (i >= __steps.length) return Promise.reject(lastErr || new Error('provider-error'));
+          var __st = __steps[i];
+          return PR.send({ prompt: req.prompt, key: __st.key, model: __st.model, provider: __st.provider, endpoint: __st.endpoint }).then(function (r) {
+            if (r && r.ok) return { candidates: [{ content: { parts: [{ text: r.text }] } }], __model: __st.model, __provider: __st.provider, __fallback: i > 0 };
+            var err = new Error((r && r.error) || 'provider-error');
+            err.kind = (r && r.kind) || 'provider';
+            err.status = (r && r.status) || 0;
+            /* أي فشل من المزوّد (شبكة · رد فاضي · أي كود HTTP من 400 لفوق) بينقل
+               للموديل اللي بعده — الموديل الغلط بيرجع 400/404. */
+            var retryable = (err.kind === 'network' || err.kind === 'empty' || err.kind === 'http');
+            if (retryable && i + 1 < __steps.length) return __tryNext(i + 1, err);
+            throw err;
+          }, function (eNet) {
+            var err2 = new Error('network');
+            err2.kind = 'network';
+            if (i + 1 < __steps.length) return __tryNext(i + 1, err2);
+            throw err2;
+          });
+        };
+        return __tryNext(0, null);
       }
     } catch (eP) { }
     var model = req.model || getModel();
@@ -246,9 +291,41 @@
     return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(req.body) })
       .then(function (r) { return r.json().then(function (j) { var o = j && typeof j === 'object' ? j : {}; o.status = r.status; return o; }); });
   }
+  /* v329 (طلب المالك 28/12): البوابة المتوافقة مع OpenAI ليها /v1/models كمان.
+     بنقرا منها، وبنستبعد أي موديل مكتوب عليه تحذير تدريب بيانات، وبنرجّع السبب. */
+  var __modelsMeta = {}, __modelsExcluded = [];
+  function providerCfg() {
+    try {
+      var PR = root.HSX_PROVIDER;
+      if (!PR) return { id: 'gemini', endpoint: '' };
+      var st = (PR.settings ? PR.settings() : {}) || {};
+      return { id: String(PR.providerId ? PR.providerId() : 'gemini'), endpoint: String(st.endpoint || '').trim() };
+    } catch (e) { return { id: 'gemini', endpoint: '' }; }
+  }
+  function listModelsOpenAI(endpoint, key) {
+    var base = String(endpoint || '').replace(/\/+$/, '');
+    if (!base) return Promise.resolve([]);
+    return fetch(base + '/models', { method: 'GET', headers: { 'Authorization': 'Bearer ' + key } })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        var rows = (j && j.data) || [];
+        var out = [];
+        rows.forEach(function (m) {
+          var id = String(m.id || '').trim();
+          if (!id) return;
+          var note = String(m.tier || '') + ' ' + String(m.description || '');
+          if (/training|تدريب/i.test(note)) { __modelsExcluded.push({ id: id, why: 'تحذير استخدام البيانات في التدريب' }); return; }
+          out.push(id);
+          __modelsMeta[id] = { ctx: Number(m.context_window) || 0, tier: String(m.tier || '') };
+        });
+        return out;
+      }).catch(function () { return []; });
+  }
   function listModels() {
     var key = getKey();
     if (!key) return Promise.resolve([]);
+    var cfg = providerCfg();
+    if (cfg.id !== 'gemini' && cfg.endpoint) return listModelsOpenAI(cfg.endpoint, key);
     return fetch(API + '/models?key=' + encodeURIComponent(key))
       .then(function (r) { return r.json(); })
       .then(function (j) {
@@ -562,10 +639,21 @@
       '<input type="text" id="hsxAPEndpoint" dir="ltr" placeholder="https://api.example.com/v1" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line,#cbd5e1);background:var(--bg,#f8fafc);color:inherit" value="' + esc2((root.HSX_PROVIDER && root.HSX_PROVIDER.settings ? root.HSX_PROVIDER.settings().endpoint : '') || '') + '">' +
       '<label style="display:block;margin:6px 0 2px">مفتاح المزوّد (بيتخزن في السحابة لحساب المدير — كل الحسابات بتستخدمه)</label>' +
       '<input type="password" id="hsxAPKey" placeholder="AIza..." style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line,#cbd5e1);background:var(--bg,#f8fafc);color:inherit" value="' + (getKey() ? '••••••••' : '') + '">' +
-      '<label style="display:block;margin:8px 0 2px">الموديل</label>' +
-      '<select id="hsxAPModel" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line,#cbd5e1);background:var(--bg,#f8fafc);color:inherit">' +
-        (function () { var cur = getModel(); var known = MODEL_FALLBACKS.slice(); if (known.indexOf(cur) < 0) known.unshift(cur); return known.map(function (x) { return '<option value="' + x + '"' + (x === cur ? ' selected' : '') + '>' + x + '</option>'; }).join(''); })() +
-      '</select>' +
+      '<label style="display:block;margin:8px 0 2px">الموديل (تكتبه أو تختاره من الليستة)</label>' +
+      '<input type="text" id="hsxAPModel" list="hsxAPModelList" dir="ltr" placeholder="اكتب اسم الموديل أو اضغط «هات النماذج»" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line,#cbd5e1);background:var(--bg,#f8fafc);color:inherit" value="' + esc2(getModel() || '') + '">' +
+      '<datalist id="hsxAPModelList">' +
+        (function () { var cur = getModel(); var known = MODEL_FALLBACKS.slice(); if (cur && known.indexOf(cur) < 0) known.unshift(cur); return known.map(function (x) { return '<option value="' + esc2(x) + '"></option>'; }).join(''); })() +
+      '</datalist>' +
+      '<div style="margin-top:10px;border-top:1px solid var(--line,#e2e8f0);padding-top:8px"><b>مزوّد احتياطي</b>' +
+      '<div style="font-size:12px;color:var(--muted,#64748b);margin:2px 0 6px">لو المزوّد الأساسي فشل (شبكة · رد فاضي · أي خطأ)، المساعد بيحوّل عليه تلقائيًا بنفس السؤال المعمّى.</div>' +
+      '<label style="display:block;margin:4px 0 2px">عنوان الـAPI الاحتياطي</label>' +
+      '<input type="text" id="hsxAPFbEndpoint" dir="ltr" placeholder="https://api.example.com/v1" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line,#cbd5e1);background:var(--bg,#f8fafc);color:inherit" value="' + esc2((root.HSX_PROVIDER && root.HSX_PROVIDER.fallback ? root.HSX_PROVIDER.fallback().endpoint : '') || '') + '">' +
+      '<label style="display:block;margin:4px 0 2px">مفتاح الاحتياطي</label>' +
+      '<input type="password" id="hsxAPFbKey" placeholder="sk-..." style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line,#cbd5e1);background:var(--bg,#f8fafc);color:inherit" value="' + ((root.HSX_PROVIDER && root.HSX_PROVIDER.fallback && root.HSX_PROVIDER.fallback().key) ? '••••••••' : '') + '">' +
+      '<label style="display:block;margin:4px 0 2px">موديل الاحتياطي</label>' +
+      '<input type="text" id="hsxAPFbModel" dir="ltr" placeholder="mimo-2.6-flash" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line,#cbd5e1);background:var(--bg,#f8fafc);color:inherit" value="' + esc2((root.HSX_PROVIDER && root.HSX_PROVIDER.fallback ? root.HSX_PROVIDER.fallback().model : '') || 'mimo-2.6-flash') + '">' +
+      '<div style="display:flex;gap:8px;margin-top:6px"><button type="button" class="chip" id="hsxAPFbSave">حفظ الاحتياطي</button></div>' +
+      '<div id="hsxAPFbStatus" style="margin-top:4px;font-size:12px;color:var(--muted,#64748b)"></div></div>' +
       '<div style="display:flex;gap:8px;margin-top:8px"><button type="button" class="chip active" id="hsxAPSave">حفظ المفتاح</button><button type="button" class="chip" id="hsxAPClear">مسح</button><button type="button" class="chip" id="hsxAPModels">جلب الموديلات</button></div>' +
       '<div id="hsxAPStatus" style="margin-top:8px;font-size:12px;color:var(--muted,#64748b)">' + (getKey() ? 'المفتاح محفوظ · الموديل: ' + getModel() : NO_KEY_MSG) + '</div>' +
       '<div style="margin-top:12px;border-top:1px solid var(--line,#e2e8f0);padding-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="chip active" id="hsxAPCheck">فحص النسخة</button><button type="button" class="chip" id="hsxAPAnom">افحص البيانات</button><button type="button" class="chip" id="hsxAPSelf">افحص الشاشات</button></div>' +
@@ -592,20 +680,41 @@
         S('hsxAPKey').value = r.ok ? '••••••••' : '';
       }, function () { S('hsxAPStatus').textContent = 'مقدرتش أحفظ المفتاح.'; });
     };
+    S('hsxAPFbSave').onclick = function () {
+      try {
+        var __ep = String((S('hsxAPFbEndpoint') && S('hsxAPFbEndpoint').value) || '').trim();
+        var __k = String((S('hsxAPFbKey') && S('hsxAPFbKey').value) || '').trim();
+        if (__k && __k.indexOf('•') >= 0) __k = (root.HSX_PROVIDER.fallback().key || '');
+        var __m = String((S('hsxAPFbModel') && S('hsxAPFbModel').value) || 'mimo-2.6-flash').trim() || 'mimo-2.6-flash';
+        if (!__ep || !__k) { S('hsxAPFbStatus').textContent = 'محتاج عنوان ومفتاح للاحتياطي.'; return; }
+        var r2 = root.HSX_PROVIDER.saveFallback({ endpoint: __ep, key: __k, model: __m });
+        S('hsxAPFbKey').value = '••••••••';
+        S('hsxAPFbStatus').textContent = 'اتحفظ: ' + r2.model + ' · ' + r2.endpoint;
+      } catch (eFb) { S('hsxAPFbStatus').textContent = 'مقدرتش أحفظ الاحتياطي.'; }
+    };
     S('hsxAPClear').onclick = function () {
       root.HSX_AIKEY.clear().then(function (r) { S('hsxAPStatus').textContent = String(r.text || ''); S('hsxAPKey').value = ''; });
     };
     S('hsxAPModels').onclick = function () {
       S('hsxAPStatus').textContent = 'بجيب قائمة الموديلات…';
+      __modelsExcluded = []; __modelsMeta = {};
       listModels().then(function (list) {
         if (!list.length) { S('hsxAPStatus').textContent = 'مفيش موديلات متاحة (المفتاح غلط أو النت مقطوع).'; return; }
-        var sel = S('hsxAPModel');
-        if (sel) {
-          var cur = getModel();
-          sel.innerHTML = list.map(function (x) { return '<option value="' + x + '"' + (x === cur ? ' selected' : '') + '>' + x + '</option>'; }).join('');
+        var dl = S('hsxAPModelList');
+        if (dl) {
+          dl.innerHTML = list.map(function (x) {
+            var mt = __modelsMeta[x] || {};
+            var label = x + (mt.ctx ? (' · ' + Math.round(mt.ctx / 1000) + 'k سياق') : '');
+            return '<option value="' + esc2(x) + '" label="' + esc2(label) + '"></option>';
+          }).join('');
         }
+        var inp = S('hsxAPModel');
+        if (inp && !String(inp.value || '').trim()) inp.value = pickDefault(list);
         if (!lsGet(K_MODEL)) lsSet(K_MODEL, pickDefault(list));
-        S('hsxAPStatus').innerHTML = 'المتاح: ' + list.slice(0, 6).join(' · ') + '<br>المستخدم حاليًا: <b>' + getModel() + '</b>';
+        var ex = (__modelsExcluded || []).map(function (x) { return esc2(x.id) + ' (' + esc2(x.why) + ')'; });
+        S('hsxAPStatus').innerHTML = 'المتاح (' + list.length + '): ' + list.slice(0, 8).join(' · ') +
+          (ex.length ? ('<br>مستبعد: ' + ex.join(' · ')) : '') +
+          '<br>المستخدم حاليًا: <b>' + esc2(getModel()) + '</b>';
       });
     };
     S('hsxAPPreview').onclick = function () { var r = setTheme({ accent: S('hsxAPAccent').value }); renderThemePrompt(r); };
@@ -749,7 +858,11 @@
     var ref = aiDocRef();
     var local = { key: String(lsGet(K_KEY) || '').trim(), model: String(lsGet(K_MODEL) || '').trim() };
     if (!ref) {
-      AIMEM = { key: local.key, model: local.model, loaded: true, source: local.key ? 'device' : 'none', err: '' };
+      /* v319: aiDocRef() بيرجع null طالما HSXA.ready = false. الكود القديم كان بيحط
+         loaded:true هنا، فلو المساعد نادى aiLoad قبل ما الجلسة تجهز، النتيجة «مفيش مفتاح»
+         بتتخزن للجلسة كلها ومفتاح السحابة ما بيتقراش غير بعد تحديث الصفحة. */
+      var __authReady = !!(root.HSXA && root.HSXA.ready);
+      AIMEM = { key: local.key, model: local.model, loaded: __authReady, source: local.key ? 'device' : 'none', err: '' };
       return Promise.resolve({ key: AIMEM.key, model: AIMEM.model, source: AIMEM.source, err: '' });
     }
     var f = aiFb();
@@ -765,7 +878,9 @@
       else AIMEM = { key: local.key, model: local.model, loaded: true, source: local.key ? 'device' : 'none', err: '' };
       return { key: AIMEM.key, model: AIMEM.model, source: AIMEM.source, err: '' };
     }, function (e) {
-      AIMEM = { key: local.key, model: local.model, loaded: true, source: local.key ? 'device' : 'none', err: String((e && e.code) || 'read-failed') };
+      /* v321: فشل قراءة عابر (شبكة) مايقفلش المفتاح للجلسة كلها — loaded بيتعلّم
+         بس لو القراءة نجحت فعلًا. */
+      AIMEM = { key: local.key, model: local.model, loaded: false, source: local.key ? 'device' : 'none', err: String((e && e.code) || 'read-failed') };
       return { key: AIMEM.key, model: AIMEM.model, source: AIMEM.source, err: AIMEM.err };
     });
   }

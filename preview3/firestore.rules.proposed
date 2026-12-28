@@ -55,6 +55,14 @@ service cloud.firestore {
       allow write: if isManager();
     }
 
+    /* v331 — اللقطة (المزامنة): قراءة للحسابات المعتمدة، وكتابة للمدير/المالك.
+       بدون القاعدة دي، قاعدة الإغلاق اللي تحت بتمنع company/snapshot كله — يعني
+       المزامنة تتكسر حتى للمالك. (نفس شرط notes وai/settings.) */
+    match /company/snapshot/{document=**} {
+      allow read: if isApproved();
+      allow write: if isManager();
+    }
+
     /* Fail closed: لا توجد صلاحية عامة على بيانات الشركة أو snapshots. */
     match /company/{document=**} {
       allow read, write: if false;

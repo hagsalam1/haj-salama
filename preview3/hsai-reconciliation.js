@@ -297,7 +297,7 @@
       }
     });
     if (roundingDriftCount > 0) {
-      addIssue('warning', 'ROUNDING_DRIFT', 'فروق تقريب أو احتساب في أرصدة عملاء', 'عدد ' + roundingDriftCount + ' عميل يوجد لديه فرق > 0.02 بين الرصيد المحسوب (افتتاحي + مدين - دائن) والرصيد المعروض.', roundingDriftCount, 'مراجعة كشف الحساب التفصيلي للعميل');
+      addIssue('warning', 'ROUNDING_DRIFT', 'فروق تقريب أو احتساب في أرصدة عملاء', 'عدد ' + roundingDriftCount + ' عميل يوجد لديه فرق > 0.02 بين الرصيد المحسوب (افتتاحي + اللي عليه − اللي ليه عندنا) والرصيد المعروض.', roundingDriftCount, 'مراجعة كشف الحساب التفصيلي للعميل');
     }
 
     /* 7. Suppliers missing opening balance */

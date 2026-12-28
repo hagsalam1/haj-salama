@@ -165,7 +165,7 @@
 
   /* schemas جاهزة للتحميل لأي موديل (function calling) */
   var SCHEMAS = [
-    { name: 'listCustomers', description: 'يرجّع عملاء عليهم أرصدة حسب شرط. مثال: مين عليه أكتر من 50000.', parameters: { type: 'object', properties: { minDebt: { type: 'number', description: 'أقل رصيد مدين' }, maxDebt: { type: 'number' }, nameLike: { type: 'string' }, limit: { type: 'number' } } } },
+    { name: 'listCustomers', description: 'يرجّع عملاء عليهم أرصدة حسب شرط. مثال: مين عليه أكتر من 50000.', parameters: { type: 'object', properties: { minDebt: { type: 'number', description: 'أقل رصيد عليه' }, maxDebt: { type: 'number' }, nameLike: { type: 'string' }, limit: { type: 'number' } } } },
     { name: 'openScreen', description: 'يفتح شاشة في المنصة.', parameters: { type: 'object', properties: { screen: { type: 'string', enum: ['home', 'customers', 'suppliers', 'prices', 'reports'] } }, required: ['screen'] } },
     { name: 'printStatement', description: 'يفتح كشف حساب عميل. لو الاسم مش محدد بيرجّع 3 مرشحين للسؤال.', parameters: { type: 'object', properties: { customer: { type: 'string', description: 'اسم أو كود العميل' } }, required: ['customer'] } },
     { name: 'printInvoice', description: 'يفتح فاتورة بالرقم.', parameters: { type: 'object', properties: { invoiceId: { type: 'string' }, kind: { type: 'string', enum: ['sale', 'purchase', 'saleback'] } }, required: ['invoiceId'] } },

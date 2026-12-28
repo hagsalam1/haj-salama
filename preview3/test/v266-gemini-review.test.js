@@ -40,6 +40,8 @@ test('كود الافتتاحي بأرقام عربي بيتطابق مع كود
 test('بند استبعاد محدد بكود مايتطابقش مع حركة بلا كود', () => {
   const sb = makeSandbox();
   loadData(sb, rawData({}));
+  /* v318: سطور السداد مابقتش تتحمّل افتراضيًا — الاختبار بيثبّت البذرة بنفسه. */
+  try { sb.HSX_PURCH_EXCL.save(JSON.parse(JSON.stringify(sb.HSX_PURCH_EXCL.seed))); } catch (e) { }
   const noCode = { number: 'سداد نقدي', type: 'سداد نقدي', date: '25/11/2025', creditor: 0, debtor: 19260, total: 19260 };
   assert.equal(sb.HSX_PURCH_EXCL.hit(noCode), null, 'حركة بلا كود اتطابقت غلط');
   const withCode = Object.assign({ supplier_code: '51' }, noCode);

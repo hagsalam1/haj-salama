@@ -221,9 +221,11 @@ test('اسم متكرر تمامًا: رصيد الباك المطابق يحس�
   try { await sb.HSX._srcApplyRows('debts', { name: 'd.xlsx' }, dRows); } catch (e) { }
   try { sb.HSX_DEBTS.apply(); } catch (e) { }
   const cs = (sb.HSBI_GET_DATA() || {}).customers || [];
+  /* v326 (قرار المالك 28/12: «عميلين بنفس الاسم = عميل واحد»): الكود الفاضي
+     (بلا مستندات وبلا رصيد) بيتشال، والصف بيروح للكود اللي رصيده مطابق. */
   const a = cs.filter(c => String(c.code) === '500')[0];
   const b = cs.filter(c => String(c.code) === '501')[0];
-  assert.notEqual(a.balance_source, 'debts', 'الكود اللي رصيده مختلف المفروض ماياخدش الصف');
+  assert.equal(a, undefined, 'الكود الفاضي بنفس الاسم لازم يتشال');
   assert.equal(Number(b.balance), 800, 'الكود اللي رصيد الباك بتاعه = الصف هو اللي ياخده');
   assert.equal(b.balance_source, 'debts');
 });
