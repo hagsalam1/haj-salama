@@ -7140,7 +7140,7 @@
     try { var __rc = __custPending ? null : reconcileNow(); __ambiguousDebtRows = (__rc && __rc.ambiguous) || []; } catch (eAmb) {}
     var __ambiguousCodes = Object.create(null);
     __ambiguousDebtRows.forEach(function (r) { (r.codes || []).forEach(function (code) { __ambiguousCodes[normCode(code)] = 1; }); });
-    var rows = cs.map(function (c) {
+    var rows = cs.filter(function (c) { return !isCashPlaceholder(c); }).map(function (c) {
       if (__custPending) return { code: String(c.code == null ? '' : c.code), name: String(c.name || '').trim() || ('كود ' + c.code), balance: null, balanceSource: '', balanceReason: '', delegate: String(c.delegate || '').trim(), mobile: String(c.mobile || c.phone || '').trim() };
       var b = custBal(c, __rc), ambBak = !!__ambiguousCodes[normCode(c && c.code)] && String(c.balance_source || '') === 'bak';
       return { code: String(c.code == null ? '' : c.code), name: String(c.name || '').trim() || ('كود ' + c.code), balance: b, balanceSource: String(c.balance_source || ''), balanceReason: ambBak ? 'رصيد من الباك؛ صف ملف المديونات ملتبس وغير منسوب' : String(c.balance_reason || ''), delegate: String(c.delegate || '').trim(), mobile: String(c.mobile || c.phone || '').trim() };
@@ -14781,7 +14781,10 @@ function bakIngestAndApply(file, onProg) {
     var m = bakAggMap()[normCode(code)];
     return m || { open: 0, sales: 0, pay: 0, invoices: 0 };
   }
-  function reconcileNow() {
+  /* v298: reconcileNow بتتحسب لكل شاشة عميل/مديونية — ~0.7–1.2 ثانية على الموبايل.
+     النتيجة ثابتة لنفس البيانات، فبتتخزن بمفتاح نسخة البيانات. */
+  function reconcileNow() { return memoGet('recon:now', function () { return reconcileNowRaw(); }); }
+  function reconcileNowRaw() {
     var st = srcState();
     var idx = bakCustomerIndex();
     var out = { files: st, matched: [], missing: [], noDebtsFile: !__srcRows.debts, totals: {} };
@@ -17712,7 +17715,7 @@ function bakIngestAndApply(file, onProg) {
     }
   };
 
-  root.HSX = { _version: 'v297', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v298', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {
@@ -17751,6 +17754,7 @@ function bakIngestAndApply(file, onProg) {
         ambRows.forEach(function (r) { (r.codes || []).forEach(function (code) { ambCodes[normCode(code)] = 1; }); });
       } catch (eR) {}
       cs.forEach(function (c) {
+        if (isCashPlaceholder(c)) return;
         var b = custBal(c, rc), source = String((c && c.balance_source) || '');
         entries.push({ balance: b, source: source, reason: String((c && c.balance_reason) || ''), ambiguousBak: source === 'bak' && !!ambCodes[normCode(c && c.code)] });
       });
@@ -17871,6 +17875,20 @@ function bakIngestAndApply(file, onProg) {
      أو من رفع ملف/باك — نفس الرقم، حساب واحد. */
   /* v289: نفس قاعدة v285 (عميل الباك بلا حركة ومش في أي ملف مايتضافش) بتتطبق كمان
      على أي تحميل من كاش/لقطة محفوظة — قبل كده إعادة الفتح من الكاش كانت بترجّع العدد القديم. */
+  /* v298 (ملاحظة المراجع): «عميل نقدي» سجل نائب — رصيده صفر ومفيش عليه فاتورة.
+     مابيتشالش من البيانات (ممكن تحتاجه أدوات تانية)، بس مابيتعرضش في قائمة العملاء
+     ومابيتعدّش في العدّاد. */
+  function isCashPlaceholder(c) {
+    try {
+      if (!c || !/عميل\s*نقد[يى]/.test(String(c.name || ''))) return false;
+      if (Math.abs(Number(c.balance) || 0) >= 0.005) return false;
+      var d = D() || {}, code = normCode(c.code), hasInv = false, ex = d.ext || {};
+      [d.invoices, d.allInvoices, ex.sale_invoices].forEach(function (arr) {
+        (arr || []).forEach(function (v) { if (v && normCode(v.customer_code) === code) hasInv = true; });
+      });
+      return !hasInv;
+    } catch (e) { return false; }
+  }
   function pruneNoMovementCustomers() {
     try {
       var d = D() || {}, cs = d.customers || [];
@@ -17894,6 +17912,8 @@ function bakIngestAndApply(file, onProg) {
       var dropped = [];
       var keep = cs.filter(function (c) {
         if (!c) return false;
+        /* v298 (ملاحظة المراجع): «عميل نقدي» سجل نائب — رصيده صفر ومفيش عليه أي فاتورة.
+           بيتشال من القائمة والعدّاد زي أي سجل مش عميل. */
         /* «تسوية المخزن» مش عميل: سجل تسوية مخزنية بيتحسب كطرف في الباك.
            مستبعد بالاسم صريحًا (قرار 28/12) عشان العدد يبقى 552 في كل مسارات التحميل. */
         if (/تسوي[ةه]\s*المخزن/.test(String(c.name || ''))) { dropped.push(String(c.name || '') + ' (' + normCode(c.code) + ')'); return false; }
