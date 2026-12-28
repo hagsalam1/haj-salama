@@ -61,12 +61,18 @@ test('الرفع التلقائي بيتنادى من مسارات الرفع ب
   assert.match(src, /snapAutoPush\('src:' \+ id\)/, 'رفع أي ملف مصدر');
 });
 
-test('الرفع التلقائي مقفول على المالك/المدير وبعد جلسة حقيقية بس', () => {
+/* v292 (عطل 28/12): الرفع التلقائي كان بيرجع **ساكت** لما الجلسة مش جاهزة أو الحساب
+   مش مدير، فالمستخدم كان فاكر إن رفعه وصل للسحابة واللقطة ما اتغيرتش. بقى يقول السبب
+   ويوصله للمستخدم — والقفل نفسه زي ما هو. */
+test('الرفع التلقائي مقفول على المالك/المدير وبعد جلسة حقيقية بس — وبسبب واضح', () => {
   const src = SRC();
   const block = src.slice(src.indexOf('function snapAutoPush'), src.indexOf('function snapPushFailBar'));
-  assert.match(block, /if \(!HSXA\.ready \|\| !snapFb\(\)\) return;/, 'مفيش رفع من غير جلسة');
-  assert.match(block, /if \(!hsxIsManager\(\)\) return;/, 'المندوب مش بيرفع');
-  assert.match(block, /\}, 3000\);/,'الرفع مؤجل بعد ما الرفع المحلي يخلص');
+  assert.match(block, /if \(!HSXA\.ready\)/, 'مفيش رفع من غير جلسة');
+  assert.match(block, /else if \(!snapFb\(\)\)/, 'مفيش اتصال بقاعدة البيانات');
+  assert.match(block, /else if \(!hsxIsManager\(\)\)/, 'المندوب مش بيرفع');
+  assert.match(block, /err: __why/, 'السبب بيتسجل في __lastPush');
+  assert.match(block, /toast\('الرفع للسحابة ماحصلش: '/, 'والسبب بيوصل للمستخدم');
+  assert.match(block, /\}, 3000\);/, 'الرفع مؤجل بعد ما الرفع المحلي يخلص');
 });
 
 test('فشل الرفع مابيمسحش الباك الخام ومابيستبدلش بيانات الجهاز', () => {

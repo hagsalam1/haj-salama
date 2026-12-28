@@ -2,11 +2,11 @@
    Uses safe update lifecycle (SKIP_WAITING message) so old and new assets are never mixed. */
 const BASE = new URL(self.registration.scope);
 const PREFIX = 'hsbi-shell:' + BASE.pathname + ':';
-const CACHE = PREFIX + 'haj-salama-his-p2-v291';
+const CACHE = PREFIX + 'haj-salama-his-p2-v292';
 const INDEX = new URL('index.html', BASE).href;
 const SHELL_FILES = [
   'index.html', 'bundle.css', 'styles.css', 'hsx.min.css', 'hsx-followup.css', 'hsx-prices.css',
-  'app-bundle.js', 'assistant-bundle.js', 'logo.jpg', 'manifest.webmanifest',
+  'app-bundle.js', 'app-lazy.js', 'assistant-bundle.js', 'logo.jpg', 'manifest.webmanifest',
   /* v279 (نقل من v269): الكاش بيغطي محرك الكود المصغّر + مكتبات الملفات والضغط،
      عشان التقارير وقراءة/كتابة Excel تشتغل أوفلاين زي باقي الشل. */
   'hsx7.min.js', 'vendor/tafqeet.min.js', 'vendor/zod.umd.js',

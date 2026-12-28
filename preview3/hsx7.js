@@ -12975,6 +12975,13 @@
     var fb = snapFb();
     if (!fb) return Promise.reject(new Error('محتاج تسجيل دخول حقيقي الأول'));
     if (!hsxIsManager()) return Promise.reject(new Error('رفع البيانات للسحابة للمالك أو المدير فقط'));
+    /* v292 (عطل 28/12): لقطة ناقصة كانت بتترفع من جهاز فيه ملف واحد بس (sales)
+       وتمسح صورة السحابة الكاملة. ممنوع رفع إلا لو الأربع ملفات موجودة على الجهاز. */
+    try {
+      var __st = srcState() || {}, __need = [['sales', 'المبيعات'], ['pay', 'الدفعات'], ['debts', 'المديونات'], ['stock', 'المخزون']];
+      var __miss = __need.filter(function (x) { var r = __st[x[0]]; return !(r && r.at); }).map(function (x) { return x[1]; });
+      if (__miss.length) return Promise.reject(new Error('اللقطة ناقصة — الملفات دي مش محمّلة على الجهاز: ' + __miss.join(' · ') + '. ارفعها الأول عشان اللقطة السحابية ما تتمسحش بناقص.'));
+    } catch (eChk) { }
     var F = fb.F;
     onProg && onProg('بيجهّز الحزمة…');
     return packSources().then(function (blob) { return blob.arrayBuffer(); }).then(function (buf) {
@@ -13349,8 +13356,18 @@
   function snapPushState() { return __lastPush; }
   function snapAutoPush(reason) {
     try {
-      if (!HSXA.ready || !snapFb()) return;
-      if (!hsxIsManager()) return;
+      /* v292: ممنوع الصمت — أي رفعة ما بتبنيش لقطة لازم تقول السبب للمستخدم،
+         لأن قبل كده كان بيرجع ساكت ويفضل المستخدم فاكر إن الرفع نجح. */
+      var __why = '';
+      if (!HSXA.ready) __why = 'الجلسة لسه مش جاهزة';
+      else if (!snapFb()) __why = 'مفيش اتصال بقاعدة البيانات';
+      else if (!hsxIsManager()) __why = 'الحساب مش مدير — رفع اللقطة للمالك أو المدير بس';
+      if (__why) {
+        __lastPush = { at: Date.now(), ok: false, err: __why, chunks: 0, bytes: 0, day: '', reason: reason || '' };
+        try { toast('الرفع للسحابة ماحصلش: ' + __why, 'warn'); } catch (eT) { }
+        try { renderUpload(); } catch (eR) { }
+        return;
+      }
       if (__autoPushT) { try { clearTimeout(__autoPushT); } catch (e) {} }
       __autoPushT = setTimeout(function () {
         __autoPushT = null;
@@ -17628,7 +17645,7 @@ function bakIngestAndApply(file, onProg) {
     }
   };
 
-  root.HSX = { _version: 'v291', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v292', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {
