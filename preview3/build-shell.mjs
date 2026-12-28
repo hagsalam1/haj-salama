@@ -12,5 +12,4 @@ const a = html.indexOf(START), b = html.indexOf(END);
 if (a < 0 || b < a) throw new Error('shell markers missing in index.html');
 const next = html.slice(0, a + START.length) + '\n' + out.code + '\n' + html.slice(b);
 await fs.writeFile('index.html', next);
-await fs.writeFile('hsx-shell.min.js', out.code + '\n');
 console.log(JSON.stringify({ shell: out.code.length, html: next.length }));

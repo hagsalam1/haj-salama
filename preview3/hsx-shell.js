@@ -5,7 +5,7 @@
    على جهاز سجّل دخول قبل كده (قرار المالك v305/v306). */
 (function (root) {
   'use strict';
-  var VERSION = 'v331';
+  var VERSION = 'v340';
   var NA = 'غير متاح';
   var T0 = (root.performance && root.performance.now) ? root.performance.now() : Date.now();
   function $(id) { return document.getElementById(id); }

@@ -657,6 +657,11 @@
       '<div style="display:flex;gap:8px;margin-top:8px"><button type="button" class="chip active" id="hsxAPSave">حفظ المفتاح</button><button type="button" class="chip" id="hsxAPClear">مسح</button><button type="button" class="chip" id="hsxAPModels">جلب الموديلات</button></div>' +
       '<div id="hsxAPStatus" style="margin-top:8px;font-size:12px;color:var(--muted,#64748b)">' + (getKey() ? 'المفتاح محفوظ · الموديل: ' + getModel() : NO_KEY_MSG) + '</div>' +
       '<div style="margin-top:12px;border-top:1px solid var(--line,#e2e8f0);padding-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="chip active" id="hsxAPCheck">فحص النسخة</button><button type="button" class="chip" id="hsxAPAnom">افحص البيانات</button><button type="button" class="chip" id="hsxAPSelf">افحص الشاشات</button></div>' +
+      '<div style="margin-top:12px;border-top:1px solid var(--line,#e2e8f0);padding-top:8px"><b>أكواد عملاء مستبعدة</b>' +
+      '<div style="font-size:12px;color:var(--muted,#64748b);margin:2px 0 6px">أي كود هنا بيتشال من كل الشاشات ومن كل الإجماليات، ويفضل شغال مع كل نسخة جديدة. اكتب الأكواد مفصولة بفاصلة (مثال: 112، 118).</div>' +
+      '<input type="text" id="hsxAPCustExcl" dir="ltr" placeholder="112, 118" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line,#cbd5e1);background:var(--bg,#f8fafc);color:inherit" value="' + esc2((function () { try { return (root.HSX && root.HSX._custExcl) ? root.HSX._custExcl.list().join(', ') : ''; } catch (e) { return ''; } })()) + '">' +
+      '<div style="display:flex;gap:8px;margin-top:6px"><button type="button" class="chip" id="hsxAPCustExclSave">حفظ الأكواد</button></div>' +
+      '<div id="hsxAPCustExclStatus" style="margin-top:4px;font-size:12px;color:var(--muted,#64748b)"></div></div>' +
       '<div style="margin-top:12px;border-top:1px solid var(--line,#e2e8f0);padding-top:8px"><b>الشكل</b>' +
       '<div style="display:flex;gap:8px;align-items:center;margin-top:6px"><span>اللون الأساسي</span><input type="color" id="hsxAPAccent" value="' + (cssVar('accent') || '#10b981') + '"><button type="button" class="chip" id="hsxAPPreview">معاينة</button><button type="button" class="chip" id="hsxAPUndo">تراجع</button></div></div>';
     document.body.appendChild(p);
@@ -679,6 +684,19 @@
         S('hsxAPStatus').textContent = String(r.text || '');
         S('hsxAPKey').value = r.ok ? '••••••••' : '';
       }, function () { S('hsxAPStatus').textContent = 'مقدرتش أحفظ المفتاح.'; });
+    };
+    S('hsxAPCustExclSave').onclick = function () {
+      try {
+        var raw = String((S('hsxAPCustExcl') && S('hsxAPCustExcl').value) || '');
+        var codes = raw.split(/[,\s،]+/).map(function (x) { return String(x || '').trim(); }).filter(Boolean);
+        if (!root.HSX || !root.HSX._custExcl) { S('hsxAPCustExclStatus').textContent = 'المحرك لسه بيحمّل — جرّب تاني.'; return; }
+        var saved = root.HSX._custExcl.set(codes);
+        try { if (root.HSX._force) root.HSX._force(); } catch (eF) { }
+        try { if (root.HSX._refreshCurrent) root.HSX._refreshCurrent(); } catch (eR) { }
+        var rep = null; try { rep = root.HSX._custExcl.report(); } catch (eRep) { }
+        S('hsxAPCustExclStatus').textContent = (saved.length ? ('اتحفظ: ' + saved.join(' · ')) : 'القايمة فاضية — مفيش عميل مستبعد.') +
+          (rep && rep.visibleCustomers != null ? (' · العملاء الظاهرين: ' + rep.visibleCustomers) : '');
+      } catch (e) { S('hsxAPCustExclStatus').textContent = 'مقدرتش أحفظ الأكواد.'; }
     };
     S('hsxAPFbSave').onclick = function () {
       try {
