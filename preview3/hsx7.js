@@ -1051,28 +1051,68 @@
     __supRowsCache = rows;
     __supBalByObjCache = new Map();
     rows.forEach(function (s, __bi0) { __supBalByObjCache.set(s, __supBals[__bi0]); });
+    /* v380: كارت المورد في دالة لوحده — الرسم على دفعات بيستخدمها. */
+    function supCard(s) {
+      var __bm = __supBalByObjCache;
+      var b = (__bm && __bm.has(s)) ? __bm.get(s) : supBalView(s);
+      /* v204: المورد الموجب = إحنا مدينين له → «علينا له»، مش «عليه». */
+      var tag = !(Number(s.purchaseDocs) > 0) ? '<span class="tag tag-mute">مفيش مستندات شراء</span>' : (s.noOpening ? '<span class="tag tag-warn">بدون أول المدة</span>' : (b > 0 ? '<span class="tag tag-bad">علينا للمورد</span>' : (b < 0 ? '<span class="tag tag-ok">لينا عنده</span>' : '<span class="tag tag-mute">مسدد</span>')));
+      return '<button type="button" class="item-row" data-hsx-sup="' + esc(s.code) + '">' +
+        '<div class="item-main"><div class="item-title">' + esc(s.name) + ' ' + tag + '</div>' +
+        '<div class="item-sub">كود ' + esc(s.code) + ' · مشتريات ' + money(s.purchases) + ' · مدفوع ' + money(s.paid) + '</div></div>' +
+        '<div class="item-val ' + (b > 0 ? 'c-bad' : (b < 0 ? 'c-ok' : '')) + '">' + money(b < 0 ? Math.abs(b) : b) + '<small>' + (b < 0 ? 'لينا عنده' : 'الرصيد') + '</small></div>' +
+      '</button>';
+    }
     function supListHtml() {
       var __all = __supRowsCache || [];
       var __q = supQ.trim();
       var __list = __q ? __all.filter(function (s) { return matchQ(__q, [s.name, s.code]); }) : __all;
       var __shown = __list.slice(0, supLimit);
       if (!__shown.length) return '<div class="empty">' + (__all.length ? 'لا يوجد مورد مطابق للبحث.' : 'لا توجد بيانات موردين في النسخة النشطة.') + '</div>';
-      var __h = '<div class="list">' + __shown.map(function (s) {
-        var __bm = __supBalByObjCache;
-        var b = (__bm && __bm.has(s)) ? __bm.get(s) : supBalView(s);
-        /* v204: المورد الموجب = إحنا مدينين له → «علينا له»، مش «عليه». */
-        var tag = !(Number(s.purchaseDocs) > 0) ? '<span class="tag tag-mute">مفيش مستندات شراء</span>' : (s.noOpening ? '<span class="tag tag-warn">بدون أول المدة</span>' : (b > 0 ? '<span class="tag tag-bad">علينا للمورد</span>' : (b < 0 ? '<span class="tag tag-ok">لينا عنده</span>' : '<span class="tag tag-mute">مسدد</span>')));
-        return '<button type="button" class="item-row" data-hsx-sup="' + esc(s.code) + '">' +
-          '<div class="item-main"><div class="item-title">' + esc(s.name) + ' ' + tag + '</div>' +
-          '<div class="item-sub">كود ' + esc(s.code) + ' · مشتريات ' + money(s.purchases) + ' · مدفوع ' + money(s.paid) + '</div></div>' +
-          '<div class="item-val ' + (b > 0 ? 'c-bad' : (b < 0 ? 'c-ok' : '')) + '">' + money(b < 0 ? Math.abs(b) : b) + '<small>' + (b < 0 ? 'لينا عنده' : 'الرصيد') + '</small></div>' +
-        '</button>';
-      }).join('') + '</div>';
+      var __h = '<div class="list">' + __shown.map(supCard).join('') + '</div>';
       if (__list.length > __shown.length) {
         __h += '<div class="chips" style="justify-content:center;margin:10px 0"><button type="button" class="chip" id="hsxSupMore">اعرض المزيد (' + (__list.length - __shown.length) + ' مورد)</button></div>' +
           '<div class="hint" style="text-align:center">بيتعرض ' + __shown.length + ' من ' + __list.length + ' مورد — رقم العنوان فوق مجموع الكل</div>';
       }
       return __h;
+    }
+    /* v380 (طلب صاحب المنصة): رسم الكروت على دفعات — أول 20 فورًا والباقي على
+       requestAnimationFrame. الشاشة بتبقى قابلة للاستخدام من أول دفعة، والأرقام
+       والترتيب والشكل ما بيتغيروش. أي بحث/فلتر جديد بيقطع الرسم القديم. */
+    var SUP_BATCH = 20;
+    var __supPaintToken = 0;
+    function supBatchOn() {
+      try { return !!(root.HSX_FLAGS && root.HSX_FLAGS.flag && root.HSX_FLAGS.flag('batch')); } catch (e) { return false; }
+    }
+    function supPaintList(box) {
+      if (!box) return;
+      if (!supBatchOn()) { box.innerHTML = supListHtml(); wireSupList(box); return; }
+      var __all = __supRowsCache || [];
+      var __q = supQ.trim();
+      var __list = __q ? __all.filter(function (s) { return matchQ(__q, [s.name, s.code]); }) : __all;
+      var __shown = __list.slice(0, supLimit);
+      var token = ++__supPaintToken;
+      if (!__shown.length) { box.innerHTML = '<div class="empty">' + (__all.length ? 'لا يوجد مورد مطابق للبحث.' : 'لا توجد بيانات موردين في النسخة النشطة.') + '</div>'; return; }
+      var first = __shown.slice(0, SUP_BATCH);
+      var tail = '';
+      if (__list.length > __shown.length) {
+        tail = '<div class="chips" style="justify-content:center;margin:10px 0"><button type="button" class="chip" id="hsxSupMore">اعرض المزيد (' + (__list.length - __shown.length) + ' مورد)</button></div>' +
+          '<div class="hint" style="text-align:center">بيتعرض ' + __shown.length + ' من ' + __list.length + ' مورد — رقم العنوان فوق مجموع الكل</div>';
+      }
+      box.innerHTML = '<div class="list">' + first.map(supCard).join('') + '</div>' + tail;
+      wireSupList(box);
+      try { root.__supFirstPaintAt = Math.round(performance.now()); } catch (eFP) { }
+      var i = SUP_BATCH;
+      (function step() {
+        if (token !== __supPaintToken) return;         /* اتقطع: بحث أو فلتر جديد */
+        if (i >= __shown.length) return;
+        var chunk = __shown.slice(i, i + SUP_BATCH);
+        i += SUP_BATCH;
+        var listEl = box.querySelector('.list');
+        if (listEl) { try { listEl.insertAdjacentHTML('beforeend', chunk.map(supCard).join('')); } catch (eIA) { } }
+        wireSupList(box);
+        if (root.requestAnimationFrame) root.requestAnimationFrame(step); else setTimeout(step, 16);
+      })();
     }
     function wireSupList(scope) {
       Array.prototype.forEach.call(scope.querySelectorAll('[data-hsx-sup]'), function (b) {
@@ -1116,13 +1156,15 @@
       })() +
       '</div>' +
       '<div class="search"><input type="search" id="hsxSupQ" value="' + esc(supQ) + '" placeholder="ابحث باسم المورد أو الكود..." autocomplete="off"><\/div>' +
-      '<div id="hsxSupList">' + supListHtml() + '</div>';
+      '<div id="hsxSupList"></div>';
     wirePeriod(v, renderSuppliers);
+    /* v380: أول رسم للقايمة — دفعي لو الـflag شغال. */
+    try { supPaintList($('hsxSupList')); } catch (ePL) { }
     var qi = $('hsxSupQ');
     if (qi) qi.oninput = deb(function () {
       supQ = qi.value; writeState({ supQ: supQ });
       var box = $('hsxSupList');
-      if (box) { box.innerHTML = supListHtml(); wireSupList(box); }
+      if (box) { supPaintList(box); }
       else { renderSuppliers(); }
     }, 250);
     wireSupList(v);
@@ -1168,6 +1210,7 @@
     } catch (e) { return []; }
   }
   function exclDocsSave(arr) {
+    try { if (root.__hsxBumpData) root.__hsxBumpData(); } catch (eBD) { }
     try { root.localStorage.setItem(EXCL_DOCS_KEY, JSON.stringify(arr || [])); } catch (e) { }
     try { root.__HSX_CACHE = null; } catch (e2) { }
     try { if (root.HSX && root.HSX._custTotalsClear) root.HSX._custTotalsClear(); } catch (e3) { }
@@ -16954,6 +16997,7 @@ function bakIngestAndApply(file, onProg) {
     return exclPrunePre2026(v);
   }
   function purchExclSave(x) {
+    try { if (root.__hsxBumpData) root.__hsxBumpData(); } catch (eBP2) { }
     try { localStorage.setItem(PURCH_EXCL_KEY, JSON.stringify(x || {})); } catch (e) { try { hsxLogErr('purchExclSave', e); } catch (e2) {} }
 
     try { __asOfBust++; } catch (e0) {}
@@ -17100,6 +17144,7 @@ function bakIngestAndApply(file, onProg) {
     });
   }
   function purchExclClear() {
+    try { if (root.__hsxBumpData) root.__hsxBumpData(); } catch (eBC) { }
     /* v266: المسح بيكتب نسخة جديدة (version+1) بحالة cleared — المستند نفسه مبيتمسحش
        عشان الأجهزة التانية ما ترجعش للقائمة المبدئية. */
     var __cur = null; try { __cur = purchExclLoad(); } catch (e) { __cur = null; }
@@ -18926,7 +18971,7 @@ function bakIngestAndApply(file, onProg) {
   /* v313: البذرة مطفية لحد ما المالك يأكد التاريخ/المستندات — تشغيلها بيغيّر أرقام
      الموردين (إجمالي المشتريات والافتتاحي)، ومش هشغّلها من غير تحقق كامل. */
   try { if (root.localStorage.getItem('hsx.excl.seed.enable') !== '0') exclDocsSeed(); } catch (eSeed) { }
-  root.HSX = { _version: 'v378', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { /* v343: مفيش حساب في الجلسة — لو فيه ملخص محفوظ بنفس إصدار البيانات نرجّعه فورًا ونحسب في الخلفية، بدل ما أول فتح يستنى الحساب الكامل. */ var v0 = null; try { v0 = sumVersion(); } catch (eV) { } if (__sumCache && __sumCache.totals && v0 && __sumCache.version === v0.version && __sumCache.exclVersion === v0.exclVersion) { try { if (root.requestIdleCallback) root.requestIdleCallback(function () { try { var rr = computeOnce(true); if (rr && rr.totals) sumCacheSave({ totals: rr.totals }); } catch (eBG) { } }, { timeout: 2500 }); else setTimeout(function () { try { var rr2 = computeOnce(true); if (rr2 && rr2.totals) sumCacheSave({ totals: rr2.totals }); } catch (eBG2) { } }, 800); } catch (eSch) { } return __sumCache.totals; } try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { if (root.__supMemoClear) root.__supMemoClear(); } catch (eSM2) {} try { if (root.__dMemoClear) root.__dMemoClear(); } catch (eDM2) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v380', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { /* v343: مفيش حساب في الجلسة — لو فيه ملخص محفوظ بنفس إصدار البيانات نرجّعه فورًا ونحسب في الخلفية، بدل ما أول فتح يستنى الحساب الكامل. */ var v0 = null; try { v0 = sumVersion(); } catch (eV) { } if (__sumCache && __sumCache.totals && v0 && __sumCache.version === v0.version && __sumCache.exclVersion === v0.exclVersion) { try { if (root.requestIdleCallback) root.requestIdleCallback(function () { try { var rr = computeOnce(true); if (rr && rr.totals) sumCacheSave({ totals: rr.totals }); } catch (eBG) { } }, { timeout: 2500 }); else setTimeout(function () { try { var rr2 = computeOnce(true); if (rr2 && rr2.totals) sumCacheSave({ totals: rr2.totals }); } catch (eBG2) { } }, 800); } catch (eSch) { } return __sumCache.totals; } try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { if (root.__dMemoClear) root.__dMemoClear(); } catch (eDM2) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {

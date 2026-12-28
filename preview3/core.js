@@ -1688,18 +1688,29 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
      الرسمة الواحدة (84 مللي على 1,203 مستند). المفتاح = نفس كائن البيانات +
      نسخة الاستبعاد، فأي تغيير في البيانات بيسقط الكاش تلقائيًا. */
   var __supMemo = null;
+  /* v379 (طلب صاحب المنصة): رقم نسخة للبيانات — القايمة المحسوبة بتتبني مرة واحدة
+     لكل نسخة، مش مرة لكل نداء. الرقم بيزيد مع أي استيراد/حفظ/مزامنة/تعديل استبعاد. */
+  var __dataVer = 0;
+  function bumpDataVer() {
+    __dataVer++;
+    try { window.__hsxDataVer = __dataVer; } catch (eBv) { }
+    try { if (window.__supMemoClear) window.__supMemoClear(); } catch (eBv2) { }
+    try { if (window.__dMemoClear) window.__dMemoClear(); } catch (eBv3) { }
+  }
+  try { window.__hsxBumpData = bumpDataVer; window.__hsxDataVer = __dataVer; } catch (eBv4) { }
   try { window.__supMemoClear = function () { __supMemo = null; }; } catch (eSM) { }
   function supMemoKey() {
     var d = null;
     try { d = D(); } catch (e) { d = null; }
     /* مفتاح رخيص: هوية كائن البيانات بس. أي تغيير بيمر على HSX._force اللي
        بينضّف الكاش (__supMemoClear) — مش بنحسب JSON لكل نداء. */
-    return d ? { d: d, ev: '' } : null;
+    return d ? { d: d, ev: String(window.__hsxDataVer == null ? 0 : window.__hsxDataVer) } : null;
   }
   /* قايمة موحّدة: جداول الموردين + حركات الشراء + العملاء المسجلين «(مورد)» */
   function suppliers() {
     var __k = supMemoKey();
-    if (__k && __supMemo && __supMemo.d === __k.d && __supMemo.ev === __k.ev) return __supMemo.out.slice();
+    if (__k && __supMemo && __supMemo.d === __k.d && __supMemo.ev === __k.ev) { try { window.__supHit = (window.__supHit || 0) + 1; } catch (eH) { } return __supMemo.out.slice(); }
+    try { window.__supBuild = (window.__supBuild || 0) + 1; } catch (eB) { }
     var map = new Map();
     function key(code, name) { return code != null && String(code).trim() !== '' ? 'c:' + String(code).trim() : 'n:' + String(name || '').trim(); }
     function add(code, name, src) {
@@ -3532,6 +3543,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     if (!orig || orig.__cacheWrapped) return;
     const wrapped = function(next, source){
       const out = orig.apply(this, arguments);
+      try { if (root.__hsxBumpData) root.__hsxBumpData(); } catch (eBump) { }
       try {
         const raw = root.HSBI_LAST_RAW || null;
         if (WORKING_COPY_ENABLED && raw) {
