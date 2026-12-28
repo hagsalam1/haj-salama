@@ -7,7 +7,7 @@
   <meta name="description" content="منصة الحاج سلامة: مبيعات ومشتريات ومخزون وكشوف حساب العملاء والموردين — تقارير وأرقام متحققة من نسختك.">
   <title>الحاج سلامة للمجمدات — HAJ SALAMA AI</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%276%27 fill=%27%230b1120%27/%3E%3Ctext x=%2716%27 y=%2722%27 font-size=%2714%27 text-anchor=%27middle%27 fill=%27%2338bdf8%27%3E%D8%AD%3C/text%3E%3C/svg%3E">
-  <link rel="manifest" href="manifest.webmanifest?v=303">
+  <link rel="manifest" href="manifest.webmanifest?v=304">
   <script>/* v199: قفل العرض — مفيش أي بيانات في الصفحة قبل ما الجلسة تتأكد */
   window.__HSX_LOCKED = true;</script>
   <!-- v266: تسريع التحقق — الاتصال بـgstatic وتحميل موديولات Firebase بالتوازي مع الصفحة -->
@@ -15,25 +15,60 @@
   <!-- v266: موديولات Firebase للدخول بس — مش بتتنافس على الشبكة قبل أول رسم -->
   <link rel="preconnect" href="https://hagsalam1.github.io" crossorigin>
   <!-- v266: تحميل شاشات المنصة بالتوازي مع الصفحة بدل ما تستنى أول رسم -->
-  <link rel="preload" as="script" href="hsx7.min.js?v=303" fetchpriority="high">
-  <link rel="preload" as="script" href="app-bundle.js?v=303" fetchpriority="high">
+  <link rel="preload" as="script" href="hsx7.min.js?v=304" fetchpriority="high">
+  <link rel="preload" as="script" href="app-bundle.js?v=304" fetchpriority="high">
   <!-- v266: الستايلات مش بتوقف أول رسم — شاشة البداية مرسومة بأنماط inline،
        فالملفات بتتحمّل بالتوازي وبتتطبّق أول ما توصل. -->
   <!-- v266 (الأداء): ملف CSS واحد بدل أربعة — أربع رحلات شبكة أقل قبل أول رسم. -->
-  <link rel="stylesheet" href="bundle.css?v=303">
+  <link rel="stylesheet" href="bundle.css?v=304">
 </head>
 <body>
   <!-- v265: شاشة تحميل واضحة — ممنوع أي حالة توقف من غير رسالة -->
-  <div id="hsxBoot" dir="rtl" role="status" aria-live="polite" style="position:fixed;inset:0;z-index:99999;background:#0b1120;color:#e2e8f0;display:flex;align-items:center;justify-content:center;padding:24px;font-family:Cairo,Arial,sans-serif">
-    <div style="width:100%;max-width:340px;text-align:center">
-      <div style="width:72px;height:72px;border-radius:20px;background:#10b981;color:#04140d;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:24px;margin:0 auto 16px">ح س</div>
-      <div style="font-weight:800;font-size:26px;line-height:1.35;margin-bottom:8px">منصة الحاج سلامة</div>
-      <div style="font-size:14px;opacity:.9;margin-bottom:14px">مبيعات · مشتريات · مخزون · كشوف حساب</div>
-      <div style="font-weight:800;font-size:17px;margin-bottom:6px">بنجهّز المنصة</div>
-      <div id="hsxBootStage" style="font-size:13px;opacity:.85;margin-bottom:14px">بنفتح الشاشات…</div>
-      <div style="height:6px;border-radius:99px;background:#1e293b;overflow:hidden"><div id="hsxBootBar" style="height:100%;width:15%;background:#10b981;transition:width .35s"></div></div>
-      <div id="hsxBootErr" style="display:none;margin-top:14px;font-size:12.5px;line-height:1.8;color:#fecaca"></div>
-      <button type="button" id="hsxBootRetry" style="display:none;margin-top:12px;padding:10px 18px;border:0;border-radius:10px;background:#10b981;color:#04140d;font-weight:800">جرّب تاني</button>
+  <!-- v304: هيكل فوري — الهيدر وشريط التنقل وإطارات الكروت بترسم مع أول HTML،
+       قبل أي سكربت وقبل تحميل hsx7. الأرقام بتيجي بعد التحقق (قفل v199 كما هو). -->
+  <div id="hsxBoot" dir="rtl" role="status" aria-live="polite" style="position:fixed;inset:0;z-index:99999;background:#0b1120;color:#e2e8f0;overflow:auto;padding:18px 16px;font-family:Cairo,Arial,sans-serif">
+    <div style="width:100%;max-width:420px;margin:0 auto">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px">
+        <div style="width:44px;height:44px;border-radius:13px;background:#10b981;color:#04140d;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px">ح س</div>
+        <div style="line-height:1.25">
+          <div style="font-weight:800;font-size:17px">الحاج سلامة</div>
+          <div style="font-size:11.5px;opacity:.75">للمجمدات · مبيعات · مخزون · كشوف حساب</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:6px;overflow:hidden;margin-bottom:14px">
+        <span style="flex:0 0 auto;padding:6px 11px;border-radius:999px;background:#10b981;color:#04140d;font-size:12px;font-weight:800">الرئيسية</span>
+        <span style="flex:0 0 auto;padding:6px 11px;border-radius:999px;background:#16233a;color:#cbd5e1;font-size:12px">المبيعات</span>
+        <span style="flex:0 0 auto;padding:6px 11px;border-radius:999px;background:#16233a;color:#cbd5e1;font-size:12px">العملاء</span>
+        <span style="flex:0 0 auto;padding:6px 11px;border-radius:999px;background:#16233a;color:#cbd5e1;font-size:12px">الموردين</span>
+        <span style="flex:0 0 auto;padding:6px 11px;border-radius:999px;background:#16233a;color:#cbd5e1;font-size:12px">المخزون</span>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px">
+        <div style="background:#111d31;border:1px solid #1e293b;border-radius:14px;padding:11px 12px">
+          <div style="font-size:11px;opacity:.7;margin-bottom:4px">مبيعات</div>
+          <div style="font-size:20px;font-weight:800;letter-spacing:.5px">—</div>
+          <div style="font-size:10.5px;opacity:.5">بيتحدّث بعد التحقق</div>
+        </div>
+        <div style="background:#111d31;border:1px solid #1e293b;border-radius:14px;padding:11px 12px">
+          <div style="font-size:11px;opacity:.7;margin-bottom:4px">مديونات العملاء</div>
+          <div style="font-size:20px;font-weight:800;letter-spacing:.5px">—</div>
+          <div style="font-size:10.5px;opacity:.5">بيتحدّث بعد التحقق</div>
+        </div>
+        <div style="background:#111d31;border:1px solid #1e293b;border-radius:14px;padding:11px 12px">
+          <div style="font-size:11px;opacity:.7;margin-bottom:4px">المدفوع</div>
+          <div style="font-size:20px;font-weight:800;letter-spacing:.5px">—</div>
+          <div style="font-size:10.5px;opacity:.5">بيتحدّث بعد التحقق</div>
+        </div>
+        <div style="background:#111d31;border:1px solid #1e293b;border-radius:14px;padding:11px 12px">
+          <div style="font-size:11px;opacity:.7;margin-bottom:4px">مخزون</div>
+          <div style="font-size:20px;font-weight:800;letter-spacing:.5px">—</div>
+          <div style="font-size:10.5px;opacity:.5">بيتحدّث بعد التحقق</div>
+        </div>
+      </div>
+      <div style="font-weight:800;font-size:14px;margin-bottom:5px">بنجهّز المنصة</div>
+      <div id="hsxBootStage" style="font-size:12px;opacity:.8;margin-bottom:10px">بنفتح الشاشات…</div>
+      <div style="height:5px;border-radius:99px;background:#1e293b;overflow:hidden"><div id="hsxBootBar" style="height:100%;width:15%;background:#10b981;transition:width .35s"></div></div>
+      <div id="hsxBootErr" style="display:none;margin-top:12px;font-size:12px;line-height:1.8;color:#fecaca"></div>
+      <button type="button" id="hsxBootRetry" style="display:none;margin-top:10px;padding:9px 16px;border:0;border-radius:10px;background:#10b981;color:#04140d;font-weight:800">جرّب تاني</button>
     </div>
   </div>
   <div class="shell">
@@ -90,7 +125,7 @@
         <section class="view" id="view-control" data-view="control"></section>
         <section class="view" id="view-followup" data-view="followup"></section>
       </main>
-      <footer id="buildBadge" role="contentinfo" aria-label="إصدار المنصة" style="padding:10px 16px 14px;text-align:center;font-size:11px;opacity:.68;direction:ltr">v303</footer>
+      <footer id="buildBadge" role="contentinfo" aria-label="إصدار المنصة" style="padding:10px 16px 14px;text-align:center;font-size:11px;opacity:.68;direction:ltr">v304</footer>
     </div>
 
     <!-- شريط التنقل السفلي (موبايل 390px: 5 عناصر نظيفة فقط) -->
@@ -120,7 +155,7 @@
     <div class="drawer-body" id="drawerBody"></div>
   </aside>
 
-  <script src="app-bundle.js?v=303" defer></script>
+  <script src="app-bundle.js?v=304" defer></script>
   <script>
   /* v265: hsx7 (أكبر جزء) بيتحمّل بعد أول رسم. الشاشة فوق بتقول اللي بيحصل،
      ولو التحميل فشل بتظهر الرسالة وزرار «جرّب تاني» — مش شاشة ميتة. */
@@ -147,7 +182,7 @@
       tries++;
       setStage(tries === 1 ? 'بنحمّل الشاشات…' : 'بنحاول تاني…', tries === 1 ? 35 : 55);
       var s = document.createElement('script');
-      s.src = 'hsx7.min.js?v=303';
+      s.src = 'hsx7.min.js?v=304';
       s.async = true;
       s.onload = function () {
         setStage('بنركّب الشاشات…', 80);
@@ -174,7 +209,7 @@
   (function () {
     function loadAssistantBundle() {
       var script = document.createElement('script');
-      script.src = 'assistant-bundle.js?v=303';
+      script.src = 'assistant-bundle.js?v=304';
       document.head.appendChild(script);
     }
     /* v288 (طلب المستخدم: الوزن والسرعة): حزمة المساعد مابتتحمّلش غير لما حد يفتح المساعد
@@ -185,7 +220,7 @@
       if (window.__hsxLazyLoaded) return window.__hsxLazyLoaded;
       window.__hsxLazyLoaded = new Promise(function (res) {
         var sc = document.createElement('script');
-        sc.src = 'app-lazy.js?v=303';
+        sc.src = 'app-lazy.js?v=304';
         sc.onload = function () { res(true); };
         sc.onerror = function () { res(false); };
         document.head.appendChild(sc);
@@ -249,7 +284,7 @@
         refreshing = true;
         window.location.reload();
       });
-      navigator.serviceWorker.register('sw.js?v=303').then(function (reg) {
+      navigator.serviceWorker.register('sw.js?v=304').then(function (reg) {
         if (reg.waiting) showUpdate(reg.waiting);
         reg.addEventListener('updatefound', function () {
           var nw = reg.installing;
