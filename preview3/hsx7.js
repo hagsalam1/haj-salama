@@ -9279,6 +9279,38 @@
     __itemSalesCache = { ref: d, from: from, to: to, map: map };
     return map;
   }
+  /* v435 (طلب صاحب المنصة): حركة الفترة من **الفواتير** لكل صنف — بيع وشراء ومرتجع —
+     لأن ملف الجرد مفيهوش تواريخ. الرصيد يفضل من ملف الجرد ومكتوب جنبه. */
+  var __itemMoveCache = { ref: null, from: '', to: '', map: null };
+  function itemMoveByUnit(d, from, to) {
+    var c = __itemMoveCache;
+    if (c.ref === d && c.from === from && c.to === to && c.map) return c.map;
+    var map = Object.create(null);
+    function add(code, unit, qty, which) {
+      code = String(code == null ? '' : code).trim();
+      if (!code) return;
+      var q = Number(qty);
+      if (!isFinite(q) || q === 0) return;
+      unit = String(unit || '').trim() || 'وحدة';
+      var e = map[code] || (map[code] = { in: Object.create(null), out: Object.create(null) });
+      e[which][unit] = (e[which][unit] || 0) + Math.abs(q);
+    }
+    /* المصدر: سطور الفواتير نفسها (النسخة الخفيفة مابتحملش invoice_lines جاهزة).
+       بيع / مرتجع بيع = خارج · شراء = داخل. */
+    var invs = (d && (d.invoices || d.allInvoices)) || [];
+    invs.forEach(function (v) {
+      if (!v || !Array.isArray(v.lines) || !v.lines.length) return;
+      var kd = String(v.kind || 'sale');
+      var which = (kd === 'purchase' || kd === 'buy') ? 'in' : (kd === 'sale' || kd === 'saleback' || kd === 'return') ? 'out' : '';
+      if (!which) return;
+      var dt = String(v.date || '').slice(0, 10);
+      if (from && dt && dt < from) return;
+      if (to && dt && dt > to) return;
+      v.lines.forEach(function (l) { if (l) add(l.item_code, l.unit, l.qty, which); });
+    });
+    __itemMoveCache = { ref: d, from: from, to: to, map: map };
+    return map;
+  }
   function salesUnitsText(units) {
     if (!units) return '—';
     var ks = Object.keys(units);
@@ -9379,7 +9411,12 @@
         '<td class="n ' + balCls + '"><b>' + stockQty(r.bal) + '</b></td>' +
         '<td class="n">' + esc(salesUnitsText(__mapToday[String(r.code)])) + '</td>' +
         '<td class="n">' + esc(salesUnitsText(__mapMonth[String(r.code)])) + '</td>' +
-        (__perCol ? ('<td class="n">' + esc(salesUnitsText(__mapPeriod[String(r.code)])) + '</td>') : '') +
+        (__perCol ? ('<td class="n">' + esc((function () {
+          var mv = __mapMove[String(r.code)];
+          if (!mv) return '—';
+          var din = salesUnitsText(mv.in), dout = salesUnitsText(mv.out);
+          return 'داخل ' + din + ' · خارج ' + dout;
+        })()) + '</td>') : '') +
         '<td>' + esc(r.cat) + '</td></tr>';
     }
     /* v334 (طلب المالك): مبيعات الصنف بالوحدة — النهاردة والشهر، وعمود الفترة
@@ -9390,12 +9427,17 @@
     var __mapToday = itemSalesByUnit(__dRef, __today, __today);
     var __mapMonth = itemSalesByUnit(__dRef, __monthFrom, __today);
     var __mapPeriod = (PERIOD.from || PERIOD.to) ? itemSalesByUnit(__dRef, PERIOD.from || '', PERIOD.to || '') : null;
+    var __mapMove = (PERIOD.from || PERIOD.to) ? itemMoveByUnit(__dRef, PERIOD.from || '', PERIOD.to || '') : {};
     var __perCol = !!__mapPeriod;
     var __perLabel = __perCol ? ('من ' + (PERIOD.from || 'البداية') + ' إلى ' + (PERIOD.to || __today)) : '';
-    var head = '<thead><tr><th>الصنف</th><th>الوحدة</th><th>وارد</th><th>صادر</th><th>الباقي</th><th>النهاردة</th><th>الشهر</th>' + (__perCol ? '<th>الفترة</th>' : '') + '<th>التصنيف</th></tr></thead>';
+    /* v435: توضيح المصدر — الرصيد من الجرد، والحركة من الفواتير. */
+    var __moveNote = __perCol
+      ? ('<div class="hint" style="white-space:normal;margin:0 0 8px">الرصيد من ملف الجرد حتى ' + esc(String(__today || '')) + ' · عمود «حركة الفترة (من الفواتير)» محسوب من فواتير البيع والشراء والمرتجعات في الفترة (' + esc(__perLabel) + ') — مش من الجرد.</div>')
+      : '';
+    var head = '<thead><tr><th>الصنف</th><th>الوحدة</th><th>وارد</th><th>صادر</th><th>الباقي</th><th>النهاردة</th><th>الشهر</th>' + (__perCol ? '<th>حركة الفترة (من الفواتير)</th>' : '') + '<th>التصنيف</th></tr></thead>';
     var negHtml = neg.length
       ? '<div class="sec-head"><h2>أصناف رصيدها سالب في ملف الجرد (' + neg.length + ') · قيمتها خارج قيمة المخزون</h2></div>' +
-        '<div class="hsx-tbl-wrap"><table class="hsx-tbl">' + head + '<tbody>' +
+        __moveNote + '<div class="hsx-tbl-wrap"><table class="hsx-tbl">' + head + '<tbody>' +
         neg.slice().sort(function (a, b) { return a.bal - b.bal; }).map(rowHtml).join('') + '</tbody></table></div>'
       : '';
     var details = kpiRow([
@@ -9406,7 +9448,7 @@
         { label: 'وارد − صادر', value: mism.length ? (mism.length + ' صنف محتاج مراجعة') : 'سليم', cls: mism.length ? 'c-warn' : 'c-ok' }
       ]) +
       (noBal.length ? '<div class="hint" style="white-space:normal">' + noBal.length + ' صنف من غير عمود «الباقي» — محسوب من وارد − صادر.</div>' : '') +
-      periodBar(__perCol ? ('عمود «الفترة» = مبيعات الأصناف بالوحدة من ' + esc(PERIOD.from || 'البداية') + ' إلى ' + esc(PERIOD.to || __today) + '.') : 'اختار فترة تطلع عمود زيادة بمبيعاتها.') +
+      periodBar(__perCol ? ('حركة الفترة من الفواتير: داخل (شراء ومرتجع) · خارج (بيع) — من ' + esc(PERIOD.from || 'البداية') + ' إلى ' + esc(PERIOD.to || __today) + '.') : 'اختار فترة تطلع عمود حركة الفترة من الفواتير.') +
       '<div class="search"><input type="search" id="stkQ" value="' + esc(stockQ) + '" placeholder="ابحث باسم الصنف أو الكود..."></div>' +
       '<div style="margin:8px 0">' +
         '<select class="chip" id="stkFilter" aria-label="تصفية المخزون">' +
@@ -19691,7 +19733,7 @@ function bakIngestAndApply(file, onProg) {
   /* v313: البذرة مطفية لحد ما المالك يأكد التاريخ/المستندات — تشغيلها بيغيّر أرقام
      الموردين (إجمالي المشتريات والافتتاحي)، ومش هشغّلها من غير تحقق كامل. */
   try { if (root.localStorage.getItem('hsx.excl.seed.enable') !== '0') exclDocsSeed(); } catch (eSeed) { }
-  root.HSX = { _version: 'v434', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { /* v343: مفيش حساب في الجلسة — لو فيه ملخص محفوظ بنفس إصدار البيانات نرجّعه فورًا ونحسب في الخلفية، بدل ما أول فتح يستنى الحساب الكامل. */ var v0 = null; try { v0 = sumVersion(); } catch (eV) { } if (__sumCache && __sumCache.totals && v0 && __sumCache.version === v0.version && __sumCache.exclVersion === v0.exclVersion) { try { if (root.requestIdleCallback) root.requestIdleCallback(function () { try { var rr = computeOnce(true); if (rr && rr.totals) sumCacheSave({ totals: rr.totals }); } catch (eBG) { } }, { timeout: 2500 }); else setTimeout(function () { try { var rr2 = computeOnce(true); if (rr2 && rr2.totals) sumCacheSave({ totals: rr2.totals }); } catch (eBG2) { } }, 800); } catch (eSch) { } return __sumCache.totals; } try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { if (root.__dMemoClear) root.__dMemoClear(); } catch (eDM2) {} try { if (root.__arNormClear) root.__arNormClear(); } catch (eAN2) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v436', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { /* v343: مفيش حساب في الجلسة — لو فيه ملخص محفوظ بنفس إصدار البيانات نرجّعه فورًا ونحسب في الخلفية، بدل ما أول فتح يستنى الحساب الكامل. */ var v0 = null; try { v0 = sumVersion(); } catch (eV) { } if (__sumCache && __sumCache.totals && v0 && __sumCache.version === v0.version && __sumCache.exclVersion === v0.exclVersion) { try { if (root.requestIdleCallback) root.requestIdleCallback(function () { try { var rr = computeOnce(true); if (rr && rr.totals) sumCacheSave({ totals: rr.totals }); } catch (eBG) { } }, { timeout: 2500 }); else setTimeout(function () { try { var rr2 = computeOnce(true); if (rr2 && rr2.totals) sumCacheSave({ totals: rr2.totals }); } catch (eBG2) { } }, 800); } catch (eSch) { } return __sumCache.totals; } try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { if (root.__dMemoClear) root.__dMemoClear(); } catch (eDM2) {} try { if (root.__arNormClear) root.__arNormClear(); } catch (eAN2) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {

@@ -1291,3 +1291,65 @@ html[data-theme="dark"] .hs-dash-card i{color:#94a3b8}
 .pc-head .pc-due.c-ok{color:#8ee6a8!important}
 .pc-head .pc-due.c-mute{color:#c7d4e6!important}
 .pc-btns .chip,.pc-tabs .chip,#pcStatement,#pcPrintSt{min-height:44px;min-width:44px}
+
+/* ===== v435: الوضع الفاتح — الدرج والشيتات بتتبع الثيم =====
+   السبب الجذري: .drawer/.sheet/.drawer-head كانت خلفياتها ألوان الغامق ثابتة
+   (#0f172a · #080f1d) والنص بيتغير مع --text → نص غامق على خلفية غامقة.
+   الحل: الخلفيات تتبع الثيم (--card/#fff + --line)، والنصوص --text/--muted. */
+html[data-theme=light] .drawer,
+html[data-theme=light] .sheet,
+html[data-theme=light] .drawer-head {
+  background: #fff !important;
+  color: var(--text, #10233a) !important;
+  border-color: var(--line, rgba(22,50,79,.16)) !important;
+}
+html[data-theme=light] #drawerTitle,
+html[data-theme=light] .drawer .sheet-title,
+html[data-theme=light] .sheet .sheet-title,
+html[data-theme=light] #moreSheetTitle {
+  color: #10233a !important;
+}
+html[data-theme=light] #drawerSub,
+html[data-theme=light] .pc-meta,
+html[data-theme=light] .pc-last,
+html[data-theme=light] .pc-due-l {
+  color: #55677c !important;
+}
+html[data-theme=light] .drawer .hint,
+html[data-theme=light] .drawer .hint.c-ok,
+html[data-theme=light] .drawer .hint.c-warn,
+html[data-theme=light] .drawer .hint.c-bad {
+  color: #2b3a4a !important;
+}
+html[data-theme=light] .mnav-btn,
+html[data-theme=light] .more-grid .more-btn,
+html[data-theme=light] .sheet .more-btn {
+  background: #f1f5f9 !important;
+  color: #0b1120 !important;
+  border-color: #d7dee8 !important;
+}
+html[data-theme=light] .mnav-btn:hover,
+html[data-theme=light] .more-grid .more-btn:hover,
+html[data-theme=light] .sheet .more-btn:hover {
+  background: #e6eefa !important;
+}
+
+/* v436: .mnav-btn (أزرار «إعدادات متقدمة» وشيت «المزيد») ملهاش أي قاعدة CSS،
+   فكانت بتاخد خلفية المتصفح الافتراضية #6b6b6b → تباين 2.98 في الفاتح و4.32 في الغامق. */
+.mnav-btn {
+  background: var(--card-2, #1b2840);
+  color: var(--text, #e2e8f0);
+  border: 1px solid var(--line, #1e2b45);
+  border-radius: 10px;
+  padding: 10px 8px;
+  font: inherit;
+  font-weight: 600;
+  min-height: 44px;
+  cursor: pointer;
+}
+.mnav-btn:hover { filter: brightness(1.08); }
+html[data-theme=light] .mnav-btn {
+  background: #f1f5f9 !important;
+  color: #0b1120 !important;
+  border-color: #d7dee8 !important;
+}

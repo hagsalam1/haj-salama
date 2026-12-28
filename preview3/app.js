@@ -1155,6 +1155,36 @@
     __invSalesCache = { ref: d, from: from, to: to, map: map, today: today };
     return __invSalesCache;
   }
+  /* v435 (طلب صاحب المنصة): حركة الفترة لكل صنف **من الفواتير** — بيع وشراء ومرتجع —
+     لأن ملف الجرد مفيهوش تواريخ. الرصيد يفضل من ملف الجرد. */
+  var __invMoveCache = { ref: null, from: '', to: '', map: null };
+  function invMoveMap(d, from, to) {
+    var c = __invMoveCache;
+    if (c.ref === d && c.from === from && c.to === to && c.map) return c.map;
+    var map = Object.create(null);
+    function add(code, unit, qty, which) {
+      code = String(code == null ? '' : code).trim();
+      if (!code) return;
+      var q = Number(qty);
+      if (!isFinite(q) || q === 0) return;
+      unit = String(unit || '').trim() || 'وحدة';
+      var e = map[code] || (map[code] = { in: Object.create(null), out: Object.create(null) });
+      e[which][unit] = (e[which][unit] || 0) + Math.abs(q);
+    }
+    var invs = (d && (d.invoices || d.allInvoices)) || [];
+    invs.forEach(function (v) {
+      if (!v || !Array.isArray(v.lines) || !v.lines.length) return;
+      var kd = String(v.kind || 'sale');
+      var which = (kd === 'purchase' || kd === 'buy') ? 'in' : ((kd === 'sale' || kd === 'saleback' || kd === 'return') ? 'out' : '');
+      if (!which) return;
+      var dt = String(v.date || '').slice(0, 10);
+      if (from && dt && dt < from) return;
+      if (to && dt && dt > to) return;
+      v.lines.forEach(function (l) { if (l) add(l.item_code, l.unit, l.qty, which); });
+    });
+    __invMoveCache = { ref: d, from: from, to: to, map: map };
+    return map;
+  }
   function unitsText(units, max) {
     var ks = Object.keys(units || {});
     if (!ks.length) return '';
@@ -1196,6 +1226,7 @@
     var period = invPeriod();
     var from = period.from || '', to = period.to || '';
     var sales = invSalesMap(s.D || null, from, to);
+    var move = invMoveMap(s.D || null, from, to);
 
     /* عدّاد وقيمة كل حالة — القيمة من ملف الجرد، والسالب بره قيمة المخزون. */
     var stats = { low: { n: 0, v: 0, unknown: 0 }, stale: { n: 0, v: 0, unknown: 0 }, zero: { n: 0, v: 0, unknown: 0 }, neg: { n: 0, v: 0, unknown: 0 } };
@@ -1224,7 +1255,12 @@
         var tag = stDef ? stDef.tag : '<span class="tag tag-ok">متاح</span>';
         var sm = sales.map[x.code] || null;
         var tdy = sales.today[x.code] || null;
-        var soldTxt = sm && sm.total ? ('اتباع في الفترة: ' + unitsText(sm.units)) : 'مفيش مبيعات في الفترة';
+        var mv = move[x.code] || null;
+        var inTxt = mv ? (unitsText(mv.in) || '') : '';
+        var outTxt = mv ? (unitsText(mv.out) || '') : '';
+        var soldTxt = (inTxt || outTxt)
+          ? ('حركة الفترة (من الفواتير): داخل ' + (inTxt || '0') + ' · خارج ' + (outTxt || '0'))
+          : 'مفيش حركة في الفترة';
         var todayTxt = tdy ? (' · النهاردة: ' + unitsText(tdy)) : '';
         return '<div class="item-row">' +
           '<div class="item-main"><div class="item-title">' + esc(x.name) + ' ' + tag + '</div>' +
@@ -1256,7 +1292,7 @@
         }).join('') +
       '</div>' +
       '<div class="item-sub" style="white-space:normal;margin:0 0 8px">القيمة من ملف الجرد لكل صنف · الصنف السالب بيتعدّد وبيتعرض لكن قيمته بره قيمة المخزون (خطأ تسجيل).</div>' +
-      (window.HSX && window.HSX._periodBar ? window.HSX._periodBar('المبيعات تحت = سطور فواتير البيع في الباك جوه الفترة المختارة.') : '') +
+      (window.HSX && window.HSX._periodBar ? window.HSX._periodBar('حركة الفترة (من الفواتير) = سطور فواتير البيع والشراء والمرتجعات جوه الفترة المختارة · الرصيد من ملف الجرد حتى ' + (invRefDay() || 'آخر تحديث') + ' — مش من الفواتير.') : '') +
       '<div class="search">' + ICONS.search + '<input type="search" id="invQ" value="' + esc(state.invQ) + '" placeholder="ابحث باسم الصنف أو الكود..."></div>' +
       '<div class="chips">' +
         '<button type="button" class="chip' + (flt === 'all' ? ' active' : '') + '" data-if="all">الكل (' + count(rows.length) + ')</button>' +
