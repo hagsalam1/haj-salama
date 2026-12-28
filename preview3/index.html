@@ -7,7 +7,7 @@
   <meta name="description" content="منصة الحاج سلامة: مبيعات ومشتريات ومخزون وكشوف حساب العملاء والموردين — تقارير وأرقام متحققة من نسختك.">
   <title>الحاج سلامة للمجمدات — HAJ SALAMA AI</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%276%27 fill=%27%230b1120%27/%3E%3Ctext x=%2716%27 y=%2722%27 font-size=%2714%27 text-anchor=%27middle%27 fill=%27%2338bdf8%27%3E%D8%AD%3C/text%3E%3C/svg%3E">
-  <link rel="manifest" href="manifest.webmanifest?v=304">
+  <link rel="manifest" href="manifest.webmanifest?v=305">
   <script>/* v199: قفل العرض — مفيش أي بيانات في الصفحة قبل ما الجلسة تتأكد */
   window.__HSX_LOCKED = true;</script>
   <!-- v266: تسريع التحقق — الاتصال بـgstatic وتحميل موديولات Firebase بالتوازي مع الصفحة -->
@@ -15,14 +15,67 @@
   <!-- v266: موديولات Firebase للدخول بس — مش بتتنافس على الشبكة قبل أول رسم -->
   <link rel="preconnect" href="https://hagsalam1.github.io" crossorigin>
   <!-- v266: تحميل شاشات المنصة بالتوازي مع الصفحة بدل ما تستنى أول رسم -->
-  <link rel="preload" as="script" href="hsx7.min.js?v=304" fetchpriority="high">
-  <link rel="preload" as="script" href="app-bundle.js?v=304" fetchpriority="high">
+  <link rel="preload" as="script" href="hsx7.min.js?v=305" fetchpriority="high">
+  <link rel="preload" as="script" href="app-bundle.js?v=305" fetchpriority="high">
   <!-- v266: الستايلات مش بتوقف أول رسم — شاشة البداية مرسومة بأنماط inline،
        فالملفات بتتحمّل بالتوازي وبتتطبّق أول ما توصل. -->
   <!-- v266 (الأداء): ملف CSS واحد بدل أربعة — أربع رحلات شبكة أقل قبل أول رسم. -->
-  <link rel="stylesheet" href="bundle.css?v=304">
+  <link rel="stylesheet" href="bundle.css?v=305">
 </head>
 <body>
+  <script>
+  /* v305 (موافقة المالك 28/12): أرقام مجمعة من الكاش المحلي قبل تحميل hsx7.
+     الشرط الوحيد: علامة hsx.owner.device اللي بتتكتب بعد دخول ناجح للمالك بس.
+     جهاز نضيف = مفيش علامة = مفيش رقم واحد (شاشة الدخول زي ما هي). */
+  (function () {
+    try {
+      if (!window.localStorage || localStorage.getItem('hsx.owner.device') !== '1') return;
+      var idb = window.indexedDB; if (!idb) return;
+      function fmt(v) { if (v == null || !isFinite(Number(v))) return '—'; return Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+      function setTxt(id, txt) { try { var el = document.getElementById(id); if (el && txt != null) el.textContent = txt; } catch (e) { } }
+      function paint(got) {
+        /* السكربت بيبدأ قبل ما الهيكل يرسم، فلو الكروت لسه مش موجودة بنستنى لحظة. */
+        if (!document.getElementById('hsxB_sales')) {
+          var tries = 0;
+          (function wait() {
+            if (document.getElementById('hsxB_sales')) { paint(got); return; }
+            if (++tries > 120) return;
+            setTimeout(wait, 8);
+          })();
+          return;
+        }
+        try {
+          var rec = got['__summary']; if (!rec || !rec.totals) return;
+          var t = rec.totals, ct = rec.custTotals || {};
+          setTxt('hsxB_sales', fmt(t.sales));
+          setTxt('hsxB_salesN', (t.salesN || 0) ? (Number(t.salesN).toLocaleString('en-US') + ' فاتورة') : 'إجمالي المبيعات');
+          setTxt('hsxB_debts', fmt(ct.net));
+          setTxt('hsxB_paid', fmt(t.paidInvoices));
+          var stk = null;
+          try { var __st = JSON.parse(localStorage.getItem('hsx-src-v1') || 'null'); if (__st && __st.stock && __st.stock.rows != null) stk = Number(__st.stock.rows) || 0; } catch (eS) { }
+          setTxt('hsxB_stock', stk != null ? stk.toLocaleString('en-US') : '—');
+          var d = String(rec.dataDate || ''), bd = document.getElementById('hsxB_date');
+          if (d && bd) { bd.textContent = 'بيانات حتى ' + d; bd.style.display = 'inline-block'; }
+          try { window.__hsxBootNums = Math.round(performance.now()); } catch (e0) { }
+        } catch (e) { }
+      }
+      var rq;
+      try { rq = idb.open('hsx-src-v1', 1); } catch (e) { return; }
+      rq.onupgradeneeded = function () { try { rq.transaction.abort(); } catch (e) { } };
+      rq.onerror = function () { };
+      rq.onsuccess = function () {
+        var db = rq.result;
+        try {
+          if (!db.objectStoreNames.contains('rows')) { db.close(); return; }
+          var tx = db.transaction('rows', 'readonly'), st = tx.objectStore('rows'), got = {};
+          try { var q = st.get('__summary'); q.onsuccess = function () { got['__summary'] = q.result; }; } catch (e) { }
+          tx.oncomplete = function () { try { db.close(); } catch (e) { } paint(got); };
+          tx.onerror = function () { try { db.close(); } catch (e) { } };
+        } catch (e) { try { db.close(); } catch (x) { } }
+      };
+    } catch (e) { }
+  })();
+  </script>
   <!-- v265: شاشة تحميل واضحة — ممنوع أي حالة توقف من غير رسالة -->
   <!-- v304: هيكل فوري — الهيدر وشريط التنقل وإطارات الكروت بترسم مع أول HTML،
        قبل أي سكربت وقبل تحميل hsx7. الأرقام بتيجي بعد التحقق (قفل v199 كما هو). -->
@@ -33,6 +86,7 @@
         <div style="line-height:1.25">
           <div style="font-weight:800;font-size:17px">الحاج سلامة</div>
           <div style="font-size:11.5px;opacity:.75">للمجمدات · مبيعات · مخزون · كشوف حساب</div>
+          <div id="hsxB_date" style="display:none;font-size:10.5px;margin-top:2px;padding:2px 7px;border-radius:999px;background:#16233a;color:#93c5fd;display:none"></div>
         </div>
       </div>
       <div style="display:flex;gap:6px;overflow:hidden;margin-bottom:14px">
@@ -45,22 +99,22 @@
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px">
         <div style="background:#111d31;border:1px solid #1e293b;border-radius:14px;padding:11px 12px">
           <div style="font-size:11px;opacity:.7;margin-bottom:4px">مبيعات</div>
-          <div style="font-size:20px;font-weight:800;letter-spacing:.5px">—</div>
-          <div style="font-size:10.5px;opacity:.5">بيتحدّث بعد التحقق</div>
+          <div id="hsxB_sales" style="font-size:20px;font-weight:800;letter-spacing:.5px">—</div>
+          <div id="hsxB_salesN" style="font-size:10.5px;opacity:.5">بيتحدّث بعد التحقق</div>
         </div>
         <div style="background:#111d31;border:1px solid #1e293b;border-radius:14px;padding:11px 12px">
           <div style="font-size:11px;opacity:.7;margin-bottom:4px">مديونات العملاء</div>
-          <div style="font-size:20px;font-weight:800;letter-spacing:.5px">—</div>
+          <div id="hsxB_debts" style="font-size:20px;font-weight:800;letter-spacing:.5px">—</div>
           <div style="font-size:10.5px;opacity:.5">بيتحدّث بعد التحقق</div>
         </div>
         <div style="background:#111d31;border:1px solid #1e293b;border-radius:14px;padding:11px 12px">
           <div style="font-size:11px;opacity:.7;margin-bottom:4px">المدفوع</div>
-          <div style="font-size:20px;font-weight:800;letter-spacing:.5px">—</div>
+          <div id="hsxB_paid" style="font-size:20px;font-weight:800;letter-spacing:.5px">—</div>
           <div style="font-size:10.5px;opacity:.5">بيتحدّث بعد التحقق</div>
         </div>
         <div style="background:#111d31;border:1px solid #1e293b;border-radius:14px;padding:11px 12px">
           <div style="font-size:11px;opacity:.7;margin-bottom:4px">مخزون</div>
-          <div style="font-size:20px;font-weight:800;letter-spacing:.5px">—</div>
+          <div id="hsxB_stock" style="font-size:20px;font-weight:800;letter-spacing:.5px">—</div>
           <div style="font-size:10.5px;opacity:.5">بيتحدّث بعد التحقق</div>
         </div>
       </div>
@@ -125,7 +179,7 @@
         <section class="view" id="view-control" data-view="control"></section>
         <section class="view" id="view-followup" data-view="followup"></section>
       </main>
-      <footer id="buildBadge" role="contentinfo" aria-label="إصدار المنصة" style="padding:10px 16px 14px;text-align:center;font-size:11px;opacity:.68;direction:ltr">v304</footer>
+      <footer id="buildBadge" role="contentinfo" aria-label="إصدار المنصة" style="padding:10px 16px 14px;text-align:center;font-size:11px;opacity:.68;direction:ltr">v305</footer>
     </div>
 
     <!-- شريط التنقل السفلي (موبايل 390px: 5 عناصر نظيفة فقط) -->
@@ -155,7 +209,7 @@
     <div class="drawer-body" id="drawerBody"></div>
   </aside>
 
-  <script src="app-bundle.js?v=304" defer></script>
+  <script src="app-bundle.js?v=305" defer></script>
   <script>
   /* v265: hsx7 (أكبر جزء) بيتحمّل بعد أول رسم. الشاشة فوق بتقول اللي بيحصل،
      ولو التحميل فشل بتظهر الرسالة وزرار «جرّب تاني» — مش شاشة ميتة. */
@@ -182,7 +236,7 @@
       tries++;
       setStage(tries === 1 ? 'بنحمّل الشاشات…' : 'بنحاول تاني…', tries === 1 ? 35 : 55);
       var s = document.createElement('script');
-      s.src = 'hsx7.min.js?v=304';
+      s.src = 'hsx7.min.js?v=305';
       s.async = true;
       s.onload = function () {
         setStage('بنركّب الشاشات…', 80);
@@ -209,7 +263,7 @@
   (function () {
     function loadAssistantBundle() {
       var script = document.createElement('script');
-      script.src = 'assistant-bundle.js?v=304';
+      script.src = 'assistant-bundle.js?v=305';
       document.head.appendChild(script);
     }
     /* v288 (طلب المستخدم: الوزن والسرعة): حزمة المساعد مابتتحمّلش غير لما حد يفتح المساعد
@@ -220,7 +274,7 @@
       if (window.__hsxLazyLoaded) return window.__hsxLazyLoaded;
       window.__hsxLazyLoaded = new Promise(function (res) {
         var sc = document.createElement('script');
-        sc.src = 'app-lazy.js?v=304';
+        sc.src = 'app-lazy.js?v=305';
         sc.onload = function () { res(true); };
         sc.onerror = function () { res(false); };
         document.head.appendChild(sc);
@@ -284,7 +338,7 @@
         refreshing = true;
         window.location.reload();
       });
-      navigator.serviceWorker.register('sw.js?v=304').then(function (reg) {
+      navigator.serviceWorker.register('sw.js?v=305').then(function (reg) {
         if (reg.waiting) showUpdate(reg.waiting);
         reg.addEventListener('updatefound', function () {
           var nw = reg.installing;

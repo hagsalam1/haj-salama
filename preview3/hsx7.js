@@ -3572,8 +3572,23 @@
       }, 2500);
     } catch (e2) {}
   })();
+  /* v305 (موافقة المالك 28/12): علامة الجهاز. بتتكتب بعد دخول ناجح **للمالك بس**،
+     وهي الشرط الوحيد اللي يسمح لسكربت البداية في index.html يعرض الأرقام المجمعة
+     من الكاش المحلي قبل تحميل hsx7. جهاز نضيف = مفيش علامة = شاشة الدخول زي ما هي. */
+  function hsxDeviceMark() {
+    try {
+      var owner = false;
+      try { owner = hsxIsOwner(); } catch (e0) { owner = false; }
+      if (owner) root.localStorage.setItem('hsx.owner.device', '1');
+      else root.localStorage.removeItem('hsx.owner.device');
+    } catch (e) { }
+  }
+  function hsxDeviceForget() {
+    try { root.localStorage.removeItem('hsx.owner.device'); } catch (e) { }
+  }
   function hsxUnlockDom() {
     try { window.__HSX_LOCKED = false; } catch (e) {}
+    try { hsxDeviceMark(); } catch (eM) { }
     try { root.dispatchEvent(new Event('hsx-unlock')); } catch (e1) {}
   }
   /* v281 (قرار المستخدم 28/12): كل منصة بقاعدة فايربيز منفصلة، ومفيش أي migration
@@ -4140,6 +4155,7 @@
       if (HSXA.test) { HSXA.ready = false; HSXA.user = null; HSXA.me = null; HSXA.test = ''; renderAuthGate(); return; }
       if (!HSXA.fb) return;
       try { __autoPullDone = false; } catch (eAP) {}
+      hsxDeviceForget();
       HSXA.fb.A.signOut(HSXA.fb.auth).then(function () { HSXA.ready = false; HSXA.guest = true; HSXA.err = ''; HSXA.loginMsg = ''; HSXA.loginKind = ''; HSXA.loginEmail = ''; HSXA.user = null; HSXA.me = null; renderAuthGate(); });
     } catch (e) { hsxLogErr('hsxSignOut', e); }
   }
@@ -17435,7 +17451,7 @@ function bakIngestAndApply(file, onProg) {
     }
   };
 
-  root.HSX = { _version: 'v304', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v305', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {
