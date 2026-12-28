@@ -7,7 +7,7 @@
   <meta name="description" content="منصة الحاج سلامة: مبيعات ومشتريات ومخزون وكشوف حساب العملاء والموردين — تقارير وأرقام متحققة من نسختك.">
   <title>الحاج سلامة للمجمدات — HAJ SALAMA AI</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%276%27 fill=%27%230b1120%27/%3E%3Ctext x=%2716%27 y=%2722%27 font-size=%2714%27 text-anchor=%27middle%27 fill=%27%2338bdf8%27%3E%D8%AD%3C/text%3E%3C/svg%3E">
-  <link rel="manifest" href="manifest.webmanifest?v=275">
+  <link rel="manifest" href="manifest.webmanifest?v=276">
   <script>/* v199: قفل العرض — مفيش أي بيانات في الصفحة قبل ما الجلسة تتأكد */
   window.__HSX_LOCKED = true;</script>
   <!-- v266: تسريع التحقق — الاتصال بـgstatic وتحميل موديولات Firebase بالتوازي مع الصفحة -->
@@ -15,12 +15,12 @@
   <!-- v266: موديولات Firebase للدخول بس — مش بتتنافس على الشبكة قبل أول رسم -->
   <link rel="preconnect" href="https://hagsalam1.github.io" crossorigin>
   <!-- v266: تحميل شاشات المنصة بالتوازي مع الصفحة بدل ما تستنى أول رسم -->
-  <link rel="preload" as="script" href="hsx7.min.js?v=275" fetchpriority="high">
-  <link rel="preload" as="script" href="app-bundle.js?v=275" fetchpriority="high">
+  <link rel="preload" as="script" href="hsx7.min.js?v=276" fetchpriority="high">
+  <link rel="preload" as="script" href="app-bundle.js?v=276" fetchpriority="high">
   <!-- v266: الستايلات مش بتوقف أول رسم — شاشة البداية مرسومة بأنماط inline،
        فالملفات بتتحمّل بالتوازي وبتتطبّق أول ما توصل. -->
   <!-- v266 (الأداء): ملف CSS واحد بدل أربعة — أربع رحلات شبكة أقل قبل أول رسم. -->
-  <link rel="stylesheet" href="bundle.css?v=275">
+  <link rel="stylesheet" href="bundle.css?v=276">
 </head>
 <body>
   <!-- v265: شاشة تحميل واضحة — ممنوع أي حالة توقف من غير رسالة -->
@@ -90,7 +90,7 @@
         <section class="view" id="view-control" data-view="control"></section>
         <section class="view" id="view-followup" data-view="followup"></section>
       </main>
-      <footer id="buildBadge" role="contentinfo" aria-label="إصدار المنصة" style="padding:10px 16px 14px;text-align:center;font-size:11px;opacity:.68;direction:ltr">v275</footer>
+      <footer id="buildBadge" role="contentinfo" aria-label="إصدار المنصة" style="padding:10px 16px 14px;text-align:center;font-size:11px;opacity:.68;direction:ltr">v276</footer>
     </div>
 
     <!-- شريط التنقل السفلي (موبايل 390px: 5 عناصر نظيفة فقط) -->
@@ -120,7 +120,7 @@
     <div class="drawer-body" id="drawerBody"></div>
   </aside>
 
-  <script src="app-bundle.js?v=275" defer></script>
+  <script src="app-bundle.js?v=276" defer></script>
   <script>
   /* v265: hsx7 (أكبر جزء) بيتحمّل بعد أول رسم. الشاشة فوق بتقول اللي بيحصل،
      ولو التحميل فشل بتظهر الرسالة وزرار «جرّب تاني» — مش شاشة ميتة. */
@@ -147,7 +147,7 @@
       tries++;
       setStage(tries === 1 ? 'بنحمّل الشاشات…' : 'بنحاول تاني…', tries === 1 ? 35 : 55);
       var s = document.createElement('script');
-      s.src = 'hsx7.min.js?v=275';
+      s.src = 'hsx7.min.js?v=276';
       s.async = true;
       s.onload = function () {
         setStage('بنركّب الشاشات…', 80);
@@ -174,7 +174,7 @@
   (function () {
     function loadAssistantBundle() {
       var script = document.createElement('script');
-      script.src = 'assistant-bundle.js?v=275';
+      script.src = 'assistant-bundle.js?v=276';
       document.head.appendChild(script);
     }
     function afterPaint() {
@@ -212,7 +212,7 @@
         refreshing = true;
         window.location.reload();
       });
-      navigator.serviceWorker.register('sw.js?v=275').then(function (reg) {
+      navigator.serviceWorker.register('sw.js?v=276').then(function (reg) {
         if (reg.waiting) showUpdate(reg.waiting);
         reg.addEventListener('updatefound', function () {
           var nw = reg.installing;

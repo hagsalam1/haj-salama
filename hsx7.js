@@ -3501,7 +3501,7 @@
      بيتحوّل لـtrue بس بعد موافقة المالك على الربط. */
   var AUTH_LIVE = true;
   /* v263: تحميل Firebase والجلسة قد يتأخر على موبايل بطيء. بعد 30 ثانية نظهر استمرار التحقق، ولا نحوّل التأخير وحده لفشل دخول. */
-  var AUTH_TIMEOUT_MS = 30000;
+  var AUTH_TIMEOUT_MS = 8000;   /* v276: مهلة التحقق القصوى — بعدها شاشة الدخول، مش انتظار مفتوح */
   /* v199: قفل العرض. أي حاجة فيها أرقام الشركة أو أسماء عملاء ممنوعة تتبني في الصفحة
      قبل ما الجلسة تتأكد — حتى لو البيانات محفوظة على الجهاز. البوابة بتغطي الشاشة،
      لكن الأرقام كانت بتترسم تحتها، فبقى القفل بيمسحها ويمنع رسمها. */
@@ -3561,7 +3561,12 @@
       if (HSXA.ready) return;
       HSXA.authStalled = true;
       var ms = Date.now() - HSXA.t0;
-      try { console.info('[HSX-AUTH] التحقق ما زال جاريًا بعد ' + ms + 'ms، وسيظل الحساب المحلي محفوظًا'); } catch (e) {}
+      /* v276 (بلوكر اللايف 28/12): المهلة كانت بتسيب الأوفيرلاي «بيتحقق…» للأبد.
+         دلوقتي: بنوقف الانتظار ونعرض شاشة الدخول برسالة وزرار «جرّب تاني». */
+      HSXA.checking = false;
+      HSXA.loadingMe = false;
+      if (!HSXA.err) HSXA.err = 'التحقق من الحساب ما ردّش في الوقت المتوقع — سجّل الدخول تاني أو اضغط «جرّب تاني».';
+      try { console.info('[HSX-AUTH] انتهت مهلة التحقق بعد ' + ms + 'ms — رجوع لشاشة الدخول'); } catch (e) {}
       renderAuthGate();
     }, AUTH_TIMEOUT_MS);
   }
@@ -3772,6 +3777,7 @@
     code = String(code || '');
     if (code.indexOf('resource-exhausted') >= 0) return 'غير متاح — تم تجاوز حصة القراءة (resource-exhausted). المعروض من الكاش المحفوظ على الجهاز.';
     if (code.indexOf('unavailable') >= 0 || code.indexOf('deadline-exceeded') >= 0) return 'تعذّر تحديث القراءة من Firestore (' + code + '). المعروض من الكاش المحفوظ على الجهاز.';
+    if (code.indexOf('permission-denied') >= 0) return 'محتاج تسجل دخول تاني — الصلاحية اتغيّرت. اضغط «جرّب تاني» أو سجّل دخول من جديد.';
     return 'تعذّرت قراءة بيانات الحساب من Firestore (' + (code || 'سبب غير معروف') + ').';
   }
   function showReadNotice(message) {
@@ -4036,7 +4042,10 @@
       authGateShell(
         '<div style="text-align:center;padding:8px 0"><div style="width:46px;height:46px;line-height:46px;margin:0 auto 8px;border-radius:14px;background:#1e293b;color:#93c5fd;font-weight:900;font-size:20px">…</div>' +
         '<h2 style="margin:8px 0 4px;font-size:18px">بيتحقق من الدخول…</h2>' +
-        '<p role="status" aria-live="polite" style="color:#94a3b8;font-size:13px;line-height:1.7;margin:0">' + esc(waitText) + '</p></div>');
+        '<p role="status" aria-live="polite" style="color:#94a3b8;font-size:13px;line-height:1.7;margin:0">' + esc(waitText) + '</p>' +
+        '<div style="margin-top:12px"><button type="button" id="hsxGateRetry" class="chip">جرّب تاني</button> ' +
+        '<button type="button" id="hsxGateOut" class="chip chip-quiet">خروج</button></div></div>');
+      wireGateButtons();
       return;
     }
     /* v218: «مستني موافقة المالك» تتعرض بس لو مفيش خطأ حقيقي. فشل قراءة (حصة/نت/مهلة)
@@ -4242,7 +4251,7 @@
         try {
           showReadNotice(authReadNotice(c || (e && e.message) || ''));
           snapProblem(c === 'permission-denied'
-            ? 'مفيش صلاحية لقراءة بيانات المنصة — كلّم المالك'
+            ? 'محتاج تسجل دخول تاني — الصلاحية اتغيّرت (permission-denied)'
             : 'مش قادر أجيب بيانات المنصة — اتأكد من النت', true);
         } catch (e2) { }
         __boot();
@@ -7880,7 +7889,7 @@
        الملف الخام — التسمية كانت بتقول «حسب الملف» والفرق 324,249.75 (قيمة السالب). */
     v.innerHTML = toolbar('المخزون', 'قيمة المخزون = مجموع عمود القيمة بعد استبعاد الأصناف السالبة') +
       '<div class="plr-big"><span>قيمة المخزون (بعد استبعاد السالب' + (__sfNegVal ? ' ' + money(__sfNegVal) : '') + ')</span><b>' + (__exactVal != null ? money(__exactVal) : 'غير متاح') + '</b>' +
-        '<i>' + all.length.toLocaleString('en-US') + ' صنف · مجموع عمود القيمة في الملف ' + (__sfVal == null ? 'غير متاح' : money(Math.round((__exactVal + Math.abs(__sfNegVal || 0)) * 100) / 100)) + ' · قيمة السالب ' + money(__sfNegVal || 0) + '</i></div>'+
+        '<i>' + all.length.toLocaleString('en-US') + ' صنف · مجموع عمود القيمة في الملف ' + (__exactVal == null ? 'غير متاح' : (Math.round((__exactVal + (__sfNegVal || 0)) * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })) + ' (شامل السالب ' + money(__sfNegVal || 0) + ')</i></div>'+
       /* v257: فلاتر المخزون ظاهرة فوق من غير ما تفتح «تفاصيل» — ضغطة واحدة توصل للقايمة. */
       '<div class="chips" style="margin:0 0 8px">' +
         '<button type="button" class="chip' + (stockDetailsOpen && stockFilter === 'all' ? ' active' : '') + '" data-stk-jump="all">الكل (' + all.length + ')</button>' +
@@ -9896,7 +9905,7 @@
             '<div class="hint" style="white-space:normal">المستندات دي داخلة في الأرصدة والحركة (مفيش cutoff خفي) — بتظهر هنا بس للعلم.</div>';
         })() +
       '</div>' +
-      '<table class="hsx-tbl"><thead><tr><th>الجدول</th><th>عدد الصفوف</th><th>الحالة</th></tr></thead><tbody>' + body + '</tbody></table>' +
+      '<div class="hsx-tbl-wrap"><table class="hsx-tbl"><thead><tr><th>الجدول</th><th>عدد الصفوف</th><th>الحالة</th></tr></thead><tbody>' + body + '</tbody></table></div>' +
       (warn.length ? '<div class="hint">' + warn.map(function (r) { return r.name; }).join(' · ') + ' فاضية — طبيعي لو مش مستخدمة في حساباتي.</div>' : '') +
       (function () {
         var df = null;
@@ -10057,8 +10066,8 @@
       unusedTablesLine() +
       linkLine() +
       exclLine() +
-      '<table class="hsx-tbl"><thead><tr><th>النوع</th><th>العدد</th><th>المبلغ</th></tr></thead><tbody>' + tbl + '</tbody></table>' +
-      (top ? '<h2 style="margin:14px 0 6px;font-size:14px">أول 20 ملاحظة</h2><table class="hsx-tbl"><thead><tr><th>النوع</th><th>رقم الفاتورة</th><th>العميل</th><th>التاريخ</th><th>المبلغ</th></tr></thead><tbody>' + top + '</tbody></table>' : '') +
+      '<div class="hsx-tbl-wrap"><table class="hsx-tbl"><thead><tr><th>النوع</th><th>العدد</th><th>المبلغ</th></tr></thead><tbody>' + tbl + '</tbody></table></div>' +
+      (top ? '<h2 style="margin:14px 0 6px;font-size:14px">أول 20 ملاحظة</h2><div class="hsx-tbl-wrap"><table class="hsx-tbl"><thead><tr><th>النوع</th><th>رقم الفاتورة</th><th>العميل</th><th>التاريخ</th><th>المبلغ</th></tr></thead><tbody>' + top + '</tbody></table></div>' : '') +
       '<div class="hint" style="white-space:normal;margin-top:8px">الفحص ده بيعرض اللي في حساباتي زي ما هو — <b>مبنحذفش ومبنعدّلش</b>. أي رقم غريب بيظهر هنا بالرقم والعميل عشان تراجعه بنفسك.</div>';
     current = 'anom';
     reapply();
@@ -10099,7 +10108,7 @@
       var v2 = ensureView('view-selfcheck-x');
       v2.innerHTML = toolbar('فحص الشاشات', 'تفتيش آلي للشاشات') +
         '<div class="hsx-card" style="padding:12px;margin-bottom:10px;font-weight:800">' + esc(C.headline(r)) + '</div>' +
-        '<table class="hsx-tbl"><thead><tr><th>الشاشة</th><th>صفوف</th><th>الحالة</th><th>أول الملاحظات</th></tr></thead><tbody>' + rows + '</tbody></table>';
+        '<div class="hsx-tbl-wrap"><table class="hsx-tbl"><thead><tr><th>الشاشة</th><th>صفوف</th><th>الحالة</th><th>أول الملاحظات</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
       wireToolbar(v2, 'فحص الشاشات', 'تفتيش آلي للشاشات');
       /* الفحص نفسه بيلف على كل الشاشات، فلازم نرجّع شاشة الفحص في الآخر —
          إلا لو المستخدم داس شاشة تانية بنفسه بعد ما بدأ الفحص. */
