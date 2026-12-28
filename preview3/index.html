@@ -7,7 +7,7 @@
   <meta name="description" content="منصة الحاج سلامة: مبيعات ومشتريات ومخزون وكشوف حساب العملاء والموردين — تقارير وأرقام متحققة من نسختك.">
   <title>الحاج سلامة للمجمدات — HAJ SALAMA AI</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%276%27 fill=%27%230b1120%27/%3E%3Ctext x=%2716%27 y=%2722%27 font-size=%2714%27 text-anchor=%27middle%27 fill=%27%2338bdf8%27%3E%D8%AD%3C/text%3E%3C/svg%3E">
-  <link rel="manifest" href="manifest.webmanifest?v=294">
+  <link rel="manifest" href="manifest.webmanifest?v=295">
   <script>/* v199: قفل العرض — مفيش أي بيانات في الصفحة قبل ما الجلسة تتأكد */
   window.__HSX_LOCKED = true;</script>
   <!-- v266: تسريع التحقق — الاتصال بـgstatic وتحميل موديولات Firebase بالتوازي مع الصفحة -->
@@ -15,12 +15,12 @@
   <!-- v266: موديولات Firebase للدخول بس — مش بتتنافس على الشبكة قبل أول رسم -->
   <link rel="preconnect" href="https://hagsalam1.github.io" crossorigin>
   <!-- v266: تحميل شاشات المنصة بالتوازي مع الصفحة بدل ما تستنى أول رسم -->
-  <link rel="preload" as="script" href="hsx7.min.js?v=294" fetchpriority="high">
-  <link rel="preload" as="script" href="app-bundle.js?v=294" fetchpriority="high">
+  <link rel="preload" as="script" href="hsx7.min.js?v=295" fetchpriority="high">
+  <link rel="preload" as="script" href="app-bundle.js?v=295" fetchpriority="high">
   <!-- v266: الستايلات مش بتوقف أول رسم — شاشة البداية مرسومة بأنماط inline،
        فالملفات بتتحمّل بالتوازي وبتتطبّق أول ما توصل. -->
   <!-- v266 (الأداء): ملف CSS واحد بدل أربعة — أربع رحلات شبكة أقل قبل أول رسم. -->
-  <link rel="stylesheet" href="bundle.css?v=294">
+  <link rel="stylesheet" href="bundle.css?v=295">
 </head>
 <body>
   <!-- v265: شاشة تحميل واضحة — ممنوع أي حالة توقف من غير رسالة -->
@@ -90,7 +90,7 @@
         <section class="view" id="view-control" data-view="control"></section>
         <section class="view" id="view-followup" data-view="followup"></section>
       </main>
-      <footer id="buildBadge" role="contentinfo" aria-label="إصدار المنصة" style="padding:10px 16px 14px;text-align:center;font-size:11px;opacity:.68;direction:ltr">v294</footer>
+      <footer id="buildBadge" role="contentinfo" aria-label="إصدار المنصة" style="padding:10px 16px 14px;text-align:center;font-size:11px;opacity:.68;direction:ltr">v295</footer>
     </div>
 
     <!-- شريط التنقل السفلي (موبايل 390px: 5 عناصر نظيفة فقط) -->
@@ -120,7 +120,7 @@
     <div class="drawer-body" id="drawerBody"></div>
   </aside>
 
-  <script src="app-bundle.js?v=294" defer></script>
+  <script src="app-bundle.js?v=295" defer></script>
   <script>
   /* v265: hsx7 (أكبر جزء) بيتحمّل بعد أول رسم. الشاشة فوق بتقول اللي بيحصل،
      ولو التحميل فشل بتظهر الرسالة وزرار «جرّب تاني» — مش شاشة ميتة. */
@@ -147,7 +147,7 @@
       tries++;
       setStage(tries === 1 ? 'بنحمّل الشاشات…' : 'بنحاول تاني…', tries === 1 ? 35 : 55);
       var s = document.createElement('script');
-      s.src = 'hsx7.min.js?v=294';
+      s.src = 'hsx7.min.js?v=295';
       s.async = true;
       s.onload = function () {
         setStage('بنركّب الشاشات…', 80);
@@ -174,7 +174,7 @@
   (function () {
     function loadAssistantBundle() {
       var script = document.createElement('script');
-      script.src = 'assistant-bundle.js?v=294';
+      script.src = 'assistant-bundle.js?v=295';
       document.head.appendChild(script);
     }
     /* v288 (طلب المستخدم: الوزن والسرعة): حزمة المساعد مابتتحمّلش غير لما حد يفتح المساعد
@@ -185,7 +185,7 @@
       if (window.__hsxLazyLoaded) return window.__hsxLazyLoaded;
       window.__hsxLazyLoaded = new Promise(function (res) {
         var sc = document.createElement('script');
-        sc.src = 'app-lazy.js?v=294';
+        sc.src = 'app-lazy.js?v=295';
         sc.onload = function () { res(true); };
         sc.onerror = function () { res(false); };
         document.head.appendChild(sc);
@@ -205,14 +205,10 @@
       document.addEventListener(ev, __armLazy, { capture: true, passive: true });
     });
     window.__hsxArmLazy = __armLazy;
-    /* v294 (عطل الدخول): مسار الدخول ممنوع يعتمد على حزمة مؤجلة. الحزمة بترجع تتحمّل
-       تلقائيًا بعد أول رسم (مش في المسار الحرج للأرقام)، والتفاعل برضه بيحمّلها فورًا. */
-    function afterPaintLazy() {
-      var go = function () { try { window.__hsxEnsureLazy(); } catch (e) { } };
-      if (window.requestIdleCallback) window.requestIdleCallback(go, { timeout: 3000 });
-      else setTimeout(go, 1200);
-    }
-    document.addEventListener('DOMContentLoaded', function () { setTimeout(afterPaintLazy, 1200); }, { once: true });
+    /* v295: ألغينا أي تحميل تلقائي لـapp-lazy. Firebase init مكانه hsx7.min.js (الأساسي)
+       مش app-lazy، والدخول اشتغل على v293 من غير أي طلب لـapp-lazy. القياس على v294:
+       app-lazy اتطلب عند 1482ms من غير أي لمس (214KB · 61KB مضغوط) على كل فتحة. */
+
     window.__hsxEnsureAssistant = function () {
       try { window.__hsxEnsureLazy(); } catch (e0) { }
       if (window.__hsxAsstLoaded) return;
@@ -253,7 +249,7 @@
         refreshing = true;
         window.location.reload();
       });
-      navigator.serviceWorker.register('sw.js?v=294').then(function (reg) {
+      navigator.serviceWorker.register('sw.js?v=295').then(function (reg) {
         if (reg.waiting) showUpdate(reg.waiting);
         reg.addEventListener('updatefound', function () {
           var nw = reg.installing;

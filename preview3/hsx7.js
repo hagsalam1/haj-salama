@@ -4003,6 +4003,19 @@
       setTimeout(function () { HSXA.busy = false; }, AUTH_TIMEOUT_MS);
     }).catch(function () { HSXA.busy = false; });
   }
+  /* v295: قراءة مستند الحساب بعد الدخول — محاولة تانية واحدة على أخطاء الشبكة العابرة.
+     قبل كده أي «unavailable» لحظية كانت بترجّع المندوب لشاشة الدخول برسالة «مفيش نت»
+     وهو متصل فعلًا. الأخطاء اللي مش شبكة (permission-denied) بترجع فورًا. */
+  function hsxReadUserDoc(db, Fapi, uid) {
+    var once = function () { return Fapi.getDoc(Fapi.doc(db, 'users', uid)); };
+    return once().catch(function (e) {
+      var c = String((e && (e.code || e.message)) || '');
+      if (!/unavailable|deadline-exceeded|network-request-failed|timeout|Failed to fetch/i.test(c)) throw e;
+      return new Promise(function (res, rej) {
+        setTimeout(function () { once().then(res, rej); }, 900);
+      });
+    });
+  }
   function hsxAuthUser(u) {
     try { if (__verifyTimer) { clearTimeout(__verifyTimer); __verifyTimer = null; } } catch (eVT) {}
     try { if (u) hsxNetBadge(false, 0); } catch (eNB) {}
@@ -4035,7 +4048,7 @@
       return;
     }
     renderAuthGate();
-    F.getDoc(F.doc(HSXA.fb.db, 'users', u.uid)).then(function (snap) {
+    hsxReadUserDoc(HSXA.fb.db, F, u.uid).then(function (snap) {
       HSXA.loadingMe = false;
       HSXA.me = snap.exists() ? snap.data() : null;
       /* v200: المالك ما يتقفلش أبدًا على حسابه — لو المستند مش موجود أو حالته مش
@@ -12857,9 +12870,11 @@
       var __bi = badgeInfo();
       var day = __bi.day, fresh = __bi.fresh;
       var parts = ['<span>بيانات حتى <b>' + esc(day || '—') + '</b></span>'];
-      if (__netOffline) parts.push('<span>بدون اتصال — آخر تحقق: ' + esc(badgeTime(__netSince || Date.now())) + '</span>');
+      var __reallyOff = false;
+      try { __reallyOff = !!(root.navigator && root.navigator.onLine === false); } catch (eOff) { __reallyOff = false; }
+      if (__netOffline) parts.push('<span>' + (__reallyOff ? 'بدون اتصال' : 'بيانات محفوظة') + ' — آخر تحقق: ' + esc(badgeTime(__netSince || Date.now())) + '</span>');
       if (__updateAvail) parts.push('<span class="hsx-badge-upd">فيه تحديث جديد' + (__updateAvail.day ? ' بتاريخ ' + esc(__updateAvail.day) : '') + ' — التفاصيل لسه من النسخة القديمة · اضغط للتحديث</span>');
-      el.className = 'hsx-data-badge ' + (__netOffline ? 'is-off' : (fresh ? 'is-fresh' : 'is-stale'));
+      el.className = 'hsx-data-badge ' + ((__netOffline && __reallyOff) ? 'is-off' : (fresh ? 'is-fresh' : 'is-stale'));
       el.innerHTML = parts.join('<i class="dot"></i>');
       el.onclick = __updateAvail ? function () { applyUpdateNow(); } : null;
       el.style.cursor = __updateAvail ? 'pointer' : 'default';
@@ -13000,7 +13015,10 @@
        وتمسح صورة السحابة الكاملة. ممنوع رفع إلا لو الأربع ملفات موجودة على الجهاز. */
     try {
       var __st = srcState() || {}, __need = [['sales', 'المبيعات'], ['pay', 'الدفعات'], ['debts', 'المديونات'], ['stock', 'المخزون']];
-      var __miss = __need.filter(function (x) { var r = __st[x[0]]; return !(r && r.at); }).map(function (x) { return x[1]; });
+      var __miss = __need.filter(function (x) {
+        var r = __st[x[0]], rows = __srcRows[x[0]];
+        return !((r && r.at) || (rows && rows.length));
+      }).map(function (x) { return x[1]; });
       if (__miss.length) return Promise.reject(new Error('اللقطة ناقصة — الملفات دي مش محمّلة على الجهاز: ' + __miss.join(' · ') + '. ارفعها الأول عشان اللقطة السحابية ما تتمسحش بناقص.'));
     } catch (eChk) { }
     var F = fb.F;
@@ -13027,7 +13045,7 @@
           day: (dd.meta && (dd.meta.day || dd.meta.period_to)) || '',
           customers: (dd.customers || []).length,
           invoices: (dd.invoices || []).length,
-          files: Object.keys(st).filter(function (k) { return st[k] && st[k].at; }).map(function (k) { return k + ':' + (st[k].rows || 0); }).join(','),
+          files: SRC_SLOTS.filter(function (sl) { var r = st[sl.id], rows = __srcRows[sl.id]; return (r && r.at) || (rows && rows.length); }).map(function (sl) { var rows = __srcRows[sl.id]; return sl.id + ':' + ((rows && rows.length) || ((st[sl.id] || {}).rows) || 0); }).join(','),
           bytes: u8.length, chunks: total, by: (HSXA.user && HSXA.user.email) || ''
         };
         /* v266: المستند الخفيف اللي كل الأجهزة بتقراه في الخلفية: نسخة + تاريخ البيانات. */
@@ -14996,7 +15014,10 @@ function bakIngestAndApply(file, onProg) {
     var st = srcState();
     var payload = { v: 1, files: {}, rows: {}, lines: {}, bak: packBak(), cfg: null };
     SRC_SLOTS.forEach(function (sl) {
-      if (st[sl.id]) payload.files[sl.id] = { shared: true };
+      /* v295 (عطل 28/12): اللقطة كانت بتتبني من `srcState().at` بس، فملف مرفوع من
+         مسار الاستيراد (صفوف موجودة بدون بصمة وقت) كان بيتسقط. المعيار بقى: فيه صفوف. */
+      var hasRows = !!(__srcRows[sl.id] && __srcRows[sl.id].length);
+      if (st[sl.id] || hasRows) payload.files[sl.id] = { shared: true, at: (st[sl.id] && st[sl.id].at) || Date.now(), rows: hasRows ? __srcRows[sl.id].length : ((st[sl.id] && st[sl.id].rows) || 0) };
       if (__srcRows[sl.id]) payload.rows[sl.id] = __srcRows[sl.id];
       if (__srcLines[sl.id]) payload.lines[sl.id] = __srcLines[sl.id];
     });
@@ -17666,7 +17687,7 @@ function bakIngestAndApply(file, onProg) {
     }
   };
 
-  root.HSX = { _version: 'v294', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v295', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {
