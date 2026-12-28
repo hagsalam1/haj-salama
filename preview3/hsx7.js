@@ -11057,7 +11057,25 @@ var REPORTS = [
       if (hf && r && Array.isArray(r.findings)) r.findings.push(hf);
     } catch (e) {}
     var v = ensureView('view-anom-x');
-    if (!r) { v.innerHTML = toolbar('فحص البيانات', 'كاشف المشاكل') + '<div class="hint">محرك الفحص مش محمّل.</div>'; activate('view-anom-x', 'فحص البيانات', 'محرك الفحص مش محمّل'); return { ok: false }; }
+    if (!r) {
+      /* v382: محرك الفحص (hsx-anomaly.js) جوه assistant-bundle اللي بيتحمّل عند أول
+         استخدام للمساعد. الشاشة كانت بتفتح قبل تحميله فتقول «محرك الفحص مش محمّل».
+         دلوقتي بنحمّله وبنعيد الرسم لما ييجي، وبعد 4 ثواني بس بنقول إنه ماوصلش. */
+      v.innerHTML = toolbar('فحص البيانات', 'كاشف المشاكل') + '<div class="hint">بيتم تحميل محرك الفحص…</div>';
+      activate('view-anom-x', 'فحص البيانات', 'بيتم تحميل محرك الفحص');
+      try { if (root.__hsxEnsureAssistant) root.__hsxEnsureAssistant(); } catch (eAs) { }
+      var __tries = 0;
+      (function __waitAnom() {
+        if (root.HSXANOMALY) { try { showAnomaly(); } catch (eRe) { } return; }
+        if (++__tries > 40) {
+          v.innerHTML = toolbar('فحص البيانات', 'كاشف المشاكل') + '<div class="hint">محرك الفحص مش محمّل.</div>';
+          activate('view-anom-x', 'فحص البيانات', 'محرك الفحص مش محمّل');
+          return;
+        }
+        setTimeout(__waitAnom, 100);
+      })();
+      return { ok: false, loading: true };
+    }
     var rows = Object.keys(r.byCode || {}).map(function (k) {
       var amt = 0;
       (r.issues || []).forEach(function (x) { if (x.code === k) amt += Number(x.amount) || 0; });
@@ -11107,7 +11125,21 @@ var REPORTS = [
     var C = root.HSXCHECK;
 
     var v = ensureView('view-selfcheck-x');
-    if (!C || !C.run) { v.innerHTML = toolbar('فحص الشاشات', '') + '<div class="hint">محرك الفحص مش محمّل.</div>'; wireToolbar(v, 'فحص الشاشات', 'محرك الفحص مش محمّل'); activate('view-selfcheck-x', 'فحص الشاشات', 'محرك مش محمّل'); return Promise.resolve({ ok: false }); }
+    if (!C || !C.run) {
+      /* v382: نفس عيب شاشة فحص البيانات — المحرك في assistant-bundle. */
+      v.innerHTML = toolbar('فحص الشاشات', '') + '<div class="hint">بيتم تحميل محرك الفحص…</div>';
+      wireToolbar(v, 'فحص الشاشات', 'بيتم تحميل محرك الفحص');
+      activate('view-selfcheck-x', 'فحص الشاشات', 'بيتم تحميل محرك الفحص');
+      try { if (root.__hsxEnsureAssistant) root.__hsxEnsureAssistant(); } catch (eAs2) { }
+      return new Promise(function (res) {
+        var tries = 0;
+        (function wait() {
+          if (root.HSXCHECK && root.HSXCHECK.run) { try { res(runSelfCheck()); } catch (eR) { res({ ok: false }); } return; }
+          if (++tries > 40) { v.innerHTML = toolbar('فحص الشاشات', '') + '<div class="hint">محرك الفحص مش محمّل.</div>'; res({ ok: false }); return; }
+          setTimeout(wait, 100);
+        })();
+      });
+    }
     v.innerHTML = toolbar('فحص الشاشات', 'تفتيش آلي: NaN · undefined · خلايا فاضية · جداول فاضية') + '<div class="hint">بيفحص ' + selfCheckScreens().length + ' شاشة…</div>';
     current = 'selfcheck';
     reapply();
@@ -18990,7 +19022,7 @@ function bakIngestAndApply(file, onProg) {
   /* v313: البذرة مطفية لحد ما المالك يأكد التاريخ/المستندات — تشغيلها بيغيّر أرقام
      الموردين (إجمالي المشتريات والافتتاحي)، ومش هشغّلها من غير تحقق كامل. */
   try { if (root.localStorage.getItem('hsx.excl.seed.enable') !== '0') exclDocsSeed(); } catch (eSeed) { }
-  root.HSX = { _version: 'v381', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { /* v343: مفيش حساب في الجلسة — لو فيه ملخص محفوظ بنفس إصدار البيانات نرجّعه فورًا ونحسب في الخلفية، بدل ما أول فتح يستنى الحساب الكامل. */ var v0 = null; try { v0 = sumVersion(); } catch (eV) { } if (__sumCache && __sumCache.totals && v0 && __sumCache.version === v0.version && __sumCache.exclVersion === v0.exclVersion) { try { if (root.requestIdleCallback) root.requestIdleCallback(function () { try { var rr = computeOnce(true); if (rr && rr.totals) sumCacheSave({ totals: rr.totals }); } catch (eBG) { } }, { timeout: 2500 }); else setTimeout(function () { try { var rr2 = computeOnce(true); if (rr2 && rr2.totals) sumCacheSave({ totals: rr2.totals }); } catch (eBG2) { } }, 800); } catch (eSch) { } return __sumCache.totals; } try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { if (root.__dMemoClear) root.__dMemoClear(); } catch (eDM2) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v382', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { /* v343: مفيش حساب في الجلسة — لو فيه ملخص محفوظ بنفس إصدار البيانات نرجّعه فورًا ونحسب في الخلفية، بدل ما أول فتح يستنى الحساب الكامل. */ var v0 = null; try { v0 = sumVersion(); } catch (eV) { } if (__sumCache && __sumCache.totals && v0 && __sumCache.version === v0.version && __sumCache.exclVersion === v0.exclVersion) { try { if (root.requestIdleCallback) root.requestIdleCallback(function () { try { var rr = computeOnce(true); if (rr && rr.totals) sumCacheSave({ totals: rr.totals }); } catch (eBG) { } }, { timeout: 2500 }); else setTimeout(function () { try { var rr2 = computeOnce(true); if (rr2 && rr2.totals) sumCacheSave({ totals: rr2.totals }); } catch (eBG2) { } }, 800); } catch (eSch) { } return __sumCache.totals; } try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { if (root.__dMemoClear) root.__dMemoClear(); } catch (eDM2) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {
