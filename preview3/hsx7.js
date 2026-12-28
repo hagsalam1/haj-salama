@@ -920,6 +920,39 @@
     /* A zero-purchase label must follow the normalized invoice set used by the
        purchases screen, not the raw supplier summary, whose document counts
        can include detached or differently keyed rows. */
+    /* v353 (عطل 28/12): المستندات المستبعدة لازم تنزل من رصيد المورد نفسه،
+       مش من الإجمالي بس. الرصيد الجاي من جدول الموردين محسوب على كل المستندات،
+       فبنضيف أثر المستندات المستبعدة (مدين − دائن) على كل مورد على حدة.
+       ملاحظة: ده بيشتغل على النسخة الأصلية (__exclOrig) لأن المستبعد مش موجود
+       في القايمة المفلترة. */
+    try {
+      var __Lx = (root.HSX && root.HSX._exclDocs && root.HSX._exclDocs.list) ? root.HSX._exclDocs.list() : [];
+      if (__Lx.length) {
+        var __d0 = (typeof D === 'function') ? D() : null;
+        var __orig = (__d0 && __d0.__exclOrig && __d0.__exclOrig.buy) || null;
+        var __adj = Object.create(null);
+        (__orig || []).forEach(function (b) {
+          if (!b) return;
+          var hit = false;
+          try { hit = !!root.HSX._exclDocs.has('buy', b.number, b.supplier_code); } catch (eH) { hit = false; }
+          if (!hit) return;
+          var kk = normCode(b.supplier_code);
+          if (!kk) return;
+          __adj[kk] = (__adj[kk] || 0) + ((Number(b.debtor) || 0) - (Number(b.creditor) || 0));
+        });
+        list = list.map(function (s) {
+          /* الرصيد المحسوب من المستندات المفلترة أصلاً بعد الاستبعاد —
+             نعدّله بس لو جاي من جدول الموردين (balanceFromFile) عشان ما نخصمش مرتين. */
+          if (!s || !s.balanceFromFile) return s;
+          var kk2 = normCode(s && s.code);
+          var a = __adj[kk2];
+          if (!a) return s;
+          var bal = Number(s.balance);
+          if (!isFinite(bal)) return s;
+          return Object.assign({}, s, { balance: Math.round((bal + a) * 100) / 100, exclAdjust: a });
+        });
+      }
+    } catch (eAdjSup) { }
     var docs = Object.create(null);
     try {
       (invoices() || []).forEach(function (v) {
@@ -949,11 +982,17 @@
        وتطلع صفر (البركة 13,870 → 8,480 مكانش بيظهر). */
     var pre = after, hits = 0, docHits = 0;
     try {
+      var __Lc = (root.HSX && root.HSX._exclDocs && root.HSX._exclDocs.list) ? root.HSX._exclDocs.list() : [];
+      __Lc.forEach(function (x) { if (x && (!x.kind || String(x.kind) === 'buy')) docHits++; });
+    } catch (eLc) { }
+    try {
       var __cl2 = supComputedList();
       __cl2.forEach(function (e) {
         if (!e) return;
         var __after = Number(e.balance) || 0;
         var __pre = null;
+        /* v353: الأثر المحسوب على صف المورد نفسه (من المستندات المستبعدة) هو الأدق. */
+        if (e.exclAdjust != null && Math.abs(Number(e.exclAdjust)) > 0.005) __pre = __after - Number(e.exclAdjust);
         /* v348: الأثر المسجّل في المحرك (المستندات المستبعدة) هو الأدق — بيوصف
            بالظبط اللي اتشال من رصيد المورد ده، فبيتقدّم على أي تقدير تاني. */
         try {
@@ -980,14 +1019,7 @@
         pre += (__pre - __after);
         hits++;
         /* v347: «بنود» = عدد المستندات المستبعدة نفسها (10)، مش عدد الموردين اللي اتأثروا. */
-        docHits += Number(e.exclDocs) || (function () {
-          try {
-            var L = (root.HSX && root.HSX._exclDocs && root.HSX._exclDocs.list) ? root.HSX._exclDocs.list() : [];
-            var c = normCode(e.code), n = 0;
-            L.forEach(function (x) { if (x && (!x.kind || String(x.kind) === 'buy') && (x.code == null || x.code === '' || normCode(x.code) === c)) n++; });
-            return n;
-          } catch (eL) { return 0; }
-        })();
+        docHits += Number(e.exclDocs) || 0;
       });
     } catch (eC2) { }
     pre = Math.round(pre * 100) / 100;
@@ -13922,9 +13954,12 @@ var REPORTS = [
         eta.textContent = el >= 2 ? ('عدّى ' + el + ' ثانية') : '';
       }
       var rb = $('hsxDlRetry'); if (rb) rb.style.display = 'none';
+      /* v353: نفس النسبة بتوصل لكارت الرئيسية — «بيجهز… 40%» بدل «غير متاح». */
+      try { root.dispatchEvent(new CustomEvent('hsx-boot-progress', { detail: { pct: pct || 0, label: txt || '' } })); } catch (eP) { }
     } catch (e) { }
   }
   function dlFail(msg, retry) {
+    try { root.__hsxBootBusy = false; } catch (eBF) { }
     try { root.__hsxSnapBusy = false; } catch (eB2) {}
     try {
 
@@ -13935,7 +13970,7 @@ var REPORTS = [
     } catch (e) { }
   }
   function dlDone() {
-    try { root.__hsxSnapBusy = false; } catch (eB) {}
+    try { root.__hsxSnapBusy = false; root.__hsxBootBusy = false; } catch (eB) {}
     try { __dlT0 = 0; var b = $('hsxDlBox'); if (b && b.parentNode) b.parentNode.removeChild(b); } catch (e) { }
   }
 
@@ -13975,12 +14010,28 @@ var REPORTS = [
     } catch (e) { return Promise.resolve(false); }
   }
   function snapPromote() {
+    /* v353 (عطل 28/12): اللقطة كانت بتتكتب في staging بس ومش بتتحول لـ__snap —
+       على الجهاز الحقيقي __snap_staging موجود و__snap مش موجود، فكل فتحة كانت
+       بتعيد التنزيل (~28 ثانية). السبب: كتابة 10.8MB فوق نسخة قديمة بتضرب
+       الحصة. الحل: نمسح النسخة القديمة الأول (بنحرر مساحتها) وبعدين نكتب
+       الجديدة، ولو الكتابة فشلت نحاول تاني بعد مسح الـstaging. */
     return srcDbAll().then(function (all) {
       var st = all && all[SNAP_STAGING_KEY];
       if (!st || !st.bak) return false;
       delete st.staging;
-      return srcDbPut(SNAP_LOCAL_KEY, st).then(function () {
-        try { return srcDbDel ? srcDbDel(SNAP_STAGING_KEY) : true; } catch (e) { return true; }
+      var del = function (k) {
+        try { return (typeof srcDbDel === 'function') ? Promise.resolve(srcDbDel(k)).catch(function () { return false; }) : Promise.resolve(false); }
+        catch (e) { return Promise.resolve(false); }
+      };
+      return del(SNAP_LOCAL_KEY).then(function () {
+        return srcDbPut(SNAP_LOCAL_KEY, st);
+      }).catch(function () {
+        /* محاولة تانية: نحرر الـstaging كمان قبل الكتابة. */
+        return del(SNAP_STAGING_KEY).then(function () { return srcDbPut(SNAP_LOCAL_KEY, st); });
+      }).then(function (ok) {
+        try { openMark('boot:snap-saved'); } catch (eM) { }
+        try { if (typeof srcDbDel === 'function') srcDbDel(SNAP_STAGING_KEY); } catch (e2) { }
+        return ok;
       });
     }).catch(function () { return false; });
   }
@@ -14105,7 +14156,7 @@ var REPORTS = [
   }
 
   function snapDownload(opts) {
-    try { root.__hsxSnapBusy = true; } catch (e0) {}
+    try { root.__hsxSnapBusy = true; root.__hsxBootBusy = true; } catch (e0) {}
     var fb = snapFb();
     if (!fb) return Promise.reject(new Error('محتاج تسجيل دخول حقيقي'));
     var F = fb.F;
@@ -18634,7 +18685,7 @@ function bakIngestAndApply(file, onProg) {
   /* v313: البذرة مطفية لحد ما المالك يأكد التاريخ/المستندات — تشغيلها بيغيّر أرقام
      الموردين (إجمالي المشتريات والافتتاحي)، ومش هشغّلها من غير تحقق كامل. */
   try { if (root.localStorage.getItem('hsx.excl.seed.enable') !== '0') exclDocsSeed(); } catch (eSeed) { }
-  root.HSX = { _version: 'v352', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { /* v343: مفيش حساب في الجلسة — لو فيه ملخص محفوظ بنفس إصدار البيانات نرجّعه فورًا ونحسب في الخلفية، بدل ما أول فتح يستنى الحساب الكامل. */ var v0 = null; try { v0 = sumVersion(); } catch (eV) { } if (__sumCache && __sumCache.totals && v0 && __sumCache.version === v0.version && __sumCache.exclVersion === v0.exclVersion) { try { if (root.requestIdleCallback) root.requestIdleCallback(function () { try { var rr = computeOnce(true); if (rr && rr.totals) sumCacheSave({ totals: rr.totals }); } catch (eBG) { } }, { timeout: 2500 }); else setTimeout(function () { try { var rr2 = computeOnce(true); if (rr2 && rr2.totals) sumCacheSave({ totals: rr2.totals }); } catch (eBG2) { } }, 800); } catch (eSch) { } return __sumCache.totals; } try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v353', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { /* v343: مفيش حساب في الجلسة — لو فيه ملخص محفوظ بنفس إصدار البيانات نرجّعه فورًا ونحسب في الخلفية، بدل ما أول فتح يستنى الحساب الكامل. */ var v0 = null; try { v0 = sumVersion(); } catch (eV) { } if (__sumCache && __sumCache.totals && v0 && __sumCache.version === v0.version && __sumCache.exclVersion === v0.exclVersion) { try { if (root.requestIdleCallback) root.requestIdleCallback(function () { try { var rr = computeOnce(true); if (rr && rr.totals) sumCacheSave({ totals: rr.totals }); } catch (eBG) { } }, { timeout: 2500 }); else setTimeout(function () { try { var rr2 = computeOnce(true); if (rr2 && rr2.totals) sumCacheSave({ totals: rr2.totals }); } catch (eBG2) { } }, 800); } catch (eSch) { } return __sumCache.totals; } try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {

@@ -641,6 +641,17 @@
 
   function renderHome(s) {
     var el = $('view-home');
+    /* v353 (عطل 28/12): أثناء التنزيل الطويل كانت الرئيسية بتقول «غير متاح».
+       طول ما فيه تنزيل/تجهيز شغال، بنعرض «بيجهز… + نسبة» بدلها. */
+    try {
+      var __busy = !!(window.__hsxSnapBusy || window.__hsxBootBusy);
+      if (!s.has && __busy && el) {
+        var __ct2 = null;
+        try { __ct2 = (window.HSX_SHELL && window.HSX_SHELL._cache && window.HSX_SHELL._cache.totals) || null; } catch (eCT2) { }
+        firstPaintBusy(el, __ct2);
+        return;
+      }
+    } catch (eBusy) { }
     if (window.HSAI_DASHBOARD && typeof window.HSAI_DASHBOARD.render === 'function' && el) {
       /* لوحة الرئيسية بتحسب تحليلات ثقيلة (≈4 ثواني على ملف كامل). بنرسم هيكل
          فوري وبعدها نحسب في مهمة منفصلة — المستخدم يشوف الشاشة بدل ما يستنى
