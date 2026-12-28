@@ -1353,3 +1353,22 @@ html[data-theme=light] .mnav-btn {
   color: #0b1120 !important;
   border-color: #d7dee8 !important;
 }
+
+/* v438: كروت الرئيسية (المدير الذكي) في الوضع الفاتح — كانت ألوان الغامق ثابتة
+   (نص #f8fafc على خلفية فاتحة = تباين 1.07). */
+html[data-theme=light] .ai-kpi,
+html[data-theme=light] .ai-kpi-card {
+  background: #fff !important;
+  border-color: var(--line, rgba(22,50,79,.16)) !important;
+  color: var(--text, #10233a) !important;
+}
+html[data-theme=light] .ai-kpi-val,
+html[data-theme=light] .ai-kpi b,
+html[data-theme=light] .ai-kpi strong,
+html[data-theme=light] .ai-kpi .num,
+html[data-theme=light] .ai-kpi-note,
+html[data-theme=light] .ai-kpi-lbl,
+html[data-theme=light] .ai-kpi span {
+  color: #10233a !important;
+}
+html[data-theme=light] .ai-kpi-note { color: #9a5b00 !important; }

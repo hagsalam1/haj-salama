@@ -1349,6 +1349,15 @@
         (p && p.cov ? (' · سطور بالكرتونة: ' + (p.cov.cartonLines || 0) + ' · بالقطعة/الكيلو: ' + (p.cov.pieceLines || 0) + ' · وحدة غير معروفة (مستبعدة): ' + (p.cov.unknownUnit || 0)) : '') + '</div>' +
         ((p && p.cov && p.cov.pct != null) ? '<div class="item-sub" style="white-space:normal;color:' + (p.tier === 'ok' ? '#475569' : '#b45309') + '">تغطية التكلفة ' + p.cov.pct + '% · ' + (p.cov.unavailable || 0) + ' سطر غير متاح' + (p.cov.suspicious ? (' · مشكوك فيها: ' + p.cov.suspicious) : '') + '</div>' : '') +
         '<div class="item-sub" style="white-space:normal">التكلفة بتكلفة كتالوج الأصناف الحالية — مش تكلفة وقت الفاتورة.</div>' +
+        /* v438 (قرار صاحب المنصة 28/12): التكلفة بتتعرض للسطور المعروفة،
+           والناقص بيتقال بالعدد والقيمة والاسم — ممنوع أي مجهول يتحوّل لصفر. */
+        (p && p.noCost ? ('<div class="item-sub" style="white-space:normal;color:#b45309;font-weight:700">ناقص ' + num(p.noCost, 'count') + ' سطر · ' + money(p.noCostValue) + ' — وحدتها مش موجودة في كارت الصنف</div>') : '') +
+        (p && p.missingUnits && p.missingUnits.length ? ('<details style="margin:4px 0 8px"><summary style="cursor:pointer;font-size:12px;color:#b45309">أسماء الوحدات الناقصة (' + p.missingUnits.length + ')</summary>' +
+          '<div class="hsx-tbl-wrap" style="margin-top:6px"><table class="hsx-tbl"><thead><tr><th>الوحدة</th><th>سطور</th><th>قيمتها</th><th>السبب</th></tr></thead><tbody>' +
+          p.missingUnits.slice(0, 40).map(function (u) {
+            return '<tr><td>' + esc(u.unit) + '</td><td class="n">' + num(u.count, 'count') + '</td><td class="n">' + money(u.value) + '</td><td>' +
+              (u.why === 'noCost' ? 'الصنف مش في الكتالوج أو من غير تكلفة' : 'الوحدة مش في كارت الصنف') + '</td></tr>';
+          }).join('') + '</tbody></table></div></details>') : '') +
         (function () {
           /* كل رقم هنا مقروء من تقرير القراءة نفسه — مفيش رقم مثبّت في الكود. */
           var rep = (s.meta && s.meta.report) || null;
