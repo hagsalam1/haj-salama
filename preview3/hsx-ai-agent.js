@@ -4,7 +4,11 @@
 (function (root) {
   'use strict';
   var K_KEY = 'hsx_gemini_key', K_MODEL = 'hsx_gemini_model', K_THEME = 'hsx_theme_log';
-  var DEFAULT_MODEL = 'gemini-3.1-flash-lite';
+  /* v281 (مقاس على اللايف 28/12): gemini-2.0-flash و2.5-flash بيرجعوا 404
+     «no longer available». الشغال فعلًا: gemini-3-flash-preview (والبديل
+     gemini-3.5-flash-lite). الترتيب هنا هو اللي بيستخدمه pickDefault. */
+  var DEFAULT_MODEL = 'gemini-3-flash-preview';
+  var MODEL_FALLBACKS = ['gemini-3-flash-preview', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
 
   function lsGet(k) { try { return root.localStorage ? root.localStorage.getItem(k) : null; } catch (e) { return null; } }
   function lsSet(k, v) { try { if (root.localStorage) root.localStorage.setItem(k, v); } catch (e) {} }
@@ -255,11 +259,15 @@
       }).catch(function () { return []; });
   }
   function pickDefault(list) {
-    var lite = list.filter(function (m) { return /flash-lite/.test(m) && !/vision|thinking|exp|preview/.test(m); });
+    var have = (list || []).map(function (x) { return String(x || '').replace(/^models\//, ''); });
+    /* v281: الترتيب المعروف الشغال الأول (قائمة /models هي الحكم — مفيش موديل
+       بيترجع وهو متوقف). بعد كده أي flash عادي، وأخيرًا أول واحد متاح. */
+    for (var i = 0; i < MODEL_FALLBACKS.length; i++) { if (have.indexOf(MODEL_FALLBACKS[i]) >= 0) return MODEL_FALLBACKS[i]; }
+    var lite = have.filter(function (m) { return /flash-lite/.test(m) && !/vision|thinking/.test(m); });
     if (lite.length) return lite.sort().reverse()[0];
-    var flash = list.filter(function (m) { return /flash/.test(m) && !/vision|exp|preview/.test(m); });
+    var flash = have.filter(function (m) { return /flash/.test(m) && !/vision|thinking/.test(m); });
     if (flash.length) return flash.sort().reverse()[0];
-    return list[0] || DEFAULT_MODEL;
+    return have[0] || DEFAULT_MODEL;
   }
 
   /* ===== السؤال: توكنات → موديل → تنفيذ محلي ===== */
@@ -533,7 +541,7 @@
       '<input type="password" id="hsxAPKey" placeholder="AIza..." style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line,#cbd5e1);background:var(--bg,#f8fafc);color:inherit" value="' + (getKey() ? '••••••••' : '') + '">' +
       '<label style="display:block;margin:8px 0 2px">الموديل</label>' +
       '<select id="hsxAPModel" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line,#cbd5e1);background:var(--bg,#f8fafc);color:inherit">' +
-        (function () { var cur = getModel(); var known = ['gemini-3.1-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-pro']; if (known.indexOf(cur) < 0) known.unshift(cur); return known.map(function (x) { return '<option value="' + x + '"' + (x === cur ? ' selected' : '') + '>' + x + '</option>'; }).join(''); })() +
+        (function () { var cur = getModel(); var known = MODEL_FALLBACKS.slice(); if (known.indexOf(cur) < 0) known.unshift(cur); return known.map(function (x) { return '<option value="' + x + '"' + (x === cur ? ' selected' : '') + '>' + x + '</option>'; }).join(''); })() +
       '</select>' +
       '<div style="display:flex;gap:8px;margin-top:8px"><button type="button" class="chip active" id="hsxAPSave">حفظ المفتاح</button><button type="button" class="chip" id="hsxAPClear">مسح</button><button type="button" class="chip" id="hsxAPModels">جلب الموديلات</button></div>' +
       '<div id="hsxAPStatus" style="margin-top:8px;font-size:12px;color:var(--muted,#64748b)">' + (getKey() ? 'المفتاح محفوظ · الموديل: ' + getModel() : NO_KEY_MSG) + '</div>' +
@@ -553,11 +561,9 @@
       } catch (ePv) { }
       var v = String(S('hsxAPKey').value || '').trim();
       if (!v || v.indexOf('•') >= 0) { S('hsxAPStatus').textContent = 'اكتب المفتاح الأول.'; return; }
-      var __isGemini = String((S('hsxAPProvider') && S('hsxAPProvider').value) || 'gemini') === 'gemini';
-      if (__isGemini && !aiKeyLooks(v)) { S('hsxAPStatus').textContent = 'المفتاح مش شكله مفتاح Gemini (بيبدأ بـAIza).'; return; }
       var m = String((S('hsxAPModel') && S('hsxAPModel').value) || getModel() || '').trim();
       if (!m) { S('hsxAPStatus').textContent = 'اختار الموديل الأول.'; return; }
-      S('hsxAPStatus').textContent = 'بتحفظ…';
+      S('hsxAPStatus').textContent = 'بجرّب المفتاح عند جوجل…';
       root.HSX_AIKEY.save(v, m).then(function (r) {
         S('hsxAPStatus').textContent = String(r.text || '');
         S('hsxAPKey').value = r.ok ? '••••••••' : '';
@@ -619,10 +625,13 @@
 
 
   /* ===== v266: مفتاح Gemini · الموديل · تعمية الأسماء قبل الإرسال =====
-     المفتاح بيتخزن في Firestore في مستند واحد للمدير: company/ai/settings
+     المفتاح بيتخزن في Firestore في مستند واحد للمدير: company/ai/settings/main
      (المدير بس بيكتب، وكل الحسابات بتقرا — مدير ومناديب).
      المفتاح مابيتطبعش في أي log ولا في أي رسالة، ومفيش مفتاح Gemini في الكود. */
-  var AI_PATH = ['company', 'ai', 'settings'];
+  /* v281 (عيب مقيس): المسار القديم ['company','ai','settings'] = 3 أجزاء، والـSDK
+     بيرفضه: «Invalid document reference … must have an even number of segments» —
+     فالحفظ في السحابة كان مستحيل والمفتاح بيتحفظ على الجهاز بس. المسار الصحيح زوجي. */
+  var AI_PATH = ['company', 'ai', 'settings', 'main'];
   var NO_KEY_MSG = 'المفتاح مش متسجل — سجله من الإعدادات.';
   /* v266 (عيب المراجع 28/12): رسالة المفتاح كانت بتطلع كإجابة على أي سؤال بره النوايا
      («عدد الدفعات كام؟» · «لون السما ايه؟») — ده كان بيخلي المنصة تبان معطلة وهي شغالة.
@@ -654,16 +663,50 @@
     return false;
   }
   function aiDocRef() {
+    /* v281: المسار بقى صحيح (4 أجزاء) فبقى بيوصل فعلًا لـFirestore — لازم نتأكد
+       إن فيه جلسة حقيقية الأول، وإلا القراءة بتترفض 403 وتلوّث الكونسول. */
+    if (!(root.HSXA && root.HSXA.ready)) return null;
     var f = aiFb();
     if (!f) return null;
-    try { return f.F.doc(f.db, AI_PATH[0], AI_PATH[1], AI_PATH[2]); } catch (e) { return null; }
+    try { return f.F.doc.apply(null, [f.db].concat(AI_PATH)); } catch (e) { return null; }
   }
   function aiMirror(key, model) {
     /* نسخة على الجهاز للعمل بدون نت — نفس المكان اللي كان فيه المفتاح قبل v266 */
     try { if (key) lsSet(K_KEY, key); } catch (e) {}
     try { if (model) lsSet(K_MODEL, model); } catch (e) {}
   }
-  function aiKeyLooks(v) { return /^AIza[0-9A-Za-z_\-]{20,}$/.test(String(v || '').trim()); }
+  /* v281 (عيب مؤكد 28/12): الشرط القديم كان بيرفض أي مفتاح مش بيبدأ بـAIza —
+     ومفاتيح جوجل الجديدة بتبدأ بـAQ. فبقى: أي نص مش فاضي = مفتاح، والتحقق الحقيقي
+     بقى بنداء صغير لجوجل وقت الحفظ (aiTestKey). */
+  function aiKeyLooks(v) { return !!String(v == null ? '' : v).trim(); }
+  /* v281: تجربة المفتاح بنداء حقيقي — قائمة الموديلات أرخص نداء وأسرعه.
+     بيرجّع { ok, models } أو { ok:false, code, reason, text } برسالة عربية واضحة. */
+  function aiTestKey(key) {
+    var k = String(key == null ? '' : key).trim();
+    if (!k) return Promise.resolve({ ok: false, code: '', reason: '', text: 'المفتاح فاضي.' });
+    var url = API + '/models?key=' + encodeURIComponent(k);
+    return fetch(url, { method: 'GET' }).then(function (r) {
+      return r.text().then(function (body) {
+        var j = null;
+        try { j = JSON.parse(String(body || '{}')); } catch (eJ) { j = null; }
+        if (r.ok) {
+          var list = ((j && j.models) || []).filter(function (m) {
+            return (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0;
+          }).map(function (m) { return String(m.name || '').replace(/^models\//, ''); });
+          return { ok: true, models: list, text: 'المفتاح شغال' + (list.length ? (' — ' + list.length + ' موديل متاح') : '') };
+        }
+        var err = (j && j.error) || {};
+        var reason = '';
+        try { (err.details || []).forEach(function (d) { if (d && d.reason) reason = String(d.reason); }); } catch (eD) {}
+        var code = String(err.status || r.status || '');
+        var msg = String(err.message || '').slice(0, 160);
+        return { ok: false, code: code, reason: reason, msg: msg,
+                 text: 'جوجل رفضت المفتاح' + (code ? (' (' + code + (reason ? ' · ' + reason : '') + ')') : '') + (msg ? (' — ' + msg) : '') };
+      });
+    }).catch(function (e) {
+      return { ok: false, code: 'network', reason: '', text: 'مش قادر أوصل لجوجل أتأكد من المفتاح (' + String((e && e.message) || e) + ') — اتأكد من النت وجرّب تاني.' };
+    });
+  }
 
   function aiLoad(force) {
     if (AIMEM.loaded && !force) return Promise.resolve({ key: AIMEM.key, model: AIMEM.model, source: AIMEM.source, err: AIMEM.err });
@@ -690,21 +733,28 @@
     if (!aiIsManager()) return Promise.resolve({ ok: false, text: 'المفتاح بيتسجل من حساب المالك أو المدير بس.', denied: true });
     var k = String(key == null ? '' : key).trim();
     var m = String(model == null ? '' : model).trim();
-    if (!aiKeyLooks(k)) return Promise.resolve({ ok: false, text: 'المفتاح مش شكله مفتاح Gemini (بيبدأ بـAIza).' });
+    if (!aiKeyLooks(k)) return Promise.resolve({ ok: false, text: 'اكتب المفتاح الأول.' });
     if (!m) return Promise.resolve({ ok: false, text: 'اختار الموديل الأول.' });
+    /* v281: قبل الحفظ بنجرّب المفتاح عند جوجل — مفيش تخمين على الشكل. */
+    return aiTestKey(k).then(function (t) {
+      if (!t.ok) return { ok: false, text: t.text, code: t.code, reason: t.reason };
+      return aiSaveVerified(k, m, t);
+    });
+  }
+  function aiSaveVerified(k, m, t) {
     var ref = aiDocRef();
     var payload = { geminiKey: k, model: m, updatedAt: new Date().toISOString(), updatedBy: String((root.HSXA && root.HSXA.user && root.HSXA.user.uid) || ''), updatedByName: String((root.HSXA && root.HSXA.me && root.HSXA.me.name) || '') };
     if (!ref) {
       /* بدون اتصال بـFirestore: بنحفظ على الجهاز بس ونقولها للمستخدم صريحة */
       AIMEM = { key: k, model: m, loaded: true, source: 'device', err: '' };
       aiMirror(k, m);
-      return Promise.resolve({ ok: true, text: 'اتحفظ على الجهاز بس — مفيش اتصال بالسحابة دلوقتي، جرّب تحفظ تاني لما النت يرجع.', source: 'device' });
+      return Promise.resolve({ ok: true, text: 'المفتاح شغال · اتحفظ على الجهاز بس — مفيش اتصال بالسحابة دلوقتي، جرّب تحفظ تاني لما النت يرجع.', source: 'device' });
     }
     var f = aiFb();
     return Promise.resolve(f.F.setDoc(ref, payload, { merge: true })).then(function () {
       AIMEM = { key: k, model: m, loaded: true, source: 'cloud', err: '' };
       aiMirror(k, m);
-      return { ok: true, text: 'اتحفظ في السحابة — كل الحسابات هتستخدمه · الموديل: ' + m, source: 'cloud' };
+      return { ok: true, text: 'المفتاح شغال · اتحفظ في السحابة (company/ai/settings/main) — كل الحسابات هتستخدمه · الموديل: ' + m, source: 'cloud', models: (t && t.models) || [] };
     }, function (e) {
       return { ok: false, text: 'مقدرتش أحفظ في السحابة (' + String((e && e.code) || 'خطأ') + ') — المفتاح ماتغيرش.', err: String((e && e.code) || '') };
     });
@@ -765,7 +815,7 @@
 
   root.HSX_AIKEY = {
     load: aiLoad, save: aiSave, clear: aiClear, scrub: aiScrub, models: aiModels,
-    isManager: aiIsManager, keyLooks: aiKeyLooks, supplierNames: aiSupplierNames,
+    isManager: aiIsManager, keyLooks: aiKeyLooks, test: aiTestKey, supplierNames: aiSupplierNames,
     cachedKey: function () { return AIMEM.key; }, cachedModel: function () { return AIMEM.model; },
     NO_KEY_MSG: NO_KEY_MSG, PATH: AI_PATH
   };

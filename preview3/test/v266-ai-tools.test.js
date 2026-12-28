@@ -251,3 +251,17 @@ test('بوابة التحقق: مهلة قصوى قصيرة ورسالة مفه�
   assert.ok(!/if \(HSXA\.ready \|\| HSXA\.guest \|\| HSXA\.user \|\| !HSXA\.checking\) return;/.test(src),
     'الحارس القديم اللي بيخرج لو فيه مستخدم قديم لازم يكون اتشال');
 });
+
+/* v281 (عيب موبايل مقيس): زرار «الموردين» في شريط التنقل كان بيرسم شاشته ويرجع
+   للعملاء في أقل من 80ms — إعادة رسم قديمة كانت بتسرق العرض. القفل في activate
+   وreapply هو الإصلاح. */
+test('شريط التنقل: قفل ضد إعادة الرسم المتأخرة اللي بتسرق الشاشة', () => {
+  const src = require('node:fs').readFileSync(path.join(ROOT, 'hsx7.js'), 'utf8');
+  const act = src.slice(src.indexOf('function activate('), src.indexOf('function activate(') + 1200);
+  assert.match(act, /__hsxNavLockUntil/, 'activate لازم يحترم قفل التنقل');
+  const re = src.slice(src.indexOf('function reapply('), src.indexOf('function reapply(') + 1200);
+  assert.match(re, /__hsxNavLockUntil/, 'reapply لازم يحترم نفس القفل (ده اللي كان بيسرق العرض)');
+  const fv = src.slice(src.indexOf('function forceView('), src.indexOf('function forceView(') + 900);
+  assert.match(fv, /__hsxNavTarget = viewId/, 'forceView هو اللي بيحط هدف التنقل');
+  assert.match(src, /function excelSlotFor/, 'ملف Excel في الحقل العام لازم يتوجّه لخانته');
+});

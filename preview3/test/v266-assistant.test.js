@@ -61,18 +61,26 @@ test('المفتاح مايتطبعش في أي log: مفيش console.log للم
 });
 
 /* ---------- 2) المفتاح في السحابة للمدير بس ---------- */
-test('مسارات Firestore: المفتاح تحت company/ai/settings', () => {
+test('مسارات Firestore: المفتاح تحت company/ai/settings/main (مسار زوجي)', () => {
+  /* v281: المسار القديم كان 3 أجزاء والـSDK بيرفضه — فالحفظ في السحابة كان مستحيل. */
   const sb = env();
-  assert.deepEqual(Array.from(sb.HSX_AIKEY.PATH), ['company', 'ai', 'settings']);
+  const p = Array.from(sb.HSX_AIKEY.PATH);
+  assert.deepEqual(p, ['company', 'ai', 'settings', 'main']);
+  assert.equal(p.length % 2, 0, 'مسار المستند لازم يكون عدد أجزاء زوجي');
 });
 
 test('الحفظ مرفوض للمندوب ومقبول للمدير — والمفتاح مايرجعش في نص الرسالة', async () => {
   const sb = env();
   const store = {};
   sb.HSXA = { me: { role: '' }, user: { uid: 'u-rep' }, fb: null };
+  /* v281: الحفظ بقى بيجرّب المفتاح عند جوجل — بنحاكي رد ناجح. المندوب لازم يترفض
+     قبل أي نداء شبكة أصلًا. */
+  let netCalls = 0;
+  sb.fetch = () => { netCalls++; return Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve(JSON.stringify({ models: [{ name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] }] })) }); };
   let r = await sb.HSX_AIKEY.save('AIzaTESTKEY012345678901234567890123', 'gemini-2.5-flash');
   assert.equal(r.ok, false);
   assert.match(r.text, /المدير/);
+  assert.equal(netCalls, 0, 'المندوب ماعملش أي نداء شبكة');
   sb.HSXA.me = { role: 'manager', name: 'مدير أ' };
   r = await sb.HSX_AIKEY.save('AIzaTESTKEY012345678901234567890123', 'gemini-2.5-flash');
   assert.equal(r.ok, true, r.text);
@@ -89,7 +97,11 @@ test('المفتاح بيتقرا من Firestore لكل الحسابات (مند
     getDoc: () => Promise.resolve({ data: () => ({ geminiKey: 'AIzaCLOUDKEY012345678901234567890123', model: 'gemini-2.5-pro' }) }),
     setDoc: (ref, data) => { Object.assign(saved, data); return Promise.resolve(); }
   };
-  sb.HSXA = { me: { role: '' }, user: { uid: 'u-rep' }, fb: { db: {}, F } };
+  /* v281: القراءة من السحابة بتحصل بعد الدخول بس (قبل كده مفيش قراءة أصلًا). */
+  sb.HSXA = { ready: false, me: { role: '' }, user: { uid: 'u-rep' }, fb: { db: {}, F } };
+  const noSession = await sb.HSX_AIKEY.load(true);
+  assert.equal(noSession.source === 'cloud', false, 'مفيش قراءة سحابة من غير جلسة');
+  sb.HSXA.ready = true;
   const r = await sb.HSX_AIKEY.load(true);
   assert.equal(r.source, 'cloud');
   assert.equal(sb.HSX_AIKEY.cachedKey().slice(0, 6), 'AIzaCL');
@@ -140,7 +152,10 @@ test('من غير مفتاح: سؤال بره النوايا بيرجّع توج
 test('transport: النداء بيطلع على موديل جوجل بالمفتاح، والإجابة بترجع كاملة', async () => {
   const sb = env();
   sb.HSXA = { me: { role: 'manager' }, user: { uid: 'u-m' }, fb: null };
-  await sb.HSX_AIKEY.save('AIzaTESTKEY012345678901234567890123', 'gemini-2.5-flash');
+  /* v281: لازم رد ناجح من فحص المفتاح وقت الحفظ */
+  sb.fetch = () => Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve(JSON.stringify({ models: [{ name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] }] })) });
+  const __save = await sb.HSX_AIKEY.save('AIzaTESTKEY012345678901234567890123', 'gemini-2.5-flash');
+  assert.equal(__save.ok, true, __save.text);
   let seen = null;
   sb.fetch = (url, opt) => {
     seen = { url: String(url), body: String((opt && opt.body) || '') };
@@ -193,4 +208,25 @@ test('المساعد بيعرف الموردين: كشف حساب المورد �
   const tools = fs.readFileSync(path.join(ROOT, 'hs-tools.js'), 'utf8');
   assert.match(tools, /function getSupplierStatement\(/, 'طبقة الأدوات لازم يكون فيها كشف المورد');
   assert.match(tools, /getSupplierStatement: getSupplierStatement/, 'ولازم تكون مسجّلة في HSX_TOOLS');
+});
+
+/* ---------- v281: أي مفتاح بيتقبل شكله، والفحص الحقيقي هو اللي يحكم ---------- */
+test('مفتاح بالشكل الجديد (AQ.…) بيتقبل — والرفض بييجي من جوجل بكودها مش من شكل المفتاح', async () => {
+  const sb = env();
+  sb.HSXA = { me: { role: 'manager', name: 'مدير أ' }, user: { uid: 'u-m' }, fb: null };
+  assert.equal(sb.HSX_AIKEY.keyLooks('AQ.Ab8RN6Jxxxxxxxxxxxxxxxxxxxxxxxxxxxx'), true, 'المفتاح الجديد لازم يتقبل شكله');
+  assert.equal(sb.HSX_AIKEY.keyLooks('   '), false, 'الفراغ مش مفتاح');
+  /* جوجل بترفض: لازم الرسالة تطلع بكودها وسببها */
+  sb.fetch = () => Promise.resolve({ ok: false, status: 400, text: () => Promise.resolve(JSON.stringify({ error: { code: 400, status: 'INVALID_ARGUMENT', message: 'API key not valid. Please pass a valid API key.', details: [{ reason: 'API_KEY_INVALID' }] } })) });
+  const bad = await sb.HSX_AIKEY.save('AQ.Ab8RN6Jxxxxxxxxxxxxxxxxxxxxxxxxxxxx', 'gemini-2.5-flash');
+  assert.equal(bad.ok, false);
+  assert.match(bad.text, /INVALID_ARGUMENT/);
+  assert.match(bad.text, /API_KEY_INVALID/);
+  assert.equal(bad.text.indexOf('AQ.Ab8RN6J'), -1, 'المفتاح اتطبع في الرسالة');
+  /* وشغال: بيتحفظ */
+  sb.fetch = () => Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve(JSON.stringify({ models: [{ name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] }] })) });
+  const good = await sb.HSX_AIKEY.save('AQ.Ab8RN6Jxxxxxxxxxxxxxxxxxxxxxxxxxxxx', 'gemini-2.5-flash');
+  assert.equal(good.ok, true, good.text);
+  assert.match(good.text, /شغال/);
+  assert.equal(sb.HSX_AIKEY.cachedKey().slice(0, 3), 'AQ.');
 });

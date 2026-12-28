@@ -3540,10 +3540,53 @@
       for (var j = 0; j < ids.length; j++) { var el = document.getElementById(ids[j]); if (el) el.innerHTML = ''; }
     } catch (e2) {}
   }
+  /* v281: سطر واحد للمستخدم لو اتمسحت نسخة قديمة — مرة واحدة في الجلسة. */
+  (function hsxPurgeNote() {
+    try {
+      setTimeout(function () {
+        try {
+          if (!root.__hsxPurgedOld) return;
+          root.__hsxPurgedOld = false;
+          if (typeof toast === 'function') toast('اتنضفت نسخة قديمة من المتصفح');
+          else if (root.HSX && root.HSX.say) root.HSX.say('اتنضفت نسخة قديمة من المتصفح');
+        } catch (e) {}
+      }, 2500);
+    } catch (e2) {}
+  })();
   function hsxUnlockDom() {
     try { window.__HSX_LOCKED = false; } catch (e) {}
     try { root.dispatchEvent(new Event('hsx-unlock')); } catch (e1) {}
   }
+  /* v281 (قرار المستخدم 28/12): كل منصة بقاعدة فايربيز منفصلة، ومفيش أي migration
+     بينهم. عشان كده التخزين المحلي معزول بمعرّف المشروع: لو المتصفح فيه بيانات
+     مشروع تاني (النسخة القديمة على نفس الدومين) بتتمسح مرة واحدة، وبيتعاد بناء
+     كل حاجة من مشروعنا. مفاتيح الدخول والمفتاح/الثيم بتفضل (مش بيانات شركة). */
+  var HSX_PROJECT_ID = String((FBCFG && FBCFG.projectId) || 'local');
+  var HSX_NS_MARK = 'hsx.meta.projectId';
+  var HSX_KEEP_KEYS = ['hsx.auth.last.v1', 'hsx_gemini_key', 'hsx_gemini_model', 'hsx.theme', 'hsx_theme_log', HSX_NS_MARK];
+  function hsxLocalIsolate() {
+    var purged = 0;
+    try {
+      var saved = String(root.localStorage.getItem(HSX_NS_MARK) || '');
+      if (saved === HSX_PROJECT_ID) return false;   /* نفس المشروع — مفيش لمس */
+      var kill = [];
+      for (var i = 0; i < root.localStorage.length; i++) {
+        var k = String(root.localStorage.key(i) || '');
+        if (!k || HSX_KEEP_KEYS.indexOf(k) >= 0) continue;
+        if (/^(hsx\.|hsbi-|hsbi\.)/.test(k)) kill.push(k);
+      }
+      kill.forEach(function (k) { try { root.localStorage.removeItem(k); purged++; } catch (e) {} });
+      /* قواعد IndexedDB بتاعة بيانات الشركة — مش الخزنة. */
+      ['hsbi-working-copy', 'hsx-src-v1', 'hsx-archive-v1'].forEach(function (db) {
+        try { var r = root.indexedDB.deleteDatabase(db); if (r) r.onerror = function () {}; } catch (e) {}
+      });
+      try { root.localStorage.setItem(HSX_NS_MARK, HSX_PROJECT_ID); } catch (e) {}
+      try { root.__hsxPurgedOld = purged > 0 || !!saved; } catch (e) {}
+      try { console.info('[HSX-NS] مشروع ' + HSX_PROJECT_ID + ' — اتمسح ' + purged + ' مفتاح من نسخة قديمة'); } catch (e) {}
+      return purged > 0;
+    } catch (e) { return false; }
+  }
+  try { hsxLocalIsolate(); } catch (eNS) {}
   (function hsxLockBoot() {
     try { if (root.__HSX_LOCKED !== false) hsxLockDom(); } catch (e) {}
     try {
@@ -5760,6 +5803,9 @@
     refreshBack(current);
     var map = { home: 'view-home-x', match: 'view-match-x', stock: 'view-stock-x', customers: 'view-customers-x', late: 'view-late-x', debts: 'view-debts-x', suppliers: 'view-suppliers', prices: 'view-prices-x', schema: 'view-schema-x', reps: 'view-reps-x', aging: 'view-aging-x', diag: 'view-diag-x', upload: 'view-upload-x', backup: 'view-backup-x', vault: 'view-vault-x', users: 'view-users-x', messages: 'view-messages-x', login: 'view-login-x', reports: 'view-reports-x', 'saved-copy': 'view-saved-copy', sales: 'view-sales-x', purch: 'view-purch-x', pay: 'view-pay-x', best: 'view-best-x', followup: 'view-followup-x', check: 'view-check-x', audit: 'view-audit-x', selfcheck: 'view-selfcheck-x', anomaly: 'view-anom-x', anom: 'view-anom-x' };
     var id = map[current] || 'view-diag-x';
+    /* v281: نفس قفل activate — إعادة الرسم القديمة كانت بتسرق العرض من الشاشة
+       اللي المستخدم داس عليها (زرار «الموردين» من «العملاء»). */
+    try { if (Date.now() < (root.__hsxNavLockUntil || 0) && id !== root.__hsxNavTarget) return; } catch (eLock2) {}
     Array.prototype.forEach.call(document.querySelectorAll('.view'), function (v) {
       var on = v.id === id;
       v.classList.toggle('active', on);
@@ -17354,7 +17400,7 @@ function bakIngestAndApply(file, onProg) {
     }
   };
 
-  root.HSX = { _version: 'v280', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} } return (c && c.totals) || null; } catch (e) { return null; } }, _force: function () { try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v281', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} } return (c && c.totals) || null; } catch (e) { return null; } }, _force: function () { try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {
