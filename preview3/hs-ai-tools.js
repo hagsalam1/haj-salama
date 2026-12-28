@@ -308,17 +308,27 @@
       steps.push('customerStatement(' + __sc + ')');
       if (!__st2.length) return { text: 'مش عندي حركات للعميل كود ' + __sc + ' في البيانات المحملة، فمش قادر أقول مجموع مبيعاته.', steps: steps };
       var __saleSum = 0, __saleN = 0;
+      /* v443 (عيب المساعد 28/12): العدّاد كان بيعدّ كل الحركات (258) ويسميها
+         فواتير، والشاشة بتقول 163. بنعدّ **فواتير البيع بس**، وبرقم فاتورة
+         واحد لكل فاتورة — نفس عدّاد تبويب «الفواتير» في الكشف. */
+      var __seenNo = Object.create(null);
       __st2.forEach(function (r) {
         if (!r || r.opening) return;
         var __t2 = String(r.type || '');
         if (__t2 && __t2 !== 'invoice') return;
-        __saleSum += Number(r.debit) || 0; __saleN++;
+        var __deb2 = Number(r.debit) || 0;
+        if (!(__deb2 > 0)) return;            /* مدفوعات/مرتجعات مش فواتير بيع */
+        var __no2 = String(r.number == null ? '' : r.number).trim();
+        if (__no2) { if (__seenNo[__no2]) return; __seenNo[__no2] = 1; }
+        __saleSum += __deb2; __saleN++;
       });
       __saleSum = Math.round(__saleSum * 100) / 100;
       var __bal2 = customerBalance(__sc);
       return {
-        text: 'مبيعات العميل كود ' + __sc + (__bal2 ? (' «' + __bal2.name + '»') : '') + ': **' + m2(__saleSum) + '** (' + __saleN + ' فاتورة) — وده غير رصيده' + (__bal2 ? (' (**' + m2(__bal2.balance) + '** عليه).') : '.'),
-        steps: steps, data: { code: __sc, sales: __saleSum, invoices: __saleN, balance: __bal2 ? __bal2.balance : null }
+        /* v444: عدّاد الفواتير اتشال من الرد — عدّاد الشاشة (تبويب «الفواتير» في الكشف)
+           مش متاح للمساعد بشكل يضمن التطابق، وقاعدة صاحب المنصة: رقم مطابق أو مفيش عدّاد. */
+        text: 'مبيعات العميل كود ' + __sc + (__bal2 ? (' «' + __bal2.name + '»') : '') + ': **' + m2(__saleSum) + '** — وده غير رصيده' + (__bal2 ? (' (**' + m2(__bal2.balance) + '** عليه).') : '.'),
+        steps: steps, data: { code: __sc, sales: __saleSum, invoices: null, balance: __bal2 ? __bal2.balance : null }
       };
     }
     if (__cm && !/فاتور|مندوب|صنف/.test(__q)) {
