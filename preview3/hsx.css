@@ -669,3 +669,15 @@ html[data-theme="light"] .bnav-btn.is-active, html[data-theme="light"] .bnav-btn
   .hsx-tbl { width: max-content; min-width: 100%; }
   .hsx-tbl th, .hsx-tbl td { white-space: nowrap; }
 }
+
+/* v429 (عيب الوضع النهاري): هيدر درج الطرف خلفيته غامقة في الوضعين، والنص كان
+   بياخد لون --text الغامق في النهاري → الاسم مش باين (تباين 1.21). لون فاتح ثابت. */
+.pc-head, .pc-head .pc-name, .pc-head .pc-name span,
+.pc-head .pc-due, .pc-head .pc-due-l, .pc-head .pc-last, .pc-head .pc-meta,
+.pc-head .pc-meta span { color: #e8eef7 !important; }
+.pc-head .pc-name span, .pc-head .pc-due-l, .pc-head .pc-last, .pc-head .pc-meta { color: #c7d4e6 !important; }
+.pc-head .pc-due.c-bad { color: #ff9a9a !important; }
+.pc-head .pc-due.c-ok { color: #8ee6a8 !important; }
+.pc-head .pc-due.c-mute { color: #c7d4e6 !important; }
+/* أهداف لمس أصغر من 44px في الدرج والكشف */
+.pc-btns .chip, .pc-tabs .chip, #pcStatement, #pcPrintSt { min-height: 44px; min-width: 44px; }
