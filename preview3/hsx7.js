@@ -954,25 +954,32 @@
       var numTxt = (m.number && m.number !== 'سداد نقدي') ? ('رقم ' + m.number) : '';
       /* نوع الحركة نصًا جنب الرقم — من غير أي تغيير في الشكل أو الأرقام */
       if ((m.type === 'invoice') && m.paid > 0) title += ' · مدفوع منها';
-      var eq = money(m.before) +
-        (m.amount < 0 ? ' − ' + money(Math.abs(m.amount)) : (m.amount > 0 ? ' + ' + money(m.amount) : '')) +
-        (m.paid > 0 ? ' − ' + money(m.paid) : '') + ' = ' + money(m.after);
+      /* v310 (طلب المستخدم 28/12): الكارت كان بيكتب أرقام بإشارة سالبة جنب كلمة اتجاه،
+         فيطلع «علينا له 134,262» جنب «119,400- + 65,800 = 53,600-» — كلام متناقض.
+         بقى: كل رقم بقيمته المطلقة + كلمة الاتجاه، والمعادلة بالكلام مش بإشارات. */
+      var __absM = function (v) { return money(Math.abs(Number(v) || 0)); };
+      var __dirW = function (v) { return balDir(isSup, v).text; };
+      var __opW = isRet ? 'مرتجع' : (isSup ? 'مشتريات' : 'مبيعات');
+      var eq = 'كان ' + __dirW(m.before) + ' ' + __absM(m.before) +
+        (Math.abs(m.amount) > 0.004 ? ' · ' + __opW + ' ' + __absM(m.amount) : '') +
+        (Math.abs(m.paid) > 0.004 ? ' · مدفوع منها ' + __absM(m.paid) : '') +
+        ' · بقى ' + __dirW(m.after) + ' ' + __absM(m.after);
       var eqParts = [];
-      if (m.amount !== 0) eqParts.push((m.amount < 0 ? 'مرتجع اليوم' : wordBuy + ' اليوم') + ': ' + money(Math.abs(m.amount)));
+      if (m.amount !== 0) eqParts.push((isRet ? 'مرتجع اليوم' : wordBuy + ' اليوم') + ': ' + money(Math.abs(m.amount)));
       if (m.paid !== 0) eqParts.push('مدفوعات اليوم: ' + money(m.paid));
       return '<div class="pc-card pc-' + m.type + '">' +
         '<div class="pc-top"><span class="pc-date">' + (isOpen ? 'قبل أول فاتورة' : esc(fmtD(m.date))) + '</span>' +
-        '<span class="pc-before">رصيده قبل اليوم: ' + money(m.before) + mark(m.before) + '</span></div>' +
+        '<span class="pc-before">رصيده قبل اليوم: ' + esc(balDir(isSup, m.before).text) + ' ' + money(Math.abs(Number(m.before) || 0)) + '</span></div>' +
         '<div class="pc-mid"><b>' + esc(title) + (numTxt ? ' ' + esc(numTxt) : '') + '</b>' +
         (m.who ? '<span class="pc-who">' + esc(m.who) + '</span>' : '') + '</div>' +
         (stNoteClean(m.notes) ? '<div class="pc-note" style="display:block;margin-top:3px">ملاحظة: ' + esc(stNoteClean(m.notes)) + '</div>' : '') +
         '<div class="pc-boxes">' +
-        '<div class="pc-b pc-take"><span>أخد</span><b>' + money(m.amount) + '</b></div>' +
-        '<div class="pc-b pc-pay"><span>دفع منها</span><b>' + money(m.paid) + '</b></div>' +
-        '<div class="pc-b pc-rest"><span>باقي منها</span><b class="' + cls(m.remaining) + '">' + money(m.remaining) + mark(m.remaining) + '</b></div>' +
+        '<div class="pc-b pc-take"><span>' + esc(isOpen ? 'الرصيد' : (isRet ? 'قيمة المرتجع' : (isPay ? 'قيمة الدفعة' : (isSup ? 'قيمة الشراء' : 'قيمة الفاتورة')))) + '</span><b>' + __absM(m.amount) + '</b></div>' +
+        '<div class="pc-b pc-pay"><span>دفع منها</span><b>' + __absM(m.paid) + '</b></div>' +
+        '<div class="pc-b pc-rest"><span>باقي منها</span><b class="' + cls(m.remaining) + '">' + __absM(m.remaining) + mark(m.remaining) + '</b></div>' +
         '</div>' +
         (eqParts.length ? '<div class="pc-eq">' + esc(eqParts.join(' · ')) + '</div>' : '') +
-        '<div class="pc-eq pc-eq-b">رصيده آخر اليوم = ' + eq + '</div>' +
+        '<div class="pc-eq pc-eq-b">رصيده آخر اليوم: ' + eq + '</div>' +
         (m.number && m.number !== 'سداد نقدي' ? '<div class="pc-actions"><button type="button" class="chip" data-hsx-inv="' + esc(m.number) + '" data-hsx-kind="' + esc(m.kind) + '">فتح الحركة</button></div>' : '') +
         '</div>';
     }
@@ -7277,7 +7284,7 @@
       kpiRow([
         /* v266 (قرار المالك 27/12): الرقم المعتمد لإجمالي مديونات العملاء = صافي كروت الـ421
            (3,227,711.30) — الموجب والسالب في نفس الرقم، مش الموجب لوحده. */
-        { label: (srcFileRows('debts').length ? 'إجمالي مديونات العملاء' : 'إجمالي المديونية'), value: __custPending ? '—' : (__balanceUnavailable ? 'غير متاح' : (money(tot) + (unknown ? ' · جزئي' : ''))), cls: 'kpi-v-big', sub: __balanceUnavailable ? 'محتاج ملف .bak أو المديونات' : (srcFileRows('debts').length ? ('صافي ' + __debtSummary.count + ' كارت · موجب ' + money(sumPos) + ' · سالب ' + money(sumNeg) + ' · ' + debtScopeLabel(null)) : ('المجموع الجبري (مدين + دائن) · ' + debtScopeLabel(rows.length))) },
+        { label: (srcFileRows('debts').length ? 'إجمالي مديونات العملاء' : 'إجمالي المديونية'), value: __custPending ? '—' : (__balanceUnavailable ? 'غير متاح' : (money(tot) + (unknown ? ' · جزئي' : ''))), cls: 'kpi-v-big', sub: __balanceUnavailable ? 'محتاج ملف .bak أو المديونات' : (srcFileRows('debts').length ? ('صافي ' + __debtSummary.count + ' كارت · عليهم ' + money(sumPos) + ' · لهم ' + money(Math.abs(sumNeg)) + ' · ' + debtScopeLabel(null)) : ('المجموع الجبري (مدين + دائن) · ' + debtScopeLabel(rows.length))) },
         { label: __fileOnlyBalances ? 'الأرصدة السالبة من الملف' : 'أرصدة دائنة', value: __custPending ? '—' : (__balanceUnavailable ? 'غير متاح' : money(sumNeg)), cls: 'c-ok', sub: __balanceUnavailable ? 'محتاج ملف .bak أو المديونات' : (__fileOnlyBalances ? 'من ملف المديونات' : (negCount + ' عميل رصيده سالب')) },
         { label: __fileOnlyBalances ? 'صافي ملف المديونات' : 'الصافي بعد الدائنين', value: __custPending ? '—' : (__balanceUnavailable ? 'غير متاح' : money(tot)), cls: 'kpi-v-big', sub: __balanceUnavailable ? 'محتاج ملف .bak أو المديونات' : ((__fileOnlyBalances ? 'من ملف المديونات، ليس حركة الحساب' : 'المجموع الجبري (مدين + دائن)') + ' · ' + debtScopeLabel(rows.length)) },
         { label: 'عملاء', value: (function () {
@@ -10700,7 +10707,7 @@ var REPORTS = [
   /* اتجاه الرصيد ومسمّاه: المورد علينا/لنا عنده، والعميل عليه/ليه عندنا. */
   function balDir(isSup, bal) {
     var b = Math.round((Number(bal) || 0) * 100) / 100;
-    if (b > 0.009) return { dir: 1, text: isSup ? 'علينا له' : 'عليه', abs: b };
+    if (b > 0.009) return { dir: 1, text: isSup ? 'علينا للمورد' : 'عليه', abs: b };
     if (b < -0.009) return { dir: -1, text: isSup ? 'لنا عنده' : 'ليه عندنا', abs: Math.abs(b) };
     return { dir: 0, text: 'متصفّي', abs: 0 };
   }
@@ -11049,6 +11056,7 @@ var REPORTS = [
       return '<tr><td class="n d">' + ((r.opening || r.type === 'opening') ? 'قبل أول فاتورة' : esc(isoToDmy(r.date) || 'بدون تاريخ')) + '</td>' +
         '<td class="b"><span class="bd-ty bd-ty-' + esc(tcls(r.type).replace('bd-t-', '')) + '">' + esc(String(r.label || '')) + '</span>' +
           (r.number ? (' <span class="bd-no">' + esc(String(r.number)) + '</span>') : '') +
+          (r.balance != null ? ('<div style="font-size:10.5px;opacity:.7">الرصيد بعدها: ' + esc(balDir(isSup, r.balance).text) + ' ' + money(Math.abs(Number(r.balance) || 0)) + '</div>') : '') +
           (stNoteClean(r.note) ? ('<div class="bd-note" style="display:block;margin-top:3px;color:#475569;font-size:11px">ملاحظة: ' + esc(stNoteClean(r.note)) + '</div>') : '') + '</td>' +
         '<td class="n a">' + (r.debit ? money(r.debit) : '') + '</td>' +
         '<td class="n p">' + (r.credit ? money(r.credit) : '') + '</td></tr>';
@@ -11074,13 +11082,17 @@ var REPORTS = [
         '<div class="cd">' + (isSup ? 'مورد' : 'عميل') + (code ? (' · كود ' + esc(code)) : '') + '</div>' +
       '</div>' +
       '<div class="bd-per">' + esc(per) + '</div>' +
+      /* v310 (طلب المستخدم 28/12): التلات أرقام اللي بتفرق في الكشف: رصيد أول الفترة،
+         حركة الفترة، رصيد آخر الفترة — بالكلام وبالاتجاه، من غير أي مصطلح محاسبي.
+         الأرقام نفسها هي هي (open · debit · credit · rest) — عرض بس. */
       '<div class="bd-big3">' +
-        '<div class="due"><span>' + esc(lblTotal) + '</span><b>' + money(data.debit) + '</b></div>' +
-        '<div class="pay"><span>' + (isSup ? 'إجمالي اللي دفعناه' : 'إجمالي اللي دفعه') + '</span><b>' + money(data.credit) + '</b></div>' +
-        '<div class="rest"><span>' + esc(lblRest) + '</span><b>' + money(rest.abs) + '</b></div>' +
+        '<div class="due"><span>رصيد أول الفترة</span><b>' + money(Math.abs(Number(data.open) || 0)) + '</b><i>' + esc(balDir(isSup, data.open).text) + '</i></div>' +
+        '<div class="pay"><span>حركة الفترة</span><b>' + money(Math.abs(Math.round(((Number(data.debit) || 0) - (Number(data.credit) || 0)) * 100) / 100)) + '</b><i>' + esc(balDir(isSup, Math.round(((Number(data.debit) || 0) - (Number(data.credit) || 0)) * 100) / 100).text) + '</i></div>' +
+        '<div class="rest"><span>رصيد آخر الفترة</span><b>' + money(rest.abs) + '</b><i>' + esc(rest.text) + '</i></div>' +
       '</div>' +
+      '<div class="bd-sub" style="font-size:11.5px;opacity:.75;margin:2px 0 8px">' + esc(lblTotal) + ': ' + money(data.debit) + ' · ' + esc(isSup ? 'إجمالي اللي دفعناه' : 'إجمالي اللي دفعه') + ': ' + money(data.credit) + '</div>' +
       openLine +
-      '<table class="bd-tbl"><thead><tr><th class="d">التاريخ</th><th class="b">البيان</th><th class="a">' + (isSup ? 'طلبناه' : 'عليه') + '</th><th class="p">' + (isSup ? 'دفعنا' : 'دفع') + '</th></tr></thead>' +
+      '<table class="bd-tbl"><thead><tr><th class="d">التاريخ</th><th class="b">البيان</th><th class="a">' + (isSup ? 'مشتريات' : 'فاتورة') + '</th><th class="p">' + (isSup ? 'دفعنا له' : 'دفع') + '</th></tr></thead>' +
       '<tbody>' + rowsHtml +
       /* v266 (طلب المالك 28/12): الإجمالي كان في <tfoot> فبيتكرر أسفل كل صفحة طباعة.
          بقى صف عادي في آخر الجدول — بيظهر مرة واحدة في آخر صفحة، والعناوين بس
@@ -17530,7 +17542,7 @@ function bakIngestAndApply(file, onProg) {
     }
   };
 
-  root.HSX = { _version: 'v309', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v310', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {

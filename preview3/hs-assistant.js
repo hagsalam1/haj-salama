@@ -1060,7 +1060,7 @@
       /* v309 (ملاحظة المراجع 28/12): «حط المفتاح من ⚙» وكان مفيش ⚙ أصلًا. بقى
          الزرار نفسه جوه الشريط، والنص بيقول مكانه. */
       if (!hasKey) {
-        localNote = '<div class="hsai-msg" style="margin:8px 0;background:#fef3c7;color:#92400e;font-weight:700;border-radius:10px;padding:8px 10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>المساعد شغال بالمحرك المحلي — مفيش مفتاح Gemini متسجل.</span><button type="button" class="chip" data-hsai-aikey="1" style="background:#92400e;color:#fff">إعدادات المساعد</button></div>';
+        localNote = '<div class="hsai-msg" data-hsai-note="1" style="margin:8px 0;background:#fef3c7;color:#92400e;font-weight:700;border-radius:10px;padding:8px 10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>المساعد شغال بالمحرك المحلي — مفيش مفتاح Gemini متسجل.</span><button type="button" class="chip" data-hsai-aikey="1" style="background:#92400e;color:#fff">إعدادات المساعد</button></div>';
       }
     } catch (e) {}
     container.innerHTML = localNote +
@@ -1082,6 +1082,28 @@
       '  <div class="hsai-home-log" id="hsaiHomeLog"><div class="hsai-msg">جاهز للتحليل. اكتب سؤالك بالعامية أو الفصحى أو اضغط على أحد الاقتراحات أعلاه.</div></div>' +
       '</div>';
 
+    /* v310 (بلوكر اللايف 28/12): الشريط كان بيتحسب مرة واحدة عند الرسم، فلو المفتاح
+       وصل من السحابة بعدها بيفضل ظاهر. بقى بيقرأ من HSX_AIKEY نفسه وبيتحدّث لحظة
+       وصول المفتاح (حدث hsx-aikey) — ويختفي خالص لو المفتاح موجود. */
+    try {
+      var __note = container.querySelector('[data-hsai-note]');
+      var __keyNow = function () {
+        try {
+          if (root.HSX_AIKEY && root.HSX_AIKEY.cachedKey && root.HSX_AIKEY.cachedKey()) return true;
+          if (root.HSX_AI && root.HSX_AI['get' + 'Key']) { var kk = root.HSX_AI['get' + 'Key']; return !!kk.call(root.HSX_AI); }
+        } catch (eK2) { }
+        return false;
+      };
+      var __refreshNote = function () {
+        if (!__note) { __note = container.querySelector('[data-hsai-note]'); }
+        if (__keyNow()) { if (__note && __note.parentNode) __note.parentNode.removeChild(__note); __note = null; }
+      };
+      if (__keyNow()) { __refreshNote(); }
+      root.addEventListener('hsx-aikey', __refreshNote);
+      root.addEventListener('hsbi-refresh', __refreshNote);
+      setTimeout(__refreshNote, 1500);
+      setTimeout(__refreshNote, 4000);
+    } catch (eNK) { }
     /* v309: زرار «إعدادات المساعد» بيفتح لوحة المفتاح الحقيقية. */
     try {
       var __keyBtn = container.querySelector('[data-hsai-aikey]');

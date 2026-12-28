@@ -741,7 +741,12 @@
     return Promise.resolve(f.F.getDoc(ref)).then(function (snap) {
       var d = (snap && typeof snap.data === 'function') ? (snap.data() || {}) : {};
       var k = String(d.geminiKey || '').trim(), m = String(d.model || '').trim();
-      if (k) { AIMEM = { key: k, model: m || local.model, loaded: true, source: 'cloud', err: '' }; aiMirror(k, m || local.model); }
+      if (k) {
+        AIMEM = { key: k, model: m || local.model, loaded: true, source: 'cloud', err: '' };
+        aiMirror(k, m || local.model);
+        /* v310: بلّغ الشاشة إن المفتاح وصل — الشريط الأصفر بيختفي من غير reload. */
+        try { root.dispatchEvent(new Event('hsx-aikey')); } catch (eEv) { }
+      }
       else AIMEM = { key: local.key, model: local.model, loaded: true, source: local.key ? 'device' : 'none', err: '' };
       return { key: AIMEM.key, model: AIMEM.model, source: AIMEM.source, err: '' };
     }, function (e) {
