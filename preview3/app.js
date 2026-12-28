@@ -1389,6 +1389,11 @@
             list = ts.map(function (r) { return { name: String(r.table || r.name || ''), rows: (r.read != null ? r.read : r.file), file: r.file, status: r.status }; });
             tf = {}; list.forEach(function (x) { tf[x.name] = x.rows; });
           } else if (s.meta.tables_found) { tf = s.meta.tables_found; }
+          /* v342: الحماية قبل الحساب — Object.keys(undefined) كانت بترمي pageerror. */
+          if (!tf) {
+            return '<div class="ledger-row"><span>بصمة شكل النسخة</span><b>غير متاح</b></div>' +
+              '<div class="item-sub" style="white-space:normal;color:#b45309">جداول النسخة مش متاحة — بتظهر لما النسخة تتحمّل من ملف .bak.</div>';
+          }
           var fp = s.meta.schema_fingerprint || (function () {
             var str = Object.keys(tf).sort().map(function (k) { return k + ':' + tf[k]; }).join('|');
             /* نفس قاعدة السيرفر: أسماء الجداول وأعداد صفوفها مرتبة. */
@@ -1396,10 +1401,6 @@
             for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = (h * 0x01000193) >>> 0; }
             return ('00000000' + h.toString(16)).slice(-8);
           })();
-          if (!tf) {
-            return '<div class="ledger-row"><span>بصمة شكل النسخة</span><b>غير متاح</b></div>' +
-              '<div class="item-sub" style="white-space:normal;color:#b45309">جداول النسخة مش متاحة — بتظهر لما النسخة تتحمّل من ملف .bak.</div>';
-          }
           var keys = Object.keys(tf).sort();
           var extra = keys.filter(function (k) { return /cash|shift|ward|transfer|خزنة|وردي/i.test(k); });
           var ST = { read: 'مقروء', empty: 'فاضي', partial: 'جزئي', truncated: 'مقتطع', error: 'خطأ', missing: 'ناقص' };
@@ -1502,10 +1503,24 @@
         '<div class="hero-sub"><span>مديونيات العملاء</span><b>' + custT + '</b></div>' +
       '</div>' +
     '</div>' +
-    '<div class="note" style="text-align:center">' +
+    '<div class="note" style="text-align:center" id="hsxBootLine">' +
       (t ? 'دي أرقام آخر نسخة محفوظة على الجهاز — بيتم تحديثها دلوقتي…' : 'بيجهز… أول حساب على الجهاز ده بياخد لحظة.') +
     '</div>';
   }
+  /* v342: نسبة التقدم جاية من مراحل الإقلاع الحقيقية (فك النسخة → تركيب البيانات
+     → الحساب) — مش تقدير. بتتكتب في سطر واحد تحت الكارت. */
+  try {
+    window.addEventListener('hsx-boot-progress', function (e) {
+      var line = document.getElementById('hsxBootLine');
+      if (!line) return;
+      var d = (e && e.detail) || {};
+      var pct = Number(d.pct);
+      var label = String(d.label || '');
+      if (!isFinite(pct) || pct >= 100) { line.textContent = 'خلص التجهيز — بنعرض الأرقام…'; return; }
+      line.textContent = 'بيجهز… ' + Math.round(pct) + '%' + (label ? ' · ' + label : '');
+    });
+  } catch (eBP) { }
+
   function scheduleFirstFull() {
     if (window.__hsxFullQueued) return;
     window.__hsxFullQueued = true;
