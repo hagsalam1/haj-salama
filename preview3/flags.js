@@ -1,7 +1,7 @@
 /* v377 — flags.js: تشغيل الميزات الجديدة واحدة واحدة.
    ?ff=db,unified,screens,search,worker  ·  وزيادة أي اسم في on بعد ما يتأكد. */
 (function (root) {
-  var on = [];           /* أسماء اتأكدت — تتضاف هنا بعد الاختبار */
+  var on = ['mov'];           /* أسماء اتأكدت — تتضاف هنا بعد الاختبار */
   var fromUrl = [];
   try {
     var q = new URLSearchParams(root.location && root.location.search || '');

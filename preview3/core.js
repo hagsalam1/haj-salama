@@ -985,6 +985,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
   const NA='غير متاح';
   const num=x=>typeof x==='number'?x:(typeof x==='string'&&x.trim()!==''&&Number.isFinite(Number(x))?Number(x):null);
   const round=x=>x==null?null:Math.round(x*100)/100;
+  /* v392 — مقارن أرقام واحد بدل Intl.Collator جديد لكل مقارنة.
+     نفس الترتيب بالحرف (en + numeric)، بس الكولاتور بيتبني مرة واحدة. ورا flag: mov */
+  let __numColl=null;
+  function numCmpFlagged(){
+    try{ return !!(root.HSX_FLAGS&&root.HSX_FLAGS.flag&&root.HSX_FLAGS.flag('mov')); }catch(e){ return false; }
+  }
+  function numCmp(a,b){
+    try{ if(!__numColl)__numColl=new Intl.Collator('en',{numeric:true}); return __numColl.compare(String(a),String(b)); }
+    catch(e){ return String(a).localeCompare(String(b),'en',{numeric:true}); }
+  }
+  const numCmpLegacy=(a,b)=>String(a).localeCompare(String(b),'en',{numeric:true});
   const iso=x=>{if(typeof x!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(x))return '';const t=Date.parse(x+'T00:00:00Z');return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===x?x:'';};
   function openingOf(D,code){
     const matches=(D.openings||[]).filter(o=>normCode(o.customer_code)===normCode(code));
@@ -1097,7 +1108,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       const amount=num(p.amount);
       out.push({date:iso(p.date)||'',type:'receipt',number:'',debit:null,credit:amount==null?null:round(amount),payment:p});
     }
-    out.sort((a,b)=>{if(a.date!==b.date)return a.date<b.date?-1:1;const ar=a.type==='receipt'?1:0,br=b.type==='receipt'?1:0;if(ar!==br)return ar-br;return String(a.number).localeCompare(String(b.number),'en',{numeric:true});});
+    const cmpNum=numCmpFlagged()?numCmp:numCmpLegacy;
+    out.sort((a,b)=>{if(a.date!==b.date)return a.date<b.date?-1:1;const ar=a.type==='receipt'?1:0,br=b.type==='receipt'?1:0;if(ar!==br)return ar-br;return cmpNum(a.number,b.number);});
     return out;
   }
   function unresolvedDateRows(D,code){
