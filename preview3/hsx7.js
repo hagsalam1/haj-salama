@@ -403,7 +403,12 @@
   function invoices() {
     var d = D();
     if (!d) return [];
-    return ((d.allInvoices || d.invoices) || []).concat(d.futureInvoices || []);
+    var __all = ((d.allInvoices || d.invoices) || []).concat(d.futureInvoices || []);
+    /* v312: لو المالك حدد «استبعاد مستندات قبل تاريخ»، الفلتر بيتطبق هنا مرة واحدة
+       فيقراه كل شاشة وكل كشف — مفيش فلتر في شاشة وسايب في تانية.
+       المفتاح فاضي افتراضيًا ⇒ نفس المصفوفة بالحرف من غير أي تغيير. */
+    if (cutoffGet()) __all = __all.filter(function (v) { return !cutoffSkip(v && v.date); });
+    return __all;
   }
   /* مبيعات الفاتورة = صافي المدين (بعد الخصم) — نفس أساس حساباتي. */
   /* التعريف النهائي (قرار المستخدم): إجمالي المبيعات = Σ(total − discount) لكل صفوف البيع،
@@ -819,6 +824,33 @@
     if (kd === 'purchaseback') return 'مرتجع شراء';
     if (kd === 'payment' || st === 'سداد نقدي') return 'دفعة / سداد نقدي';
     return '';
+  }
+  /* v312 (طلب المالك 28/12 — فرق «شركة البركة»): استبعاد مستندات قبل تاريخ.
+     المفتاح فاضي افتراضيًا — **مفيش أي استبعاد من نفسنا**. لما المالك يحدد تاريخ،
+     كل مستند قبله بيتشال من كشوف الأطراف والمشتريات، والأرقام بتتغيّر على قد كده. */
+  var CUTOFF_KEY = 'hsx.cutoff.v1';
+  function cutoffGet() {
+    try {
+      var v = String(root.localStorage.getItem(CUTOFF_KEY) || '').trim();
+      return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
+    } catch (e) { return ''; }
+  }
+  function cutoffSet(v) {
+    try {
+      var t = String(v == null ? '' : v).trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(t)) root.localStorage.removeItem(CUTOFF_KEY);
+      else root.localStorage.setItem(CUTOFF_KEY, t);
+      root.__HSX_CACHE = null;
+      try { if (root.HSX && root.HSX._custTotalsClear) root.HSX._custTotalsClear(); } catch (e2) { }
+      return cutoffGet();
+    } catch (e) { return ''; }
+  }
+  function cutoffSkip(dateStr) {
+    var c = cutoffGet();
+    if (!c) return false;
+    var d = normDate(dateStr) || String(dateStr || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+    return d < c;
   }
   function partyMoves(kind, code) {
     var isSup = kind === 'supplier';
@@ -11162,6 +11194,13 @@ var REPORTS = [
         '<button type="button" class="chip chip-quiet" id="stClear">كل الفترة</button>' +
       '</div>' +
       __dateErrBox +
+      /* v312 (طلب المالك 28/12): مفتاح استبعاد المستندات قبل تاريخ — فاضي افتراضيًا. */
+      '<div class="chips" style="margin:6px 0;align-items:center;gap:6px">' +
+        '<label style="font-size:12px;display:flex;align-items:center;gap:6px">استبعاد مستندات قبل <input type="date" id="stCutoff" dir="ltr" value="' + esc(cutoffGet()) + '" style="width:auto"></label>' +
+        '<button type="button" class="chip" id="stCutApply">طبّق</button>' +
+        '<button type="button" class="chip chip-quiet" id="stCutClear">إلغاء الاستبعاد</button>' +
+        (cutoffGet() ? '<span class="tag tag-warn">مطبّق: قبل ' + esc(cutoffGet()) + '</span>' : '<span class="tag tag-mute">مفيش استبعاد</span>') +
+      '</div>' +
       '<div class="chips" style="margin:8px 0">' +
         '<button type="button" class="chip" data-st-q="today">النهاردة</button>' +
         '<button type="button" class="chip" data-st-q="month">الشهر ده</button>' +
@@ -11182,6 +11221,11 @@ var REPORTS = [
     Array.prototype.forEach.call(v.querySelectorAll('[data-st-kind]'), function (b) {
       b.onclick = function () { stKind = b.dataset.stKind === 'sup' ? 'sup' : 'cust'; stPick = ''; renderStatement(stKind); };
     });
+    (function () {
+      var ap = v.querySelector('#stCutApply'), cl = v.querySelector('#stCutClear'), ci = v.querySelector('#stCutoff');
+      if (ap) ap.onclick = function () { var val = ci ? String(ci.value || '') : ''; cutoffSet(val); renderStatement(stKind); };
+      if (cl) cl.onclick = function () { cutoffSet(''); renderStatement(stKind); };
+    })();
     var go = function () {
       var p = v.querySelector('#stPick'); stPick = p ? p.value : '';
       var f = v.querySelector('#stFrom'), t = v.querySelector('#stTo');
@@ -17542,7 +17586,7 @@ function bakIngestAndApply(file, onProg) {
     }
   };
 
-  root.HSX = { _version: 'v311', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v312', _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {
