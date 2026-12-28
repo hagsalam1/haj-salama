@@ -8120,6 +8120,16 @@
         var result = focusGoNow(key);
         if (result && typeof result.then === 'function') result.catch(function (e) { showRouteUnavailable(viewId, title, e); });
       } catch (e) { showRouteUnavailable(viewId, title, e); }
+      /* v383: العنوان الفرعي «بيحمّل…» كان بيفضل ظاهر بعد ما الأرقام تظهر في شاشات
+         غير الرئيسية (زي «الأكثر مبيعًا») لحد ما الشاشة تنادي forceView بنفسها.
+         دلوقتي بيتشال مع أول رسم ناجح لأي شاشة. */
+      try {
+        var __pv = document.getElementById(viewId);
+        var __sub = $('pageSub') || document.querySelector('.topbar p');
+        if (__pv && String(__pv.innerHTML || '').trim() && __sub && /بيحمّل/.test(String(__sub.textContent || ''))) {
+          __sub.textContent = '';
+        }
+      } catch (eSub) { }
       /* v306: لو الشاشة اتركّب محتواها، أي «بيحمّل…» قديم بيتشال — في finally مش في then. */
       try {
         if (key === 'home') {
@@ -9556,6 +9566,17 @@
      فترة واحدة لكل الشاشات والتقارير: بتتغيّر من أي شاشة، بتفضل مع التنقل وبعد
      إعادة التحميل (محفوظة على الجهاز). الأرقام كلها بتتحسب منها، والأرصدة
      بتتحسب «رصيد حتى تاريخ» من الحركة نفسها (مدين − دائن) مش من رقم ثابت. */
+  /* v384: مفتاح واجهة واحد (فترة + بحث) — كاش الشاشات بيعتمد عليه مع رقم نسخة
+     البيانات، فالشاشة ما بتتبنيش تاني إلا لو البيانات أو الفترة أو البحث اتغيروا. */
+  try {
+    root.__hsxUiKey = function () {
+      var parts = [];
+      try { parts.push(String(PERIOD.from || ''), String(PERIOD.to || ''), String(PERIOD.preset || '')); } catch (e1) { parts.push('', '', ''); }
+      try { parts.push(String(supQ || '')); } catch (e2) { parts.push(''); }
+      try { parts.push(String(custQ || '')); } catch (e3) { parts.push(''); }
+      return parts.join('|');
+    };
+  } catch (eUi) { }
   var PERIOD_KEY = 'hsx-period-v1';
   var PERIOD = { from: '', to: '', preset: 'all' };
   function pad2(n) { return ('0' + n).slice(-2); }
@@ -19022,7 +19043,7 @@ function bakIngestAndApply(file, onProg) {
   /* v313: البذرة مطفية لحد ما المالك يأكد التاريخ/المستندات — تشغيلها بيغيّر أرقام
      الموردين (إجمالي المشتريات والافتتاحي)، ومش هشغّلها من غير تحقق كامل. */
   try { if (root.localStorage.getItem('hsx.excl.seed.enable') !== '0') exclDocsSeed(); } catch (eSeed) { }
-  root.HSX = { _version: 'v382', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { /* v343: مفيش حساب في الجلسة — لو فيه ملخص محفوظ بنفس إصدار البيانات نرجّعه فورًا ونحسب في الخلفية، بدل ما أول فتح يستنى الحساب الكامل. */ var v0 = null; try { v0 = sumVersion(); } catch (eV) { } if (__sumCache && __sumCache.totals && v0 && __sumCache.version === v0.version && __sumCache.exclVersion === v0.exclVersion) { try { if (root.requestIdleCallback) root.requestIdleCallback(function () { try { var rr = computeOnce(true); if (rr && rr.totals) sumCacheSave({ totals: rr.totals }); } catch (eBG) { } }, { timeout: 2500 }); else setTimeout(function () { try { var rr2 = computeOnce(true); if (rr2 && rr2.totals) sumCacheSave({ totals: rr2.totals }); } catch (eBG2) { } }, 800); } catch (eSch) { } return __sumCache.totals; } try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { if (root.__dMemoClear) root.__dMemoClear(); } catch (eDM2) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v384', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { /* v343: مفيش حساب في الجلسة — لو فيه ملخص محفوظ بنفس إصدار البيانات نرجّعه فورًا ونحسب في الخلفية، بدل ما أول فتح يستنى الحساب الكامل. */ var v0 = null; try { v0 = sumVersion(); } catch (eV) { } if (__sumCache && __sumCache.totals && v0 && __sumCache.version === v0.version && __sumCache.exclVersion === v0.exclVersion) { try { if (root.requestIdleCallback) root.requestIdleCallback(function () { try { var rr = computeOnce(true); if (rr && rr.totals) sumCacheSave({ totals: rr.totals }); } catch (eBG) { } }, { timeout: 2500 }); else setTimeout(function () { try { var rr2 = computeOnce(true); if (rr2 && rr2.totals) sumCacheSave({ totals: rr2.totals }); } catch (eBG2) { } }, 800); } catch (eSch) { } return __sumCache.totals; } try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { if (root.__dMemoClear) root.__dMemoClear(); } catch (eDM2) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {

@@ -362,7 +362,11 @@
     });
     /* كاش: نفس الشاشة بنفس نسخة البيانات → تبديل فوري بدون إعادة رسم. */
     var __hit = __viewCache[id];
-    if (__hit && __hit.epoch === __renderEpoch) {
+    /* v384: المفتاح = رقم نسخة البيانات + الفترة + البحث. أي تغيير فيهم يبني الشاشة
+       من جديد؛ غير كده الرجوع فوري بالـDOM الموجود. */
+    var __uiKey = '';
+    try { __uiKey = (window.__hsxUiKey ? window.__hsxUiKey() : ''); } catch (eUk) { __uiKey = ''; }
+    if (__hit && __hit.epoch === __renderEpoch && String(__hit.uiKey || '') === __uiKey) {
       renderNav();
       try { window.scrollTo({ top: 0, behavior: 'auto' }); } catch (eSc) { }
       return;
@@ -1556,6 +1560,19 @@
     setTimeout(run, 16);
   }
 
+  /* v383: تحديث شريط النسخة الجانبي — بينادى من الرسم وعند أي إشارة بيانات. */
+  function updateSideMeta(s) {
+    var sm = $('sideMeta');
+    if (!sm) return;
+    s = s || snap();
+    var live = null;
+    try { live = (window.HSBI_GET_DATA ? window.HSBI_GET_DATA() : null); } catch (eLv) { live = null; }
+    var hasData = !!s.has || !!(live && live.meta);
+    var verTxt = '';
+    if (hasData) { try { verTxt = verLine(s) || ''; } catch (eVl) { verTxt = ''; } }
+    sm.innerHTML = '<span class="dot ' + (hasData ? 'dot-ok' : 'dot-idle') + '"></span><span>' + (hasData ? esc(verTxt || 'نسخة نشطة') : 'بانتظار النسخة') + '</span>';
+  }
+
   function render() {
     /* v199: قبل ما الجلسة تتأكد مفيش رسم ولا أرقام في الصفحة. */
     if (window.__HSX_LOCKED) {
@@ -1586,7 +1603,9 @@
       rp.setAttribute('aria-hidden', __roleLabel ? 'false' : 'true');
     }
     var sm = $('sideMeta');
-    if (sm) sm.innerHTML = '<span class="dot ' + (s.has ? 'dot-ok' : 'dot-idle') + '"></span><span>' + (s.has ? esc(verLine(s)) : 'بانتظار النسخة') + '</span>';
+    /* v383: «بانتظار النسخة» كانت بتفضل ثابتة حتى بعد وصول البيانات، لأن الشرط
+       كان على snap() بس. دلوقتي بنعتبر البيانات موجودة لو أي مصدر حيّ عنده meta. */
+    updateSideMeta(s);
 
     if (state.view === 'home') renderHome(s);
     else if (state.view === 'sales') renderSales(s);
@@ -1597,7 +1616,9 @@
     else if (state.view === 'control') renderControl(s);
     else if (state.view === 'followup') { try { window.HSX_FOLLOWUP && window.HSX_FOLLOWUP.render(); } catch (e) { console.error('followup', e); } }
     /* v340: بعد أي رسم كامل، الشاشة دي بتتسجّل كجاهزة لهذه النسخة من البيانات. */
-    __viewCache[state.view] = { epoch: __renderEpoch };
+    var __uiKey2 = '';
+    try { __uiKey2 = (window.__hsxUiKey ? window.__hsxUiKey() : ''); } catch (eUk2) { __uiKey2 = ''; }
+    __viewCache[state.view] = { epoch: __renderEpoch, uiKey: __uiKey2 };
   }
 
   /* v374: عامل البيانات (data-worker.js) — بيقرا الملخص المحفوظ في IndexedDB
@@ -1693,7 +1714,7 @@
     if (window.HSBI_LIVE && typeof window.HSBI_LIVE.on === 'function') window.HSBI_LIVE.on(refreshAll);
     /* v340: أي إشارة إن البيانات اتغيّرت بتلغي كاش الشاشات كلها. */
     ['hsbi-refresh', 'hsbi-core-ready', 'hsbi-local-data', 'hsx-unlock'].forEach(function (ev) {
-      try { window.addEventListener(ev, function () { invalidateViews(); }); } catch (eEv) { }
+      try { window.addEventListener(ev, function () { invalidateViews(); try { updateSideMeta(); } catch (eSm) { } }); } catch (eEv) { }
     });
     window.HSBI_UI = { go: go, refresh: refreshAll, openCustomer: openCustomer, openSupplier: openSupplier, openDrawer: openDrawer, closeDrawer: closeDrawer };
   }
