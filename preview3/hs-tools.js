@@ -985,4 +985,30 @@
     _findSupplier: findSupplier,
     _normalizeExportTable: normalizeExportTable
   };
+
+  /* v351 (عطل 28/12): أول سؤال بعد reload كان بيرجع جدول فاضي «0 عميل» كأنه
+     نتيجة. لو البيانات لسه بتجهز، الأدوات بترد «بيجهز» بدل صفر — ممنوع الصفر
+     الكاذب. (بس لو فيه بيانات فعلًا وفاضلة صفر عميل، النتيجة بتفضل زي ما هي.) */
+  (function () {
+    var ready = function () {
+      try {
+        var d = D();
+        if (!d) return false;
+        if (root.HSBI_HAS_DATA === false) return false;
+        var n = ((d.customers || []).length) + ((d.invoices || d.allInvoices || d.sourceInvoices || []).length);
+        return n > 0;
+      } catch (e) { return false; }
+    };
+    Object.keys(root.HSTOOLS).forEach(function (k) {
+      if (k.charAt(0) === '_') return;
+      var fn = root.HSTOOLS[k];
+      if (typeof fn !== 'function') return;
+      root.HSTOOLS[k] = function () {
+        if (!ready()) {
+          return { ok: false, code: 'NOT_READY', error: 'البيانات لسه بتجهز على الجهاز — استنى ثانية وجرّب تاني.' };
+        }
+        return fn.apply(this, arguments);
+      };
+    });
+  })();
 })(typeof window === 'undefined' ? globalThis : window);

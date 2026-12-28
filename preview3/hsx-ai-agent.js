@@ -8,7 +8,10 @@
      «no longer available». الشغال فعلًا: gemini-3-flash-preview (والبديل
      gemini-3.5-flash-lite). الترتيب هنا هو اللي بيستخدمه pickDefault. */
   var DEFAULT_MODEL = 'gemini-3-flash-preview';
-  var MODEL_FALLBACKS = ['gemini-3-flash-preview', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
+  /* v350 (طلب صاحب المنصة 28/12): gemini-3-flash-preview بيرجع 503 «high demand»
+     أحيانًا. الترتيب بقى: 3-flash-preview → 2.5-flash → 3.5-flash-lite → 3.1-flash-lite.
+     لو موديل مش متاح (404) السلسلة بتكمّل للي بعده، والاحتياطي المحلي آخر واحد. */
+  var MODEL_FALLBACKS = ['gemini-3-flash-preview', 'gemini-2.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
 
   function lsGet(k) { try { return root.localStorage ? root.localStorage.getItem(k) : null; } catch (e) { return null; } }
   function lsSet(k, v) { try { if (root.localStorage) root.localStorage.setItem(k, v); } catch (e) {} }
@@ -773,6 +776,11 @@
         };
         setTimeout(__aiTry, 600);
         try { root.addEventListener('hsbi-refresh', function () { try { root.HSX_AIKEY.load(true).catch(function () { }); } catch (e) { } }); } catch (eEv) { }
+        /* v351 (عطل 28/12): بعد نجاح الدخول المفتاح كان لسه مش متحمّل، فأول سؤال
+           بيروح للمحرك المحلي. بقى بيتحمّل فورًا على إشارة الفتح وأي تغيير جلسة. */
+        ['hsx-unlock', 'hsbi-core-ready', 'hsx-auth-ready', 'hsx-signed-in'].forEach(function (ev) {
+          try { root.addEventListener(ev, function () { try { root.HSX_AIKEY.load(true).catch(function () { }); } catch (e1) { } }); } catch (e2) { }
+        });
       }
     } catch (e) {}
     if (document.getElementById('hsxAgentBtn')) return;
