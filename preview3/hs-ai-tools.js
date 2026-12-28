@@ -298,6 +298,29 @@
     }
     /* كود عميل: «العميل 444 عليه كام» */
     var __cm = __q.match(/(?:عميل|كود)\s*(?:رقم\s*)?(\d{1,7})(?!\d)/);
+    /* v434 (عيب المساعد): «إجمالي مبيعات العميل 444» كان بيرد بالرصيد — رقم تاني
+       بثقة. لو السؤال عن مبيعات، بنجمع مدين كشف العميل ونقول إنه مبيعات. */
+    var __asksSales = /مبيعات|بيع|إيراد|ايراد/.test(__q);
+    if (__cm && __asksSales && !/فاتور\s*\d/.test(__q)) {
+      var __sc = __cm[1];
+      var __st2 = [];
+      try { __st2 = (root.HSBI_CUSTOMERS && root.HSBI_CUSTOMERS.statement) ? (root.HSBI_CUSTOMERS.statement(String(__sc)) || []) : []; } catch (eSS) { __st2 = []; }
+      steps.push('customerStatement(' + __sc + ')');
+      if (!__st2.length) return { text: 'مش عندي حركات للعميل كود ' + __sc + ' في البيانات المحملة، فمش قادر أقول مجموع مبيعاته.', steps: steps };
+      var __saleSum = 0, __saleN = 0;
+      __st2.forEach(function (r) {
+        if (!r || r.opening) return;
+        var __t2 = String(r.type || '');
+        if (__t2 && __t2 !== 'invoice') return;
+        __saleSum += Number(r.debit) || 0; __saleN++;
+      });
+      __saleSum = Math.round(__saleSum * 100) / 100;
+      var __bal2 = customerBalance(__sc);
+      return {
+        text: 'مبيعات العميل كود ' + __sc + (__bal2 ? (' «' + __bal2.name + '»') : '') + ': **' + m2(__saleSum) + '** (' + __saleN + ' فاتورة) — وده غير رصيده' + (__bal2 ? (' (**' + m2(__bal2.balance) + '** عليه).') : '.'),
+        steps: steps, data: { code: __sc, sales: __saleSum, invoices: __saleN, balance: __bal2 ? __bal2.balance : null }
+      };
+    }
     if (__cm && !/فاتور|مندوب|صنف/.test(__q)) {
       var __cc = __cm[1], __cb = customerBalance(__cc);
       steps.push('customerBalance(' + __cc + ')');

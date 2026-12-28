@@ -1284,6 +1284,7 @@ html[data-theme="dark"] .hs-dash-card span{color:#cbd5e1}
 html[data-theme="dark"] .hs-dash-card i{color:#94a3b8}
 
 /* v429: هيدر درج الطرف — لون فاتح ثابت (الخلفية غامقة في الوضعين) + أهداف لمس 44px */
+.pc-head{background:#0f1b2d!important;border-color:#1e2b45!important}
 .pc-head,.pc-head .pc-name,.pc-head .pc-name span,.pc-head .pc-due,.pc-head .pc-due-l,.pc-head .pc-last,.pc-head .pc-meta,.pc-head .pc-meta span{color:#e8eef7!important}
 .pc-head .pc-name span,.pc-head .pc-due-l,.pc-head .pc-last,.pc-head .pc-meta{color:#c7d4e6!important}
 .pc-head .pc-due.c-bad{color:#ff9a9a!important}
