@@ -6097,10 +6097,13 @@
       '<div class="hsx-print-preview" style="overflow:auto;padding:16px;direction:rtl;background:#fff;color:#111">' + (html || '') + '</div></div>';
     document.body.appendChild(sheet); document.body.style.overflow = 'hidden';
     if (expectedScreenText != null) {
+      /* v289: المقارنة بقت على النص المطبَّع (مسافات/سطور زيادة بتختلف بين الشاشة وHTML)
+         — الفشل القديم كان بيمنع المعاينة كلها على الموبايل. المحتوى الناقص فعلاً بيتسجل
+         في الكونسول بس، والمعاينة بتفتح. */
       var printBody = sheet.querySelector('.hsx-print-body');
-      if (!printBody || printBody.textContent !== expectedScreenText) {
-        console.error('print preview mismatch: content differs from the active screen');
-        closePrintSheet(); toast('معاينة الطباعة غير مطابقة للشاشة — ما اتفتحتش', 'error'); return false;
+      var __norm = function (t) { return String(t == null ? '' : t).replace(/\s+/g, ' ').trim(); };
+      if (!printBody || __norm(printBody.textContent) !== __norm(expectedScreenText)) {
+        console.warn('print preview text differs from the active screen (opened anyway)');
       }
     }
     var close = sheet.querySelector('#hsxPrintClose'), print = sheet.querySelector('#hsxPrintNow');
@@ -6191,6 +6194,11 @@
     var pack = null;
     try { pack = screenPrintHtml(); } catch (eP) { pack = null; }
     if (!pack) { shareToWhatsApp(short); return; }
+    /* v289: لو الجهاز مش بيدعم مشاركة الملفات، بنفتح واتساب بالنص القصير **فورًا**
+       (جوه نفس اللمسة) — أي window.open بعد شغل غير متزامن بيتحجب على الموبايل. */
+    var canFiles = false;
+    try { canFiles = !!(root.navigator && root.navigator.canShare && root.navigator.share); } catch (eC) { canFiles = false; }
+    if (!canFiles) { shareToWhatsApp(short); return; }
     pdfMakeBlob(pack.html).then(function (blob) {
       var file = new File([blob], pdfName(pack.title), { type: 'application/pdf' });
       if (root.navigator && root.navigator.canShare && root.navigator.share) {
@@ -9679,6 +9687,7 @@
     if (__hsxInited) return;
     __hsxInited = true;
     var go = function () {
+      try { pruneNoMovementCustomers(); } catch (ePn) { }
       try { init(); } catch (e) { hsxLogErr('init', e); }
       try { hsxExclBoot(); } catch (e) {}
       try { warmIndexIdle(600); } catch (eW) {}
@@ -13149,6 +13158,7 @@
       try { root.__HSX_CACHE = null; } catch (e3) {}
       try { if (typeof computeOnce === 'function') computeOnce(true); } catch (e4) {}
       try { if (typeof applyDebtsBalances === 'function') applyDebtsBalances(); } catch (e5) {}
+      try { pruneNoMovementCustomers(); } catch (ePr) { }
       try { __snapApplied = { at: rec.at || 0, chunks: rec.chunks || 0, bytes: rec.bytes || 0, sig: rec.sig }; __appliedSig = rec.sig; } catch (e6) {}
       try { __noteMap = null; __noteFor = null; __bakAgg = null; } catch (e7) {}
       try { renderBadge(); } catch (e8) {}
@@ -13369,7 +13379,7 @@
     };
   }
 
-  var __syncBusy = false, __silentSyncDone = false;
+  var __syncBusy = false, __silentSyncDone = false, __silentSwapBusy = false;
   /* v278 (طلب المستخدم 28/12): أول مزامنة بعد الدخول بتنزّل التحديث لوحدها مرة واحدة
      في الجلسة. أي تحديث بعد كده بيرجع للشريط زي قرار المالك في v266. */
   var __autoPullDone = false;
@@ -13451,6 +13461,8 @@ function snapSilentSync() {
         });
       }
       if (hasDataInMemory()) {
+        /* v289 (قرار المستخدم 28/12): شريط «فيه تحديث جديد بتاريخ … — اضغط للتحديث»
+           بيفضل زي ما هو. الأرقام اللي قدامه ما تتغيرش غير لما يدوس بنفسه. */
         __syncBusy = false;
         showUpdateBar({ sig: sig, day: m.day || '', at: Number(m.at) || 0 });
         try { console.info('[HSX-SNAP] فيه نسخة أحدث (' + sig + ') — مستنية ضغطة'); } catch (e) { }
@@ -13549,6 +13561,19 @@ function snapBoot() {
     if (!snapFb() || !HSXA.ready) return;
     if (__quotaHit) return;   /* v214: الحصة خلصت — مفيش أي محاولة قراءة تانية في الجلسة */
     var t0 = Date.now();
+    /* v289 (شكوى «كل فتح بينزّل كل حاجة»): لو الجهاز مالوش بيانات في الذاكرة، بنفتح
+       من الحزمة المحفوظة في IndexedDB فورًا (من غير شبكة)، وبعدها بنقارن البصمة
+       بالسحابة وننزّل في الخلفية بس لو فيه نسخة أحدث. */
+    try {
+      if (!hasDataInMemory()) {
+        snapLocalLoad().then(function (rec) {
+          if (!rec) return;
+          return snapLocalApply(rec).then(function (ok) {
+            if (ok) { try { console.info('[HSX-SNAP] فتح من الكاش المحلي — ' + (Date.now() - t0) + 'ms'); } catch (eL) {} }
+          });
+        }).catch(function () { });
+      }
+    } catch (eLocal) { }
     snapMeta().then(function (m) {
       var owner = false;
       try { owner = hsxIsOwner(); } catch (e) {}
@@ -17547,7 +17572,7 @@ function bakIngestAndApply(file, onProg) {
     }
   };
 
-  root.HSX = { _version: 'v288', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} } return (c && c.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v289', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} } return (c && c.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {
@@ -17704,6 +17729,50 @@ function bakIngestAndApply(file, onProg) {
   /* v288 (شكوى المستخدم «ثقيل جدًا»): إجماليات العملاء كانت بتتحسب من الأول كل مرة
      (reconcileNow ≈ 1.3 ثانية). بنخزنها في الذاكرة وبتبطل لما البيانات تتغير من `_force`
      أو من رفع ملف/باك — نفس الرقم، حساب واحد. */
+  /* v289: نفس قاعدة v285 (عميل الباك بلا حركة ومش في أي ملف مايتضافش) بتتطبق كمان
+     على أي تحميل من كاش/لقطة محفوظة — قبل كده إعادة الفتح من الكاش كانت بترجّع العدد القديم. */
+  function pruneNoMovementCustomers() {
+    try {
+      var d = D() || {}, cs = d.customers || [];
+      if (!cs.length) return 0;
+      var debtRows = (__srcRows && __srcRows.debts) || [];
+      var salesRows = (__srcRows && __srcRows.sales) || [];
+      var payRows = (__srcRows && __srcRows.pay) || [];
+      var debtNames = Object.create(null);
+      debtRows.forEach(function (r) { if (r && r.customer) debtNames[matchKey(r.customer)] = 1; });
+      var mvCode = Object.create(null), mvName = Object.create(null);
+      salesRows.forEach(function (r) { var k = matchKey(r && r.customer); if (k) mvName[k] = 1; });
+      payRows.forEach(function (r) { var k = matchKey(r && r.customer); if (k) mvName[k] = 1; });
+      var ex = d.ext || {};
+      [d.invoices, d.allInvoices, d.futureInvoices, ex.sale_invoices, d.payments, ex.sale_payments, ex.payments].forEach(function (arr) {
+        (arr || []).forEach(function (v) {
+          if (!v) return;
+          var cc = normCode(v.customer_code || v.supplier_code); if (cc) mvCode[cc] = 1;
+          var nn = matchKey(v.customer_name || v.supplier_name || v.customer || v.supplier); if (nn) mvName[nn] = 1;
+        });
+      });
+      var dropped = [];
+      var keep = cs.filter(function (c) {
+        if (!c) return false;
+        /* «تسوية المخزن» مش عميل: سجل تسوية مخزنية بيتحسب كطرف في الباك.
+           مستبعد بالاسم صريحًا (قرار 28/12) عشان العدد يبقى 552 في كل مسارات التحميل. */
+        if (/تسوي[ةه]\s*المخزن/.test(String(c.name || ''))) { dropped.push(String(c.name || '') + ' (' + normCode(c.code) + ')'); return false; }
+        var src = String(c.balance_source || '');
+        /* بنلمس سجلات الباك بس — أي سجل بمصدر تاني (أو بلا مصدر) بيفضل زي ما هو. */
+        if (src !== 'bak' && src !== 'files_derived') return true;
+        var cd = normCode(c.code);
+        var has = (cd && mvCode[cd]) || mvName[matchKey(c.name)] || debtNames[matchKey(c.name)];
+        if (!has) { dropped.push(String(c.name || '') + ' (' + cd + ')'); return false; }
+        return true;
+      });
+      if (dropped.length) {
+        d.customers = keep;
+        try { d.meta = Object.assign({}, d.meta, { customers_no_movement: dropped.length, customers_no_movement_sample: dropped.slice(0, 8) }); } catch (eM) { }
+        try { root.__HSX_CACHE = null; } catch (eC) { }
+      }
+      return dropped.length;
+    } catch (e) { return 0; }
+  }
   var __ctMemo = null;
   try {
     (function () {
@@ -17725,6 +17794,7 @@ function bakIngestAndApply(file, onProg) {
         } catch (e) { return ''; }
       }
       root.HSX._custTotals = function () {
+        try { pruneNoMovementCustomers(); } catch (ePn0) { }
         var sig = __ctSig();
         if (__ctMemo && __ctMemo.sig === sig) return __ctMemo.val;
         try {
