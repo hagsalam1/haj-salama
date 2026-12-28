@@ -8,7 +8,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
+/* v300: كود التقارير اتنقل لـmod-reports.js — الاختبار بيقرا الملفين مع بعض
+   عشان يفضل بيدوّر على نفس الكود بعد التقسيم. */
 const SRC = fs.readFileSync(path.join(process.cwd(), 'hsx7.js'), 'utf8');
+const MOD_SRC = (() => { try { return fs.readFileSync(path.join(process.cwd(), 'mod-reports.js'), 'utf8'); } catch (e) { return ''; } })();
+const ALL_SRC = SRC + '\n' + MOD_SRC;
 
 function body(name) {
   const start = SRC.indexOf('function ' + name + '(');
@@ -50,9 +54,10 @@ test('كشف الحساب المفلتر: رصيد أول المدة بيتحو�
 });
 
 test('تقرير المتأخرين بياخد نفس رقم شاشة المتأخرين (مصدر واحد)', () => {
-  const at = SRC.indexOf("title = 'تقرير العملاء المتأخرين'");
+  const at = ALL_SRC.indexOf("title = 'تقرير العملاء المتأخرين'");
   assert.ok(at > 0, 'تقرير المتأخرين مش موجود');
-  const block = SRC.slice(at, at + 1600);
-  assert.match(block, /var lateSrc = lateRows\(lateMin\);/, 'التقرير لازم يستخدم lateRows بنفس عتبة الشاشة');
+  const block = ALL_SRC.slice(at, at + 1600);
+  /* v300: بعد التقسيم النداء بقى INT.lateRows — نفس الدالة عبر الجسر. */
+  assert.match(block, /var lateSrc = (INT\.)?lateRows\(lateMin\);/, 'التقرير لازم يستخدم lateRows بنفس عتبة الشاشة');
   assert.doesNotMatch(block, /daysPay > 30/, 'ممنوع عتبة 30 مثبتة في التقرير');
 });
