@@ -1,7 +1,18 @@
 /* مخطط النسخة (Zod) — يتحقق من شكل الداتا المولّدة قبل ما أي شاشة تلمسها.
    القاعدة: أي جدول مش معروف = passthrough (بيعدّي)، والجداول المعروفة كلها optional.
    عشان لو المستخدم شغّل الخزنة وظهرت جداول جديدة، الأرقام الحالية ما تتغيّرش. */
-const { z } = require('zod');
+let z;
+/* v265: zod من node_modules، ولو مش مثبّت نستخدم النسخة اللي في vendor
+   (مفيش نسخة مكتبة في جذر المشروع — المكتبات كلها تحت vendor/). */
+try { ({ z } = require('zod')); }
+catch (e) {
+  let umd = null;
+  for (const p of ['./vendor/zod.umd.js', './zod.umd.js']) {
+    try { umd = require(p); break; } catch (e2) { umd = null; }
+  }
+  if (!umd) throw new Error('zod مش موجود: ثبّت الحزم (npm install) أو تأكد من vendor/zod.umd.js');
+  z = umd.z || umd;
+}
 
 const Money = z.number().finite().nullable().optional();
 

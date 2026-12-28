@@ -272,7 +272,7 @@
     return {
       ok: true, rows: rows, count: rows.length,
       totals: {
-        value: r2(tot.value), positiveValue: r2(tot.posValue), negativeValue: r2(tot.negValue),
+        value: r2(tot.posValue), positiveValue: r2(tot.posValue), negativeValue: r2(tot.negValue), netValue: r2(tot.value),
         valuedItems: tot.valued, noPriceItems: tot.noPrice, negativeItems: tot.negCount, negativeQty: r3(tot.negQty)
       },
       lines: stat, source: 'movement+item_card',
@@ -447,7 +447,7 @@
       var noCost = r.cov && r.cov.noCost ? '<div class="note warn" style="white-space:normal">' + r.cov.noCost + ' سطر صنفه مش في بطاقات الأصناف أو تكلفته فاضية — مش محسوب صفر ومش مقدَّر.</div>' : '';
       box.innerHTML =
         '<h3>مجمل الربح <span class="item-sub">(v169 — مصدر واحد)</span></h3>' +
-        '<div class="np-row"><span>المبيعات (سطور فواتير البيع − المرتجعات)</span><b>' + money(r.net) + '</b></div>' +
+        '<div class="np-row"><span>صافي مبيعات السطور بعد المرتجعات (أساس حساب تكلفة مجمل الربح)</span><b>' + money(r.net) + '</b></div>' + +
         '<div class="np-row"><span>تكلفة المبيعات (بوحدة كل سطر بعد التحويل من بطاقة الصنف)</span><b>' + money(r.cost) + '</b></div>' +
         '<div class="item-sub" style="white-space:normal">' + money(r.net) + ' − ' + money(r.cost) + ' = ' + money(r.gross) + '</div>' +
         '<div class="np-row np-total"><span>مجمل الربح' + (r.costComplete ? '' : ' <span class="np-warn">(غير مكتمل)</span>') + '</span><b>' + money(r.gross) + '</b></div>' +
@@ -489,7 +489,8 @@
     return '<div class="note" id="v169ProfitNote" style="white-space:normal;margin-top:10px">' +
       '<b>أساسين مختلفين، والاتنين معلنين:</b><br>' +
       '• الربح فوق محسوب من <b>سطور الفواتير</b> (' + money(a.salesValue) + ') — نفس أساس التكلفة، فالمقارنة سليمة.<br>' +
-      '• <b>الإجمالي المعتمد</b> في شاشة المبيعات: ' + money(h.gross) + ' من ' + h.count.toLocaleString('en-US') + ' فاتورة، وصافيه بعد المرتجعات (' + h.returnsCount + ' مرتجع بقيمة ' + money(h.returns) + '): ' + money(h.net) + '.<br>' +
+      '• «إجمالي المبيعات قبل المرتجعات» المعتمد في شاشة المبيعات: ' + money(h.gross) + ' من ' + h.count.toLocaleString('en-US') + ' فاتورة.<br>' +
+      '• «صافي بعد المرتجعات»: ' + money(h.net) + ' = إجمالي المبيعات قبل المرتجعات ' + money(h.gross) + ' − مرتجعات البيع بعد الخصم ' + money(h.returns) + ' (' + h.returnsCount + ' مرتجع).<br>' +
       'الفرق ' + money(r2(a.salesValue - h.gross)) + ' = فواتير وسطور خارج الإجمالي المعتمد (مستبعدة أو مش مربوطة برأس). مفيش رقم واحد بيتنسب للاتنين.</div>';
   }
   function attachProfitNote() {

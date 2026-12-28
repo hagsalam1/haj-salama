@@ -306,20 +306,20 @@
     if (!t) return { ok: false, kind: 'error', text: 'طبقة الأدوات مش محمّلة.' };
 
     if (r.action === 'greet') {
-      return { ok: true, kind: 'help', text: 'أهلًا بيك 👋 أنا مساعد الحاج سلامة. بشتغل دلوقتي بالمحرك المحلي على بياناتك الحقيقية (مفيش مفتاح Gemini متسجل).\nاسألني مثلًا: «مين عليه أكتر من ٥٠ ألف» · «كشف حساب محمد جعفر» · «إجمالي الأرصدة» · «مبيعات الشهر ده».' };
+      return { ok: true, kind: 'help', text: 'أهلًا بيك 👋 أنا مساعد الحاج سلامة. بشتغل دلوقتي بالمحرك المحلي على بياناتك الحقيقية (مفيش مفتاح Gemini متسجل).\nاسألني مثلًا: «مين عليه أكتر من ٥٠ ألف» · «كشف حساب طرف تجريبي» · «إجمالي الأرصدة» · «مبيعات الشهر ده».' };
     }
     if (r.action === 'needKey') {
       return { ok: true, kind: 'help', text: 'السؤال ده عام ومش من بياناتك، وأنا دلوقتي بشتغل بالمحرك المحلي اللي بيرد على أسئلة البيانات بس.\nعشان أجاوبك على أي سؤال عام زي جيميناي: افتح ⚙ (إعداد المساعد) → الصق مفتاح Gemini → «حفظ المفتاح». خطوة واحدة وبعدها كل حاجة بتشتغل.' };
     }
     if (r.action === 'overThreshold') {
-      var res = t.getCustomers({ filter: 'positive', sort: 'balance_desc', limit: 500 });
-      if (!res || res.ok !== true) return { ok: false, kind: 'toolFail', text: (res && res.reason) || 'مفيش نتيجة' };
-      var rows = (res.value.rows || []).filter(function (x) { return Number(x.balance) > r.amount; });
+      var customerResult = t.getCustomers({ filter: 'positive', sort: 'balance_desc', limit: 500 });
+      if (!customerResult || customerResult.ok !== true) return { ok: false, kind: 'toolFail', text: (customerResult && customerResult.reason) || 'مفيش نتيجة' };
+      var rows = (customerResult.value.rows || []).filter(function (x) { return Number(x.balance) > r.amount; });
       var total = rows.reduce(function (a, x) { return a + (Number(x.balance) || 0); }, 0);
       var top = rows.slice(0, 10).map(function (x, i) { return (i + 1) + '. ' + x.name + ' (كود ' + x.code + ') — ' + money2(x.balance); }).join('\n');
-      var wrapped = { ok: true, kind: 'result', tool: 'getCustomers', data: res, period: res.period };
+      var wrapped = { ok: true, kind: 'result', tool: 'getCustomers', data: customerResult, period: customerResult.period };
       updateContextFromResult(wrapped);
-      return { ok: true, kind: 'result', tool: 'getCustomers', data: res, period: res.period,
+      return { ok: true, kind: 'result', tool: 'getCustomers', data: customerResult, period: customerResult.period,
         text: 'عملاء عليهم أكتر من ' + money2(r.amount) + ': ' + rows.length + ' عميل · إجمالي ' + money2(total) + '.' + (top ? '\n' + top : '') };
     }
     if (r.action === 'exportPDF' || r.action === 'exportExcel') {
@@ -419,6 +419,8 @@
 
   /* ---------- تشغيل الاستعلام المحلي ---------- */
   function run(q) {
+    var __qa0 = quickAgg(q);
+    if (__qa0) return __qa0;
     var r = route(q);
     if (r.blocked) return { ok: false, kind: 'blocked', text: r.reason };
     if (r.help) {
@@ -487,23 +489,6 @@
       if (timer) clearTimeout(timer);
       var msg = (e && e.name === 'AbortError') ? 'انتهت مهلة انتظار الخادم — تم التحويل للمحرك المحلي.' : 'تعذر الاتصال بخادم الذكاء الاصطناعي — يعمل المساعد بالمحرك المحلي.';
       return { ok: false, reason: 'network', message: msg };
-    });
-  }
-
-  function configureServerKey(apiKey, provider, model, setupToken) {
-    var base = backendBase();
-    if (!base) return Promise.resolve({ ok: false, message: 'لم يتم ربط عنوان الخادم الوسيط (HSAI_AI_BACKEND_URL) بعد.' });
-    if (currentRole() !== 'owner' && currentRole() !== 'local') {
-      return Promise.resolve({ ok: false, message: 'ضبط مفتاح API مسموح للمالك فقط.' });
-    }
-    var headers = { 'Content-Type': 'application/json' };
-    if (setupToken) headers['X-Setup-Token'] = String(setupToken).trim();
-    return fetch(base + '/api/ai/config', {
-      method: 'POST',
-      headers: headers,
-      body: JSON.stringify({ role: currentRole(), apiKey: String(apiKey || '').trim(), provider: provider || 'gemini', model: model || '' })
-    }).then(function (r) { return r.json(); }).catch(function () {
-      return { ok: false, message: 'تعذر الوصول إلى الخادم لحفظ المفتاح.' };
     });
   }
 
@@ -579,17 +564,157 @@
 
   /* أولوية البيانات: أي سؤال عن عميل/مورد/صنف/فترة بيتحوّل لاستعلام حقيقي على الباك
      (sql.js) وبيرجع بالرقم والمصدر. لو المحرك مش لاقي السؤال، بنكمل بالراوتر القديم. */
+  /* v266 (قرار المالك 27/12): أسئلة الأعداد والإجماليات العامة بتتجاوب على الجهاز
+     من غير مفتاح — كانت بترجع «المفتاح مش متسجل» وهي أرقام موجودة عندنا. */
+  function quickAgg(q) {
+    try {
+      var t = String(q || '')
+        .replace(/[\u0660-\u0669]/g, function (c) { return String(c.charCodeAt(0) - 0x0660); })
+        .replace(/[\u06F0-\u06F9]/g, function (c) { return String(c.charCodeAt(0) - 0x06F0); })
+        .replace(/[\u064B-\u065F\u0640]/g, '').replace(/[؟?،,!:]/g, ' ').replace(/\s+/g, ' ').trim();
+      var d = (root.HSBI_GET_DATA && root.HSBI_GET_DATA()) || {};
+      var g = (root.HSX && root.HSX._srcGet) ? root.HSX._srcGet() : { rows: {} };
+      var rows = (g && g.rows) || {};
+      var debts = rows.debts || [], sales = rows.sales || [], pays = rows.pay || [];
+      var m2 = function (x) { return (Math.round((Number(x) || 0) * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+      var has = function (a, b) { return t.indexOf(a) >= 0 && t.indexOf(b) >= 0; };
+      /* v266 (بلوكر المراجع 28/12): أي سؤال مقيّد (سنة · مندوب · النهاردة/أمس) كان
+         بيرد بالإجمالي العام. بقى يتقيّد فعلًا، ولو مش قادر يقول مش فاهم — ممنوع
+         رقم عام على سؤال مقيّد. */
+      var __yearM = t.match(/(?:^|\s)((?:19|20)\d{2})(?:\s|$)/);
+      var __year = __yearM ? __yearM[1] : '';
+      var __isToday = /النهاردة|اليوم|دلوقتي/.test(t);
+      var __isYest = /امبارح|أمس/.test(t);
+      var __delegName = '';
+      try {
+        var __dm = t.match(/مندوب\s+(.+)$/);
+        if (__dm) {
+          __delegName = __dm[1].replace(/\b(كام|قد ايه|قد إيه|فى|في|الشهر|السنة|سنه|شهر|عامل|عمل|باع|مبيعات|اجمالي|إجمالي)\b/g, ' ')
+            .replace(/\s+/g, ' ').trim();
+        }
+      } catch (eDl) { __delegName = ''; }
+      var __isoOf = function (dt) { var p2 = function (n) { return ('0' + n).slice(-2); }; return dt.getFullYear() + '-' + p2(dt.getMonth() + 1) + '-' + p2(dt.getDate()); };
+      var __today = (function () { var dt = new Date(); return __isoOf(dt); })();
+      var __yest = (function () { var dt = new Date(); dt.setDate(dt.getDate() - 1); return __isoOf(dt); })();
+      var __askSales = /مبيعات|فاتور|فواتير|بعنا|بيع/.test(t);
+      if (__askSales && __delegName) {
+        var __dn = __delegName.replace(/\s+/g, '');
+        var __hits = sales.filter(function (r) { var sl = String(r.seller || '').replace(/\s+/g, ''); return sl && (sl.indexOf(__dn) >= 0 || __dn.indexOf(sl) >= 0); });
+        var __sum = __hits.reduce(function (a, r) { return a + (Number(r.total) || 0); }, 0);
+        if (__hits.length) return { ok: true, kind: 'data', text: 'مبيعات المندوب «' + __delegName + '»: **' + m2(__sum) + '** (' + __hits.length + ' فاتورة) — من ملف المبيعات.' };
+        return { ok: true, kind: 'data', text: 'مفيش مبيعات مسجّلة للمندوب «' + __delegName + '» في ملف المبيعات.' };
+      }
+      if (__askSales && __year) {
+        var __yh = sales.filter(function (r) { return String(r.date || '').slice(0, 4) === __year; });
+        var __ysum = __yh.reduce(function (a, r) { return a + (Number(r.total) || 0); }, 0);
+        return { ok: true, kind: 'data', text: 'مبيعات سنة ' + __year + ': **' + m2(__ysum) + '** (' + __yh.length + ' فاتورة) — من ملف المبيعات.' };
+      }
+      if (__askSales && (__isToday || __isYest)) {
+        var __wantDay = __isToday ? __today : __yest;
+        var __dh = sales.filter(function (r) { return String(r.date || '') === __wantDay; });
+        var __dsum = __dh.reduce(function (a, r) { return a + (Number(r.total) || 0); }, 0);
+        return { ok: true, kind: 'data', text: 'مبيعات ' + (__isToday ? 'النهاردة (' : 'امبارح (') + __wantDay + '): **' + m2(__dsum) + '** (' + __dh.length + ' فاتورة). آخر يوم في البيانات ممكن يكون قبل كده.' };
+      }
+      /* v266 (عطل 27/12): «كام عميل عليه أكتر من 100 ألف» — كان بيرمي مخرج أداة خام
+         من غير ما يقول العدد. بنعدّهم على الجهاز ونرد بالرقم. */
+      var __thr = /اكتر من|أكتر من|اكثر من|أكثر من|اقل من|أقل من|فوق|تحت|يساوي/.test(t);
+      if ((t.indexOf('كام') >= 0 || t.indexOf('كم') >= 0 || t.indexOf('عدد') >= 0) && /عميل|عملاء/.test(t) && __thr) {
+        var __m = t.match(/([0-9]+(?:[.,][0-9]+)?)/);
+        var __v = __m ? Number(String(__m[1]).replace(/,/g, '')) : null;
+        if (__v != null) {
+          if (/الف|ألف/.test(t)) __v = __v * 1000;
+          if (/مليون/.test(t)) __v = __v * 1000000;
+          var __more = !/اقل من|أقل من|تحت/.test(t);
+          var __n = 0, __known = 0;
+          try {
+            (d.customers || []).forEach(function (c) {
+              var b = Number(root.HSX && root.HSX._custBal ? root.HSX._custBal(c) : c.balance);
+              if (!isFinite(b)) return;
+              __known++;
+              if (__more ? b > __v : b < __v) __n++;
+            });
+          } catch (eC) { }
+          if (__known) {
+            return { ok: true, kind: 'data', text: (__more ? 'عدد العملاء اللي عليهم أكتر من ' : 'عدد العملاء اللي عليهم أقل من ') + m2(__v) + ': **' + __n + '** عميل (من ' + __known + ' عميل في النسخة).' };
+          }
+        }
+      }
+      /* أكبر مورد / أكبر عميل بالرصيد */
+      if (/اكبر|أكبر|اعلي|أعلى|اغلي|أغلى/.test(t) && /مورد|موردين/.test(t)) {
+        var __sups = (d.suppliers || []).slice().sort(function (a, b) { return (Number(b.balance) || 0) - (Number(a.balance) || 0); });
+        if (__sups.length) return { ok: true, kind: 'data', text: 'أكبر مورد عندنا بالرصيد: **' + String(__sups[0].name || '') + '** (كود ' + String(__sups[0].code || '') + ') — رصيده ' + m2(__sups[0].balance) + '.' };
+      }
+      if (/اكبر|أكبر|اعلي|أعلى/.test(t) && /عميل|عميلا|عملاء/.test(t) && !/مبيعات|اشتر|فاتور/.test(t)) {
+        var __cs = (d.customers || []).slice().sort(function (a, b) { return (Number(b.balance) || 0) - (Number(a.balance) || 0); });
+        var __cnm = String(t).match(/(\d+)/); var __cn = __cnm ? Number(__cnm[1]) : 0; if (!__cn || __cn < 1) __cn = 1; if (__cn > 10) __cn = 10;
+        if (__cs.length && __cn > 1) return { ok: true, kind: 'data', text: 'أكبر ' + __cn + ' عميل بالرصيد: ' + __cs.slice(0, __cn).map(function (x, i) { return (i + 1) + ') ' + String(x.name || '') + ' (كود ' + String(x.code || '') + ') — ' + m2(x.balance); }).join(' · ') };
+        if (__cs.length) return { ok: true, kind: 'data', text: 'أكبر عميل عندنا بالرصيد: **' + String(__cs[0].name || '') + '** (كود ' + String(__cs[0].code || '') + ') — عليه ' + m2(__cs[0].balance) + '.' };
+      }
+      /* عدد العملاء */
+      var __threshold = /اكتر من|أكتر من|اكثر من|أكثر من|اقل من|أقل من|فوق|تحت|يساوي/.test(t);
+      if (!__threshold && (t.indexOf('كام عميل') >= 0 || t.indexOf('عدد العملاء') >= 0 || t.indexOf('كام عميلا') >= 0)) {
+        var __allC = (d.customers || []).length;
+        var __fromDebts = 0;
+        try { (d.customers || []).forEach(function (c) { if (String(c.balance_source || '') === 'debts') __fromDebts++; }); } catch (eCD) { }
+        if (__allC) return { ok: true, kind: 'data', text: 'عدد العملاء: **' + __allC + '** عميل' + (__fromDebts ? (' — منهم ' + __fromDebts + ' من ملف المديونات و' + (__allC - __fromDebts) + ' من الباك') : '') + '.' };
+        if (debts.length) return { ok: true, kind: 'data', text: 'عدد العملاء في ملف المديونات: **' + debts.length + '** عميل.' };
+      }
+      /* عدد الموردين */
+      if (!__threshold && (t.indexOf('كام مورد') >= 0 || t.indexOf('عدد الموردين') >= 0 || t.indexOf('كام موردين') >= 0)) {
+        var sup = (d.suppliers || []).length || ((d.ext || {}).suppliers || []).length;
+        if (!sup) { try { sup = (root.HSBI_SUPPLIERS && root.HSBI_SUPPLIERS.list ? root.HSBI_SUPPLIERS.list() : []).length; } catch (e1) { } }
+        if (sup) return { ok: true, kind: 'data', text: 'عدد الموردين: **' + sup + '** مورد.' };
+      }
+      /* إجمالي المبيعات */
+      if (t.indexOf('مبيعات') >= 0 && (t.indexOf('اجمالي') >= 0 || t.indexOf('إجمالي') >= 0 || t.indexOf('مجموع') >= 0)) {
+        if (sales.length) {
+          var tot = sales.reduce(function (a, r) { return a + (Number(r.total) || 0); }, 0);
+          return { ok: true, kind: 'data', text: 'إجمالي مبيعات ملف المبيعات: **' + m2(tot) + '** (' + sales.length + ' صف).' };
+        }
+      }
+      /* إجمالي الدفعات */
+      if (t.indexOf('دفعات') >= 0 && (t.indexOf('اجمالي') >= 0 || t.indexOf('إجمالي') >= 0 || t.indexOf('مجموع') >= 0)) {
+        if (pays.length) {
+          var tp = pays.reduce(function (a, r) { return a + (Number(r.amount) || 0); }, 0);
+          return { ok: true, kind: 'data', text: 'إجمالي ملف الدفعات (دفعات + مرتجعات): **' + m2(tp) + '** (' + pays.length + ' صف).' };
+        }
+      }
+      /* إجمالي مديونات العملاء */
+      if (t.indexOf('مديون') >= 0 && (t.indexOf('اجمالي') >= 0 || t.indexOf('إجمالي') >= 0 || t.indexOf('مجموع') >= 0 || t.indexOf('كام') >= 0)) {
+        try {
+          var ct = root.HSX && root.HSX._custTotals ? root.HSX._custTotals() : null;
+          if (ct && ct.fileRef) return { ok: true, kind: 'data', text: 'إجمالي مديونات العملاء (ملف المديونات): **' + m2(ct.net) + '** · ' + ct.count + ' عميل.' };
+        } catch (e2) { }
+      }
+    } catch (e) { }
+    return null;
+  }
   function tryData(q) {
     try {
       if (!root.HSX || typeof root.HSX._ask !== 'function') return Promise.resolve(null);
       return root.HSX._ask(q).then(function (r) {
         if (!r || !r.ok) return null;
-        return { ok: true, kind: 'data', text: r.answer, rows: r.rows || [], sources: r.sources || [], sql: r.sql || '', statement: r.statement || null };
+        /* v266 (عطل 27/12): ممنوع نرمي مخرج أداة خام. لو مفيش جملة إجابة، بنكمّل
+           للمسار اللي بيقول «السؤال ده محتاج مفتاح» بدل ما نعرض صفوف خام. */
+        var __ans = String(r.answer == null ? '' : r.answer).trim();
+        if (!__ans) return null;
+        return { ok: true, kind: 'data', text: __ans, rows: r.rows || [], sources: r.sources || [], sql: r.sql || '', statement: r.statement || null };
       }).catch(function () { return null; });
     } catch (e) { return Promise.resolve(null); }
   }
 
   function ask(q) {
+    /* v266: طبقة الأدوات — سؤال → أداة على محرك الحساب → جواب برقم.
+       بتشتغل محليًا بالكامل (مفيش مفتاح ومفيش شبكة)، وكل خطوة بتتسجل. */
+    try {
+      if (root.HSAI_TOOLS && typeof root.HSAI_TOOLS.route === 'function') {
+        var __rt = root.HSAI_TOOLS.route(q);
+        if (__rt) return Promise.resolve({ ok: true, kind: 'data', text: __rt.text, steps: __rt.steps || [], rows: __rt.data || [], statement: __rt.statement || null, sources: ['طبقة أدوات المساعد على بيانات المنصة'] });
+      }
+    } catch (eRt) { }
+    /* أعداد وإجماليات عامة: بتتجاوب محليًا قبل أي نداء شبكة */
+    var __qa = quickAgg(q);
+    if (__qa) return Promise.resolve(__qa);
     /* 1. حماية أمنية محلية فورية قبل أي نداء */
     if (P() && typeof P().isWriteRequest === 'function' && P().isWriteRequest(q)) {
       return Promise.resolve({ ok: false, kind: 'blocked', text: 'المدير الذكي يعمل في وضع القراءة والتحليل وإصدار التقارير فقط. غير مسموح بتعديل الأرصدة أو الأسعار أو حذف البيانات.' });
@@ -621,7 +746,6 @@
     periodFromText: periodFromText,
     getContext: getContext,
     resetContext: resetContext,
-    configureServerKey: configureServerKey
   };
 })(typeof window === 'undefined' ? globalThis : window);
 

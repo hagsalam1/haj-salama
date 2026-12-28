@@ -58,7 +58,11 @@
         if (d && (!ro.lastDate || d > ro.lastDate)) ro.lastDate = d;
         byRep.set(rep, ro);
       } else if (v.kind === 'saleback') {
-        returnsTotal += num(v.total);
+        var retGross = (v.total != null && isFinite(Number(v.total))) ? Number(v.total)
+          : ((v.creditor != null && isFinite(Number(v.creditor))) ? Number(v.creditor) : ((Number(v.debtor) || 0)));
+        var retNet = retGross - (Number(v.discount) || 0);
+        if (Math.abs(retNet) < 0.005 && retGross === 0) retNet = Number(v.creditor) || Number(v.debtor) || 0;
+        returnsTotal = r2(returnsTotal + Math.abs(retNet));
         returnCount++;
       }
     });

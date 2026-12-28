@@ -7,10 +7,11 @@ const mainFiles = [
   'hsai-permissions-guard.js', 'hsai-data-adapter.js', 'hsai-accounting-engine.js',
   'hsai-analytics-modules.js', 'hsai-anomaly-detector.js', 'hsai-decision-engine.js',
   'hsai-report-engine.js', 'hsai-ai-provider.js', 'hsai-reconciliation.js',
-  'hsai-smart-chat.js', 'hsai-smart-engine.js', 'hs-tools.js', 'hs-assistant.js',
+  'hsai-smart-chat.js', 'hsai-smart-engine.js', 'hs-tools.js', 'hs-provider.js', 'hs-ai-tools.js', 'hs-assistant.js',
   'hs-actions.js', 'hsai-smart-dashboard.js', 'vendor/fuzzball.umd.min.js',
   'hsx-name-match.js', 'hsx-ar-search.js', 'app.min.js', 'vendor/tafqeet-wrapper.js',
-  'hsx-icons.js', 'hsx7.min.js', 'hsx-followup.js', 'hsai-v169-fixes.js', 'hs-units.js'
+  'hsx-icons.js', /* v265: hsx7.min.js بيتحمّل لوحده بعد أول رسم — أسرع فتح */
+  'hsx-followup.js', 'hsai-v169-fixes.js', 'hs-units.js'
 ];
 const assistantFiles = [
   'hsx-tools-agent.js', 'hsx-prompt.js', 'hsx-agent.js', 'hsx-tokenizer.js',

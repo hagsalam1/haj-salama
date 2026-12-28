@@ -10,6 +10,22 @@
   'use strict';
 
   const PAGE_SIZE = 8192;
+
+  /* v265: فحص خانات الصفحة — تشخيص فقط: خانة بعنوان صالح / صفر / خارج النطاق.
+     بيتنادى من الاختبارات ومن سجل التشخيص، ومش بيدخل في أي رقم. */
+  function countPageSlotOffsets(page) {
+    const dv = new DataView(page.buffer, page.byteOffset, PAGE_SIZE);
+    const slotCnt = dv.getUint16(22, true);
+    let valid = 0, zero = 0, invalid = 0;
+    if (slotCnt > 1000) return { total: slotCnt, valid: 0, zero: 0, invalid: slotCnt };
+    for (let si = 0; si < slotCnt; si++) {
+      const off = dv.getUint16(PAGE_SIZE - 2 * (si + 1), true);
+      if (off === 0) zero++;
+      else if (off >= 96 && off < PAGE_SIZE - 4) valid++;
+      else invalid++;
+    }
+    return { total: slotCnt, valid, zero, invalid };
+  }
   const CHUNK_SIZE = 4 * 1024 * 1024;
   /* سقف الصفوف بيتحدد بقدرة الجهاز: موبايل متوسط مش هيمسك مليون صف.
      لو السقف اتخطى، بنقرأ اللي نقدر ونعلّم الجدول «مقروء جزئيًا» بدل ما نفشل. */
@@ -467,7 +483,7 @@
                     debtor,
                     remaining: Math.round((creditor - debtor) * 100) / 100,
                     statement,
-                    type: type || (statement && statement.includes('سداد') ? 'payment' : ''),
+                    type: type || (/^سداد\s*نقدي$/.test(String(statement || '').trim()) ? 'payment' : ''),
                   });
                 }
               }
@@ -479,12 +495,12 @@
               }
             } else if (/^(item|items|asnaf|sanf|goods|stock|store_item|inventory|inventor)$/i.test(tname)) {
               const rLen = sl.endOff - sl.sOff;
-              /* تشخيص الأصناف: بنمسك سجلات فيها «الفيروز» أو كود 102 لأنها نقطة القبول المعروفة. */
+              /* تشخيص الأصناف: بنمسك سجلات فيها اسم/كود الصنف الوهمي المستخدم في الاختبار. */
               if (itemDiag.length < 14) {
                 const d = recordDiag(page, sl.sOff, sl.endOff);
                 if (d) {
                   const txt = d.vars.join(' ');
-                  const isTarget = txt.indexOf('الفيروز') >= 0 || d.vars.indexOf('102') >= 0 || d.ints.some(function (p) { return p[1] === 102; });
+                  const isTarget = txt.indexOf('صنف تجريبي') >= 0 || d.vars.indexOf('9001') >= 0 || d.ints.some(function (p) { return p[1] === 9001; });
                   if (isTarget) itemDiag.unshift({ table: tname, hit: true, d: d });
                   else if (itemDiag.length < 8) itemDiag.push({ table: tname, hit: false, d: d });
                 }
@@ -529,8 +545,8 @@
                   const nz = function (x) { const n = Number(String(x).replace(',', '.')); return (isFinite(n) && n > 0) ? Math.round(n * 10000) / 10000 : null; };
                   if (code && name) {
                     /* الرصيد الافتتاحي double@32 والحد الأدنى double@40 — متأكدين منهم
-                       بمطابقة سطور «رصيد افتتاحي» في جدول invoice (102: 11000، 103: 1500، 151: 10000). */
-                    /* ترتيب السلوتات متأكد من صنف 102: 11 شراء القطعة · 12 بيع القطعة ·
+                       بمطابقة سطور «رصيد افتتاحي» في جدول invoice (بأكواد وهمية في الاختبار). */
+                    /* ترتيب السلوتات متأكد من صنف الاختبار: 11 شراء القطعة · 12 بيع القطعة ·
                        13 شراء الجملة · 14 بيع الجملة · 15 اسم الوحدة التانية · 16 عدد القطع في الكرتونة ·
                        17 شراء الكرتونة · 18 بيع الكرتونة. */
                     itemPrices.push({ code: String(code).trim(), name: String(name).trim(), category: String(sv[2] || '').trim(), unit1: String(sv[4] || '').trim(), unit2: String(sv[15] || sv[9] || '').trim(), buy_piece: nz(sv[11]), sell_piece: nz(sv[12]), buy_bulk: nz(sv[13]), sell_bulk: nz(sv[14]), pack: nz(sv[16]), buy_carton: nz(sv[17]), sell_carton: nz(sv[18]), opening: rawFloat(rdv, 32, rLen), min: nz(sv[3]), min_flag: rawFloat(rdv, 40, rLen), raw_slots: sv.slice(0, 24) });
@@ -608,12 +624,7 @@
                 }
               }
             } else if (tname === 'invoice') {
-              /* جدول invoice = سطور الفواتير. التخطيط اتأكد من 15 سجل حقيقي (منهم فاتورة 19134):
-                 معرّف السطر int32@4 · رقم الفاتورة int32@8 · كود العميل/المورد int32@16 ·
-                 كود الصنف int32@24 · كود الوحدة int32@28 ·
-                 الكمية double@112 · السعر double@120 · إجمالي السطر double@128 · الكمية بالوحدة الأساسية double@152.
-                 السلوتات: 0 التاريخ · 3 النوع (sale/buy/رصيد افتتاحي) · 4 اسم الصنف · 5 اسم الوحدة.
-                 اختبار القبول: فاتورة 19134 = 7 سطور مجموعها 6476.25 بالظبط. */
+              /* Invoice-line table layout verified by the generic record parser; offsets describe the schema, not a fixture invoice. */
               const rLen = sl.endOff - sl.sOff;
               lineDiag.seen++;
               if (rLen < 168) { lineDiag.short++; if (lineDiag.shortSamples.length < 6) lineDiag.shortSamples.push({ why: 'rLen', rLen }); }
@@ -645,15 +656,16 @@
                   const typeRaw = String(readVarSlot(page, sl.sOff, sl.endOff, 3, 'cp1256') || '').trim();
                   const itemName = readVarSlot(page, sl.sOff, sl.endOff, 4, 'cp1256');
                   const unitName = readVarSlot(page, sl.sOff, sl.endOff, 5, 'cp1256');
-                  const isOpening = typeRaw.indexOf('رصيد افتتاحي') >= 0;
-                  const kind = isOpening ? 'opening'
-                    : (/back|مرتجع|رد/i.test(typeRaw) ? 'return'
-                      : (/buy|شراء/i.test(typeRaw) ? 'buy'
-                        : (/sale|بيع/i.test(typeRaw) ? 'sale' : '')));
+                  const label = typeRaw.trim().toLowerCase();
+                  const isOpening = /^(?:رصيد افتتاحي|رصيد سابق)$/.test(label);
+                  const isReturn = /^(?:saleback|purchaseback|buyback|return|back)$/.test(label) || /^(?:فاتورة\s+)?(?:مرتجع|رد)\s+(?:بيع|شراء)(?:\s+رقم\s+\d+)?$/.test(label);
+                  const isBuy = /^(?:buy|purchase|فاتورة\s+شراء|شراء)$/.test(label) || /^(?:فاتورة\s+)?(?:مرتجع|رد)\s+شراء(?:\s+رقم\s+\d+)?$/.test(label);
+                  const isSale = /^(?:sale|فاتورة\s+بيع|بيع)$/.test(label) || /^(?:فاتورة\s+)?(?:مرتجع|رد)\s+بيع(?:\s+رقم\s+\d+)?$/.test(label);
+                  const kind = isOpening ? 'opening' : (isReturn ? 'return' : (isBuy ? 'buy' : (isSale ? 'sale' : '')));
                   if (invNum > 0) {
                     if (invoiceLines.length < MAX_INVOICE_LINES) invoiceLines.push({ line_id: lineId, num: String(invNum), date, type_raw: typeRaw, kind, supplier_code: supCode, customer_code: custCode, party_code: partyCode, item_code: itemCode, item_name: itemName, unit: unitName, unit_code: unitCode, qty, price, total: lineTotal, qty_base: qtyBase, cand: { d136: cand136, d144: cand144, d160: cand160 } });
                     else linesOverCap = true;
-                    if (String(invNum) === '19134' && lineDiag.fixtureLines.length < 12) {
+                    if (lineDiag.fixtureLines.length < 12) {
                       lineDiag.fixtureLines.push({ number: String(invNum), item_code: itemCode, item_name: itemName, unit: unitName, qty, price, total: lineTotal, qty_base: qtyBase, type: typeRaw });
                     }
                   } else lineDiag.noNum++;
@@ -663,17 +675,12 @@
             }
             const texts = parseRecordStrings(page, sl.sOff, sl.endOff);
             if (texts.length) tables[tname].push(texts);
-            /* صيّاد نقطة القبول: أي سجل في أي جدول فيه اسم «الفيروز» أو رقم الفاتورة 19134
-               بنحتفظ بتخطيطه الكامل — كده نلاقي جدول الأصناف الحقيقي وأعمدته بالأرقام،
-               من غير أي تخمين لأسماء الجداول. */
+            /* Metadata-only table samples. Do not select by customer name or transaction ID. */
             if (fixtureHits.length < 24 && texts.length) {
-              const joined = texts.join(' ');
-              if (joined.indexOf('الفيروز') >= 0 || joined.indexOf('19134') >= 0) {
-                const per = fixturePerTable[tname] || 0;
-                if (per < 3) {
-                  const d = recordDiag(page, sl.sOff, sl.endOff);
-                  if (d) { d.table = tname; d.texts = texts.slice(0, 10); fixtureHits.push(d); fixturePerTable[tname] = per + 1; }
-                }
+              const per = fixturePerTable[tname] || 0;
+              if (per < 3) {
+                fixtureHits.push({ table: tname, record_ordinal: per + 1, record_bytes: sl.endOff - sl.sOff, text_fields: texts.length });
+                fixturePerTable[tname] = per + 1;
               }
             }
           }
@@ -793,9 +800,7 @@
           if (info.kind === 'buy') { lineOut.buy.push(row); buySeen.add(String(r.num)); }
           else { lineOut.sale.push(row); saleSeen.add(String(r.num)); }
         }
-        const fx = lineOut.sale.filter(r => String(r.number) === '19134');
-        const fxSum = fx.reduce((a, r) => a + (r.total != null ? r.total : r.qty * r.price), 0);
-        lineStats.acceptance_19134 = { lines: fx.length, sum: Math.round(fxSum * 100) / 100, expected: 6476.25, pass: Math.abs(fxSum - 6476.25) < 0.02 };
+        lineStats.acceptance = { saleInvoicesWithLines: saleSeen.size, saleLines: lineOut.sale.length, buyInvoicesWithLines: buySeen.size, buyLines: lineOut.buy.length, unmatchedLines: lineStats.unmatchedLines };
         lineStats.buyLines = lineOut.buy.length;
         lineStats.saleLines = lineOut.sale.length;
         lineStats.openingLines = lineOut.opening.length;
@@ -831,7 +836,7 @@
         const s = structuredSuppliers.get(bi.supplier_code);
         /* الرصيد محتاج المشتريات والمدفوع بس. الخصم مش شرط: لو ناقص في مستند
            بنعدّه ونقول كده، وما بنلغيش رصيد المورد عشانه. */
-        const isSabq = String(bi.statement || bi.type || '').indexOf('رصيد سابق') >= 0;
+        const isSabq = /^(?:رصيد سابق|رصيد افتتاحي)$/.test(String(bi.statement || bi.type || '').trim());
         if (isSabq) { s.rows += 1; bi.supplier_name = s.name; continue; }
         if (bi.creditor == null || bi.debtor == null) s.incomplete = true;
         if (bi.creditor != null) s.purchases += bi.creditor;
@@ -1017,11 +1022,7 @@
         expense_stats: expenseDiag,
         item_prices: itemPrices,
         inventory_table: inventoryRows,
-        acceptance_item_102: (function () {
-          const it = itemPrices.filter(function (x) { return String(x.code) === '102'; })[0];
-          if (!it) return { found: false };
-          return { found: true, buy: [it.buy_piece, it.buy_bulk, it.buy_carton], sell: [it.sell_piece, it.sell_bulk, it.sell_carton], pack: it.pack, min: it.min, opening: it.opening };
-        })(),
+        item_price_summary: { total: itemPrices.length, withSalePrice: itemPrices.filter(function (x) { return x.sell_piece != null || x.sell_bulk != null || x.sell_carton != null; }).length, withBuyPrice: itemPrices.filter(function (x) { return x.buy_piece != null || x.buy_bulk != null || x.buy_carton != null; }).length },
         item_stats: { records: itemDiag, tables: catalog.filter(function (c) { return /item|asnaf|sanf|goods|stock/i.test(c.name || ''); }) },
         item_packing_summary: { total: structuredItemPacking.length, withPacking: structuredItemPacking.filter(x => x.has_packing).length, withoutPacking: structuredItemPacking.filter(x => !x.has_packing).length },
         note: 'تمت قراءة فهرس النظام الكامل لـ SQL Server (sysschobjs + sysrowsets + sysallocunits) بدون أي أرقام جداول ثابتة. الأعمدة الرقمية غير الموثّقة لا يتم تخمين معناها.',
@@ -1051,6 +1052,8 @@
     _rowCaps: ROW_CAPS,
     extractFromFile,
     extractFromUint8,
+    /* v265: فحص خانات الصفحة متاح للتشخيص والاختبارات (مش بيدخل في أي رقم). */
+    _test: { countPageSlotOffsets: countPageSlotOffsets },
     version: '3.6.0-real-columns',
   };
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -1604,7 +1607,8 @@
     var invs = [];
     (ex.sale_invoices || []).forEach(function (h) {
       if (!h || h.number == null) return;
-      var back = /back|return|مرتجع/i.test(String(h.type_label || h.type || ''));
+      var backText = String(h.type_label || h.type || '').trim().toLowerCase();
+      var back = h.kind === 'saleback' || /^(?:saleback|return|back)$/.test(backText) || /^(?:فاتورة\s+)?(?:مرتجع|رد)\s+بيع(?:\s+رقم\s+\d+)?$/.test(backText);
       invs.push({
         number: code(h.number), date: h.date || '', kind: back ? 'saleback' : 'sale',
         customer_code: code(h.customer_code), customer_name: h.customer_name || '',
@@ -1628,19 +1632,39 @@
       });
     });
 
-    /* 2) سطور الفواتير — بتتعلق بالرأس بنفس النوع والرقم */
-    var byKey = new Map();
-    invs.forEach(function (v) { byKey.set(v.kind + '|' + v.number, v); });
+    /* 2) سطور الفواتير — بتتعلق بالرأس بنفس النوع والرقم وكود الطرف.
+       v265: رقم الفاتورة لوحده مش مفتاح كافي — نفس الرقم ممكن يتكرر لعميلين
+       أو لمستندين مختلفين، فالسطور كانت بتتلزق في الطرف الغلط. */
+    var byKey = new Map(), byNum = new Map();
+    function partyCode(v, kind) {
+      if (!v) return '';
+      return kind === 'purchase' ? code(v.supplier_code != null ? v.supplier_code : v.party_code)
+        : code(v.customer_code != null ? v.customer_code : v.party_code);
+    }
+    function pushIndex(map, key, value) {
+      var a = map.get(key); if (!a) { a = []; map.set(key, a); } a.push(value);
+    }
+    invs.forEach(function (v) {
+      var base = v.kind + '|' + v.number;
+      pushIndex(byNum, base, v);
+      pushIndex(byKey, base + '|' + partyCode(v, v.kind), v);
+    });
     var L = ex.invoice_lines || {};
     function attach(list, kind, opts) {
       opts = opts || {};
-      var stat = { lines: 0, linked: 0, missing: 0, missing_value: 0, missing_numbers: [], first: null };
+      var stat = { lines: 0, linked: 0, missing: 0, ambiguous: 0, missing_value: 0, missing_numbers: [], first: null };
       (list || []).forEach(function (r) {
         if (!r) return;
         stat.lines++;
         var num = code(r.num != null ? r.num : r.number);
-        var k = kind + '|' + num;
-        var head = byKey.get(k);
+        var base = kind + '|' + num;
+        var party = partyCode(r, kind);
+        var exact = byKey.get(base + '|' + party) || [];
+        var candidates = byNum.get(base) || [];
+        /* مطابقة قطعية بس: طرف مطابق، أو طرف واحد للرقم. غير كده السطر يفضل غير مربوط
+           وميتحسبش تخمينًا على أي عميل. */
+        var head = exact.length === 1 ? exact[0] : (!party && candidates.length === 1 ? candidates[0] : (exact.length === 0 && candidates.length === 1 ? candidates[0] : null));
+        if (!head && candidates.length > 1) stat.ambiguous++;
         var line = {
           item_code: code(r.item_code), item_name: r.item_name || '', unit: r.unit || '',
           qty: n(r.qty), price: n(r.price), total: n(r.total)
@@ -1668,7 +1692,7 @@
        فسطور مرتجع الشراء (buyback) كانت بتتلزق في مستند بيع بنفس الرقم،
        أو تفضل مش مربوطة خالص. المستخدم كان بيفتح المرتجع فيلاقي بنود ناقصة
        أو بنود مش بتاعته. */
-    var __isBuyBack = function (r) { return /buy|شراء/i.test(String((r && (r.statement || r.type_raw || r.type)) || '')); };
+    var __isBuyBack = function (r) { var ts = [r && r.kind, r && r.type_raw, r && r.type, r && r.statement].map(function (x) { return String(x || '').trim().toLowerCase(); }); return ts.some(function (t) { return /^(?:buyback|purchaseback|buy|purchase)$/.test(t) || /^(?:فاتورة\s+)?(?:مرتجع|رد)\s+شراء(?:\s+رقم\s+\d+)?$/.test(t); }); };
     var __ret = (L.returns || []);
     var stSaleBack = attach(__ret.filter(function (r) { return !__isBuyBack(r); }), 'saleback', { isReturn: true });
     var stBuyBack = attach(__ret.filter(__isBuyBack), 'purchase', { isReturn: true });
@@ -1688,12 +1712,29 @@
        مش مديونيات عملاء، فمينفعش تتضاف لرصيد أي عميل. */
     var custRows = (ex.customers || []).map(function (c) {
       var cd = code(c.code != null ? c.code : c.customers_cod);
-      return { code: cd, name: String(c.name || c.customers_name || '').trim(), sabq: n(c.sabq != null ? c.sabq : c.customers_sabq) };
+      return {
+        code: cd,
+        name: String(c.name || c.customers_name || '').trim(),
+        /* v265: بيانات الطرف لازم تفضل مع العميل — المطابقة بالموبايل/الهاتف
+           بتعتمد عليها، وكانت بتضيع في التحويل فالمطابقة ترجع للاسم بس. */
+        mobile: String(c.mobile || c.customers_mobile || '').trim(),
+        phone: String(c.phone || c.customers_phone || '').trim(),
+        address: String(c.address || c.customers_address || '').trim(),
+        delegate: c.delegate != null ? c.delegate : c.customers_delegate,
+        sabq: n(c.sabq != null ? c.sabq : c.customers_sabq)
+      };
     }).filter(function (c) { return c.code; });
     var custSet = new Set(custRows.map(function (c) { return c.code; }));
     var custOpenings = custRows.filter(function (c) { return c.sabq != null && c.sabq !== 0; })
       .map(function (c) { return { customer_code: c.code, amount: Math.round(c.sabq * 100) / 100 }; });
-    raw.customers = custRows.map(function (c) { return { code: c.code, name: c.name, balance: c.sabq == null ? null : c.sabq }; });
+    raw.customers = custRows.map(function (c) {
+      return {
+        code: c.code, name: c.name,
+        mobile: c.mobile || '', phone: c.phone || '', address: c.address || '',
+        delegate: c.delegate == null ? '' : c.delegate,
+        balance: c.sabq == null ? null : c.sabq
+      };
+    });
     raw.openings = custOpenings;
     raw.customers_source = custRows.length ? 'customers' : 'derived';
     /* مفيش جدول عملاء = الأرصدة الافتتاحية «مش مقروءة»، مش صفر. */

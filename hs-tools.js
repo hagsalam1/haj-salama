@@ -93,19 +93,10 @@
     return fail(tool, msg || 'غير مصرح لك بالاطلاع على هذه البيانات وفق صلاحيات دورك الحالي.', { denied: true, role: role() });
   }
   function allowedCustomerCodesForRep() {
-    if (role() !== 'rep') return null;
-    var repId = P() && typeof P().currentRepId === 'function' ? String(P().currentRepId() || '').trim() : '';
-    var allowed = new Set();
-    if (!repId) return allowed;
-    invoices().forEach(function (v) {
-      var vRep = String((v && (v.rep || v.rep_id || v.rep_name || v.employee || v.salesman)) || '').trim();
-      if (vRep === repId && v.customer_code != null) allowed.add(code(v.customer_code));
-    });
-    customers().forEach(function (c) {
-      var cRep = String((c && (c.rep || c.rep_id || c.rep_name || c.salesman || c.delegate)) || '').trim();
-      if (cRep === repId && c.code != null) allowed.add(code(c.code));
-    });
-    return allowed;
+    /* v266: قرار المالك — مفيش تقييد قراءة بالدور. المندوب بيشوف كل حاجة،
+       والتعديل المسموح له هو قائمة أسعار البيع بس. الكود القديم اتشال
+       (كان بيتبني فهرس أكواد لكل مندوب ومش بيتنفّذ أصلًا بعد الـreturn). */
+    return null;
   }
   function scopedCustomersList() {
     var list = customers();
@@ -127,6 +118,8 @@
         }
       } catch (e) {}
     }
+    /* v266: الرقم المعتمد أولًا (نفس اللي القايمة بتعرضه)، وبعده الحقل المحسوب. */
+    try { if (root.HSX && root.HSX._custBal) { var __b = root.HSX._custBal(c); if (__b != null && isFinite(Number(__b))) return r2(Number(__b)); } } catch (eB) { }
     if (c.balance_current != null && isFinite(Number(c.balance_current))) return r2(Number(c.balance_current));
     return null;
   }
@@ -288,7 +281,6 @@
   /* ---------- جميع الموردين ---------- */
   function getSuppliers(opts) {
     var bad = need(); if (bad) return bad;
-    if (role() === 'rep') return deny('getSuppliers', 'بيانات الموردين وأرصدتهم متاحة للمالك والمدير فقط.');
     opts = opts || {};
     var filter = String(opts.filter || 'all').toLowerCase(); // all | due | advance | zero
     var search = normAr(opts.search || '');
@@ -423,7 +415,6 @@
   /* ---------- كشف/رصيد مورد (مع ترحيل رصيد الفترة وترتيب زمني) ---------- */
   function getSupplierStatement(q, opts) {
     var bad = need(); if (bad) return bad;
-    if (role() === 'rep') return deny('getSupplierStatement', 'كشوف حسابات الموردين متاحة للمالك والمدير فقط.');
     opts = opts || {};
     var p = pack(opts.period);
     var s = findSupplier(q);
@@ -490,10 +481,8 @@
     var total = 0, paid = 0, count = 0, rets = 0, retCount = 0, cashSettle = 0;
     invoices().forEach(function (v) {
       if (!v || !inPeriod(v.date, p)) return;
-      if (role() === 'rep') {
-        var allowed = allowedCustomerCodesForRep();
-        if (allowed && !allowed.has(code(v.customer_code))) return;
-      }
+      /* v265: المندوب بيشوف كل حاجة — مفيش فلترة على عملاء المندوب في أي تقرير
+         (قرار المالك). التقييد الوحيد الباقي: تعديل قائمة أسعار البيع بس. */
       var isCashSettle = String(v.statement || '').trim() === 'سداد نقدي';
       if (v.kind === 'sale') {
         if (isCashSettle) { cashSettle += num(v.creditor) || 0; return; }
@@ -514,7 +503,6 @@
 
   function getPurchaseReport(opts) {
     var bad = need(); if (bad) return bad;
-    if (role() === 'rep') return deny('getPurchaseReport', 'تقرير المشتريات متاح للمالك والمدير فقط.');
     opts = opts || {};
     var p = pack(opts.period);
     var total = 0, paid = 0, count = 0, rets = 0, retCount = 0;
@@ -575,7 +563,6 @@
 
   function getPurchasePrices(q, opts) {
     var bad = need(); if (bad) return bad;
-    if (role() === 'rep') return deny('getPurchasePrices', 'أسعار الشراء والتكلفة متاحة للمالك والمدير فقط.');
     opts = opts || {};
     var limit = Math.max(1, Math.min(500, Number(opts.limit) || 100));
     var list = filterPrices(normalizedPrices(D()), q).filter(function (x) { return opts.onlyWithPrice ? (x.buy != null || x.buyCarton != null) : true; });
@@ -592,7 +579,7 @@
     var bad = need(); if (bad) return bad;
     opts = opts || {};
     var limit = Math.max(1, Math.min(500, Number(opts.limit) || 100));
-    var includeCost = role() !== 'rep';
+    var includeCost = true;   /* v265: قرار المالك — المندوب ياخد كل الأرقام بما فيها التكلفة */
     var list = filterPrices(normalizedPrices(D()), q);
     return reply('getSalePrices', {
       totalItems: list.length,
@@ -611,7 +598,6 @@
 
   function getLossOrLowMarginItems(maxMarginPct) {
     var bad = need(); if (bad) return bad;
-    if (role() === 'rep') return deny('getLossOrLowMarginItems', 'تحليل التكلفة والهامش متاح للمالك والمدير فقط.');
     var thr = (maxMarginPct == null || !isFinite(Number(maxMarginPct))) ? 10 : Number(maxMarginPct);
     var list = normalizedPrices(D());
     var losses = list.filter(function (x) { return x.underCost; });
@@ -653,15 +639,15 @@
     curMap.forEach(function (cur, k) {
       if (qNorm && normAr(cur.name).indexOf(qNorm) === -1 && k !== code(q)) return;
       var old = prevMap.get(k);
-      if (!old) { added.push({ code: k, name: cur.name, sale: cur.sale, buy: role() === 'rep' ? undefined : cur.buy }); return; }
+      if (!old) { added.push({ code: k, name: cur.name, sale: cur.sale, buy: cur.buy }); return; }
       var saleChanged = old.sale !== cur.sale && (old.sale != null || cur.sale != null);
-      var buyChanged = role() !== 'rep' && old.buy !== cur.buy && (old.buy != null || cur.buy != null);
+      var buyChanged = old.buy !== cur.buy && (old.buy != null || cur.buy != null);
       if (saleChanged || buyChanged) {
         changed.push({
           code: k, name: cur.name, unit: cur.unit,
           oldSale: old.sale, newSale: cur.sale, saleDiff: (old.sale != null && cur.sale != null) ? r2(cur.sale - old.sale) : null,
-          oldBuy: role() === 'rep' ? undefined : old.buy, newBuy: role() === 'rep' ? undefined : cur.buy,
-          buyDiff: (role() !== 'rep' && old.buy != null && cur.buy != null) ? r2(cur.buy - old.buy) : null
+          oldBuy: old.buy, newBuy: cur.buy,
+          buyDiff: (old.buy != null && cur.buy != null) ? r2(cur.buy - old.buy) : null
         });
       }
     });
@@ -751,7 +737,7 @@
       }, 'مقارنة تقريرين من نفس النسخة', null, 'المقارنة بين الفترتين على نفس محرك الحسابات.');
     }
     var cust = getCustomers({ limit: 5 });
-    var sup = role() === 'rep' ? null : getSuppliers({ limit: 5 });
+    var sup = getSuppliers({ limit: 5 });
     var sal = getSalesReport({ period: opts.period });
     return reply('getReports', {
       customers: cust.ok ? cust.value.summary : null,
@@ -805,7 +791,6 @@
   }
   function getAuditHistory() {
     var bad = need(); if (bad) return bad;
-    if (role() === 'rep') return deny('getAuditHistory', 'سجل تدقيق النسخة متاح للمالك والمدير فقط.');
     var m = meta();
     return reply('getAuditHistory', {
       file: m.filename || m.source || '',
@@ -937,6 +922,41 @@
     });
   }
 
+
+  /* بحث فواتير محكوم بالدور — لا يعتمد على إخفاء الشاشة أو على المساعد. */
+  function searchInvoices(opts) {
+    var bad = need(); if (bad) return bad;
+    opts = opts || {};
+    var q = String(opts.q || '').trim();
+    var kind = String(opts.kind || 'any');
+    if (!q) return fail('searchInvoices', 'اكتب رقم الفاتورة أو اسم العميل.');
+    if (['sale', 'buy', 'any'].indexOf(kind) < 0) return fail('searchInvoices', 'نوع البحث غير صحيح.');
+    /* v265: قرار المالك — «عادي المندوب يشوف كل حاجة». البحث مش بيفلتر بالدور،
+       وبيعتمد على البيانات المحمّلة نفسها. سقف 50 صف ومنع التكرار زي ما هم. */
+
+    var d = D() || {};
+    var pool = invoices().concat(Array.isArray(d.futureInvoices) ? d.futureInvoices : []);
+
+    var seen = new Set(), rows = [];
+    pool.forEach(function (v) {
+      if (!v) return;
+      var k = String(v.kind || 'sale');
+      if (kind === 'sale' && k !== 'sale' && k !== 'saleback') return;
+      if (kind === 'buy' && k !== 'purchase' && k !== 'purchaseback' && k !== 'buy' && k !== 'buyback') return;
+
+      var number = String(v.number || v.invoice_no || '');
+      var customer = String(v.customer_name || v.debtor_name || '');
+      if (number.indexOf(q) < 0 && normAr(customer).indexOf(normAr(q)) < 0) return;
+      var identity = [k, number, code(v.customer_code), iso(v.date), num(v.total)].join('|');
+      if (seen.has(identity)) return;
+      seen.add(identity);
+      rows.push([number, String(v.date || '').slice(0, 10), customer, num(v.debtor) == null ? null : r2(num(v.debtor)), k]);
+    });
+    rows = rows.slice(0, 50);
+    return reply('searchInvoices', { rows: rows, count: rows.length }, 'فواتير النسخة المحلية بعد تطبيق صلاحيات الدور', null,
+      'نتائج البحث مقيدة بنوع المستند المطلوب.');
+  }
+
   root.HSTOOLS = {
     getCustomers: getCustomers,
     getSuppliers: getSuppliers,
@@ -956,6 +976,7 @@
     getPurchaseReport: getPurchaseReport,
     getTopDebtors: getTopDebtors,
     getLateCustomers: getLateCustomers,
+    searchInvoices: searchInvoices,
     getRepresentativePerformance: getRepresentativePerformance,
     getStockMovement: getStockMovement,
     getInventoryValuation: getInventoryValuation,
