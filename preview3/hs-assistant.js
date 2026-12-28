@@ -814,7 +814,10 @@
       try {
         if (res.rows && res.rows.length) {
           /* عناوين الأعمدة بالعربي — ممنوع تظهر أسماء الحقول الإنجليزية للمستخدم */
-          var LBL = { date: 'التاريخ', number: 'رقم الفاتورة', total: 'الإجمالي', amount: 'القيمة', balance: 'الرصيد', bal: 'الرصيد', name: 'الاسم', code: 'الكود', period: 'الفترة', value: 'القيمة', invoices: 'عدد الفواتير', type: 'النوع', debit: 'عليه', credit: 'دفع', rest: 'الباقي' };
+          /* v397 — مفيش مفاتيح إنجليزي مكشوفة: أي حقل بيرجع من الأدوات ليه تسمية عربية. */
+          var LBL = { date: 'التاريخ', number: 'رقم الفاتورة', total: 'الإجمالي', amount: 'القيمة', balance: 'الرصيد', bal: 'الرصيد', name: 'الاسم', code: 'الكود', period: 'الفترة', value: 'القيمة', invoices: 'عدد الفواتير', type: 'النوع', debit: 'عليه', credit: 'دفع', rest: 'الباقي',
+            sales: 'المبيعات', returns: 'المرتجعات', netSales: 'صافي المبيعات', invoicePaid: 'المدفوع على الفواتير', cashSettlements: 'سداد نقدي', collected: 'إجمالي التحصيل', returnInvoices: 'عدد المرتجعات', remaining: 'المتبقي',
+            count: 'العدد', customers: 'العملاء', suppliers: 'الموردون', qty: 'الكمية', price: 'السعر', item: 'الصنف', rep: 'المندوب', after: 'بعد الاستبعاد', pre: 'قبل الاستبعاد', excl: 'المستبعد', hits: 'البنود' };
           var ks = Object.keys(res.rows[0]).filter(function (k) { return !!LBL[k]; });
           if (ks.length < 2) throw new Error('skip');
           var TYP = { invoice: 'فاتورة', sale: 'فاتورة بيع', purchase: 'فاتورة شراء', return: 'مرتجع', payment: 'دفعة', receipt: 'سداد' };

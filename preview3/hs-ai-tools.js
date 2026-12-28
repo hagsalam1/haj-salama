@@ -36,6 +36,44 @@
       return { code: String(code), name: c ? c.name : '', rows: st.length, balance: c ? c.balance : null };
     } catch (e) { return { code: String(code), rows: 0, balance: null }; }
   }
+  /* v397 — مقارنة كيانين بالاسم: «قارن مبيعات <اسم> و<اسم>». */
+  function namesInText(txt, list) {
+    var t = String(txt || ''), hits = [];
+    (list || []).forEach(function (x) {
+      var nm = String((x && x.name) || '').trim();
+      if (nm.length < 3) return;
+      var at = t.indexOf(nm);
+      if (at >= 0) hits.push({ at: at, len: nm.length, row: x });
+    });
+    hits.sort(function (a, b) { return a.at - b.at || b.len - a.len; });
+    var out = [], used = [];
+    hits.forEach(function (h) {
+      var nm = String(h.row.name || '').trim();
+      if (used.some(function (u) { return u.indexOf(nm) >= 0 || nm.indexOf(u) >= 0; })) return;
+      used.push(nm); out.push(h.row);
+    });
+    return out;
+  }
+  function custSalesTotal(code) {
+    var t = 0, n = 0;
+    (D().invoices || []).forEach(function (v) {
+      if (!v || v.kind !== 'sale') return;
+      if (String(v.customer_code) !== String(code)) return;
+      t += Number(v.total) || 0; n++;
+    });
+    return { total: Math.round(t * 100) / 100, count: n };
+  }
+  function compareCustomers(a, b) {
+    var ca = customerBalance(String(a.code)), cb = customerBalance(String(b.code));
+    if (!ca || !cb) return null;
+    var sa = custSalesTotal(a.code), sb = custSalesTotal(b.code);
+    return {
+      a: { code: ca.code, name: ca.name, sales: sa.total, invoices: sa.count, balance: ca.balance },
+      b: { code: cb.code, name: cb.name, sales: sb.total, invoices: sb.count, balance: cb.balance },
+      diffSales: Math.round((sa.total - sb.total) * 100) / 100,
+      diffBalance: Math.round((ca.balance - cb.balance) * 100) / 100
+    };
+  }
   function topDebtors(n) {
     n = Number(n) > 0 ? Number(n) : 5;
     var out = (D().customers || []).map(function (c) { return { code: String(c.code), name: String(c.name || ''), balance: Math.round(custBal(c) * 100) / 100 }; })
@@ -399,6 +437,23 @@
     if (/(مورد|موردين)/.test(t) && /عدد/.test(t)) {
       var tsc = totals(); steps.push('totals()');
       if (tsc && tsc.suppliers && tsc.suppliers.count != null) return { text: 'عدد الموردين: **' + Number(tsc.suppliers.count).toLocaleString('en-US') + '** مورد · إجمالي اللي عندهم بعد الاستبعاد **' + m2(tsc.suppliers.after) + '**.', steps: steps, data: tsc.suppliers };
+    }
+    /* v397 — «قارن مبيعات <اسم> و<اسم>»: مقارنة عميلين بالاسم. */
+    if (/(قارن|مقارنة|الفرق بين|فرق بين)/.test(t)) {
+      var __two = namesInText(t, (D().customers || []));
+      if (__two.length >= 2) {
+        var __cmp = compareCustomers(__two[0], __two[1]);
+        if (__cmp) {
+          steps.push('compareCustomers');
+          return {
+            text: 'مقارنة **' + __cmp.a.name + '** و**' + __cmp.b.name + '**:\n' +
+              '• ' + __cmp.a.name + ' — مبيعات ' + m2(__cmp.a.sales) + ' · ' + __cmp.a.invoices + ' فاتورة · الرصيد ' + m2(__cmp.a.balance) + '\n' +
+              '• ' + __cmp.b.name + ' — مبيعات ' + m2(__cmp.b.sales) + ' · ' + __cmp.b.invoices + ' فاتورة · الرصيد ' + m2(__cmp.b.balance) + '\n' +
+              '• الفرق في المبيعات: ' + m2(__cmp.diffSales) + ' · الفرق في الرصيد: ' + m2(__cmp.diffBalance),
+            steps: steps, data: __cmp
+          };
+        }
+      }
     }
     /* v396 — «رصيد المورد <اسم>» بيروح للمورد نفسه، مش لإجمالي الموردين. */
     if (/مورد/.test(t) && !/موردين|اكبر|أكبر|عدد/.test(t)) {
