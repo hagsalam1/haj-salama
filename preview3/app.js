@@ -1586,9 +1586,15 @@
     var live = null;
     try { live = (window.HSBI_GET_DATA ? window.HSBI_GET_DATA() : null); } catch (eLv) { live = null; }
     var hasData = !!s.has || !!(live && live.meta);
+    /* v394: بيانات محمّلة فعلًا في الذاكرة = مش «بانتظار النسخة» حتى لو snap() لسه فاضي. */
+    if (!hasData && live) { try { hasData = !!((live.invoices || []).length || (live.customers || []).length); } catch (eH2) { } }
+    var __dlBusy = false;
+    try { __dlBusy = !!(window.__hsxSnapBusy || window.__hsxBootBusy); } catch (eDb) { }
     var verTxt = '';
     if (hasData) { try { verTxt = verLine(s) || ''; } catch (eVl) { verTxt = ''; } }
-    sm.innerHTML = '<span class="dot ' + (hasData ? 'dot-ok' : 'dot-idle') + '"></span><span>' + (hasData ? esc(verTxt || 'نسخة نشطة') : 'بانتظار النسخة') + '</span>';
+    /* v394: «بانتظار النسخة» كانت بتقعد 11–20 ثانية والتنزيل شغال — بقت تقول إنه بينزّل. */
+    var __sideLabel = hasData ? (verTxt || 'نسخة نشطة') : (__dlBusy ? 'بينزّل بيانات السحابة…' : 'بانتظار النسخة');
+    sm.innerHTML = '<span class="dot ' + (hasData ? 'dot-ok' : 'dot-idle') + '"></span><span>' + esc(__sideLabel) + '</span>';
   }
 
   function render() {

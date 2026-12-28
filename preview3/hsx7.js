@@ -14059,15 +14059,22 @@ var REPORTS = [
   }
   /* v214: بصمة الحزمة بتتقرا مرة واحدة كل 30 دقيقة (مش مع كل فتح ولا مع كل تنقل). */
   var SNAP_META_KEY = 'hsx.snap.meta.v1', SNAP_META_TTL = 24 * 60 * 60 * 1000;
+  /* v393 — مدة صلاحية الميتا. 24 ساعة كانت بتخلي الجهاز ما يشوفش رفعة جديدة يوم كامل.
+     دلوقتي 20 دقيقة + أول نداء في كل فتحة بيتأكد من الشبكة. ورا flag: fbnet */
+  var SNAP_META_TTL_FAST = 20 * 60 * 1000, __metaBootForced = false;
+  function fbNetOn() { try { return !!(root.HSX_FLAGS && root.HSX_FLAGS.flag && root.HSX_FLAGS.flag('fbnet')); } catch (e) { return false; } }
   var __appliedSig = '';
   try { __appliedSig = String(root.localStorage.getItem('hsx.snap.sig.v1') || ''); } catch (eSig) { }
   function snapMeta(force) {
     var fb = snapFb();
     if (!fb) return Promise.resolve(null);
+    var __fast = fbNetOn();
+    if (__fast && !force && !__metaBootForced) { __metaBootForced = true; force = true; }
     if (!force) {
       try {
         var c = JSON.parse(root.localStorage.getItem(SNAP_META_KEY) || 'null');
-        if (c && (Date.now() - (Number(c.at) || 0)) < SNAP_META_TTL) { __snapMeta = c.m || null; return Promise.resolve(c.m || null); }
+        var __ttl = __fast ? SNAP_META_TTL_FAST : SNAP_META_TTL;
+        if (c && (Date.now() - (Number(c.at) || 0)) < __ttl) { __snapMeta = c.m || null; return Promise.resolve(c.m || null); }
       } catch (eC) { }
     }
     return fb.F.getDoc(snapMetaDoc()).then(function (snap) {
@@ -14544,6 +14551,20 @@ var REPORTS = [
 
   /* جسم التنزيل + الفك + التطبيق — دالة لوحدها عشان يتنادى عليها من مسارين:
      تنزيل جديد، أو رجوع للكاش المحلي لما البصمة زي ما هي. */
+  /* v393 — إعادة محاولة للجزء الواحد: فشل جزء واحد مكانش لازم يرمي الـ36 جزء.
+     3 محاولات بانتظار قصير متزايد. ورا flag: fbnet */
+  function snapGetDocRetry(api, ref, tries) {
+    var F = api;
+    var n = 0, max = tries || 3;
+    function attempt() {
+      n++;
+      return F.getDoc(ref).catch(function (e) {
+        if (n >= max) throw e;
+        return new Promise(function (r) { setTimeout(r, 300 * n); }).then(attempt);
+      });
+    }
+    return attempt();
+  }
   function downloadAndApply(m, sig0) {
     /* v266: الدالة اتفصلت بره snapDownload، وكانت بتستخدم F من غير ما تعرّفه
        → ReferenceError «F is not defined» عند أي تنزيل من السحابة. */
@@ -14552,17 +14573,28 @@ var REPORTS = [
     var F = __fb.F;
     var parts = [], i = 0;
       dlStep('بينزّل البيانات (' + m.chunks + ' جزء)…', 20);
+      /* v394 — 4 أجزاء متوازية بدل واحد ورا التاني: نفس عدد القراءات، ووقت أقل.
+         التجميع بالترتيب بعد النزول (parts[idx]) فمفيش أي تأثير على النتيجة. */
+      var __CONC = fbNetOn() ? 4 : 1, __doneN = 0;
       function next() {
         if (i >= m.chunks) return Promise.resolve();
-        dlStep('بينزّل ' + (i + 1) + ' من ' + m.chunks + ' جزء…', 20 + Math.round((i / Math.max(1, m.chunks)) * 55));
-        return F.getDoc(snapDocRef('c' + i)).then(function (snap) {
-          if (!snap.exists()) throw new Error('جزء ناقص: c' + i);
-          parts.push(snapB64ToU8(snap.data().d));
-          i++;
-          return next();
-        });
+        var idx = i++;
+        function attemptChunk() {
+          var __readChunk = fbNetOn() ? snapGetDocRetry(F, snapDocRef('c' + idx), 3) : F.getDoc(snapDocRef('c' + idx));
+          return __readChunk.then(function (snap) {
+            if (!snap.exists()) throw new Error('جزء ناقص: c' + idx);
+            parts[idx] = snapB64ToU8(snap.data().d);
+            __doneN++;
+            dlStep('بينزّل بيانات السحابة — جزء ' + __doneN + ' من ' + m.chunks, 20 + Math.round((__doneN / Math.max(1, m.chunks)) * 55));
+            return next();
+          });
+        }
+        return attemptChunk();
       }
-      return next().then(function () {
+      var __runs = [];
+      for (var __w = 0; __w < Math.min(__CONC, Math.max(1, m.chunks)); __w++) __runs.push(next());
+      return Promise.all(__runs).then(function () {
+        for (var __k = 0; __k < m.chunks; __k++) { if (!parts[__k]) throw new Error('جزء ناقص: c' + __k); }
         __snapApplied = { at: Number(m.at) || 0, chunks: Number(m.chunks) || 0, bytes: Number(m.bytes) || 0, sig: snapSignature(m) };
         try { __appliedSig = snapSignature(m); root.localStorage.setItem('hsx.snap.sig.v1', __appliedSig); } catch (eSg) { }
         var size = parts.reduce(function (a, p) { return a + p.length; }, 0);
@@ -19081,7 +19113,7 @@ function bakIngestAndApply(file, onProg) {
   /* v313: البذرة مطفية لحد ما المالك يأكد التاريخ/المستندات — تشغيلها بيغيّر أرقام
      الموردين (إجمالي المشتريات والافتتاحي)، ومش هشغّلها من غير تحقق كامل. */
   try { if (root.localStorage.getItem('hsx.excl.seed.enable') !== '0') exclDocsSeed(); } catch (eSeed) { }
-  root.HSX = { _version: 'v392', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { /* v343: مفيش حساب في الجلسة — لو فيه ملخص محفوظ بنفس إصدار البيانات نرجّعه فورًا ونحسب في الخلفية، بدل ما أول فتح يستنى الحساب الكامل. */ var v0 = null; try { v0 = sumVersion(); } catch (eV) { } if (__sumCache && __sumCache.totals && v0 && __sumCache.version === v0.version && __sumCache.exclVersion === v0.exclVersion) { try { if (root.requestIdleCallback) root.requestIdleCallback(function () { try { var rr = computeOnce(true); if (rr && rr.totals) sumCacheSave({ totals: rr.totals }); } catch (eBG) { } }, { timeout: 2500 }); else setTimeout(function () { try { var rr2 = computeOnce(true); if (rr2 && rr2.totals) sumCacheSave({ totals: rr2.totals }); } catch (eBG2) { } }, 800); } catch (eSch) { } return __sumCache.totals; } try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { if (root.__dMemoClear) root.__dMemoClear(); } catch (eDM2) {} try { if (root.__arNormClear) root.__arNormClear(); } catch (eAN2) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v394', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { /* v343: مفيش حساب في الجلسة — لو فيه ملخص محفوظ بنفس إصدار البيانات نرجّعه فورًا ونحسب في الخلفية، بدل ما أول فتح يستنى الحساب الكامل. */ var v0 = null; try { v0 = sumVersion(); } catch (eV) { } if (__sumCache && __sumCache.totals && v0 && __sumCache.version === v0.version && __sumCache.exclVersion === v0.exclVersion) { try { if (root.requestIdleCallback) root.requestIdleCallback(function () { try { var rr = computeOnce(true); if (rr && rr.totals) sumCacheSave({ totals: rr.totals }); } catch (eBG) { } }, { timeout: 2500 }); else setTimeout(function () { try { var rr2 = computeOnce(true); if (rr2 && rr2.totals) sumCacheSave({ totals: rr2.totals }); } catch (eBG2) { } }, 800); } catch (eSch) { } return __sumCache.totals; } try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { if (root.__dMemoClear) root.__dMemoClear(); } catch (eDM2) {} try { if (root.__arNormClear) root.__arNormClear(); } catch (eAN2) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {
