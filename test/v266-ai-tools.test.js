@@ -229,3 +229,18 @@ test('صلاحية مفتاح Gemini: مالك ومدير نعم · مندوب �
   assert.match(fn, /_adminUid|ADMIN/, 'aiIsManager لازم تقبل حساب المالك بالـUID');
   assert.match(fn, /manager/, 'aiIsManager لازم تقبل manager');
 });
+
+/* v276 (بلوكر اللايف 28/12): بوابة التحقق كانت بتفضل على «بيتحقق…» للأبد لما قراءة
+   مستند الحساب تترفض. المطلوب: مهلة قصوى قصيرة + رجوع لشاشة الدخول + زرار «جرّب تاني». */
+test('بوابة التحقق: مهلة قصوى قصيرة ورسالة مفهومة وزرار جرّب تاني', () => {
+  const src = require('node:fs').readFileSync(path.join(ROOT, 'hsx7.js'), 'utf8');
+  const m = src.match(/var AUTH_TIMEOUT_MS = (\d+)/);
+  assert.ok(m, 'لازم يكون فيه مهلة تحقق');
+  assert.ok(Number(m[1]) <= 10000, 'المهلة لازم تكون ≤ 10 ثواني، دلوقتي ' + m[1]);
+  const clock = src.slice(src.indexOf('function hsxAuthClockStart'), src.indexOf('function hsxAuthClockDone'));
+  assert.match(clock, /HSXA\.checking = false/, 'المهلة لازم توقف حالة «بيتحقق»');
+  assert.match(clock, /HSXA\.loadingMe = false/, 'المهلة لازم توقف انتظار قراءة الحساب');
+  assert.match(clock, /renderAuthGate/, 'المهلة لازم تعيد رسم شاشة الدخول');
+  assert.match(src, /id="hsxGateRetry"/, 'لازم يكون فيه زرار «جرّب تاني»');
+  assert.ok(/محتاج تسجل دخول تاني/.test(src), 'رسالة permission-denied لازم تكون مفهومة للمندوب');
+});
