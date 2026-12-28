@@ -1418,11 +1418,32 @@
         remaining: Math.round((amount - paid) * 100) / 100
       });
     });
-    /* الترتيب الحسابي من الأقدم للأقدم (الافتتاحي الأول)، والعرض بعد كده معكوس. */
+    /* v408 — دمج الدفعة في فاتورتها (نفس رقم الفاتورة) قبل الترتيب. */
+    try {
+      var __byNum = {};
+      out.forEach(function (m) { if (m.type === 'invoice' && m.number) __byNum[String(m.number)] = m; });
+      out = out.filter(function (m) {
+        if (m.type === 'payment' && m.number && __byNum[String(m.number)]) {
+          var t = __byNum[String(m.number)];
+          t.paid = Math.round(((Number(t.paid) || 0) + (Number(m.paid) || 0)) * 100) / 100;
+          t.remaining = Math.round(((Number(t.amount) || 0) - t.paid) * 100) / 100;
+          t.mergedPays = (Number(t.mergedPays) || 0) + 1;
+          return false;
+        }
+        return true;
+      });
+    } catch (eM2) { }
+    /* الترتيب الحسابي من الأقدم للأحدث (الافتتاحي الأول)، والعرض بعد كده معكوس.
+       v408: نفس اليوم → فاتورة قبل دفعة قبل ما الرصيد يتحسب. */
+    var __RANK = { opening: 0, invoice: 1, return: 2, payment: 3 };
     out.sort(function (a, b) {
       if (a.type === 'opening' && b.type !== 'opening') return -1;
       if (b.type === 'opening' && a.type !== 'opening') return 1;
-      return String(a.date).localeCompare(String(b.date)) || (Number(a.number) || 0) - (Number(b.number) || 0);
+      var da = String(a.date || ''), db = String(b.date || '');
+      if (da !== db) return da.localeCompare(db);
+      var __r = (__RANK[a.type] || 0) - (__RANK[b.type] || 0);
+      if (__r) return __r;
+      return (Number(a.number) || 0) - (Number(b.number) || 0);
     });
     var run = 0;
     out.forEach(function (m) {
@@ -1453,6 +1474,37 @@
             var tt = r.type === 'payment' ? 'payment' : (r.type === 'return' ? 'return' : 'invoice');
             return { type: tt, date: String(r.date || ''), amount: Number(r.debit) || 0, paid: Number(r.credit) || 0, number: String(r.number || ''), note: String(r.note || ''), kind: tt === 'invoice' ? 'sale' : (tt === 'return' ? 'saleback' : 'payment') };
           });
+          /* v408 — عيوب الكشف الأربعة:
+             1) صف الدفعة اللي رقمه = رقم فاتورة موجودة في نفس الكشف بيتدمج جواها (سطر واحد).
+             2) دفعة فاتورتها مش ظاهرة في الكشف: تفضل سطر بس بيقول رقم فاتورتها.
+             3) ترتيب اليوم: فاتورة قبل دفعة، والرصيد بيتحسب بعد الترتيب.
+             المجموع الختامي ما بيتغيّرش: اللي كان بينزل كسطر دفعة بينزل جوه «مدفوع من الفاتورة». */
+          try {
+            var __invByNum = {};
+            rows.forEach(function (r) { if (r.type === 'invoice' && r.number) __invByNum[String(r.number)] = r; });
+            var __keep = [];
+            rows.forEach(function (r) {
+              if (r.type === 'payment') {
+                var __inv = r.number ? __invByNum[String(r.number)] : null;
+                if (__inv) {
+                  __inv.paid = Math.round(((Number(__inv.paid) || 0) + (Number(r.amount) || 0)) * 100) / 100;
+                  __inv.mergedPay = (Number(__inv.mergedPay) || 0) + 1;
+                  return;
+                }
+                if (r.number) r.note = ('دفعة على الفاتورة ' + r.number + (r.note ? (' · ' + r.note) : ''));
+                else r.note = ('دفعة بلا رقم فاتورة' + (r.note ? (' · ' + r.note) : ''));
+              }
+              __keep.push(r);
+            });
+            rows = __keep;
+            var __ord = { opening: 0, invoice: 1, return: 2, payment: 3 };
+            rows = rows.slice().sort(function (a, b) {
+              if (a.type === 'opening') return -1;
+              if (b.type === 'opening') return 1;
+              if (String(a.date) !== String(b.date)) return String(a.date) < String(b.date) ? -1 : 1;
+              return (__ord[a.type] || 9) - (__ord[b.type] || 9);
+            });
+          } catch (eMrg) { }
           /* v266 (عطل 27/12): سطور الكشف من الملفات ماكانتش معاها «رصيده قبل اليوم / باقي منه /
              آخر اليوم» — فكل سطر في كارت العميل كان «غير متاح». بنحسبهم مرة واحدة بالترتيب. */
           var __runB = 0;
@@ -1531,7 +1583,8 @@
         ' · بقى ' + __dirW(m.after) + ' ' + __absM(m.after);
       var eqParts = [];
       if (m.amount !== 0) eqParts.push((isRet ? 'مرتجع اليوم' : wordBuy + ' اليوم') + ': ' + money(Math.abs(m.amount)));
-      if (m.paid !== 0) eqParts.push('مدفوعات اليوم: ' + money(m.paid));
+      /* v408 — على سطر فاتورة، الرقم ده «مدفوع منها» مش «مدفوعات اليوم». */
+      if (m.paid !== 0) eqParts.push(m.type === 'invoice' ? ('مدفوع من الفاتورة: ' + money(m.paid)) : ('مدفوعات اليوم: ' + money(m.paid)));
       return '<div class="pc-card pc-' + m.type + '">' +
         '<div class="pc-top"><span class="pc-date">' + (isOpen ? 'قبل أول فاتورة' : esc(fmtD(m.date))) + '</span>' +
         '<span class="pc-before">رصيده قبل اليوم: ' + esc(balDir(isSup, m.before).text) + ' ' + money(Math.abs(Number(m.before) || 0)) + '</span></div>' +
@@ -19355,7 +19408,7 @@ function bakIngestAndApply(file, onProg) {
   /* v313: البذرة مطفية لحد ما المالك يأكد التاريخ/المستندات — تشغيلها بيغيّر أرقام
      الموردين (إجمالي المشتريات والافتتاحي)، ومش هشغّلها من غير تحقق كامل. */
   try { if (root.localStorage.getItem('hsx.excl.seed.enable') !== '0') exclDocsSeed(); } catch (eSeed) { }
-  root.HSX = { _version: 'v407', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { /* v343: مفيش حساب في الجلسة — لو فيه ملخص محفوظ بنفس إصدار البيانات نرجّعه فورًا ونحسب في الخلفية، بدل ما أول فتح يستنى الحساب الكامل. */ var v0 = null; try { v0 = sumVersion(); } catch (eV) { } if (__sumCache && __sumCache.totals && v0 && __sumCache.version === v0.version && __sumCache.exclVersion === v0.exclVersion) { try { if (root.requestIdleCallback) root.requestIdleCallback(function () { try { var rr = computeOnce(true); if (rr && rr.totals) sumCacheSave({ totals: rr.totals }); } catch (eBG) { } }, { timeout: 2500 }); else setTimeout(function () { try { var rr2 = computeOnce(true); if (rr2 && rr2.totals) sumCacheSave({ totals: rr2.totals }); } catch (eBG2) { } }, 800); } catch (eSch) { } return __sumCache.totals; } try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { if (root.__dMemoClear) root.__dMemoClear(); } catch (eDM2) {} try { if (root.__arNormClear) root.__arNormClear(); } catch (eAN2) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v408', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { /* v343: مفيش حساب في الجلسة — لو فيه ملخص محفوظ بنفس إصدار البيانات نرجّعه فورًا ونحسب في الخلفية، بدل ما أول فتح يستنى الحساب الكامل. */ var v0 = null; try { v0 = sumVersion(); } catch (eV) { } if (__sumCache && __sumCache.totals && v0 && __sumCache.version === v0.version && __sumCache.exclVersion === v0.exclVersion) { try { if (root.requestIdleCallback) root.requestIdleCallback(function () { try { var rr = computeOnce(true); if (rr && rr.totals) sumCacheSave({ totals: rr.totals }); } catch (eBG) { } }, { timeout: 2500 }); else setTimeout(function () { try { var rr2 = computeOnce(true); if (rr2 && rr2.totals) sumCacheSave({ totals: rr2.totals }); } catch (eBG2) { } }, 800); } catch (eSch) { } return __sumCache.totals; } try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { if (root.__dMemoClear) root.__dMemoClear(); } catch (eDM2) {} try { if (root.__arNormClear) root.__arNormClear(); } catch (eAN2) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {
