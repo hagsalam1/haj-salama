@@ -1,0 +1,59 @@
+/* v374 — data-worker.js: التخزين بره الـmain thread.
+   boot: اقرا الـview المحفوظ — لو إصداره مطابق ابعته فورًا (ده اللي بيخلي الفتح سريع)،
+   وبعدين بلّغ إن البيانات والصفوف جاهزة. rows: ادمج واحفظ في transaction واحدة.
+   ممنوع نبعت view من بيانات ناقصة. */
+/* global HSX_STORE, HSX_CALC */
+try { importScripts('./store.js', './calc.js'); } catch (e) { /* في الاختبار بيتحمّلوا قبلنا */ }
+
+var VIEW_KEY = 'view', META_KEY = 'meta', ROWS_KEY = 'rows';
+
+function store() { return self.HSX_STORE; }
+function calc() { return self.HSX_CALC; }
+
+function post(msg) { try { self.postMessage(msg); } catch (e) { } }
+
+function boot() {
+  var st = store();
+  if (!st) { post({ type: 'ready', hasStore: false }); return; }
+  st.get(VIEW_KEY).then(function (view) {
+    var fresh = calc() ? calc().isFresh(view) : false;
+    if (fresh) post({ type: 'view', view: view, from: 'cache' });
+    return st.get(META_KEY).then(function (meta) {
+      return st.get(ROWS_KEY).then(function (rows) {
+        post({ type: 'ready', hasStore: true, fresh: fresh, meta: meta || null, rows: rows || null });
+      });
+    });
+  }).catch(function (e) { post({ type: 'error', where: 'boot', message: String(e && e.message || e) }); });
+}
+
+function saveRows(rows) {
+  var st = store();
+  if (!st) return Promise.resolve(false);
+  /* صفوف كاملة بس: أي مجموعة ناقصة ما بتتحفظش. */
+  if (!rows || !Array.isArray(rows.customers) || !Array.isArray(rows.invoices)) return Promise.resolve(false);
+  return st.set(ROWS_KEY, rows).then(function (ok) {
+    return st.set(META_KEY, { savedAt: Date.now(), calcVersion: calc() ? calc().CALC_VERSION : 0, complete: true }).then(function () {
+      post({ type: 'saved', ok: ok });
+      return ok;
+    });
+  });
+}
+
+function compute(src) {
+  var c = calc();
+  if (!c) { post({ type: 'error', where: 'calc', message: 'calc.js مش محمّل' }); return; }
+  var src2 = src || {};
+  /* ممنوع نبعت أو نحفظ view من بيانات ناقصة. */
+  if (!Array.isArray(src2.customers) || !src2.customers.length) { post({ type: 'skip', where: 'calc', reason: 'empty' }); return; }
+  var view = c.buildView(src2);
+  store().set(VIEW_KEY, view).then(function () { post({ type: 'view', view: view, from: 'calc' }); });
+}
+
+self.onmessage = function (ev) {
+  var m = ev && ev.data || {};
+  if (m.type === 'boot') return boot();
+  if (m.type === 'rows') return saveRows(m.rows);
+  if (m.type === 'calc') return compute(m.data);
+  if (m.type === 'view') { var st = store(); if (st) st.get(VIEW_KEY).then(function (v) { post({ type: 'view', view: v, from: 'cache' }); }); return; }
+  if (m.type === 'clear') { var s2 = store(); if (s2) s2.clear().then(function () { post({ type: 'cleared' }); }); return; }
+};

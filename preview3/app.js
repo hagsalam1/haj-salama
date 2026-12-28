@@ -1600,6 +1600,55 @@
     __viewCache[state.view] = { epoch: __renderEpoch };
   }
 
+  /* v374: عامل البيانات (data-worker.js) — بيقرا الملخص المحفوظ في IndexedDB
+     (crm-v2) ويبعته قبل أي انتظار للسحابة، فالشاشة بترسم من الجهاز فورًا.
+     مفيش أي تغيير في شكل الشاشات: بنملأ نفس الكاش اللي أول رسم بيقرا منه. */
+  function viewToTotals(v) {
+    var t = (v && v.totals) || {};
+    return {
+      salesTotal: t.sales,
+      receiptsTotal: t.payments,
+      custTotals: { closing: t.balances },
+      suppliersDue: t.suppliersDue
+    };
+  }
+  function startDataWorker() {
+    try {
+      if (!window.Worker || !window.HSX_STORE) return null;
+      var w = new Worker('./data-worker.js');
+      w.onmessage = function (ev) {
+        var m = (ev && ev.data) || {};
+        if (m.type === 'view' && m.view) {
+          window.__hsxCachedView = m.view;
+          try {
+            var c = (window.HSX_SHELL && window.HSX_SHELL._cache) || null;
+            if (c && !c.totals) { c.totals = viewToTotals(m.view); c.dataDate = m.view.savedAt ? new Date(m.view.savedAt).toISOString().slice(0, 10) : ''; }
+          } catch (eC) { }
+          try { window.dispatchEvent(new CustomEvent('hsx-cached-view', { detail: m.view })); } catch (eD) { }
+        }
+      };
+      w.onerror = function () { };
+      w.postMessage({ type: 'boot' });
+      return w;
+    } catch (e) { return null; }
+  }
+  /* حفظ الملخص بعد أي حساب كامل — عشان الفتحة الجاية ترسم من الجهاز. */
+  function saveViewToWorker(totals) {
+    try {
+      var w = window.__hsxDataWorker;
+      if (!w || !window.HSX_CALC) return;
+      var d = null;
+      try { d = (typeof D === 'function') ? D() : null; } catch (eD0) { d = null; }
+      var custs = (d && Array.isArray(d.customers)) ? d.customers : [];
+      /* v374: ممنوع نحفظ ملخص من بيانات فاضية — ده بيمسح الملخص الحقيقي المحفوظ. */
+      if (!custs.length) return;
+      w.postMessage({
+        type: 'calc',
+        data: { customers: custs.map(function (c) { return { code: c.code, name: c.name, balance: c.balance }; }), totals: totals || {} }
+      });
+    } catch (e) { }
+  }
+
   function init() {
     /* v199: مفيش بناء شاشات قبل تأكيد الجلسة — نستنى إشارة الفتح. */
     if (window.__HSX_LOCKED) {
@@ -1649,6 +1698,9 @@
     window.HSBI_UI = { go: go, refresh: refreshAll, openCustomer: openCustomer, openSupplier: openSupplier, openDrawer: openDrawer, closeDrawer: closeDrawer };
   }
 
+  try { window.__hsxDataWorker = startDataWorker(); } catch (eW0) { }
+  try { if (window.HSX_STORE && window.HSX_STORE.persist) window.HSX_STORE.persist(); } catch (eP) { }
+  try { window.addEventListener('hsbi-core-ready', function () { try { saveViewToWorker(window.HSX_SHELL && window.HSX_SHELL._totals ? window.HSX_SHELL._totals() : null); } catch (eS) { } }); } catch (eL2) { }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();

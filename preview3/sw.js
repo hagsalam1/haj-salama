@@ -15,6 +15,8 @@ const SHELL_FILES = [
   'index.html', 'bundle.css', 'styles.css', 'hsx.min.css', 'hsx-followup.css', 'hsx-prices.css',
   'app-bundle.js', 'app-lazy.js', 'assistant-bundle.js', 'mod-reports.js', 'logo.jpg', 'manifest.webmanifest',
   'hsx7.min.js',
+  /* v374: عامل البيانات وملفات التخزين والحساب — كود بس، مفيش بيانات في الكاش. */
+  'store.js', 'calc.js', 'data-worker.js',
   /* الخطوط محتاجة عند أول رسم — بتفضل في الكاش المقدم. */
   'vendor/Cairo-Regular.woff2', 'vendor/Cairo-Bold.woff2'
 ];
