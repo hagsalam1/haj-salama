@@ -614,10 +614,23 @@
   function mount() {
     wire();
     watchUpload();
-    /* v266: اقرا المفتاح من السحابة أول ما المنصة تفتح (بعد ما الدخول يخلص) */
+    /* v309 (ملاحظة المراجع 28/12): القراءة من السحابة كانت بتتنفذ مرة واحدة بعد 1.2ث
+       من تحميل حزمة المساعد — ولو الدخول لسه ماخلصش وقتها `HSXA.fb` بيكون null
+       فبترجع للمفتاح المحلي للأبد. بقى: بنعيد المحاولة لحد ما الجلسة تجهز،
+       وبعد أي تحديث للبيانات/الدخول. */
     try {
       if (root.HSX_AIKEY) {
-        setTimeout(function () { root.HSX_AIKEY.load().catch(function () {}); }, 1200);
+        var __aiTries = 0;
+        var __aiTry = function () {
+          __aiTries++;
+          var ready = false;
+          try { ready = !!(root.HSXA && root.HSXA.ready && root.HSXA.fb && root.HSXA.fb.db); } catch (eR) { ready = false; }
+          if (ready) { try { root.HSX_AIKEY.load(true).catch(function () { }); } catch (eL) { } return; }
+          if (__aiTries > 40) { try { root.HSX_AIKEY.load().catch(function () { }); } catch (eL2) { } return; }
+          setTimeout(__aiTry, 750);
+        };
+        setTimeout(__aiTry, 600);
+        try { root.addEventListener('hsbi-refresh', function () { try { root.HSX_AIKEY.load(true).catch(function () { }); } catch (e) { } }); } catch (eEv) { }
       }
     } catch (e) {}
     if (document.getElementById('hsxAgentBtn')) return;
@@ -640,7 +653,7 @@
      بيرفضه: «Invalid document reference … must have an even number of segments» —
      فالحفظ في السحابة كان مستحيل والمفتاح بيتحفظ على الجهاز بس. المسار الصحيح زوجي. */
   var AI_PATH = ['company', 'ai', 'settings', 'main'];
-  var NO_KEY_MSG = 'المفتاح مش متسجل — سجله من الإعدادات.';
+  var NO_KEY_MSG = 'مفيش مفتاح Gemini متسجل في السحابة ولا على الجهاز — سجّله من «إعدادات المساعد».';
   /* v266 (عيب المراجع 28/12): رسالة المفتاح كانت بتطلع كإجابة على أي سؤال بره النوايا
      («عدد الدفعات كام؟» · «لون السما ايه؟») — ده كان بيخلي المنصة تبان معطلة وهي شغالة.
      المفتاح مالوش لازمة إلا لما مزوّد خارجي يكون مطلوب فعلًا، فبدل الرسالة بنوجّه للنوايا. */

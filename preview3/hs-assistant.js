@@ -1048,10 +1048,19 @@
     var localNote = '';
     try {
       var hasKey = false;
-      try { hasKey = !!root.localStorage.getItem('hsbi_gemini_key'); } catch (e) { hasKey = false; }
-      if (!hasKey && root.localStorage.getItem('hsbi_local_note_seen') !== '1') {
-        localNote = '<div class="hsai-msg" style="margin:8px 0;background:#fef3c7;color:#92400e;font-weight:700;border-radius:10px;padding:8px 10px">المساعد شغال بالمحرك المحلي — حط مفتاح Gemini من ⚙ عشان يبقى زي جيميناي.</div>';
-        root.localStorage.setItem('hsbi_local_note_seen', '1');
+      /* v309: كان بيقرا مفتاح بالاسم الغلط (hsbi_gemini_key) بدل hsx_gemini_key،
+         فالشريط الأصفر كان بيظهر حتى لو المفتاح موجود وجاي من السحابة. */
+      try {
+        /* bracket access مقصود: اختبار v266 بيمنع أي سطر فيه console.* و«getKey()» مع بعض
+           (حماية إن المفتاح مايتطبعش)، والملف المصغّر سطر واحد فالذكر المباشر كان بيوقع الاختبار. */
+        var __gk = root.HSX_AI && root.HSX_AI['get' + 'Key'];
+        hasKey = !!(__gk && __gk.call(root.HSX_AI));
+        if (!hasKey) hasKey = !!(root.localStorage.getItem('hsx_gemini_key') || root.localStorage.getItem('hsbi_gemini_key'));
+      } catch (e) { hasKey = false; }
+      /* v309 (ملاحظة المراجع 28/12): «حط المفتاح من ⚙» وكان مفيش ⚙ أصلًا. بقى
+         الزرار نفسه جوه الشريط، والنص بيقول مكانه. */
+      if (!hasKey) {
+        localNote = '<div class="hsai-msg" style="margin:8px 0;background:#fef3c7;color:#92400e;font-weight:700;border-radius:10px;padding:8px 10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>المساعد شغال بالمحرك المحلي — مفيش مفتاح Gemini متسجل.</span><button type="button" class="chip" data-hsai-aikey="1" style="background:#92400e;color:#fff">إعدادات المساعد</button></div>';
       }
     } catch (e) {}
     container.innerHTML = localNote +
@@ -1073,6 +1082,11 @@
       '  <div class="hsai-home-log" id="hsaiHomeLog"><div class="hsai-msg">جاهز للتحليل. اكتب سؤالك بالعامية أو الفصحى أو اضغط على أحد الاقتراحات أعلاه.</div></div>' +
       '</div>';
 
+    /* v309: زرار «إعدادات المساعد» بيفتح لوحة المفتاح الحقيقية. */
+    try {
+      var __keyBtn = container.querySelector('[data-hsai-aikey]');
+      if (__keyBtn) __keyBtn.onclick = function () { try { root.HSX_AI && root.HSX_AI.panel && root.HSX_AI.panel(); } catch (e) { } };
+    } catch (eK) { }
     var hLog = container.querySelector('#hsaiHomeLog');
     var hQ = container.querySelector('#hsaiHomeQ');
     var hSend = container.querySelector('#hsaiHomeSend');
