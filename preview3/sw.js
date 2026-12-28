@@ -2,17 +2,21 @@
    Uses safe update lifecycle (SKIP_WAITING message) so old and new assets are never mixed. */
 const BASE = new URL(self.registration.scope);
 const PREFIX = 'hsbi-shell:' + BASE.pathname + ':';
-const CACHE = PREFIX + 'haj-salama-his-p2-v301';
+const CACHE = PREFIX + 'haj-salama-his-p2-v302';
 const INDEX = new URL('index.html', BASE).href;
+/* v302 (طلب المالك 28/12): الشل بس اللي بيتكاش مقدمًا — كود المنصة والتصميم والخطوط.
+   المكتبات (exceljs · xlsx · pdf-lib · jspdf · chart · sql-wasm · zod · fflate …)
+   مابتنزلش في الخلفية خالص؛ بتتكاش أول مرة حد يستخدمها فعلًا (cache-on-demand)
+   في معالج fetch تحت. السبب: 3.5MB كانت بتنافس الإقلاع على شبكة الموبايل. */
 const SHELL_FILES = [
   'index.html', 'bundle.css', 'styles.css', 'hsx.min.css', 'hsx-followup.css', 'hsx-prices.css',
   'app-bundle.js', 'app-lazy.js', 'assistant-bundle.js', 'mod-reports.js', 'logo.jpg', 'manifest.webmanifest',
-  /* v279 (نقل من v269): الكاش بيغطي محرك الكود المصغّر + مكتبات الملفات والضغط،
-     عشان التقارير وقراءة/كتابة Excel تشتغل أوفلاين زي باقي الشل. */
-  'hsx7.min.js', 'vendor/tafqeet.min.js', 'vendor/zod.umd.js',
-  'vendor/sql-wasm.js', 'vendor/sql-wasm.wasm', 'vendor/xlsx.mini.min.js',
-  'vendor/exceljs.min.js', 'vendor/fflate.min.js', 'vendor/papaparse.min.js'
+  'hsx7.min.js',
+  /* الخطوط محتاجة عند أول رسم — بتفضل في الكاش المقدم. */
+  'vendor/Cairo-Regular.woff2', 'vendor/Cairo-Bold.woff2'
 ];
+/* أي ملف تحت vendor/ غير الخطوط = مكتبة: تتكاش عند أول استخدام بس. */
+const LIB_PATH = /\/vendor\/(?!Cairo-)/;
 const SHELL_PATHS = new Set(SHELL_FILES.map(p => new URL(p, BASE).pathname));
 
 /* الملف الأساسي يتكاش قبل التفعيل. حزمة المساعد الاختيارية تتكاش في الخلفية. */
@@ -59,6 +63,23 @@ self.addEventListener('fetch', event => {
       } catch (e) {
         return (await (await caches.open(CACHE)).match(INDEX)) ||
           new Response('المنصة مش متاحة من غير اتصال لأن النسخة المحلية لسه ما اتحفظتش.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+      }
+    })());
+    return;
+  }
+  /* v302: المكتبات (vendor/) — الكاش أولًا ولو مش موجودة تنزّل مرة واحدة وتتكاش.
+     مش بنعمل prefetch ولا إعادة تنزيل في كل فتحة. */
+  if (LIB_PATH.test(url.pathname)) {
+    event.respondWith((async () => {
+      const c = await caches.open(CACHE);
+      const hit = await c.match(req, { ignoreSearch: true });
+      if (hit) return hit;
+      try {
+        const res = await fetch(req);
+        if (res && res.ok) c.put(req, res.clone());
+        return res;
+      } catch (e) {
+        return new Response('', { status: 504 });
       }
     })());
     return;
