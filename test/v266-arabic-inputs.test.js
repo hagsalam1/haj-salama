@@ -1,0 +1,48 @@
+/* v266 (مانع نشر 28/12): <input type="number"> بيرمي أي رقم مش لاتيني قبل ما الـJS
+   يشوفه — المالك يكتب ٥٨٠٠ بالكيبورد العربي فيفضل الحقل فاضي والسعر مايتغيرش.
+   القاعدة: كل حقل رقمي يدوي = type="text" + inputmode="decimal"، والتطبيع على الإدخال. */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { ROOT } = require('./helpers/sandbox.js');
+
+const FILES = ['hsx7.js', 'app.js', 'core.js', 'index.html', 'hs-assistant.js'];
+const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+
+test('مفيش أي <input type="number"> في الحزمة', () => {
+  FILES.forEach((f) => {
+    const src = read(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    const hits = (src.match(/<input[^>]*type="number"/g) || []);
+    assert.equal(hits.length, 0, f + ' فيه input type=number');
+  });
+});
+
+test('الحقول الرقمية بقت type=text + inputmode=decimal', () => {
+  const src = read('hsx7.js');
+  assert.match(src, /id="plU"[^>]*|inputmode="decimal"[^>]*id="plU"/);
+  const decimalInputs = (src.match(/inputmode="decimal"/g) || []).length;
+  assert.ok(decimalInputs >= 4, 'كل حقول الأسعار اتغيرت (لقي ' + decimalInputs + ')');
+});
+
+test('فيه مطبِّع عام بيحوّل ٠١٢٣ لـ0123 على أول إدخال', () => {
+  const src = read('hsx7.js');
+  assert.match(src, /function installDecimalNormalizer\(\)/);
+  assert.match(src, /\[ensureInputLabels[^\]]*installDecimalNormalizer[^\]]*\]/, 'متثبت في الإقلاع');
+  assert.match(src, /addEventListener\('input'/, 'بيسمع الإدخال');
+});
+
+test('حفظ السعر بيعدّي على num() مش Number()', () => {
+  const src = read('hsx7.js');
+  assert.match(src, /var u = uEl && uEl\.value !== '' \? num\(uEl\.value\) : null;/);
+  assert.match(src, /var c = cEl && cEl\.value !== '' \? num\(cEl\.value\) : null;/);
+  assert.match(src, /var pct = num\(inp\.value\)/);
+});
+
+test('سطر «المبلغ كتابة» موجود في الدرج وعلى الورقة', () => {
+  const src = read('hsx7.js');
+  const drawer = src.indexOf("openDrawer(__badge + ' رقم '");
+  const seg = src.slice(drawer, drawer + 2500);
+  assert.match(seg, /wordsLine\(num\(v\.total\)\)/, 'الدرج فيه سطر التفقيط');
+  assert.match(src, /var wAmt = \(dueAll > 0\) \? dueAll/, 'الورقة بتفقّط الباقي أو الإجمالي');
+});

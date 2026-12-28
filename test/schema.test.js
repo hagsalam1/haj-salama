@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const fc = require('fast-check');
+let fc = null; try { fc = require('fast-check'); } catch (e) { /* deterministic fallback below */ }
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const { BackupSchema, tablesFound, schemaFingerprint } = require('../schema.js');
 const P = (function () { const r = path.join(__dirname, '..'); return fs.existsSync(path.join(r, 'core.js')) ? r : path.join(r, 'preview2'); })();
@@ -64,14 +64,25 @@ test('بصمة الشكل بتتغيّر لما جدول جديد يظهر', () 
   assert.deepStrictEqual(Object.keys(tablesFound(BASE)).sort(), Object.keys(tablesFound(BASE)).sort());
 });
 
-test('fast-check: بايتات عشوائية على فتح الباك مابتكسرش', () => {
-  /* كان بيفحص HSBI_DECODE_LINE — دالة مش موجودة في الكود. اتكتب على الواجهة الحقيقية:
-     HSBI_MDF_EXT.extractFromUint8 هي المدخل اللي بيقرا ملف باك من بايتات. */
+test('فحص بايتات عشوائية على قارئ الباك — 200 عينة غير متزامنة', async () => {
   const open = sb.HSBI_MDF_EXT && sb.HSBI_MDF_EXT.extractFromUint8;
   assert.strictEqual(typeof open, 'function');
-  fc.assert(fc.property(fc.uint8Array({ minLength: 0, maxLength: 600 }), (arr) => {
-    try { open(arr); } catch (e) { assert.ok(e && (e.message || e.arabic), 'الخطأ لازم يكون مفهوم'); }
-  }), { numRuns: 200 });
+  const check = async (arr) => {
+    try { await open(arr); }
+    catch (e) { assert.ok(e && (e.message || e.arabic), 'الخطأ لازم يكون مفهوم'); }
+  };
+  if (fc && fc.asyncProperty && fc.uint8Array) {
+    await fc.assert(fc.asyncProperty(fc.uint8Array({ minLength: 0, maxLength: 600 }), check), { numRuns: 200 });
+  } else {
+    /* xorshift32 ثابت البذرة: نفس العينات في كل جهاز حتى بدون fast-check. */
+    let seed = 0x5a17c9e3;
+    const rnd = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return seed >>> 0; };
+    for (let n = 0; n < 200; n++) {
+      const len = rnd() % 601, arr = new Uint8Array(len);
+      for (let i = 0; i < len; i++) arr[i] = rnd() & 255;
+      await check(arr);
+    }
+  }
 });
 
 test('shape() مابترميش لما تتنادى من غير داتا (المسار الحيّ)', () => {
@@ -199,4 +210,53 @@ test('تصنيف السعر: الصفر مش «غير متاح»، والغاي�
   assert.strictEqual(both.onCost, 12.1);   /* (30−26.75)/26.75 */
   assert.strictEqual(both.onSale, 10.8);   /* (30−26.75)/30 */
   assert.strictEqual(info({ sale: 185, buy: 190 }).underCost, true);
+});
+
+test('ربط السطور يستخدم النوع ورقم الفاتورة وكود العميل؛ الرقم المكرر لا يخلط العملاء', () => {
+  const ex = {
+    totalTables: 1,
+    sale_invoices: [
+      { number: '41', date: '2026-03-01', customer_code: 'A', total: 100, debtor: 100, creditor: 0 },
+      { number: '41', date: '2026-03-02', customer_code: 'B', total: 200, debtor: 200, creditor: 0 }
+    ],
+    buy_invoices: [],
+    invoice_lines: {
+      sale: [
+        { number: '41', customer_code: 'A', item_code: 'ITEM-A', qty: 1, price: 100, total: 100 },
+        { number: '41', customer_code: 'B', item_code: 'ITEM-B', qty: 2, price: 100, total: 200 },
+        { number: '41', item_code: 'AMBIGUOUS', qty: 1, price: 1, total: 1 }
+      ],
+      buy: [], returns: [], opening: []
+    },
+    customers: [{ code: 'A', name: 'عميل أ', sabq: 0 }, { code: 'B', name: 'عميل ب', sabq: 0 }],
+    suppliers: [], item_prices: []
+  };
+  const out = sb.HSBI_BAK_TO_RAW(ex, 'x.bak');
+  const a = out.raw.invoices.find(v => v.kind === 'sale' && v.customer_code === 'A');
+  const b = out.raw.invoices.find(v => v.kind === 'sale' && v.customer_code === 'B');
+  assert.deepStrictEqual(Array.from(a.lines, v => v.item_code), ['ITEM-A']);
+  assert.deepStrictEqual(Array.from(b.lines, v => v.item_code), ['ITEM-B']);
+  assert.equal(out.report.lines_unmatched, 1, 'السطر بلا كود طرف لا يُربط تخمينًا مع رقم مكرر');
+});
+
+test('فهرس الباك يفرّق بين خانات slot ذات offset صالح وصفر وغير صالح', () => {
+  const page = new Uint8Array(8192);
+  const dv = new DataView(page.buffer);
+  dv.setUint16(22, 3, true);
+  dv.setUint16(8190, 0, true);
+  dv.setUint16(8188, 120, true);
+  dv.setUint16(8186, 9000, true);
+  const stats = sb.HSBI_MDF_EXT._test.countPageSlotOffsets(page);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(stats)), { total: 3, valid: 1, zero: 1, invalid: 1 });
+});
+
+test('تحويل الباك يحافظ على موبايل العميل والهاتف والمندوب للمطابقة', () => {
+  const out = sb.HSBI_BAK_TO_RAW({
+    customers: [{ customers_cod: 55, customers_name: 'عميل', customers_mobile: '01000000000', customers_phone: '0233333333', customers_address: 'البدرشين', customers_delegate: 8, customers_sabq: '25' }],
+    sale_invoices: [], buy_invoices: [], invoice_lines: { sale: [], buy: [], returns: [], opening: [] },
+    suppliers: [], item_prices: [], inventory_table: []
+  }, 'x.bak');
+  assert.equal(out.raw.customers[0].mobile, '01000000000');
+  assert.equal(out.raw.customers[0].phone, '0233333333');
+  assert.equal(String(out.raw.customers[0].delegate), '8');
 });

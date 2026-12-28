@@ -21,7 +21,10 @@ function makeSandbox() {
     location:{href:'http://localhost/',hash:''}, addEventListener(){}, dispatchEvent(){return true},
     CustomEvent:function(n){this.type=n}, Event:function(n){this.type=n}, Blob, URL, Promise, Object, Array, String,
     Number, Boolean, Set, Map, RegExp, Error, isFinite, parseInt, parseFloat, encodeURIComponent, decodeURIComponent,
-    TextEncoder, TextDecoder, File, atob, btoa };
+    TextEncoder, TextDecoder, atob, btoa,
+    /* v266: Node 18 مفيهوش File عالمي (اتضاف في 20) — بنحط بديل بسيط عشان
+       الاختبار يشتغل على 18 و20 و22 زي بعض. */
+    File: (typeof File !== 'undefined') ? File : function (parts, name) { this.parts = parts || []; this.name = name || ''; this.size = (this.parts[0] && this.parts[0].length) || 0; } };
   sb.window=sb; sb.self=sb; sb.globalThis=sb; vm.createContext(sb);
   for (const f of ['core.js','bak-engine.js','hsai-permissions-guard.js','hsai-data-adapter.js','hs-tools.js','hsx7.js']) {
     vm.runInContext(fs.readFileSync(path.join(P,f),'utf8'), sb, {filename:f});

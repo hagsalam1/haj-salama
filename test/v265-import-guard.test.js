@@ -90,7 +90,9 @@ test('ملف دفعات قياسي: مقبول والعميل والمبلغ و�
   assert.equal(norm.length, 1);
   assert.equal(norm[0].customer, 'عميل أ');
   assert.equal(norm[0].amount, 2600);
-  assert.equal(norm[0].date, '2026/04/07');
+  /* v266 (قرار المالك، بند Gemini 3): تاريخ الدفعة بيتخزن ISO موحّد — قبل كده كان خام. */
+  assert.equal(norm[0].date, '2026-04-07');
+  assert.equal(norm[0].date_raw, '2026/04/07');
 });
 
 test('ملف دفعات ناقص عمود التاريخ: مرفوض والرسالة بتسمّي التاريخ', () => {
@@ -242,11 +244,14 @@ test('رفع سليم بيمشي فعلًا وبيسجّل حالة الملف (
   assert.deepEqual(Array.from(st.pay.missing || []), []);
 });
 
-test('رفع سليم بيحفظ نص التاريخ زي ما هو في الملف', async () => {
+test('رفع سليم بيخزّن التاريخ ISO ويحفظ النص الأصلي في date_raw', async () => {
   const { HSX } = env();
   await HSX._srcApplyRows('pay', { name: 'دفعات.xlsx' }, table(PAY_HEADER, PAY_ROW));
   const row = HSX._srcGet().rows.pay[0];
-  assert.equal(row.date, '2026/04/07', 'النص الأصلي محفوظ زي ما هو');
+  /* v266 (بند Gemini 3): التخزين بقى ISO عشان المقارنات النصية ما تتكسرش،
+     والنص الأصلي بيتحفظ في date_raw — الاختبار القديم كان بيتوقع النص الخام في date. */
+  assert.equal(row.date, '2026-04-07');
+  assert.equal(row.date_raw, '2026/04/07', 'النص الأصلي محفوظ في date_raw');
 });
 
 test('فاتورة مكررة الرقم في النسخة مابتضاعفش صافي المبيعات', () => {
