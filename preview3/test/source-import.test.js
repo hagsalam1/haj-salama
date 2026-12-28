@@ -95,7 +95,7 @@ test('المشاركة السحابية مقفولة: مفيش رفع ولا ت�
   assert.equal(await HSX._maybeMigrate(), null);
   const src = fs.readFileSync(path.join(P, 'hsx7.js'), 'utf8');
   assert.match(src, /var SNAPSHOT_UPLOAD_DISABLED = true;/, 'مفتاح إيقاف رفع النسخة لازم يفضل مقفول');
-  assert.match(src, /if \(SNAPSHOT_UPLOAD_DISABLED\) \{[\s\S]{0,200}?رفع النسخة على Firebase مقفول/, 'مسار النشر لازم يرفض بنفس الرسالة');
+  assert.match(src, /if \(SNAPSHOT_UPLOAD_DISABLED\) \{[\s\S]{0,200}?رفع النسخة على السحابة مقفول/, 'مسار النشر لازم يرفض بنفس الرسالة');
   /* v278 (طلب المستخدم 28/12): أول مزامنة بعد الدخول بتنزّل التحديث لوحدها مرة واحدة
      في الجلسة، وأي تحديث بعد كده بيرجع للشريط. مفيش رجوع لنسخة أقدم من اللي الجهاز رفعها. */
   assert.match(src, /var __autoPullDone = false;/, 'علامة «مرة واحدة في الجلسة» لازم تكون موجودة');

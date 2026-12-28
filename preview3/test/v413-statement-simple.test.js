@@ -20,7 +20,7 @@ test('v413: أعمدة الكشف خمسة: التاريخ · البيان · ع
 test('v413: الرصيد الجاري عمود واحد والجملة الطويلة تحت السطر اتشالت', () => {
   const b = stDocBody();
   assert.ok(!b.includes('الرصيد بعدها'), 'لسه فيه جملة «الرصيد بعدها» تحت كل سطر');
-  assert.match(b, /class="n r">' \+ __amt\(__run\)/);
+  assert.match(b, /class="n r">' \+ __signed\(__run\)/);
 });
 
 test('v413: التلات كروت + السطر المفهوم في آخر الكشف', () => {
@@ -39,5 +39,5 @@ test('v413: أزرار الفترة السريعة (هذا الشهر · الش�
 
 test('v413: اتجاه الباقي من balDir (كارت المورد مش بيقول «لينا» والسطر «علينا»)', () => {
   const b = stDocBody();
-  assert.match(b, /var lblRest = 'الباقي ' \+ balDir\(isSup, data\.rest\)\.text/);
+  assert.match(b, /var lblRest = 'الباقي ' \+ balDir\(isSup, __rest\)\.text/);
 });
