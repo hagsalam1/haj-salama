@@ -11445,6 +11445,19 @@
       });
     }).catch(function () { return false; });
   }
+  function srcDbDel(id) {
+    if (!PERSIST_LOCAL) return Promise.resolve(false);
+    return srcDbOpen().then(function (db) {
+      return new Promise(function (ok) {
+        try {
+          var t = db.transaction(SRC_STORE, 'readwrite');
+          t.objectStore(SRC_STORE).delete(String(id));
+          t.oncomplete = function () { try { db.close(); } catch (e) { } ok(true); };
+          t.onerror = function () { try { db.close(); } catch (e) { } ok(false); };
+        } catch (e) { ok(false); }
+      });
+    }).catch(function () { return false; });
+  }
   function srcDbAll() {
     return srcDbOpen().then(function (db) {
       return new Promise(function (ok) {
@@ -12980,6 +12993,7 @@
       }
       return next().then(function () {
         var st = srcState(), dd = D() || {};
+        var __shaP = snapSha256(u8);
         var meta = {
           at: Date.now(),
           day: (dd.meta && (dd.meta.day || dd.meta.period_to)) || '',
@@ -12992,7 +13006,10 @@
         meta.version = Number(meta.at) || Date.now();
         meta.dataDate = meta.day || '';
         meta.uploadedAt = Number(meta.at) || Date.now();
-        return F.setDoc(snapMetaDoc(), meta).then(function () {
+        /* v291: بصمة الملف المرفوع — الأجهزة بتتحقق منها قبل التبديل. */
+        return __shaP.then(function (sha) { if (sha) meta.sha256 = sha; }).catch(function () { }).then(function () {
+          return F.setDoc(snapMetaDoc(), meta);
+        }).then(function () {
           __snapMeta = meta;
           /* v266 (ب): الملخص الجاهز — مستند واحد صغير، المندوب بينزّله بدل الحزمة. */
           try { return snapPushSummary(meta).then(function () { return meta; }, function () { return meta; }); } catch (eSum) { return meta; }
@@ -13134,6 +13151,38 @@
       return srcDbPut(SNAP_LOCAL_KEY, rec);
     } catch (e) { return Promise.resolve(false); }
   }
+  /* v291: تنزيل في الخلفية تحت مفتاح staging، تحقق sha256، وبعدها تبديل مرة واحدة.
+     الكاش القديم ما يتمسحش غير لما الجديد يكتمل ويتحقق. */
+  var SNAP_STAGING_KEY = '__snap_staging';
+  function snapSha256(u8) {
+    try {
+      if (root.crypto && root.crypto.subtle && root.crypto.subtle.digest) {
+        return root.crypto.subtle.digest('SHA-256', u8).then(function (buf) {
+          var b = new Uint8Array(buf), out = '';
+          for (var i = 0; i < b.length; i++) out += ('0' + b[i].toString(16)).slice(-2);
+          return out;
+        });
+      }
+    } catch (e) { }
+    return Promise.resolve('');
+  }
+  function snapStagingSave(payload, m, sha) {
+    try {
+      var rec = { sig: snapSignature(m), at: Number(m.at) || 0, chunks: Number(m.chunks) || 0, bytes: Number(m.bytes) || 0, sha256: sha || '',
+        bak: payload.bak || null, rows: payload.rows || {}, lines: payload.lines || {}, files: payload.files || {}, staging: true };
+      return srcDbPut(SNAP_STAGING_KEY, rec);
+    } catch (e) { return Promise.resolve(false); }
+  }
+  function snapPromote() {
+    return srcDbAll().then(function (all) {
+      var st = all && all[SNAP_STAGING_KEY];
+      if (!st || !st.bak) return false;
+      delete st.staging;
+      return srcDbPut(SNAP_LOCAL_KEY, st).then(function () {
+        try { return srcDbDel ? srcDbDel(SNAP_STAGING_KEY) : true; } catch (e) { return true; }
+      });
+    }).catch(function () { return false; });
+  }
   function snapLocalLoad() {
     return srcDbAll().then(function (all) {
       var rec = all && all[SNAP_LOCAL_KEY];
@@ -13274,7 +13323,13 @@
           __netOffline = false; __updateAvail = null;
           try { renderBadge(); } catch (eBd2) { }
           /* v266: نحفظ الناتج على الجهاز — الفتح الجاي فوري من غير تنزيل ولا فك. */
-          try { snapLocalSave(payload, m); } catch (eSave) { try { hsxLogErr('snapLocalSave', eSave); } catch (e2) {} }
+          try {
+            snapSha256(all).then(function (sha) {
+              var expect = String((m && m.sha256) || '');
+              if (expect && sha && expect !== sha) { try { dlFail('الملف المنزّل مش مطابق للبصمة — الكاش القديم زي ما هو', true); } catch (eM) { } return; }
+              return snapStagingSave(payload, m, sha).then(function () { return snapPromote(); });
+            }).catch(function () { });
+          } catch (eSave) { try { hsxLogErr('snapLocalSave', eSave); } catch (e2) {} }
           return m;
         });
     }).catch(function (e) {
@@ -17573,7 +17628,7 @@ function bakIngestAndApply(file, onProg) {
     }
   };
 
-  root.HSX = { _version: 'v290', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v291', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {
