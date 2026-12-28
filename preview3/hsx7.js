@@ -4236,12 +4236,12 @@
      مفيش أي تغيير على المشروع ولا على قواعد Firestore.
      الكتابة الوحيدة من هنا: مستند users/{uid} وقت التسجيل، وسطر في سجل الدخول company/data/visits. */
   var FBCFG = {
-    apiKey: 'AIzaSyCT9k-dwBJ85S6nnidcxqScwVQND_KyWpA',
-    authDomain: 'haj-salama-accounts.firebaseapp.com',
-    projectId: 'haj-salama-accounts',
-    storageBucket: 'haj-salama-accounts.firebasestorage.app',
-    messagingSenderId: '503430747305',
-    appId: '1:503430747305:web:17fc3bea52bfc09ebe45b8'
+    apiKey: 'AIzaSyCRP3CxItDvvmoYXjSIz90NDS_PbJSA_D0',
+    authDomain: 'haj-salama-trial.firebaseapp.com',
+    projectId: 'haj-salama-trial',
+    storageBucket: 'haj-salama-trial.firebasestorage.app',
+    messagingSenderId: '774373169603',
+    appId: '1:774373169603:web:17fc3bea52bfc09ebe45b8'
   };
   var ADMIN_UID = 'frjHQvIvlYWFnkAbEwxOfzxOdOz2';   /* حساب المالك — زي المنصة القديمة */
   /* مفتاح الربط: false = النسخة دي ما بتكلّمش Firebase خالص (ولا قراءة).
