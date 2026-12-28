@@ -3528,7 +3528,7 @@
     try { root.addEventListener('hsbi-refresh', function () { try { if (root.__HSX_LOCKED) hsxLockDom(); } catch (e) {} }); } catch (e3) {}
     try { root.addEventListener('hsbi-local-data', function () { try { if (root.__HSX_LOCKED) hsxLockDom(); } catch (e) {} }); } catch (e4) {}
   })();
-  var HSXA = { ready: false, busy: false, user: null, me: null, err: '', fb: null, test: '', signingUp: false, checking: false, loadingMe: false, t0: 0, timer: null, slow: false, authStalled: false, seenOff: false, pendingDocErr: '', guest: false, loginMsg: '', loginKind: '', loginEmail: '' };
+  var HSXA = { ready: false, busy: false, user: null, me: null, err: '', fb: null, test: '', signingUp: false, checking: false, loadingMe: false, t0: 0, timer: null, deadline: null, slow: false, authStalled: false, seenOff: false, pendingDocErr: '', guest: false, loginMsg: '', loginKind: '', loginEmail: '' };
   try { root.HSXA = HSXA; } catch (eHSXA) { }
 
   function hsxAuthClockStop() { if (HSXA.timer) { try { clearTimeout(HSXA.timer); } catch (e) {} HSXA.timer = null; } }
@@ -3543,16 +3543,36 @@
     if (!c) return '';
     return 'مش قادر أفتح حسابك (' + c + ') — جرّب تاني.';
   }
-  (function hsxAuthWatchdog() {
-    setTimeout(function () {
+  /* v277 (بلوكر اللايف 28/12 — قياس المراجع): الحارس القديم كان بيخرج فورًا لو فيه
+     `HSXA.user` قديم، والمؤقّت كان بيتصفّر مع كل محاولة، فالأوفيرلاي «بيتحقق…» كان
+     بيفضل للأبد. دلوقتي فيه مهلة مطلقة واحدة بتشتغل مهما كان فيه مستخدم قديم:
+     أي «مفيش رد» بعد AUTH_TIMEOUT_MS ⇒ شاشة الدخول فورًا برسالة مفهومة. */
+  function hsxAuthDeadlineStop() { if (HSXA.deadline) { try { clearTimeout(HSXA.deadline); } catch (e) {} HSXA.deadline = null; } }
+  function hsxAuthDeadlineArm() {
+    hsxAuthDeadlineStop();
+    HSXA.deadline = setTimeout(function () {
+      HSXA.deadline = null;
       try {
-        if (HSXA.ready || HSXA.guest || HSXA.user || !HSXA.checking) return;
+        /* التطبيق مفتوح ومعروض من آخر حالة معروفة (أوفلاين) — منقفلوش على المستخدم. */
+        if (HSXA.ready) { try { hsxNetBadge(true, HSXA.t0 || Date.now()); } catch (eB) {} return; }
+        /* فيه رسالة معروضة أصلًا (خطأ حقيقي) — مش انتظار معلّق. */
+        if (HSXA.err) return;
         HSXA.authStalled = true;
-        try { console.info('[HSX-AUTH] التحقق ما زال جاريًا بعد ' + AUTH_TIMEOUT_MS + 'ms'); } catch (e) {}
+        HSXA.checking = false;
+        HSXA.loadingMe = false;
+        HSXA.fromCache = false;
+        HSXA.ready = false;
+        HSXA.guest = true;
+        HSXA.user = null;
+        HSXA.me = null;
+        HSXA.err = 'محتاج تسجل دخول تاني — التحقق من الحساب ما ردّش في الوقت المتوقع. اضغط «جرّب تاني» أو سجّل دخول من جديد.';
+        try { authLastClear(); } catch (eL) {}
+        try { console.info('[HSX-AUTH] مفيش رد من Firebase بعد ' + AUTH_TIMEOUT_MS + 'ms — شاشة الدخول'); } catch (e1) {}
         renderAuthGate();
       } catch (e) {}
     }, AUTH_TIMEOUT_MS);
-  })();
+  }
+  (function hsxAuthWatchdog() { try { hsxAuthDeadlineArm(); } catch (e) {} })();
   function hsxAuthClockStart() {
     hsxAuthClockStop();
     if (!HSXA.t0) HSXA.t0 = Date.now();
@@ -3584,6 +3604,7 @@
     HSXA.t0 = 0;
     if (HSXA.fb && HSXA.fb.auth) {
       HSXA.checking = true;
+      try { hsxAuthDeadlineArm(); } catch (eR) {}
       renderAuthGate();
       hsxAuthClockStart();
       hsxAuthUser(HSXA.fb.auth.currentUser || null);
@@ -3818,7 +3839,10 @@
       HSXA.me = { status: 'approved', name: last.name, email: last.email, role: last.role === 'manager' ? 'manager' : '', approvedBy: last.role === 'manager' ? ADMIN_UID : '' };
       HSXA.ready = true;
       HSXA.fromCache = true;
+      HSXA.checking = false;   /* v277: فيه قرار من الكاش — مفيش «بيتحقق» معلّق */
+      HSXA.loadingMe = false;
       try { hsxAuthClockDone(true); } catch (e0) { }
+      try { hsxAuthDeadlineArm(); } catch (eD) { }
       applyAuthUI();
       setTimeout(function () { try { snapPathAudit(); } catch (e) { } try { exclPull(); } catch (e2) { } }, 600);
       /* التحقق الحقيقي في الخلفية — لو الحساب مش معتمد بنقفل ونعرض السبب. */
@@ -3874,7 +3898,7 @@
       HSXA.busy = false;
       mods[1].onAuthStateChanged(auth, function (u) {
         HSXA.fromCache = false;
-        if (!u) { authLastClear(); HSXA.ready = false; HSXA.guest = true; HSXA.err = ''; HSXA.lastErr = null; HSXA.slow = false; HSXA.user = null; HSXA.me = null; gateLockDom(); renderAuthGate(); return; }
+        if (!u) { authLastClear(); HSXA.ready = false; HSXA.guest = true; HSXA.err = ''; HSXA.lastErr = null; HSXA.slow = false; HSXA.user = null; HSXA.me = null; HSXA.checking = false; HSXA.loadingMe = false; HSXA.authStalled = false; gateLockDom(); renderAuthGate(); return; }
         hsxAuthUser(u);
       });
       /* مهلة انتظار الخلفية لا تغيّر حالة الدخول المحلية ولا تمسح الجلسة المحفوظة. */
@@ -4036,6 +4060,7 @@
     /* v263: لو التحقق لسه جاري بعد 30 ثانية، بنسيب شاشة الحالة ظاهرة. الفشل وزر «جرّب تاني» لا يظهران إلا بعد خطأ فعلي. */
     var u = HSXA.user;
     if ((HSXA.checking || HSXA.loadingMe) && !HSXA.err) {
+      if (!HSXA.deadline) hsxAuthDeadlineArm();   /* v277: مفيش أوفيرلاي انتظار من غير مؤقّت */
       var waitText = HSXA.authStalled
         ? 'التحقق بياخد وقت أطول من المعتاد. سيكمل تلقائيًا لما الاتصال يرد.'
         : 'سيكمل التحقق تلقائيًا بعد ما الاتصال يرد.';
@@ -17186,7 +17211,7 @@ function bakIngestAndApply(file, onProg) {
     }
   };
 
-  root.HSX = { _version: 'v266', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} } return (c && c.totals) || null; } catch (e) { return null; } }, _force: function () { try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v277', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} } return (c && c.totals) || null; } catch (e) { return null; } }, _force: function () { try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {
