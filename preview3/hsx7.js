@@ -9686,6 +9686,17 @@
   function bootApp() {
     if (__hsxInited) return;
     __hsxInited = true;
+    /* v293 (قياس preview3: numbers عند 2.6s رغم صفر شبكة — التكلفة في hydrate الكاش المحلي):
+       بنقرأ summary_cache ونرسم الأرقام **قبل** أي hydrate، فالشاشة تعرض أرقامها القديمة
+       فورًا وبعدين تتحدث لما البيانات الكاملة توصل. */
+    try {
+      sumCacheLoad().then(function (rec) {
+        if (!rec) return;
+        try { if (typeof rerenderCurrent === 'function') rerenderCurrent(); } catch (e1) { }
+        try { sumBadge(); } catch (e2) { }
+        try { openMark('numbers'); } catch (e3) { }
+      });
+    } catch (eSC) { }
     var go = function () {
       try { sumCacheLoad().then(function (rec) { if (rec) { try { rerenderCurrent(); } catch (eRc) { } try { sumBadge(); } catch (eBd) { } } }); } catch (eSc) { }
       try { pruneNoMovementCustomers(); } catch (ePn) { }
@@ -17645,7 +17656,7 @@ function bakIngestAndApply(file, onProg) {
     }
   };
 
-  root.HSX = { _version: 'v292', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v293', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {
