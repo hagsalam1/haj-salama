@@ -778,7 +778,7 @@
         var __bi = rows.indexOf(s);
         var b = __bi >= 0 ? __supBals[__bi] : supBal(s);
         /* v204: المورد الموجب = إحنا مدينين له → «علينا له»، مش «عليه». */
-        var tag = !(Number(s.purchaseDocs) > 0) ? '<span class="tag tag-mute">مفيش مستندات شراء</span>' : (s.noOpening ? '<span class="tag tag-warn">بدون أول المدة</span>' : (b > 0 ? '<span class="tag tag-bad">علينا له</span>' : (b < 0 ? '<span class="tag tag-ok">لينا عنده</span>' : '<span class="tag tag-mute">مسدد</span>')));
+        var tag = !(Number(s.purchaseDocs) > 0) ? '<span class="tag tag-mute">مفيش مستندات شراء</span>' : (s.noOpening ? '<span class="tag tag-warn">بدون أول المدة</span>' : (b > 0 ? '<span class="tag tag-bad">علينا للمورد</span>' : (b < 0 ? '<span class="tag tag-ok">لينا عنده</span>' : '<span class="tag tag-mute">مسدد</span>')));
         return '<button type="button" class="item-row" data-hsx-sup="' + esc(s.code) + '">' +
           '<div class="item-main"><div class="item-title">' + esc(s.name) + ' ' + tag + '</div>' +
           '<div class="item-sub">كود ' + esc(s.code) + ' · مشتريات ' + money(s.purchases) + ' · مدفوع ' + money(s.paid) + '</div></div>' +
@@ -7284,9 +7284,9 @@
       kpiRow([
         /* v266 (قرار المالك 27/12): الرقم المعتمد لإجمالي مديونات العملاء = صافي كروت الـ421
            (3,227,711.30) — الموجب والسالب في نفس الرقم، مش الموجب لوحده. */
-        { label: (srcFileRows('debts').length ? 'إجمالي مديونات العملاء' : 'إجمالي المديونية'), value: __custPending ? '—' : (__balanceUnavailable ? 'غير متاح' : (money(tot) + (unknown ? ' · جزئي' : ''))), cls: 'kpi-v-big', sub: __balanceUnavailable ? 'محتاج ملف .bak أو المديونات' : (srcFileRows('debts').length ? ('صافي ' + __debtSummary.count + ' كارت · عليهم ' + money(sumPos) + ' · لهم ' + money(Math.abs(sumNeg)) + ' · ' + debtScopeLabel(null)) : ('المجموع الجبري (مدين + دائن) · ' + debtScopeLabel(rows.length))) },
-        { label: __fileOnlyBalances ? 'الأرصدة السالبة من الملف' : 'أرصدة دائنة', value: __custPending ? '—' : (__balanceUnavailable ? 'غير متاح' : money(sumNeg)), cls: 'c-ok', sub: __balanceUnavailable ? 'محتاج ملف .bak أو المديونات' : (__fileOnlyBalances ? 'من ملف المديونات' : (negCount + ' عميل رصيده سالب')) },
-        { label: __fileOnlyBalances ? 'صافي ملف المديونات' : 'الصافي بعد الدائنين', value: __custPending ? '—' : (__balanceUnavailable ? 'غير متاح' : money(tot)), cls: 'kpi-v-big', sub: __balanceUnavailable ? 'محتاج ملف .bak أو المديونات' : ((__fileOnlyBalances ? 'من ملف المديونات، ليس حركة الحساب' : 'المجموع الجبري (مدين + دائن)') + ' · ' + debtScopeLabel(rows.length)) },
+        { label: (srcFileRows('debts').length ? 'إجمالي مديونات العملاء' : 'إجمالي المديونية'), value: __custPending ? '—' : (__balanceUnavailable ? 'غير متاح' : (money(tot) + (unknown ? ' · جزئي' : ''))), cls: 'kpi-v-big', sub: __balanceUnavailable ? 'محتاج ملف .bak أو المديونات' : (srcFileRows('debts').length ? ('صافي ' + __debtSummary.count + ' كارت · عليهم ' + money(sumPos) + ' · لهم ' + money(Math.abs(sumNeg)) + ' · ' + debtScopeLabel(null)) : ('الصافي = عليهم − لهم · ' + debtScopeLabel(rows.length))) },
+        { label: __fileOnlyBalances ? 'لهم عندنا (من الملف)' : 'لهم عندنا', value: __custPending ? '—' : (__balanceUnavailable ? 'غير متاح' : money(sumNeg)), cls: 'c-ok', sub: __balanceUnavailable ? 'محتاج ملف .bak أو المديونات' : (__fileOnlyBalances ? 'من ملف المديونات' : (negCount + ' عميل ليهم عندنا')) },
+        { label: __fileOnlyBalances ? 'صافي ملف المديونات' : 'الصافي بعد خصم اللي ليهم', value: __custPending ? '—' : (__balanceUnavailable ? 'غير متاح' : money(tot)), cls: 'kpi-v-big', sub: __balanceUnavailable ? 'محتاج ملف .bak أو المديونات' : ((__fileOnlyBalances ? 'من ملف المديونات، ليس حركة الحساب' : 'الصافي = عليهم − لهم') + ' · ' + debtScopeLabel(rows.length)) },
         { label: 'عملاء', value: (function () {
           /* v188: عدد العملاء من ملف المديونات (420) — مش عدد الموجبين بس. */
           try { if (srcFileRows('debts').length) return String(rows.length); } catch (eC) {}
@@ -17542,7 +17542,7 @@ function bakIngestAndApply(file, onProg) {
     }
   };
 
-  root.HSX = { _version: 'v310', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v311', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {

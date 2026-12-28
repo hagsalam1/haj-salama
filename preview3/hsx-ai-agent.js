@@ -348,6 +348,21 @@
 
   function askAgent(q) {
     var AG = root.HSXAGENT, TK = root.HSXTOK;
+    /* v311 (ملاحظة اللايف 28/12): أول سؤال بعد الدخول كان بيروح للمحرك المحلي لأن
+       المفتاح لسه بيتحمّل من السحابة. بقى السؤال يستنى التحميل (بحد أقصى 2 ثانية)
+       وبعدها يقرر — مش بيرد محليًا لمجرد إن المفتاح في الطريق. */
+    if (!getKey() && !AIMEM.loaded) {
+      return new Promise(function (res) {
+        var done = false;
+        var fin = function () { if (done) return; done = true; res(askAgentNow(q)); };
+        try { aiLoad(true).then(fin, fin); } catch (e) { fin(); }
+        setTimeout(fin, 2000);
+      });
+    }
+    return askAgentNow(q);
+  }
+  function askAgentNow(q) {
+    var AG = root.HSXAGENT, TK = root.HSXTOK;
     /* v266: من غير مفتاح مفيش سكوت — رسالة واضحة للمستخدم (طلب المالك).
        الفحص قبل أي حاجة تانية عشان الرسالة تظهر حتى لو طبقة الموديل مش محمّلة. */
     if (!getKey()) {
