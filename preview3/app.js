@@ -641,7 +641,7 @@
       var c = s.smart && s.smart.alerts ? s.smart.alerts.counts : { urgent: 0, review: 0, info: 0 };
       return 'التنبيهات الحالية — عاجل: ' + c.urgent + ' · مراجعة: ' + c.review + ' · معلوماتي: ' + c.info + '.';
     }
-    return 'إجمالي المبيعات قبل المرتجعات: ' + money(s.salesTotal) + ' · صافي بعد المرتجعات: ' + money(s.salesTotal != null && s.returnsTotal != null ? (s.salesTotal - s.returnsTotal) : null) + ' · التحصيل: ' + money(s.receiptsTotal) + ' · المرتجعات: ' + money(s.returnsTotal) + '. اسألني عن: العملاء المديونين، الموردين، المخزون الناقص، الأسعار، أو الربح.';
+    return 'إجمالي المبيعات بعد الخصم: ' + money(s.salesTotal) + ' · صافي بعد المرتجعات: ' + money(s.salesTotal != null && s.returnsTotal != null ? (s.salesTotal - s.returnsTotal) : null) + ' · التحصيل: ' + money(s.receiptsTotal) + ' · المرتجعات: ' + money(s.returnsTotal) + '. اسألني عن: العملاء المديونين، الموردين، المخزون الناقص، الأسعار، أو الربح.';
   }
 
   function renderHome(s) {
@@ -725,7 +725,7 @@
 
     el.innerHTML =
       '<div class="hero-stat">' +
-        '<div class="hero-label">إجمالي المبيعات قبل المرتجعات</div>' +
+        '<div class="hero-label">إجمالي المبيعات بعد الخصم</div>' +
         '<div class="hero-value">' + num(s.salesTotal) + '</div>' +
         '<div class="hero-row">' +
           '<div class="hero-sub"><span>التحصيل</span><b>' + num(s.receiptsTotal) + '</b>' + ((state.receiptsUnknown || 0) ? '<i style="font-style:normal;font-size:11px;color:#b45309">جزئي · ' + state.receiptsUnknown + ' دفعة مبلغها غير متاح</i>' : '') + '</div>' +
@@ -883,7 +883,7 @@
         var net = s.salesTotal != null && s.returnsTotal != null ? (s.salesTotal - s.returnsTotal) : null;
         var afterExp = net != null && hasExp ? net - exp : null;
         return '<div class="strip">' +
-          '<div class="strip-item"><span>إجمالي المبيعات قبل المرتجعات</span><b class="c-info">' + num(s.salesTotal) + '</b></div>' +
+          '<div class="strip-item"><span>إجمالي المبيعات بعد الخصم</span><b class="c-info">' + num(s.salesTotal) + '</b></div>' +
 
           '<div class="strip-item"><span>صافي مرتجعات البيع</span><b class="c-ret">' + num(s.returnsTotal) + '</b></div>' +
           '<div class="strip-item"><span>المصروفات</span><b>' + num(hasExp ? exp : null) + '</b></div>' +
@@ -1304,7 +1304,7 @@
     var netSales = s.salesTotal != null && s.returnsTotal != null ? (s.salesTotal - s.returnsTotal) : null;
     el.innerHTML =
       '<div class="ledger-box">' +
-        '<div class="ledger-row"><span>إجمالي المبيعات قبل المرتجعات</span><b class="c-info">' + num(s.salesTotal) + '</b></div>' +
+        '<div class="ledger-row"><span>إجمالي المبيعات بعد الخصم</span><b class="c-info">' + num(s.salesTotal) + '</b></div>' +
         '<div class="ledger-row"><span>صافي بعد المرتجعات</span><b class="c-info">' + num(netSales) + '</b></div>' +
         '<div class="ledger-row"><span>مبيعات السطور بعد المرتجعات (أساس تكلفة الأصناف)</span><b class="c-info">' + num(p ? p.net : null) + '</b></div>' +
 
@@ -1528,7 +1528,7 @@
     var t = totals || null;
     var custT = (t && t.custTotals) ? mny(t.custTotals.closing) : 'بيجهز…';
     el.innerHTML = '<div class="hero-stat">' +
-      '<div class="hero-label">إجمالي المبيعات قبل المرتجعات</div>' +
+      '<div class="hero-label">إجمالي المبيعات بعد الخصم</div>' +
       '<div class="hero-value">' + (t ? mny(t.salesTotal) : 'بيجهز…') + '</div>' +
       '<div class="hero-row">' +
         '<div class="hero-sub"><span>التحصيل</span><b>' + (t ? mny(t.receiptsTotal) : 'بيجهز…') + '</b></div>' +

@@ -377,7 +377,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       inv.unit_diagnostics={opening_no_base:noBase.opening,buy_no_base:noBase.buy,sale_no_base:noBase.sale,returns_no_base:noBase.returns,mixed_items:mixedItems,undocumented_factor_count:undocumented.length,undocumented_items:undocumented,trusted:undocumented.length===0&&mixedItems===0};
       if(undocumented.length){
         inv.balances={available:false,rows:[],count:0,source:'unavailable',services_excluded:services,undocumented_factor_count:undocumented.length,undocumented_items:undocumented,
-          reason:'رصيد الحركة غير متاح: معامل تحويل الوحدة غير موثق لـ '+undocumented.length+' صنف. جرد الكمية المعتمد هو ملف جرد المخزون؛ لم يتم جمع كميات بوحدات مختلفة.'};
+          reason:'رصيد الحركة غير متاح: معامل تحويل الوحدة مش موثّق للوحدة '+undocumented.length+' صنف. جرد الكمية المعتمد هو ملف جرد المخزون؛ لم يتم جمع كميات بوحدات مختلفة.'};
       }else{
         inv.balances={available:true,rows,count:rows.length,source:'movement',services_excluded:services,
           note:'الرصيد = افتتاحي الصنف + Σ(داخل − خارج) من سطور الحركة، مع استثناء الأصناف الخدمية. مجمّع على كل الفروع لأن سطر الحركة في النسخة مفيهوش فرع.'};
@@ -436,7 +436,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       if(!tbl){
         /* الجدول مقروء جزئيًا: ممنوع نعرض رقم ناقص كأنه رقم البرنامج. */
         var why = (inv.unit_diagnostics&&inv.unit_diagnostics.undocumented_factor_count)
-          ? ('قيمة الحركة غير متاحة: معامل تحويل الوحدة غير موثق لـ '+inv.unit_diagnostics.undocumented_factor_count+' صنف؛ استخدم قيمة ملف الجرد فقط إن كانت موجودة.')
+          ? ('قيمة الحركة غير متاحة: معامل تحويل الوحدة مش موثّق للوحدة '+inv.unit_diagnostics.undocumented_factor_count+' صنف؛ استخدم قيمة ملف الجرد فقط إن كانت موجودة.')
           : (tblRaw
           ? ('قيمة المخزون غير مقروءة من البرنامج (' + (tblRaw.rows || 0) + ' من ' + (tblRaw.rows_expected || '?') + ' صف)')
           : 'قيمة المخزون غير مقروءة من البرنامج (جدول المخزون مش مقروء من الملف)');
@@ -2803,12 +2803,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       var u = U[code] || {}, s = String(r.unit == null ? '' : r.unit).trim(), q = num(r.qty);
       var qb = num(r.qty_base);
       if (isBuy) {
-        if (u.u2 && u.f && s === u.u2) return { q: q * u.f, how: 'شراء u2×pack' };
+        if (u.u2 && u.f && s === u.u2) return { q: q * u.f, how: 'شراء بوحدة العبوة' };
         if (u.u1 && s === u.u1) return { q: q, how: 'شراء u1' };
         var nmb = String(r.item_name == null ? '' : r.item_name).trim();
         if (u.u2 && u.f && nmb === u.u2) return { q: q * u.f, how: 'شراء اسم=u2' };
         if (u.u1 && nmb === u.u1) return { q: q, how: 'شراء اسم=u1' };
-        if (qb > 0 && Math.abs(qb - q) > 1e-9) return { q: qb, how: 'شراء qty_base' };
+        if (qb > 0 && Math.abs(qb - q) > 1e-9) return { q: qb, how: 'شراء بالكمية الأساسية' };
         if (u.f && u.f > 1) return { q: q * u.f, how: 'شراء×pack (بلا وحدة)' };
         return { q: q, how: 'شراء×1' };
       }
@@ -3230,7 +3230,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     if (itemCount < 1) { missingTables.push('items'); warnings.push('جدول الأصناف مش موجود — الأسعار والتكلفة «غير متاح».'); }
     if (openCount < 1) { missingTables.push('openings'); warnings.push('مفيش أرصدة افتتاحية في النسخة — الأرصدة تتحسب من الحركات بس.'); }
 
-    checks.push({ label: 'جدول العملاء (customers)', pass: custCount >= 1, detail: custCount.toLocaleString('en-US') + ' سجل' });
+    checks.push({ label: 'جدول العملاء', pass: custCount >= 1, detail: custCount.toLocaleString('en-US') + ' سجل' });
     checks.push({ label: 'جدول الأصناف (items)', pass: itemCount >= 1, detail: itemCount.toLocaleString('en-US') + ' سجل' });
     checks.push({ label: 'جدول الفواتير (invoices)', pass: invCount >= 1, detail: invCount.toLocaleString('en-US') + ' سجل' });
     checks.push({ label: 'الأرصدة الافتتاحية (openings)', pass: openCount >= 1, detail: openCount.toLocaleString('en-US') + ' سجل' });
@@ -3386,12 +3386,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
   root.HSBI_AREAS.add(
     'backup-policy',
     'إدارة النسخ الاحتياطية',
-    'فصل كامل بين النسخة الأساسية الدائمة (Main) ونسخة التشغيل اليومية النشطة (Daily) مع نتائج فحص السلامة.',
+    'فصل كامل بين النسخة الأساسية الدائمة ونسخة التشغيل اليومية النشطة مع نتائج فحص السلامة.',
     function (target, D, A) {
       const st = loadState();
       const fmtDt = iso => iso ? String(iso).slice(0, 19).replace('T', ' ') : '—';
 
-      const pBlock = A.block(target, '1. النسخة الأساسية الدائمة (MAIN BACKUP)', 'تُرفع مرة واحدة في مساحة مستقلة ولا تُستبدل أو تُحذف أو تُعدّل أثناء أي تحديث يومي.');
+      const pBlock = A.block(target, '1. النسخة الأساسية الدائمة (النسخة الاحتياطية الرئيسية)', 'تُرفع مرة واحدة في مساحة مستقلة ولا تُستبدل أو تُحذف أو تُعدّل أثناء أي تحديث يومي.');
       if (!st.main) {
         pBlock.append(A.node('p', 'لم تُثبّت نسخة أساسية محليًا بعد. تُسجَّل تلقائيًا عند اختيار «النسخة الأساسية» أثناء الرفع.', 'note warn'));
       } else {
@@ -3400,7 +3400,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
           [
             ['اسم الملف', st.main.fileName],
             ['تاريخ الرفع', fmtDt(st.main.uploadedAt)],
-            ['البصمة (Fingerprint)', st.main.fingerprint],
+            ['البصمة', st.main.fingerprint],
             ['إجمالي السجلات الأساسية', Number(st.main.recordCount || 0).toLocaleString('en-US')],
             ['الحالة', st.main.status],
             ['جداول ناقصة أساسية', st.main.missingTables && st.main.missingTables.length ? st.main.missingTables.join('، ') : 'لا يوجد']
@@ -3428,7 +3428,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
           [
             ['اسم الملف', liveInfo.fileName],
             ['تاريخ الرفع / القراءة', fmtDt(liveInfo.uploadedAt)],
-            ['البصمة (Fingerprint)', liveInfo.fingerprint],
+            ['البصمة', liveInfo.fingerprint],
             ['إجمالي السجلات المستخرجة', Number(liveInfo.recordCount || 0).toLocaleString('en-US')],
             ['جداول مفهرسة لم تُستخرج بالكامل', Number(liveInfo.unmappedTablesCount || 0).toLocaleString('en-US')],
             ['الحالة', liveInfo.status]
@@ -3532,7 +3532,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
           if (data && payload.report) { data.report = payload.report; if (data.meta) data.meta.report = payload.report; }
         }
       } catch (e) { return { error: 'شكل النسخة المحفوظة مش متوافق: ' + (e && e.message || e) }; }
-      if (!data || !data.meta || data.meta.ok !== true) return { error: 'النسخة المحفوظة على الجهاز ناقصة (meta.ok مش سليم) — ارفع الملف تاني.' };
+      if (!data || !data.meta || data.meta.ok !== true) return { error: 'النسخة المحفوظة على الجهاز ناقصة (ملف النسخة ناقص أو مش سليم) — ارفع الملف تاني.' };
       return { at: payload.at, meta: payload.meta, data };
     } catch (e) { return { error: 'قراءة النسخة المحفوظة فشلت: ' + (e && e.message || e) }; }
   };
@@ -3643,9 +3643,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     }
     if (!next || !next.meta || next.meta.ok !== true) {
       var why = [];
-      if (!next) why.push('مفيش بيانات (null)');
+      if (!next) why.push('مفيش بيانات محمّلة');
       else {
-        if (!next.meta) why.push('مفيش وصف للنسخة (meta)');
+        if (!next.meta) why.push('مفيش وصف للنسخة');
         else {
           if (next.meta.ok !== true) why.push('meta.ok = ' + String(next.meta.ok));
           if (next.meta.reason) why.push(next.meta.reason);

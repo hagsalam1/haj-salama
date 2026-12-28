@@ -627,6 +627,18 @@
   /* مبيعات الفاتورة = صافي المدين (بعد الخصم) — نفس أساس حساباتي. */
   /* التعريف النهائي (قرار المستخدم): إجمالي المبيعات = Σ(total − discount) لكل صفوف البيع،
      كل الفواتير في النسخة، من غير أي استبعاد. لو الخصم مش موجود بنستخدم الإجمالي. */
+  /* v405 — هل مبلغ الفاتورة معروف فعلًا؟ (total أو debtor موجود)
+     «مش معروف» ممنوع يتحول صفر بصمت — لازم يتعلّم ويعدّ. */
+  function saleAmtKnown(v) {
+    try {
+      if (!v) return false;
+      if (v.is_opening_row) return true;
+      if (String(v.statement || '').trim() === 'سداد نقدي') return true;
+      if (num(v.total) !== null) return true;
+      var d = num(v.debtor);
+      return d !== null && d !== undefined;
+    } catch (e) { return true; }
+  }
   function saleAmt(v) {
     if (!v) return 0;
     /* تعريف المستخدم النهائي: صفوف «سداد نقدي» دفعات مش مبيعات، و«رصيد سابق» افتتاحي —
@@ -5844,7 +5856,7 @@
             ['الأصناف', rep.items],
             ['أرصدة افتتاحية', rep.openings],
             ['الموردين', rep.suppliers],
-            ['إجمالي المبيعات قبل المرتجعات', money(salesTotals && salesTotals.gross)],
+            ['إجمالي المبيعات بعد الخصم', money(salesTotals && salesTotals.gross)],
             ['صافي بعد المرتجعات', money(salesTotals && salesTotals.net)],
             ['مديونيات العملاء', tot ? money(tot.closing) : NA],
             ['مستحقات الموردين', money(Math.round(sup * 100) / 100)]
@@ -7816,9 +7828,11 @@
       if (!inRange(v.date)) return;
       if (excludedSale(v)) return;
       var k = String(v.customer_code == null ? '' : v.customer_code);
-      var tgt = custCodes[k] ? (byCust[k] || (byCust[k] = { sales: 0, paid: 0, count: 0, last: '' })) : orphan;
+      var __knownSale = saleAmtKnown(v);
+      var tgt = custCodes[k] ? (byCust[k] || (byCust[k] = { sales: 0, paid: 0, count: 0, last: '', unknown: 0 })) : orphan;
       tgt.sales += saleAmt(v);
       tgt.paid += Number(v.creditor) || 0;
+      if (!__knownSale) { tgt.unknown = (tgt.unknown || 0) + 1; if (orphan.unknown == null) orphan.unknown = 0; }
       if (String(v.number || '') !== 'سداد نقدي') tgt.count++;   /* سداد نقدي مش فاتورة */
       if (v.date && String(v.date) > tgt.last) tgt.last = String(v.date);
       /* المندوب: كود المندوب على الفاتورة نفسها (delegate_cod) — مش كود العميل */
@@ -7827,6 +7841,7 @@
       var repSlot = slot(known2 ? nm(dc2) : 'بدون بائع');
       repSlot.sales += saleAmt(v);
       repSlot.paid += Number(v.creditor) || 0;
+      if (!__knownSale) repSlot.unknown = (Number(repSlot.unknown) || 0) + 1;
       var garbageR = (Number(v.total) || 0) === 0 && !(v.lines && v.lines.length) && !isCashRow(v) && !v.is_opening_row;
       if (!garbageR) repSlot.invoices++;
       if (v.date && String(v.date) > repSlot.last) repSlot.last = String(v.date);
@@ -9487,7 +9502,7 @@
         '<div class="hsx-kpis">' +
           '<div><span>فواتير</span><b>' + o.invoices + '</b></div>' +
           '<div><span>عملاء</span><b>' + o.customersN + '</b></div>' +
-          '<div><span>إجمالي المبيعات قبل المرتجعات</span><b>' + money(o.sales) + '</b></div>' +
+          '<div><span>إجمالي المبيعات بعد الخصم</span><b>' + money(o.sales) + '</b></div>' +
 
           '<div><span>قبض</span><b class="c-ok">' + money(o.paid) + '</b></div>' +
           '<div><span>باع آجل</span><b class="c-bad">' + money(o.remaining) + '</b></div>' +
@@ -9503,12 +9518,12 @@
           '<td class="n">' + money(m.sales) + '</td><td class="n">' + money(m.paid) + '</td><td class="n">' + money(m.remaining) + '</td></tr>';
       }).join('');
       return '<div class="hsx-bar-s" style="font-weight:700">يوم بيوم — ' + esc(o.name) + '</div>' +
-        '<div class="hsx-tbl-wrap"><table class="hsx-tbl"><thead><tr><th>اليوم</th><th>فواتير</th><th>مبيعات قبل المرتجعات</th><th>قبض</th><th>باع آجل</th></tr></thead><tbody>' +
+        '<div class="hsx-tbl-wrap"><table class="hsx-tbl"><thead><tr><th>اليوم</th><th>فواتير</th><th>مبيعات بعد الخصم</th><th>قبض</th><th>باع آجل</th></tr></thead><tbody>' +
 
         (days || '<tr><td colspan="5" class="empty">مفيش فواتير في الفترة.</td></tr>') + '</tbody></table></div>' +
         (o.dayList.length > 60 ? '<div class="hint">… و' + (o.dayList.length - 60) + ' يوم كمان في الفترة.</div>' : '') +
         '<div class="hsx-bar-s" style="margin-top:10px;font-weight:700">شهر بشهر — ' + esc(o.name) + '</div>' +
-        '<div class="hsx-tbl-wrap" style="margin-top:8px"><table class="hsx-tbl hsx-tbl-month"><thead><tr><th>الشهر</th><th>مبيعات قبل المرتجعات</th><th>قبض</th><th>باع آجل</th></tr></thead><tbody>' +
+        '<div class="hsx-tbl-wrap" style="margin-top:8px"><table class="hsx-tbl hsx-tbl-month"><thead><tr><th>الشهر</th><th>مبيعات بعد الخصم</th><th>قبض</th><th>باع آجل</th></tr></thead><tbody>' +
 
         (months || '<tr><td colspan="4" class="empty">مفيش شهور في الفترة.</td></tr>') + '</tbody></table></div>';
     }
@@ -9519,8 +9534,8 @@
         { label: 'أسماء البائعين في الملف', value: String(agg.list.filter(function (o) { return !o.fromBak && o.name !== 'بدون مندوب'; }).length), sub: 'من عمود «اسم البائع» في ملف المبيعات' },
         { label: 'موظفون في جدول الباك', value: String(named.length), sub: agg.list.filter(function (o) { return o.fromBak; }).length + ' بلا فواتير في ملف المبيعات' },
         { label: 'فواتير', value: String(A.invoices), cls: 'kpi-v-big' },
-        { label: 'إجمالي المبيعات قبل المرتجعات', value: money(A.sales) },
-        { label: 'صافي بعد المرتجعات', value: netFromFile == null ? NA : money(netFromFile), sub: netFromFile == null ? 'مرتجعات الفترة غير متاحة من الفواتير' : 'إجمالي المبيعات قبل المرتجعات − مرتجعات البيع بعد الخصم: ' + money(A.sales) + ' − ' + money(periodReturns) },
+        { label: 'إجمالي المبيعات بعد الخصم', value: money(A.sales) },
+        { label: 'صافي بعد المرتجعات', value: netFromFile == null ? NA : money(netFromFile), sub: netFromFile == null ? 'مرتجعات الفترة غير متاحة من الفواتير' : 'إجمالي المبيعات بعد الخصم − مرتجعات البيع بعد الخصم: ' + money(A.sales) + ' − ' + money(periodReturns) },
         { label: 'قبض', value: money(A.paid), cls: 'c-ok' },
         { label: 'باع آجل', value: money(A.remaining), cls: 'c-bad' },
         { label: 'مصدر الأرقام', value: 'ملف المبيعات', sub: (window.__sfName ? '' : '') + (A.invoices + ' فاتورة') }
@@ -9543,14 +9558,14 @@
     });
     wireRepPeriod(v);
     wirePeriod(v, renderReps);
-    wireToolbar(v, 'تحليل المناديب', named.length + ' مندوب · إجمالي المبيعات قبل المرتجعات ' + money(A.sales) + ' · صافي بعد المرتجعات ' + (netFromFile == null ? NA : money(netFromFile)) + ' · قبض ' + money(A.paid) + ' · باقي ' + money(A.remaining));
+    wireToolbar(v, 'تحليل المناديب', named.length + ' مندوب · إجمالي المبيعات بعد الخصم ' + money(A.sales) + ' · صافي بعد المرتجعات ' + (netFromFile == null ? NA : money(netFromFile)) + ' · قبض ' + money(A.paid) + ' · باقي ' + money(A.remaining));
     current = 'reps';
     activate('view-reps-x', 'تحليل المناديب', 'من ملف المبيعات: اسم البائع · فواتير · مدفوع · باقي');
     reapply();
   }
   function renderReps() {
     var __repSourceMissing = sourceUnavailableReason('reps');
-    if (__repSourceMissing) { var __rv = ensureView('view-reps-x'); renderUnavailable(__rv, 'تحليل المناديب', 'reps', __repSourceMissing, ['إجمالي المبيعات قبل المرتجعات', 'صافي بعد المرتجعات', 'فواتير', 'محصّل', 'متبقي'], 'تحليل المندوبين'); return; }
+    if (__repSourceMissing) { var __rv = ensureView('view-reps-x'); renderUnavailable(__rv, 'تحليل المناديب', 'reps', __repSourceMissing, ['إجمالي المبيعات بعد الخصم', 'صافي بعد المرتجعات', 'فواتير', 'محصّل', 'متبقي'], 'تحليل المندوبين'); return; }
     /* عند رفع ملف المبيعات، عمود «اسم البائع» هو المرجع المباشر لتحليل المناديب
        وربط كل فاتورة بالمندوب؛ الباك يستخدم للمراجعة المقارنة فقط. */
     var _salesRows = srcFileRows('sales') || [];
@@ -9580,8 +9595,12 @@
 
     var body = rows.map(function (o) {
       var noSales = !(o.invoices > 0) && !(o.sales > 0);
+      /* v405 — مندوب فيه فاتورة بلا إجمالي: وسم «جزئي» + عدّاد «غير متاح»، ممنوع صفر مكان مجهول. */
+      var __unk = Number(o.unknown) || 0;
+      var __partialTag = __unk > 0 ? ' <span class="tag tag-warn">جزئي · ' + __unk + ' غير متاح</span>' : '';
       return '<div class="hsx-card"><div class="hsx-card-h"><span>' + esc(o.name) +
         ((o.name === 'بدون مندوب' || o.name === 'بدون بائع') ? ' <span class="tag tag-warn">فواتير بلا بائع</span>' : '') +
+        __partialTag +
         (noSales ? ' <span class="tag tag-mute">مفيش مبيعات</span>' : '') + '</span>' +
         '<b class="hsx-num">' + money(o.sales) + '</b></div>' +
         '<div class="hsx-kpis">' +
@@ -9609,10 +9628,10 @@
       periodBar('المبيعات والتحصيل والفواتير محسوبة على حركات الفترة المختارة (' + esc(periodTitle()) + ').') +
       (function () {
         var retSum = repRetSum();
-        return '<div class="hint" style="white-space:normal;margin:4px 0">«إجمالي المبيعات قبل المرتجعات» = إجمالي الفاتورة − الخصم. «صافي بعد المرتجعات» = إجمالي المبيعات قبل المرتجعات − مرتجعات البيع بعد الخصم: ' + money(Math.round((kpiSales - retSum) * 100) / 100) + '.</div>';
+        return '<div class="hint" style="white-space:normal;margin:4px 0">«إجمالي المبيعات بعد الخصم» = إجمالي الفاتورة − الخصم. «صافي بعد المرتجعات» = إجمالي المبيعات بعد الخصم − مرتجعات البيع بعد الخصم: ' + money(Math.round((kpiSales - retSum) * 100) / 100) + '.</div>';
       })() +
       kpiRow([
-        { label: 'إجمالي المبيعات قبل المرتجعات', value: money(kpiSales), cls: 'kpi-v-big', sub: 'إجمالي الفاتورة − الخصم · كل الفواتير' },
+        { label: 'إجمالي المبيعات بعد الخصم', value: money(kpiSales), cls: 'kpi-v-big', sub: 'إجمالي الفاتورة − الخصم · كل الفواتير' },
         { label: 'صافي بعد المرتجعات', value: money(Math.round((kpiSales - repRetSum()) * 100) / 100), sub: 'إجمالي المبيعات − مرتجعات البيع' },
         { label: 'محصّل', value: money(kpiPaid), cls: 'c-ok', sub: (kpiSales ? (Math.round((kpiPaid / kpiSales) * 1000) / 10 + '% نسبة التحصيل') : 'مفيش مبيعات') + ' · سداد على فواتير البيع (مش المرتجعات)' },
         { label: 'متبقي', value: money(kpiRem), cls: 'c-bad' },
@@ -9623,7 +9642,7 @@
       /* مفيش رسم بياني: المستخدم رافض الرسوم — أرقام وجداول بس. */
       (body ? '<div class="hsx-list">' + body + '</div>' : '<div class="empty">مفيش مندوبين في النسخة.</div>');
     wirePeriod(v, renderReps);
-    wireToolbar(v, 'تحليل المناديب', named.length + ' مندوب · إجمالي المبيعات قبل المرتجعات ' + money(tot.sales) + ' · محصّل ' + money(tot.paid) + ' · متبقي ' + money(Math.round((tot.sales - tot.paid) * 100) / 100));
+    wireToolbar(v, 'تحليل المناديب', named.length + ' مندوب · إجمالي المبيعات بعد الخصم ' + money(tot.sales) + ' · محصّل ' + money(tot.paid) + ' · متبقي ' + money(Math.round((tot.sales - tot.paid) * 100) / 100));
     current = 'reps';
     activate('view-reps-x', 'تحليل المناديب', 'كل مندوب: مبيعات وتحصيل وفواتير وعملاء');
     reapply();
@@ -10482,7 +10501,7 @@
       ? ('صافي المبيعات طلع سالب (' + money(netSales) + ') — ده مستحيل في الواقع، يعني ملف المبيعات اللي مرفوع ناقص أو مش بتاع المنصة. الأرقام تحت مش نهائية.')
       : '';
     var cards = [
-      { n: st.salesTotal == null ? 'غير متاح' : money(st.salesTotal), t: 'إجمالي المبيعات قبل المرتجعات', s: st.salesTotal == null ? 'السبب: محتاج ملف المبيعات أو .bak' : (st.invCount.toLocaleString('en-US') + ' فاتورة' + (st.salesSource === 'salesFile' ? ' · من ملف المبيعات' : ' · من ملف .bak')), go: 'sales', cls: 'up', need: ['sales', 'bak'] },
+      { n: st.salesTotal == null ? 'غير متاح' : money(st.salesTotal), t: 'إجمالي المبيعات بعد الخصم', s: st.salesTotal == null ? 'السبب: محتاج ملف المبيعات أو .bak' : (st.invCount.toLocaleString('en-US') + ' فاتورة' + (st.salesSource === 'salesFile' ? ' · من ملف المبيعات' : ' · من ملف .bak')), go: 'sales', cls: 'up', need: ['sales', 'bak'] },
       { n: (netSalesKnown && !__contradiction) ? money(netSales) : 'غير متاح', t: 'صافي بعد المرتجعات', s: netSalesKnown ? ('\u2066' + money(st.salesTotal) + ' − ' + money(led.returns) + ' = ' + money(netSales) + '\u2069') : 'السبب: إجمالي المبيعات أو المرتجعات غير متاح', go: 'sales', cls: 'up', need: ['bak'] },
       { n: st.up == null ? 'غير متاح' : st.up, t: 'أسعار شراء زادت', s: st.up == null ? st.upReason : (st.upAvg ? ('متوسط الزيادة ' + st.upAvg + '%') : 'من آخر فاتورتين'), go: 'prices', cls: 'up', need: ['bak'] },
       { n: st.stale == null ? 'غير متاح' : st.stale, t: 'أصناف راكدة', s: st.stale == null ? st.staleReason : 'صادر = 0 · من ملف المخزون', go: 'stock', cls: 'warn', need: ['stock'] },
@@ -19151,7 +19170,7 @@ function bakIngestAndApply(file, onProg) {
         var sTotals = salesTotalsVerified();
         var grossText = sTotals ? money(sTotals.gross) : sSum.toFixed(2);
         var netText = sTotals ? money(sTotals.net) : 'غير متاح (مرتجعات غير متاحة)';
-        return { ok: true, readOnly: true, period: ins.period, answer: 'إجمالي المبيعات قبل المرتجعات: ' + grossText + ' ج.م · صافي بعد المرتجعات: ' + netText + ' ج.م عبر ' + sArr.length + ' فاتورة.', sources: ['sales'] };
+        return { ok: true, readOnly: true, period: ins.period, answer: 'إجمالي المبيعات بعد الخصم: ' + grossText + ' ج.م · صافي بعد المرتجعات: ' + netText + ' ج.م عبر ' + sArr.length + ' فاتورة.', sources: ['sales'] };
       }
       return { ok: true, readOnly: true, answer: 'لا توجد بيانات مبيعات محملة حاليًا.', sources: [] };
     }
@@ -19319,7 +19338,7 @@ function bakIngestAndApply(file, onProg) {
   /* v313: البذرة مطفية لحد ما المالك يأكد التاريخ/المستندات — تشغيلها بيغيّر أرقام
      الموردين (إجمالي المشتريات والافتتاحي)، ومش هشغّلها من غير تحقق كامل. */
   try { if (root.localStorage.getItem('hsx.excl.seed.enable') !== '0') exclDocsSeed(); } catch (eSeed) { }
-  root.HSX = { _version: 'v404', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { /* v343: مفيش حساب في الجلسة — لو فيه ملخص محفوظ بنفس إصدار البيانات نرجّعه فورًا ونحسب في الخلفية، بدل ما أول فتح يستنى الحساب الكامل. */ var v0 = null; try { v0 = sumVersion(); } catch (eV) { } if (__sumCache && __sumCache.totals && v0 && __sumCache.version === v0.version && __sumCache.exclVersion === v0.exclVersion) { try { if (root.requestIdleCallback) root.requestIdleCallback(function () { try { var rr = computeOnce(true); if (rr && rr.totals) sumCacheSave({ totals: rr.totals }); } catch (eBG) { } }, { timeout: 2500 }); else setTimeout(function () { try { var rr2 = computeOnce(true); if (rr2 && rr2.totals) sumCacheSave({ totals: rr2.totals }); } catch (eBG2) { } }, 800); } catch (eSch) { } return __sumCache.totals; } try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { if (root.__dMemoClear) root.__dMemoClear(); } catch (eDM2) {} try { if (root.__arNormClear) root.__arNormClear(); } catch (eAN2) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v405', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { /* v343: مفيش حساب في الجلسة — لو فيه ملخص محفوظ بنفس إصدار البيانات نرجّعه فورًا ونحسب في الخلفية، بدل ما أول فتح يستنى الحساب الكامل. */ var v0 = null; try { v0 = sumVersion(); } catch (eV) { } if (__sumCache && __sumCache.totals && v0 && __sumCache.version === v0.version && __sumCache.exclVersion === v0.exclVersion) { try { if (root.requestIdleCallback) root.requestIdleCallback(function () { try { var rr = computeOnce(true); if (rr && rr.totals) sumCacheSave({ totals: rr.totals }); } catch (eBG) { } }, { timeout: 2500 }); else setTimeout(function () { try { var rr2 = computeOnce(true); if (rr2 && rr2.totals) sumCacheSave({ totals: rr2.totals }); } catch (eBG2) { } }, 800); } catch (eSch) { } return __sumCache.totals; } try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { if (root.__dMemoClear) root.__dMemoClear(); } catch (eDM2) {} try { if (root.__arNormClear) root.__arNormClear(); } catch (eAN2) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {
