@@ -78,8 +78,12 @@ test('النسخة النشطة بتتحمّل من حزمة مبنية من ا�
      منفصلة. الاختبار بيقفل الباب على حزم قديمة: لازم الصفحة تنادي الحزمة،
      ولازم الحزمة نفسها تحتوي كود v265 (حارس الاستيراد) — يعني اتبنت بعد التعديل. */
   const html = fs.readFileSync(path.join(P, 'index.html'), 'utf8');
-  assert.match(html, /app-bundle\.js\?v=266/, 'الصفحة لازم تنادي حزمة v266');
-  assert.match(html, /hsx7\.min\.js\?v=266/, 'hsx7 بيتحمّل بعد أول رسم كملف مستقل');
+  /* رقم الإصدار النشط من الصفحة — مش مكتوب في الاختبار. */
+  const vm2 = [...new Set((html.match(/\?v=(\d+)/g) || []).map(x => x.slice(3)))];
+  assert.equal(vm2.length, 1, 'كل استعلامات الأصول لازم تكون على نفس رقم الإصدار');
+  const V = vm2[0];
+  assert.ok(html.includes('app-bundle.js?v=' + V), 'الصفحة لازم تنادي الحزمة المبنية');
+  assert.ok(html.includes('hsx7.min.js?v=' + V), 'hsx7 بيتحمّل بعد أول رسم كملف مستقل');
   assert.doesNotMatch(html, /src="hsx7\.js/, 'الصفحة مابتجيبش ملف المصدر الخام');
   /* حارس الاستيراد بيعيش في hsx7 — لازم يكون في الكود اللي بيتخدم فعلًا */
   const served = fs.readFileSync(path.join(P, 'app-bundle.js'), 'utf8') + fs.readFileSync(path.join(P, 'hsx7.min.js'), 'utf8');

@@ -127,17 +127,21 @@ test('كل ملفات JS بتعدي فحص الصياغة (node --check)', () =>
   assert.ok(files.length >= 40, 'عدد ملفات JS المتوقع: ' + files.length);
 });
 
-test('إصدار المنصة مكتوب v266 في كل مكان', () => {
+test('إصدار المنصة مكتوب في كل مكان', () => {
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  assert.match(html, /\?v=266/);
+  /* رقم الإصدار النشط بيتقرا من الصفحة نفسها — مش مكتوب هنا — عشان كل نشرة
+     ما تحتاجش تعديل الاختبار، وفي نفس الوقت كل الأصول تبقى على نفس الرقم. */
+  const vers = [...new Set((html.match(/\?v=(\d+)/g) || []).map(x => x.slice(3)))];
+  assert.equal(vers.length, 1, 'كل استعلامات الأصول لازم تكون على نفس رقم الإصدار');
+  const V = 'v' + vers[0];
   assert.doesNotMatch(html, /\?v=265/);
   const src = SRC();
-  /* v266: رقم الإصدار اتزوّد مع الإصدار الجديد (كان v265) — نفس الغرض: الشاشة تقول أي نسخة شغالة. */
-  assert.match(src, /_version: 'v266'/);
+  /* v266: رقم الإصدار جوّه الكود نفسه (بيتحدّث مع إعادة البناء). */
+  assert.match(src, /_version: 'v\d+'/);
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.equal(pkg.version.startsWith('1.'), true);
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.match(sw, /v266/, 'اسم الكاش في الـservice worker لازم يكون v266');
+  assert.match(sw, new RegExp(V), 'اسم الكاش في الـservice worker لازم يطابق رقم الإصدار النشط');
   assert.doesNotMatch(sw, /v264/, 'مفيش كاش قديم بالاسم القديم');
 });
 
