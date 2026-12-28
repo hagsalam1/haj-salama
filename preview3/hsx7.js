@@ -13911,7 +13911,9 @@ var REPORTS = [
     }).catch(function () { return false; });
   }
   function snapLocalLoad() {
+    try { openMark('boot:read-start'); } catch (eM0) { }
     return srcDbAll().then(function (all) {
+      try { openMark('boot:read-done'); } catch (eM1) { }
       var rec = all && all[SNAP_LOCAL_KEY];
       if (!rec || !rec.bak) return null;
       return rec;
@@ -13941,6 +13943,7 @@ var REPORTS = [
       try {
         bak = hydratePackedBak(rec.bak);
       } catch (e) { return false; }
+      try { openMark('boot:hydrate-done'); } catch (eM2) { }
       bootProgress(22, 'تركيب البيانات');
       return bootYield();
     }).then(function (r) {
@@ -13948,6 +13951,7 @@ var REPORTS = [
       try {
         root.HSBI_USE_DATA(bak, 'local-snapshot');
       } catch (e) { return false; }
+      try { openMark('boot:apply-done'); } catch (eM3) { }
       try {
         var st = srcState();
         Object.keys(rec.files || {}).forEach(function (k) { st[k] = Object.assign({ shared: true }, rec.files[k]); });
@@ -13956,6 +13960,7 @@ var REPORTS = [
       Object.keys(rec.rows || {}).forEach(function (k) { __srcRows[k] = rec.rows[k]; });
       Object.keys(rec.lines || {}).forEach(function (k) { __srcLines[k] = rec.lines[k]; });
       try { root.__HSX_CACHE = null; } catch (e3) {}
+      try { openMark('boot:rows-done'); } catch (eM4) { }
       bootProgress(45, 'حساب الأرقام');
       return bootYield();
     }).then(function (r) {
@@ -13968,6 +13973,7 @@ var REPORTS = [
       try { renderBadge(); } catch (e8) {}
       try { openMark('localData'); } catch (eOm1) {}
       try { renderQuickSearch(); } catch (e9) {}
+      try { openMark('boot:compute-done'); } catch (eM5) { }
       bootProgress(100, '');
       return true;
     }).catch(function () { return false; });
@@ -18465,7 +18471,7 @@ function bakIngestAndApply(file, onProg) {
   /* v313: البذرة مطفية لحد ما المالك يأكد التاريخ/المستندات — تشغيلها بيغيّر أرقام
      الموردين (إجمالي المشتريات والافتتاحي)، ومش هشغّلها من غير تحقق كامل. */
   try { if (root.localStorage.getItem('hsx.excl.seed.enable') !== '0') exclDocsSeed(); } catch (eSeed) { }
-  root.HSX = { _version: 'v343', _profile: function () { try { return (root.performance && performance.getEntriesByType) ? performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }) : []; } catch (e) { return []; } }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { /* v343: مفيش حساب في الجلسة — لو فيه ملخص محفوظ بنفس إصدار البيانات نرجّعه فورًا ونحسب في الخلفية، بدل ما أول فتح يستنى الحساب الكامل. */ var v0 = null; try { v0 = sumVersion(); } catch (eV) { } if (__sumCache && __sumCache.totals && v0 && __sumCache.version === v0.version && __sumCache.exclVersion === v0.exclVersion) { try { if (root.requestIdleCallback) root.requestIdleCallback(function () { try { var rr = computeOnce(true); if (rr && rr.totals) sumCacheSave({ totals: rr.totals }); } catch (eBG) { } }, { timeout: 2500 }); else setTimeout(function () { try { var rr2 = computeOnce(true); if (rr2 && rr2.totals) sumCacheSave({ totals: rr2.totals }); } catch (eBG2) { } }, 800); } catch (eSch) { } return __sumCache.totals; } try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v344', _profile: function () { try { return (root.performance && performance.getEntriesByType) ? performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }) : []; } catch (e) { return []; } }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { /* v343: مفيش حساب في الجلسة — لو فيه ملخص محفوظ بنفس إصدار البيانات نرجّعه فورًا ونحسب في الخلفية، بدل ما أول فتح يستنى الحساب الكامل. */ var v0 = null; try { v0 = sumVersion(); } catch (eV) { } if (__sumCache && __sumCache.totals && v0 && __sumCache.version === v0.version && __sumCache.exclVersion === v0.exclVersion) { try { if (root.requestIdleCallback) root.requestIdleCallback(function () { try { var rr = computeOnce(true); if (rr && rr.totals) sumCacheSave({ totals: rr.totals }); } catch (eBG) { } }, { timeout: 2500 }); else setTimeout(function () { try { var rr2 = computeOnce(true); if (rr2 && rr2.totals) sumCacheSave({ totals: rr2.totals }); } catch (eBG2) { } }, 800); } catch (eSch) { } return __sumCache.totals; } try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {
