@@ -1039,7 +1039,10 @@
 
   function mountHome(container) {
     if (!container) return;
-    if (container.dataset && container.dataset.hsaiHome === '1') return;
+    /* v306 (عطل 28/12): الحارس ده كان بيمنع إعادة التركيب حتى بعد ما الشاشة تتفضّى
+       (التنقل بيرمي «بيحمّل…» جوه نفس الحاوية) فالشاشة تفضل على اللودر للأبد.
+       بقى بيتخطى التركيب بس لو المحتوى نفسه موجود فعلًا. */
+    if (container.dataset && container.dataset.hsaiHome === '1' && container.querySelector('.hsai-home')) return;
     if (container.dataset) container.dataset.hsaiHome = '1';
     /* سطر واحد مرة واحدة: المساعد شغال محلي — إزاي يوصّله لجيميناي. */
     var localNote = '';

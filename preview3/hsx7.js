@@ -3575,16 +3575,14 @@
   /* v305 (موافقة المالك 28/12): علامة الجهاز. بتتكتب بعد دخول ناجح **للمالك بس**،
      وهي الشرط الوحيد اللي يسمح لسكربت البداية في index.html يعرض الأرقام المجمعة
      من الكاش المحلي قبل تحميل hsx7. جهاز نضيف = مفيش علامة = شاشة الدخول زي ما هي. */
+  /* v306 (طلب المستخدم 28/12): العلامة لكل جهاز سجّل دخول — أي دور. المعيار إن الجهاز
+     ده دخل قبل كده، مش إن صاحبه مالك. جهاز جديد = مفيش علامة = شاشة دخول بس. */
   function hsxDeviceMark() {
-    try {
-      var owner = false;
-      try { owner = hsxIsOwner(); } catch (e0) { owner = false; }
-      if (owner) root.localStorage.setItem('hsx.owner.device', '1');
-      else root.localStorage.removeItem('hsx.owner.device');
-    } catch (e) { }
+    try { root.localStorage.setItem('hsx.device.seen', '1'); } catch (e) { }
   }
   function hsxDeviceForget() {
-    try { root.localStorage.removeItem('hsx.owner.device'); } catch (e) { }
+    try { root.localStorage.removeItem('hsx.device.seen'); } catch (e) { }
+    try { root.localStorage.removeItem('hsx.owner.device'); } catch (e2) { }
   }
   function hsxUnlockDom() {
     try { window.__HSX_LOCKED = false; } catch (e) {}
@@ -5882,7 +5880,7 @@
     invalidatePriceListRows();
     try {
       var map = {
-        home: function () { try { root.HSAI_ASSIST && root.HSAI_ASSIST.mountHome && root.HSAI_ASSIST.mountHome(ensureView('view-home-x')); } catch (e) {} reapply(); },
+        home: function () { try { hsxMountHome(ensureView('view-home-x')); } catch (e) { try { hsxLogErr('mountHome', e); } catch (x) { } } reapply(); },
         customers: showCustomers,
         suppliers: showSuppliers,
         prices: showPrices, match: renderMatch, stock: function () { try { renderStockFile(); } catch (e) { reapply(); } },
@@ -5975,7 +5973,7 @@
     ui.__hsxHooked = true;
     var go = ui.go;
     ui.go = function (key) {
-      if (key === 'home') { current = 'home'; var vh = ensureView('view-home-x'); activate('view-home-x', 'المدير الذكي', 'اسأل وحلل واطلب أي تقرير أو كشف حساب'); if (root.HSAI_ASSIST && root.HSAI_ASSIST.mountHome) root.HSAI_ASSIST.mountHome(vh); reapply(); return; }
+      if (key === 'home') { current = 'home'; var vh = ensureView('view-home-x'); activate('view-home-x', 'المدير الذكي', 'اسأل وحلل واطلب أي تقرير أو كشف حساب'); try { hsxMountHome(vh); } catch (e) { try { hsxLogErr('mountHome', e); } catch (x) { } } reapply(); return; }
       if (key === 'reports') { current = 'reports'; if (typeof showReports === 'function') showReports(); else activate('view-reports-x', 'التقارير', 'التقارير المجمّعة'); reapply(); return; }
       if (key === 'followup') { current = 'followup'; var vf = ensureView('view-followup-x'); activate('view-followup-x', 'متابعة التحصيل', 'متأخرين · وقفوا الشراء · ما اشتغلوش خالص · أعلى المديونيات · تحليل المناديب'); try { root.HSX_FOLLOWUP && root.HSX_FOLLOWUP.render(); } catch (e) { console.error('followup', e); } reapply(); return; }
     if (key === 'saved-copy') { openSavedCopy(); return; }
@@ -7364,7 +7362,10 @@
     __navIntent = viewId;
     navBump();   /* v280: كل تنقل بيزوّد الجيل — يلغي أي تنفيذ قديم معلّق */
     var view = ensureView(viewId);
-    view.innerHTML = '<div role="status" aria-live="polite" style="margin:12px 0;padding:24px 14px;text-align:center;border-radius:12px;background:var(--hsx-card,#111a2b);color:inherit;font-weight:700">بيحمّل…</div>';
+    /* v306 (عطل 28/12): الرئيسية كانت بتتفضّى و«بيحمّل…» بيتحط مكانها، وتركيبها
+       بيرفض يعيد الرسم — فتقف على اللودر. مش بنفضّيها لو محتواها موجود. */
+    var __keepHome = (key === 'home') && !!(view.querySelector && view.querySelector('.hsai-home'));
+    if (!__keepHome) view.innerHTML = '<div role="status" aria-live="polite" style="margin:12px 0;padding:24px 14px;text-align:center;border-radius:12px;background:var(--hsx-card,#111a2b);color:inherit;font-weight:700">بيحمّل…</div>';
     forceView(viewId, title, 'بيحمّل…');
     try { root.__hsxUserNav = Date.now(); } catch (e) {}
     var run = function () {
@@ -7373,6 +7374,16 @@
         var result = focusGoNow(key);
         if (result && typeof result.then === 'function') result.catch(function (e) { showRouteUnavailable(viewId, title, e); });
       } catch (e) { showRouteUnavailable(viewId, title, e); }
+      /* v306: لو الشاشة اتركّب محتواها، أي «بيحمّل…» قديم بيتشال — في finally مش في then. */
+      try {
+        if (key === 'home') {
+          var hv = document.getElementById('view-home-x');
+          if (hv && hv.querySelector('.hsai-home')) {
+            var ls = hv.querySelectorAll('[role="status"]');
+            for (var li = 0; li < ls.length; li++) { if (/بيحمّل/.test(String(ls[li].textContent || ''))) { try { ls[li].parentNode.removeChild(ls[li]); } catch (eL) { } } }
+          }
+        }
+      } catch (eC) { }
       /* v280 (عيب موبايل مقيس على v279): بعض الشاشات بتعمل تفعيل متأخر بعد الرسم
          (setTimeout جوه رسمها) فبترجع تسحب العرض لشاشتها هي، والزرار اللي المستخدم
          داس عليه مبيبانش. بنثبّت الشاشة المطلوبة شوية — وبس لو المستخدم مغيرش بنفسه. */
@@ -7399,6 +7410,59 @@
     view.innerHTML = '<div class="note note-warn" role="status" aria-live="polite">غير متاح. تعذر تحميل الشاشة الآن.</div>';
     forceView(viewId, title, 'غير متاح');
   }
+  /* v306 (عطل 28/12 — الرئيسية واقفة على «بيحمّل…»): محتوى «المدير الذكي» بيركّبه
+     HSAI_ASSIST اللي جوه app-lazy.js. من v293 الحزمة دي مابتتحمّلش غير عند أول تفاعل
+     من المستخدم، فلو الشاشة اتفتحت قبل أي لمسة كانت بتفضل على اللودر للأبد — ومن غير
+     أي خطأ (الـcatch كان بيبلع). بقى: بنطلب الحزمة، وبنركّب أول ما توصل، ولو فشلت
+     بنكتب رسالة للمستخدم ونسجل السبب في _errLog. */
+  function hsxMountHome(vh) {
+    if (!vh) return;
+    function cleanLoaders() {
+      /* v306: أي «بيحمّل…» فاضل جوه الشاشة بيتشال بعد الرسم — كان بيفضل كارت لودر
+         تحت الكروت للأبد في بعض الفتحات. */
+      try {
+        var els = vh.querySelectorAll('[role="status"]');
+        for (var i = 0; i < els.length; i++) {
+          var el = els[i];
+          if (/بيحمّل/.test(String(el.textContent || ''))) { try { el.parentNode && el.parentNode.removeChild(el); } catch (eR) { } }
+        }
+      } catch (e) { }
+    }
+    function mounted() {
+      try {
+        if (root.HSAI_ASSIST && root.HSAI_ASSIST.mountHome) {
+          root.HSAI_ASSIST.mountHome(vh);
+          cleanLoaders();
+          try { vh.style.minHeight = ''; } catch (eH) { }
+          return true;
+        }
+      } catch (e) { try { hsxLogErr('mountHome', e); } catch (x) { } }
+      return false;
+    }
+    if (mounted()) return;
+    try { vh.innerHTML = '<div class="empty" style="padding:24px;text-align:center">بيتم تحميل الرئيسية…</div>'; } catch (e0) { }
+    var settled = false;
+    function giveUp(e) {
+      settled = true;
+      try { vh.innerHTML = '<div class="note note-warn" style="margin:12px;white-space:normal">تعذّر تحميل الرئيسية — جرّب تحديث الصفحة.</div>'; } catch (e1) { }
+      try { hsxLogErr('mountHome', e || new Error('HSAI_ASSIST.mountHome مش متاح')); } catch (e2) { }
+    }
+    try {
+      if (root.__hsxEnsureLazy) {
+        root.__hsxEnsureLazy().then(function () {
+          if (mounted()) { settled = true; return; }
+          giveUp(null);
+        }).catch(function (e) { giveUp(e); });
+      } else {
+        giveUp(new Error('__hsxEnsureLazy مش موجود'));
+      }
+    } catch (e3) { giveUp(e3); }
+    setTimeout(function () {
+      if (settled) return;
+      if (mounted()) { settled = true; return; }
+      giveUp(new Error('timeout: الرئيسية مابانتش بعد 8 ثواني'));
+    }, 8000);
+  }
   function focusGoNow(key) {
     recordRoute(key);
     /* «المدير الذكي» (الرئيسية) كان بيقع على شاشة العملاء لأن مفيش فرع ليه هنا. */
@@ -7406,7 +7470,7 @@
       current = 'home';
       var vh = ensureView('view-home-x');
       activate('view-home-x', 'المدير الذكي', 'اسأل وحلل واطلب أي تقرير أو كشف حساب');
-      try { root.HSAI_ASSIST && root.HSAI_ASSIST.mountHome && root.HSAI_ASSIST.mountHome(vh); } catch (e) {}
+      try { hsxMountHome(vh); } catch (e) { try { hsxLogErr('mountHome', e); } catch (x) { } }
       reapply();
       return;
     }
@@ -17451,7 +17515,7 @@ function bakIngestAndApply(file, onProg) {
     }
   };
 
-  root.HSX = { _version: 'v305', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v306', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {
@@ -17745,7 +17809,9 @@ function bakIngestAndApply(file, onProg) {
   function sumBadge() {
     try {
       var b = document.getElementById('hsxDataDate');
-      var dd = (__sumCache && __sumCache.dataDate) || sumVersion().dataDate;
+      /* v306 (ملاحظة المراجع 28/12): تاريخ الشارة كان بييجي من الكاش أولًا فيفضل قديم
+         (28) بينما meta بيقول 27. المصدر الواحد بقى meta الحالية، والكاش احتياطي. */
+      var dd = sumVersion().dataDate || (__sumCache && __sumCache.dataDate);
       if (!dd) { if (b) b.textContent = ''; return; }
       if (!b) {
         b = document.createElement('span');

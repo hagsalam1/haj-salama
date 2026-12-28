@@ -7,7 +7,7 @@
   <meta name="description" content="منصة الحاج سلامة: مبيعات ومشتريات ومخزون وكشوف حساب العملاء والموردين — تقارير وأرقام متحققة من نسختك.">
   <title>الحاج سلامة للمجمدات — HAJ SALAMA AI</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%276%27 fill=%27%230b1120%27/%3E%3Ctext x=%2716%27 y=%2722%27 font-size=%2714%27 text-anchor=%27middle%27 fill=%27%2338bdf8%27%3E%D8%AD%3C/text%3E%3C/svg%3E">
-  <link rel="manifest" href="manifest.webmanifest?v=305">
+  <link rel="manifest" href="manifest.webmanifest?v=306">
   <script>/* v199: قفل العرض — مفيش أي بيانات في الصفحة قبل ما الجلسة تتأكد */
   window.__HSX_LOCKED = true;</script>
   <!-- v266: تسريع التحقق — الاتصال بـgstatic وتحميل موديولات Firebase بالتوازي مع الصفحة -->
@@ -15,12 +15,12 @@
   <!-- v266: موديولات Firebase للدخول بس — مش بتتنافس على الشبكة قبل أول رسم -->
   <link rel="preconnect" href="https://hagsalam1.github.io" crossorigin>
   <!-- v266: تحميل شاشات المنصة بالتوازي مع الصفحة بدل ما تستنى أول رسم -->
-  <link rel="preload" as="script" href="hsx7.min.js?v=305" fetchpriority="high">
-  <link rel="preload" as="script" href="app-bundle.js?v=305" fetchpriority="high">
+  <link rel="preload" as="script" href="hsx7.min.js?v=306" fetchpriority="high">
+  <link rel="preload" as="script" href="app-bundle.js?v=306" fetchpriority="high">
   <!-- v266: الستايلات مش بتوقف أول رسم — شاشة البداية مرسومة بأنماط inline،
        فالملفات بتتحمّل بالتوازي وبتتطبّق أول ما توصل. -->
   <!-- v266 (الأداء): ملف CSS واحد بدل أربعة — أربع رحلات شبكة أقل قبل أول رسم. -->
-  <link rel="stylesheet" href="bundle.css?v=305">
+  <link rel="stylesheet" href="bundle.css?v=306">
 </head>
 <body>
   <script>
@@ -29,7 +29,7 @@
      جهاز نضيف = مفيش علامة = مفيش رقم واحد (شاشة الدخول زي ما هي). */
   (function () {
     try {
-      if (!window.localStorage || localStorage.getItem('hsx.owner.device') !== '1') return;
+      if (!window.localStorage || localStorage.getItem('hsx.device.seen') !== '1') return;
       var idb = window.indexedDB; if (!idb) return;
       function fmt(v) { if (v == null || !isFinite(Number(v))) return '—'; return Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
       function setTxt(id, txt) { try { var el = document.getElementById(id); if (el && txt != null) el.textContent = txt; } catch (e) { } }
@@ -55,7 +55,13 @@
           try { var __st = JSON.parse(localStorage.getItem('hsx-src-v1') || 'null'); if (__st && __st.stock && __st.stock.rows != null) stk = Number(__st.stock.rows) || 0; } catch (eS) { }
           setTxt('hsxB_stock', stk != null ? stk.toLocaleString('en-US') : '—');
           var d = String(rec.dataDate || ''), bd = document.getElementById('hsxB_date');
-          if (d && bd) { bd.textContent = 'بيانات حتى ' + d; bd.style.display = 'inline-block'; }
+          if (bd) {
+            if (d) {
+              bd.textContent = 'بيانات حتى ' + d;
+              bd.removeAttribute('style');
+              bd.setAttribute('style', 'display:inline-block;font-size:10.5px;margin-top:3px;padding:2px 8px;border-radius:999px;background:#16233a;color:#93c5fd');
+            } else { bd.textContent = ''; bd.style.display = 'none'; }
+          }
           try { window.__hsxBootNums = Math.round(performance.now()); } catch (e0) { }
         } catch (e) { }
       }
@@ -179,7 +185,7 @@
         <section class="view" id="view-control" data-view="control"></section>
         <section class="view" id="view-followup" data-view="followup"></section>
       </main>
-      <footer id="buildBadge" role="contentinfo" aria-label="إصدار المنصة" style="padding:10px 16px 14px;text-align:center;font-size:11px;opacity:.68;direction:ltr">v305</footer>
+      <footer id="buildBadge" role="contentinfo" aria-label="إصدار المنصة" style="padding:10px 16px 14px;text-align:center;font-size:11px;opacity:.68;direction:ltr">v306</footer>
     </div>
 
     <!-- شريط التنقل السفلي (موبايل 390px: 5 عناصر نظيفة فقط) -->
@@ -209,7 +215,7 @@
     <div class="drawer-body" id="drawerBody"></div>
   </aside>
 
-  <script src="app-bundle.js?v=305" defer></script>
+  <script src="app-bundle.js?v=306" defer></script>
   <script>
   /* v265: hsx7 (أكبر جزء) بيتحمّل بعد أول رسم. الشاشة فوق بتقول اللي بيحصل،
      ولو التحميل فشل بتظهر الرسالة وزرار «جرّب تاني» — مش شاشة ميتة. */
@@ -236,7 +242,7 @@
       tries++;
       setStage(tries === 1 ? 'بنحمّل الشاشات…' : 'بنحاول تاني…', tries === 1 ? 35 : 55);
       var s = document.createElement('script');
-      s.src = 'hsx7.min.js?v=305';
+      s.src = 'hsx7.min.js?v=306';
       s.async = true;
       s.onload = function () {
         setStage('بنركّب الشاشات…', 80);
@@ -263,7 +269,7 @@
   (function () {
     function loadAssistantBundle() {
       var script = document.createElement('script');
-      script.src = 'assistant-bundle.js?v=305';
+      script.src = 'assistant-bundle.js?v=306';
       document.head.appendChild(script);
     }
     /* v288 (طلب المستخدم: الوزن والسرعة): حزمة المساعد مابتتحمّلش غير لما حد يفتح المساعد
@@ -274,7 +280,7 @@
       if (window.__hsxLazyLoaded) return window.__hsxLazyLoaded;
       window.__hsxLazyLoaded = new Promise(function (res) {
         var sc = document.createElement('script');
-        sc.src = 'app-lazy.js?v=305';
+        sc.src = 'app-lazy.js?v=306';
         sc.onload = function () { res(true); };
         sc.onerror = function () { res(false); };
         document.head.appendChild(sc);
@@ -316,6 +322,49 @@
   <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {
+      /* v306 (عيب المستخدم 28/12): زرار «تحديث الآن» كان بيربط onclick جوه showUpdate
+         بس — فلو الشريط ظهر من مسار تاني الزرار يبقى ميت. بقى ليه معالج دائم:
+         يطلب من الـSW الجديد ياخد السيطرة، يمسح الكاش القديم، ويعيد التحميل.
+         وبيفشل برسالة لو حصل خطأ، مش بيسيب الزرار كأنه ميت. */
+      (function () {
+        var bar0 = document.getElementById('updateBar'), btn0 = document.getElementById('btnApplyUpdate');
+        if (!bar0 || !btn0) return;
+        btn0.onclick = function () {
+          if (btn0.disabled) return;
+          var label = btn0.textContent;
+          btn0.disabled = true;
+          btn0.textContent = 'بيحدّث…';
+          var finished = false;
+          function fail(msg) {
+            if (finished) return; finished = true;
+            btn0.disabled = false; btn0.textContent = label;
+            var sp = bar0.querySelector('span');
+            if (sp) sp.textContent = 'تعذّر التحديث' + (msg ? ': ' + msg : '') + ' — اقفل الصفحة وافتحها تاني.';
+          }
+          function go() {
+            if (finished) return; finished = true;
+            try { sessionStorage.removeItem('hsx-sw-reloaded'); } catch (e) {}
+            var done = false;
+            function reload() { if (done) return; done = true; try { location.reload(); } catch (e) { } }
+            try {
+              navigator.serviceWorker.getRegistration().then(function (reg) {
+                try { var w = reg && (reg.waiting || reg.installing || reg.active); if (w) w.postMessage({ type: 'SKIP_WAITING' }); } catch (e) {}
+                var clear = (window.caches && caches.keys) ? caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }).catch(function () { }) : Promise.resolve();
+                clear.then(function () { setTimeout(reload, 350); });
+              }).catch(function () { reload(); });
+            } catch (e) { reload(); }
+            setTimeout(reload, 3000);
+          }
+          try {
+            navigator.serviceWorker.getRegistration().then(function (reg) {
+              if (reg && reg.update) reg.update().then(go).catch(function (e) { go(); });
+              else go();
+            }).catch(function (e) { go(); });
+          } catch (e) { go(); }
+          setTimeout(function () { if (!finished) fail('مفيش استجابة'); }, 12000);
+        };
+      })();
+
       var bar = document.getElementById('updateBar');
       var btn = document.getElementById('btnApplyUpdate');
       var refreshing = false;
@@ -323,9 +372,9 @@
         if (!bar || !btn || !worker) return;
         bar.hidden = false;
         bar.style.display = 'flex';
-        btn.onclick = function () {
-          worker.postMessage({ type: 'SKIP_WAITING' });
-        };
+        /* v306: مفيش ربط onclick هنا — المعالج الدائم تحت هو اللي بينفذ التحديث
+           (تحديث الـSW + مسح الكاش + إعادة تحميل). الربط هنا كان بيستبدله
+           بنداء واحد من غير reload، فالشريط يفضل ظاهر والزرار يبان ميت. */
       }
       navigator.serviceWorker.addEventListener('controllerchange', function () {
         if (refreshing) return;
@@ -338,7 +387,7 @@
         refreshing = true;
         window.location.reload();
       });
-      navigator.serviceWorker.register('sw.js?v=305').then(function (reg) {
+      navigator.serviceWorker.register('sw.js?v=306').then(function (reg) {
         if (reg.waiting) showUpdate(reg.waiting);
         reg.addEventListener('updatefound', function () {
           var nw = reg.installing;
