@@ -115,6 +115,8 @@
      واضحة برسالة وزرار «ارفع النسخة» بدل اللافّة اللانهائية. */
   var __snapWaitT0 = 0, SNAP_WAIT_MS = 8000;
   function snapWaiting() {
+    /* v371: طول ما فيه تنزيل/تجهيز شغال، كل الشاشات تقول «بيجهز» مش «غير متاح». */
+    if (root.__hsxSnapBusy || root.__hsxBootBusy) { if (!__snapWaitT0) __snapWaitT0 = Date.now(); return true; }
     if (!snapBusy()) { __snapWaitT0 = 0; return false; }
     if (!__snapWaitT0) __snapWaitT0 = Date.now();
     if (Date.now() - __snapWaitT0 > SNAP_WAIT_MS) return false;
@@ -14005,12 +14007,14 @@ var REPORTS = [
         try { return (typeof srcDbDel === 'function') ? Promise.resolve(srcDbDel(k)).catch(function () { return false; }) : Promise.resolve(false); }
         catch (e) { return Promise.resolve(false); }
       };
-      /* نحرر الـstaging الأول (10.8MB) وبعده النسخة القديمة، وبعدين نكتب —
-         كده أقصى مساحة مستخدمة في اللحظة دي = نسخة واحدة بس. */
-      return del(SNAP_STAGING_KEY).then(function () {
-        return del(SNAP_LOCAL_KEY);
-      }).then(function () {
-        return srcDbPut(SNAP_LOCAL_KEY, st);
+      /* v371: ممنوع نمسح النسخة الشغالة قبل ما الجديدة تتكتب. بنكتب الجديدة
+         الأول (put بيستبدل)، ولو فشلت على الحصة بنحرر الـstaging ونحاول تاني،
+         ولو فشلت برضه بنسيب القديمة زي ما هي — البيانات أغلى من التحديث. */
+      return srcDbPut(SNAP_LOCAL_KEY, st).catch(function () {
+        return del(SNAP_STAGING_KEY).then(function () { return srcDbPut(SNAP_LOCAL_KEY, st); });
+      }).then(function (ok) {
+        if (!ok) { try { openMark('boot:snap-save-failed'); } catch (eSF) { } return false; }
+        return ok;
       }).catch(function () {
         /* محاولة تانية: نحرر الـstaging كمان قبل الكتابة. */
         return del(SNAP_STAGING_KEY).then(function () { return srcDbPut(SNAP_LOCAL_KEY, st); });
@@ -14021,6 +14025,24 @@ var REPORTS = [
       });
     }).catch(function () { return false; });
   }
+  /* v371: مفيش نسخة محلية صالحة + مفيش بيانات → تنزيل تلقائي بعد الدخول،
+     من غير أي تدخل. مرة واحدة في الجلسة. */
+  var __autoDlTried = false;
+  function autoDownloadIfEmpty() {
+    try {
+      if (__autoDlTried || root.HSBI_HAS_DATA) return;
+      __autoDlTried = true;
+      setTimeout(function () {
+        try {
+          if (root.HSBI_HAS_DATA) return;
+          if (typeof snapDownload === 'function') snapDownload({ force: true }).catch(function () { });
+        } catch (e) { }
+      }, 1200);
+    } catch (e0) { }
+  }
+  try { root.addEventListener('hsx-unlock', autoDownloadIfEmpty); } catch (eAU1) { }
+  try { root.addEventListener('hsbi-core-ready', autoDownloadIfEmpty); } catch (eAU2) { }
+
   function snapLocalLoad() {
     try { openMark('boot:read-start'); } catch (eM0) { }
     return srcDbAll().then(function (all) {
@@ -18854,7 +18876,7 @@ function bakIngestAndApply(file, onProg) {
   /* v313: البذرة مطفية لحد ما المالك يأكد التاريخ/المستندات — تشغيلها بيغيّر أرقام
      الموردين (إجمالي المشتريات والافتتاحي)، ومش هشغّلها من غير تحقق كامل. */
   try { if (root.localStorage.getItem('hsx.excl.seed.enable') !== '0') exclDocsSeed(); } catch (eSeed) { }
-  root.HSX = { _version: 'v370', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { /* v343: مفيش حساب في الجلسة — لو فيه ملخص محفوظ بنفس إصدار البيانات نرجّعه فورًا ونحسب في الخلفية، بدل ما أول فتح يستنى الحساب الكامل. */ var v0 = null; try { v0 = sumVersion(); } catch (eV) { } if (__sumCache && __sumCache.totals && v0 && __sumCache.version === v0.version && __sumCache.exclVersion === v0.exclVersion) { try { if (root.requestIdleCallback) root.requestIdleCallback(function () { try { var rr = computeOnce(true); if (rr && rr.totals) sumCacheSave({ totals: rr.totals }); } catch (eBG) { } }, { timeout: 2500 }); else setTimeout(function () { try { var rr2 = computeOnce(true); if (rr2 && rr2.totals) sumCacheSave({ totals: rr2.totals }); } catch (eBG2) { } }, 800); } catch (eSch) { } return __sumCache.totals; } try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v371', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { /* v343: مفيش حساب في الجلسة — لو فيه ملخص محفوظ بنفس إصدار البيانات نرجّعه فورًا ونحسب في الخلفية، بدل ما أول فتح يستنى الحساب الكامل. */ var v0 = null; try { v0 = sumVersion(); } catch (eV) { } if (__sumCache && __sumCache.totals && v0 && __sumCache.version === v0.version && __sumCache.exclVersion === v0.exclVersion) { try { if (root.requestIdleCallback) root.requestIdleCallback(function () { try { var rr = computeOnce(true); if (rr && rr.totals) sumCacheSave({ totals: rr.totals }); } catch (eBG) { } }, { timeout: 2500 }); else setTimeout(function () { try { var rr2 = computeOnce(true); if (rr2 && rr2.totals) sumCacheSave({ totals: rr2.totals }); } catch (eBG2) { } }, 800); } catch (eSch) { } return __sumCache.totals; } try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {

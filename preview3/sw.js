@@ -2,7 +2,10 @@
    Uses safe update lifecycle (SKIP_WAITING message) so old and new assets are never mixed. */
 const BASE = new URL(self.registration.scope);
 const PREFIX = 'hsbi-shell:' + BASE.pathname + ':';
-const CACHE = PREFIX + 'haj-salama-his-p2-v370';
+/* v371 (طلب صاحب المنصة): اسم الكاش مش مرتبط بإصدار الكود. تحديث المنصة
+   ما يمسحش كاش البيانات — البيانات في IndexedDB بمفاتيح ثابتة أصلاً،
+   والكاش ده للكود بس. الملفات بتتغير من ?v= في index.html. */
+const CACHE = PREFIX + 'shell-v1';
 const INDEX = new URL('index.html', BASE).href;
 /* v302 (طلب المالك 28/12): الشل بس اللي بيتكاش مقدمًا — كود المنصة والتصميم والخطوط.
    المكتبات (exceljs · xlsx · pdf-lib · jspdf · chart · sql-wasm · zod · fflate …)
@@ -49,7 +52,9 @@ self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     /* v348: أي كاش مش باسم النسخة الحالية بيتشال — مش بس اللي بنفس البادئة.
        ده اللي كان بيسيب نسخ قديمة متكاشة على جهاز صاحب المنصة. */
-    for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k);
+    /* بنمسح أي كاش مش بتاعنا بس (أسماء قديمة بنفس البادئة أو غيرها) —
+       الكاش الحالي بيفضل زي ما هو. */
+    for (const k of await caches.keys()) if (k !== CACHE && k.indexOf(PREFIX) === 0) await caches.delete(k);
     await self.clients.claim();
   })());
 });
