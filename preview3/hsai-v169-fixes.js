@@ -340,7 +340,23 @@
       if (kind === 'sale') { if (seen[no]) return; seen[no] = 1; gross += num(v.total); disc += num(v.discount); n++; }
       else { ret += num(v.total) - num(v.discount); retN++; }
     });
-    return { gross: r2(gross - disc), returns: r2(ret), returnsCount: retN, net: r2(gross - disc - ret), count: n };
+    /* v406 — الفواتير المستقبلية: محسوبة في salesTotal ومش في الإجمالي المعتمد هنا.
+       بنعدّها من نفس المصدر عشان سطر التفسير يبقى برقم حقيقي مش تخمين. */
+    var futN = 0, futGross = 0;
+    try {
+      var __seenF = {};
+      ((d.futureInvoices) || []).forEach(function (v) {
+        if (!v || String(v.kind || 'sale') !== 'sale') return;
+        var no2 = String(v.number == null ? '' : v.number).trim();
+        var stmt2 = String(v.statement || '').trim();
+        if (no2 === 'سداد نقدي' || no2 === 'رصيد سابق' || stmt2 === 'سداد نقدي' || stmt2 === 'رصيد سابق' || v.is_opening_row) return;
+        if (xS[no2] || __seenF[no2]) return;
+        __seenF[no2] = 1;
+        futGross += (num(v.total) || 0) - (num(v.discount) || 0);
+        futN++;
+      });
+    } catch (eF) { }
+    return { gross: r2(gross - disc), returns: r2(ret), returnsCount: retN, net: r2(gross - disc - ret), count: n, futureN: futN, futureGross: r2(futGross) };
   }
 
   /* ---------- 4د) الملاحظات اللي كلها أرقام (P6) ----------
@@ -489,8 +505,9 @@
     return '<div class="note" id="v169ProfitNote" style="white-space:normal;margin-top:10px">' +
       '<b>أساسين مختلفين، والاتنين معلنين:</b><br>' +
       '• الربح فوق محسوب من <b>سطور الفواتير</b> (' + money(a.salesValue) + ') — نفس أساس التكلفة، فالمقارنة سليمة.<br>' +
-      '• «إجمالي المبيعات قبل المرتجعات» المعتمد في شاشة المبيعات: ' + money(h.gross) + ' من ' + h.count.toLocaleString('en-US') + ' فاتورة.<br>' +
-      '• «صافي بعد المرتجعات»: ' + money(h.net) + ' = إجمالي المبيعات قبل المرتجعات ' + money(h.gross) + ' − مرتجعات البيع بعد الخصم ' + money(h.returns) + ' (' + h.returnsCount + ' مرتجع).<br>' +
+      '• «إجمالي المبيعات بعد الخصم» المعتمد في شاشة المبيعات: ' + money(h.gross) + ' من ' + h.count.toLocaleString('en-US') + ' فاتورة.<br>' +
+      (h.futureN ? ('• منهم <b>' + h.futureN.toLocaleString('en-US') + '</b> فاتورة مستقبلية (تاريخها بعد يوم النسخة) بإجمالي ' + money(h.futureGross) + ' — محسوبة في إجمالي المبيعات ومش في الإجمالي المعتمد هنا.<br>') : '') +
+      '• «صافي بعد المرتجعات»: ' + money(h.net) + ' = إجمالي المبيعات بعد الخصم ' + money(h.gross) + ' − مرتجعات البيع بعد الخصم ' + money(h.returns) + ' (' + h.returnsCount + ' مرتجع).<br>' +
       'الفرق ' + money(r2(a.salesValue - h.gross)) + ' = فواتير وسطور خارج الإجمالي المعتمد (مستبعدة أو مش مربوطة برأس). مفيش رقم واحد بيتنسب للاتنين.</div>';
   }
   function attachProfitNote() {
