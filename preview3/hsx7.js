@@ -9735,7 +9735,7 @@
       });
     } catch (eSC) { }
     var go = function () {
-      try { sumCacheLoad().then(function (rec) { if (rec) { try { rerenderCurrent(); } catch (eRc) { } try { sumBadge(); } catch (eBd) { } } }); } catch (eSc) { }
+      /* v297: sumCacheLoad+rerender اتنفذوا فوق قبل الهيدريت — ممنوع يتكرروا هنا. */
       try { pruneNoMovementCustomers(); } catch (ePn) { }
       try { init(); } catch (e) { hsxLogErr('init', e); }
       try { hsxExclBoot(); } catch (e) {}
@@ -11523,11 +11523,12 @@
     }).catch(function () { return {}; });
   }
   /* استرجاع صفوف الملفات بعد إعادة التحميل — والصفوف بترجع للذاكرة قبل أي رسم. */
-  var __srcHydrated = false;
+  var __srcHydrateP = null;
   function srcHydrate() {
-    if (__srcHydrated) return Promise.resolve(false);
-    __srcHydrated = true;
-    return srcDbAll().then(function (all) {
+    /* v297: كل النداءات بتستنى نفس الوعد. قبل كده أي نداء تاني كان بيرجع false فورًا
+       وهو لسه بيقرا، فـbootApp وsnapUpload كانوا يكمّلوا و__srcRows فاضي. */
+    if (__srcHydrateP) return __srcHydrateP;
+    __srcHydrateP = srcDbAll().then(function (all) {
       var any = false;
       Object.keys(all || {}).forEach(function (k) {
         var v = all[k];
@@ -11548,6 +11549,7 @@
       }
       return any;
     });
+    return __srcHydrateP;
   }
   /* v178: تطبيق أرصدة ملف المديونات على بطاقات العملاء — مباشرة وبلا كاش.
      الملف هو أساس رصيد العميل؛ اللي مش في الملف يفضل على رصيد الباك،
@@ -13026,10 +13028,11 @@
     var fb = snapFb();
     if (!fb) return Promise.reject(new Error('محتاج تسجيل دخول حقيقي الأول'));
     if (!hsxIsManager()) return Promise.reject(new Error('رفع البيانات للسحابة للمالك أو المدير فقط'));
+    var __need = [['sales', 'المبيعات'], ['pay', 'الدفعات'], ['debts', 'المديونات'], ['stock', 'المخزون']];
     /* v292 (عطل 28/12): لقطة ناقصة كانت بتترفع من جهاز فيه ملف واحد بس (sales)
        وتمسح صورة السحابة الكاملة. ممنوع رفع إلا لو الأربع ملفات موجودة على الجهاز. */
     try {
-      var __st = srcState() || {}, __need = [['sales', 'المبيعات'], ['pay', 'الدفعات'], ['debts', 'المديونات'], ['stock', 'المخزون']];
+      var __st = srcState() || {};
       var __miss = __need.filter(function (x) {
         var r = __st[x[0]], rows = __srcRows[x[0]];
         return !((r && r.at) || (rows && rows.length));
@@ -13038,7 +13041,12 @@
     } catch (eChk) { }
     var F = fb.F;
     onProg && onProg('بيجهّز الحزمة…');
-    return packSources().then(function (blob) { return blob.arrayBuffer(); }).then(function (buf) {
+    /* v297: بنستنى هيدريت الصفوف الأول وبعدها نتأكد إن كل ملف له صفوف فعلًا. */
+    return srcHydrate().catch(function () { return false; }).then(function () {
+      var __noRows = __need.filter(function (x) { var r = __srcRows[x[0]]; return !(r && r.length); });
+      if (__noRows.length) throw new Error('اللقطة ناقصة — صفوف الملفات دي مش متحمّلة على الجهاز: ' + __noRows.map(function (x) { return x[1]; }).join(' · ') + '. استنى ثانية وحدّث الصفحة وجرّب تاني.');
+      return packSources();
+    }).then(function (blob) { return blob.arrayBuffer(); }).then(function (buf) {
       var u8 = new Uint8Array(buf);
       var total = Math.ceil(u8.length / SNAP_CHUNK_BYTES);
       onProg && onProg('الحزمة ' + (u8.length / 1048576).toFixed(1) + ' ميجا · ' + total + ' جزء');
@@ -17704,7 +17712,7 @@ function bakIngestAndApply(file, onProg) {
     }
   };
 
-  root.HSX = { _version: 'v296', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v297', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {
