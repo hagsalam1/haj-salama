@@ -492,10 +492,24 @@
       }
     });
     var totalCollected = r2(paid + cashSettle);
+    /* v398 — مصدر واحد: الشاشة هي المرجع. لو المحرك فيه إجماليات محسوبة (نفس اللي
+       الشاشة بتعرضه) بناخد منها المبيعات والمدفوع، والباقي = مبيعات − مدفوع.
+       قبل كده الأداة كانت بتجمع صفوف لوحدها، فالباقي كان بيختلف عن الشاشة (1,930.33). */
+    var __salesOut = r2(total), __paidOut = totalCollected, __fromScreen = false;
+    try {
+      var __cc = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last();
+      var __tt = __cc && __cc.totals;
+      if (__tt && __tt.sales != null && isFinite(Number(__tt.sales))) {
+        __salesOut = r2(Number(__tt.sales));
+        if (__tt.paidInvoices != null && isFinite(Number(__tt.paidInvoices))) __paidOut = r2(Number(__tt.paidInvoices));
+        __fromScreen = true;
+      }
+    } catch (eScr) { }
     return reply('getSalesReport', {
-      sales: r2(total), returns: r2(rets), netSales: r2(total - rets),
+      sales: __salesOut, returns: r2(rets), netSales: r2(__salesOut - rets),
       invoicePaid: r2(paid), cashSettlements: r2(cashSettle), collected: totalCollected,
-      invoices: count, returnInvoices: retCount, remaining: r2(total - totalCollected)
+      invoices: count, returnInvoices: retCount, remaining: r2(__salesOut - __paidOut),
+      source: __fromScreen ? 'screen' : 'rows'
     }, count + ' فاتورة بيع' + (retCount ? ' + ' + retCount + ' مرتجع' : ''), p,
     'صفوف «سداد نقدي» محتسبة في التحصيل فقط ولا تضخم عدد الفواتير أو إجمالي المبيعات.',
     { formula: 'صافي المبيعات = المبيعات − المرتجعات' });
