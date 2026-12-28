@@ -1,0 +1,21 @@
+# إعداد فحص الأسرار (gitleaks) — الملف الفعّال الوحيد.
+# الوركفلو بيستخدمه عن طريق GITLEAKS_CONFIG=gitleaks.toml في .github/workflows/ci.yml.
+#
+# المبدأ: مفيش سر حقيقي مستثنى. كل استثناء تحت مربوط بقيمة عامة بالظبط أو بملف
+# مكتبة طرف تالت، وأي سر جديد في أي ملف تاني بيتلقط عادي.
+#
+# ملاحظة توافق: بنستخدم صيغة [allowlist] (مش [[allowlists]]) لأن نسخة gitleaks
+# اللي الوركفلو بيشغّلها أقدم من الصيغة الجديدة وبتتجاهلها من غير ما تطلع خطأ.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "public Firebase web key value, local storage key name, and html2canvas base64 false positives"
+regexes = [
+  '''AIzaSyCT9k-[0-9A-Za-z_\-]{24}''',
+  '''hsx-period-v1''',
+]
+paths = [
+  '''(^|/)html2canvas\.min\.js$''',
+]
+

@@ -1,0 +1,253 @@
+/* v266 — طبقة أدوات المساعد: الأسئلة الستة لازم تتجاوب محليًا (بدون مفتاح).
+   البيانات وهمية بالكامل. */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { makeSandbox, rawData, loadData } = require('./helpers/sandbox.js');
+const ROOT = path.join(__dirname, '..');
+
+function env() {
+  const sb = makeSandbox();
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'hs-ai-tools.js'), 'utf8'), sb, { filename: 'hs-ai-tools.js' });
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'hs-assistant.js'), 'utf8'), sb, { filename: 'hs-assistant.js' });
+  loadData(sb, rawData({
+    customers: [
+      { code: '1', name: 'عميل كبير' }, { code: '2', name: 'عميل متوسط' },
+      { code: '3', name: 'عميل صغير' }, { code: '4', name: 'عميل قديم' }
+    ],
+    invoices: [
+      { kind: 'sale', number: '1', customer_code: '1', date: '2026-02-10', total: 500000, debtor: 500000, creditor: 0, lines: [] },
+      { kind: 'sale', number: '2', customer_code: '2', date: '2026-02-10', total: 300000, debtor: 300000, creditor: 0, lines: [] },
+      { kind: 'sale', number: '3', customer_code: '3', date: '2026-02-10', total: 120000, debtor: 120000, creditor: 0, lines: [] },
+      { kind: 'sale', number: '4', customer_code: '4', date: '2025-06-01', total: 90000, debtor: 90000, creditor: 0, lines: [] }
+    ],
+    suppliers: [{ code: '11', name: 'مورد أ', opening: 700000 }, { code: '12', name: 'مورد ب', opening: 200000 }]
+  }));
+  sb.HSX._force();
+  return sb;
+}
+
+test('أكبر 5 عملاء عليهم فلوس', async () => {
+  const sb = env();
+  const r = await sb.HSAI_ASSIST.ask('مين أكبر 5 عملاء عليهم فلوس؟');
+  assert.ok(r && r.ok, 'مفيش رد');
+  assert.match(String(r.text), /عميل كبير/, 'الرد مش فيه أكبر عميل');
+  assert.ok(Array.isArray(r.steps) && r.steps.length, 'مفيش خطوات مسجلة');
+});
+
+test('اللي وقفوا عن الشراء أكتر من 90 يوم وسايبين فلوس', async () => {
+  const sb = env();
+  const r = await sb.HSAI_ASSIST.ask('مين العملاء اللي وقفوا عن الشراء أكتر من 90 يوم وسايبين فلوس؟');
+  assert.ok(r && r.ok, 'مفيش رد');
+  assert.match(String(r.text), /عميل قديم|مفيش/, 'الرد مش بيذكر العميل القديم: ' + r.text);
+});
+
+test('مبيعات الشهر ده مقابل اللي فات', async () => {
+  const sb = env();
+  const r = await sb.HSAI_ASSIST.ask('مبيعات الشهر ده كام مقارنة باللي فات؟');
+  assert.ok(r && r.ok, 'مفيش رد');
+  assert.match(String(r.text), /الشهر اللي فات/, 'الرد مش فيه مقارنة: ' + r.text);
+});
+
+test('كام صنف ناقص في المخزون', async () => {
+  const sb = env();
+  const r = await sb.HSAI_ASSIST.ask('كام صنف ناقص في المخزون؟');
+  assert.ok(r && r.ok, 'مفيش رد');
+  assert.match(String(r.text), /صنف/, 'الرد مش فيه عدد أصناف: ' + r.text);
+});
+
+test('إجمالي اللي عند الموردين', async () => {
+  const sb = env();
+  const r = await sb.HSAI_ASSIST.ask('إجمالي اللي عند الموردين كام؟');
+  assert.ok(r && r.ok, 'مفيش رد');
+  assert.match(String(r.text), /الموردين/, 'الرد مش فيه إجمالي الموردين: ' + r.text);
+});
+
+test('كشف عميل بالاسم', async () => {
+  const sb = env();
+  const r = await sb.HSAI_ASSIST.ask('كشف عميل كبير من أول السنة');
+  assert.ok(r && r.ok, 'مفيش رد');
+  assert.match(String(r.text), /عميل كبير/, 'الرد مش فيه اسم العميل: ' + r.text);
+});
+
+test('كل أداة بترجع بيانات صغيرة قابلة للقراءة', () => {
+  const sb = env();
+  const T = sb.HSAI_TOOLS.tools;
+  assert.ok(Array.isArray(T.topDebtors(3)) && T.topDebtors(3).length === 3);
+  assert.ok(T.customerBalance('1') && T.customerBalance('1').balance > 0);
+  assert.ok(T.supplierBalance('مورد أ'));
+  assert.ok(Array.isArray(T.stoppedBuying(30)));
+  assert.ok(T.totals() && T.totals().suppliers);
+  assert.ok(typeof T.lowStock().count === 'number');
+});
+
+/* v266 (مانع المراجع 27/12): الأدوات لازم تقرا نفس مصدر الشاشات — مفيش رقمين. */
+test('أدوات المساعد = نفس أرقام الشاشات على نفس البيانات', async () => {
+  const sb = env();
+  const ct = sb.HSX._custTotals();
+  const st = sb.HSX._supTotals();
+  const num = t => Number(String(t).replace(/,/g, '').match(/-?\d+\.\d{2}/)[0]);
+  const a1 = await sb.HSAI_ASSIST.ask('إجمالي مديونات العملاء؟');
+  assert.equal(num(a1.text), Math.round(ct.net * 100) / 100, 'رقم المديونات مش زي الشاشة');
+  const a2 = await sb.HSAI_ASSIST.ask('إجمالي اللي عند الموردين كام؟');
+  assert.equal(num(a2.text), Math.round(st.after * 100) / 100, 'رقم الموردين مش زي الشاشة');
+});
+
+test('بيانات فاضية: الأدوات بترجّع لا شيء (عطل) مش «مفيش عملاء»', () => {
+  const sb = makeSandbox();
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'hs-ai-tools.js'), 'utf8'), sb, { filename: 'hs-ai-tools.js' });
+  loadData(sb, rawData({ customers: [], invoices: [], suppliers: [] }));
+  sb.HSX._force();
+  assert.equal(sb.HSAI_TOOLS.route('مين أكبر 5 عملاء عليهم فلوس؟'), null, 'الأداة ردت على بيانات فاضية');
+  assert.equal(sb.HSAI_TOOLS.route('إجمالي اللي عند الموردين كام؟'), null, 'الأداة ردت على بيانات فاضية');
+});
+
+/* v266 (قاعدة المراجع 27/12): أي أداة بترجّع صفر/فاضي وانت متوقع رقم = الاختبار يفشل. */
+test('كل أداة بترجّع رقم أو صفوف فعلية على بيانات فيها حركة', () => {
+  const sb = env();
+  /* صفوف ملف المبيعات (المصدر اللي أدوات المبيعات بتقرا منه) */
+  const today = sb.HSX._day();
+  sb.HSX._srcSet('sales', [
+    { date: '2026-02-10', total: 1000, customer: 'عميل كبير', delegate: 'مندوب أ', number: '1' },
+    { date: '2026-02-11', total: 500, customer: 'عميل متوسط', delegate: 'مندوب أ', number: '2' }
+  ], []);
+  const T = sb.HSAI_TOOLS.tools;
+  const ct = sb.HSX._custTotals();
+  const st = sb.HSX._supTotals();
+  const sales = T.salesByPeriod('', '');
+  assert.ok(sales.total > 0, 'إجمالي المبيعات صفر');
+  assert.ok(sales.count > 0, 'عدد صفوف المبيعات صفر');
+  assert.ok(ct.net > 0, 'صافي مديونية العملاء صفر');
+  assert.equal(typeof st.after, 'number', 'إجمالي الموردين مش رقم');
+  assert.ok(T.topSuppliers(2).length > 0, 'ليستة الموردين فاضية');
+  assert.ok(T.topDebtors(3).length > 0, 'أكبر المديونين فاضي');
+  assert.ok(T.customerBalance('1') && T.customerBalance('1').balance > 0, 'رصيد العميل صفر');
+  assert.ok(T.supplierBalance('مورد أ'), 'المورد مش موجود');
+  assert.ok(T.topSuppliers(2).length > 0, 'أكبر الموردين فاضي');
+  assert.ok(T.customerStatement('1', '', '').rows >= 0, 'الكشف مش راجع');
+  assert.ok(Array.isArray(T.stoppedBuying(30)), 'وقفوا عن الشراء مش مصفوفة');
+  assert.equal(typeof T.lowStock().count, 'number', 'عدد الأصناف الناقصة مش رقم');
+});
+
+test('أي أداة على بيانات فاضية بترجّع لا شيء (عطل) مش صفر', () => {
+  const sb = makeSandbox();
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'hs-ai-tools.js'), 'utf8'), sb, { filename: 'hs-ai-tools.js' });
+  loadData(sb, rawData({ customers: [], invoices: [], suppliers: [] }));
+  sb.HSX._force();
+  ['مين أكبر 5 عملاء عليهم فلوس؟', 'إجمالي اللي عند الموردين كام؟', 'إجمالي المبيعات كام؟', 'إجمالي مديونات العملاء؟', 'كام صنف ناقص في المخزون؟']
+    .forEach(q => assert.equal(sb.HSAI_TOOLS.route(q), null, 'الأداة ردت على بيانات فاضية: ' + q));
+});
+
+/* v266 (بلوكر 28/12): أي سؤال مقيّد (سنة · مندوب · يوم · كود عميل) يتحسب على المقيّد
+   نفسه، وممنوع يترد عليه بالإجمالي العام. البيانات وهمية بالكامل. */
+function envSales() {
+  const sb = env();
+  const today = sb.HSX._day();
+  sb.HSX._srcSet('sales', [
+    { customer: '1', seller: 'مندوب ألف', total: 1000, paid: 0, remaining: 1000, date: '2024-03-05', number: '10' },
+    { customer: '2', seller: 'مندوب ألف', total: 500, paid: 0, remaining: 500, date: '2024-07-09', number: '11' },
+    { customer: '3', seller: 'مندوب باء', total: 7000, paid: 0, remaining: 7000, date: '2025-01-02', number: '12' },
+    { customer: '4', seller: 'مندوب باء', total: 9000, paid: 0, remaining: 9000, date: today, number: '13' }
+  ]);
+  sb.HSX._srcSet('stock', [{ name: 'صنف أ', qty: 5 }, { name: 'صنف ب', qty: -2 }, { name: 'صنف ج', qty: 0 }]);
+  sb.HSX._force();
+  return sb;
+}
+
+test('سؤال مقيّد بسنة يتحسب على السنة مش على الإجمالي', async () => {
+  const sb = envSales();
+  const r = await sb.HSAI_ASSIST.ask('مبيعات 2024 كام؟');
+  assert.ok(r && r.ok, 'مفيش رد');
+  assert.match(String(r.text), /2024/, 'الرد مش بيذكر السنة: ' + r.text);
+  assert.match(String(r.text), /1,500\.00/, 'مبيعات 2024 لازم تكون 1,500.00: ' + r.text);
+  assert.ok(!/17,500/.test(String(r.text)), 'الرد رجع الإجمالي العام: ' + r.text);
+});
+
+test('سؤال مقيّد بمندوب يتحسب على المندوب مش على الإجمالي', async () => {
+  const sb = envSales();
+  const r = await sb.HSAI_ASSIST.ask('مبيعات مندوب مندوب باء كام؟');
+  assert.ok(r && r.ok, 'مفيش رد');
+  assert.match(String(r.text), /16,000\.00/, 'مبيعات المندوب لازم تكون 16,000.00: ' + r.text);
+  assert.ok(!/إجمالي المبيعات: \*\*17,500/.test(String(r.text)), 'الرد رجع الإجمالي العام كإجابة: ' + r.text);
+});
+
+test('سؤال «النهاردة» يتحسب على اليوم مش على الإجمالي', async () => {
+  const sb = envSales();
+  const r = await sb.HSAI_ASSIST.ask('كام فاتورة النهاردة؟');
+  assert.ok(r && r.ok, 'مفيش رد');
+  assert.match(String(r.text), /1 فاتورة/, 'عدد فواتير النهاردة لازم يكون 1: ' + r.text);
+  assert.match(String(r.text), /9,000\.00/, 'مبيعات النهاردة لازم تكون 9,000.00: ' + r.text);
+});
+
+test('كود العميل يرجّع رصيد صاحب الكود', async () => {
+  const sb = envSales();
+  const r = sb.HSAI_TOOLS.route('العميل 4 عليه كام؟');
+  assert.ok(r && r.text, 'مفيش رد');
+  assert.match(String(r.text), /عميل قديم/, 'الرد مش بيذكر اسم العميل: ' + r.text);
+});
+
+test('عدد الأصناف في المخزون يتحسب من صفوف المخزون', async () => {
+  const sb = envSales();
+  const r = await sb.HSAI_ASSIST.ask('كام صنف في المخزون؟');
+  assert.ok(r && r.ok, 'مفيش رد');
+  assert.match(String(r.text), /\*\*3\*\*/, 'عدد الأصناف لازم يكون 3: ' + r.text);
+});
+
+test('فترة نسبية: آخر أسبوع يتحسب على 7 أيام مش الإجمالي', async () => {
+  const sb = envSales();
+  const r = await sb.HSAI_ASSIST.ask('مبيعات آخر أسبوع كام؟');
+  assert.ok(r && r.ok, 'مفيش رد');
+  assert.match(String(r.text), /9,000\.00|0\.00/, 'مبيعات آخر أسبوع لازم تتحسب على الفترة: ' + r.text);
+  assert.ok(!/17,500/.test(String(r.text).split('(')[0]), 'الرد رجع الإجمالي العام: ' + r.text);
+});
+
+test('نوع الفاتورة: سؤال الشراء ميردش بالبيع', async () => {
+  const sb = envSales();
+  const r = await sb.HSAI_ASSIST.ask('كام فاتورة شراء النهاردة؟');
+  assert.ok(r && r.ok, 'مفيش رد');
+  assert.match(String(r.text), /شراء/, 'الرد لازم يكون عن الشراء: ' + r.text);
+  assert.ok(!/فواتير بيع/.test(String(r.text)), 'الرد رجع فواتير بيع: ' + r.text);
+});
+
+test('سؤال مقيّد مش مفهوم ميرجعش الإجمالي العام', async () => {
+  const sb = envSales();
+  const r = await sb.HSAI_ASSIST.ask('مبيعات 2024 للمندوب في شهر 3 كام بالظبط؟');
+  assert.ok(r, 'مفيش رد');
+  assert.ok(!/17,500\.00/.test(String(r.text)) || /2024/.test(String(r.text)), 'الرد رجع الإجمالي العام: ' + r.text);
+});
+
+/* v266 (بلوكر المدير 28/12): المالك لازم يقدر يسجّل مفتاح Gemini — دوره 'owner' ومستنده
+   بيتعمل من ownerBootstrap من غير role. الشرط القديم كان 'manager' بس فكان بيقفل باب المالك. */
+test('صلاحية مفتاح Gemini: مالك ومدير نعم · مندوب لا', async () => {
+  const fsx = require('node:fs');
+  const src = fsx.readFileSync(path.join(ROOT, 'hsx-ai-agent.js'), 'utf8');
+  assert.ok(/'owner'/.test(src) && /aiIsManager/.test(src), 'شرط الصلاحية لازم يشمل المالك');
+  const fn = src.slice(src.indexOf('function aiIsManager'), src.indexOf('function aiDocRef'));
+  assert.match(fn, /owner/, 'aiIsManager لازم تقبل owner');
+  assert.match(fn, /_adminUid|ADMIN/, 'aiIsManager لازم تقبل حساب المالك بالـUID');
+  assert.match(fn, /manager/, 'aiIsManager لازم تقبل manager');
+});
+
+/* v276 (بلوكر اللايف 28/12): بوابة التحقق كانت بتفضل على «بيتحقق…» للأبد لما قراءة
+   مستند الحساب تترفض. المطلوب: مهلة قصوى قصيرة + رجوع لشاشة الدخول + زرار «جرّب تاني». */
+test('بوابة التحقق: مهلة قصوى قصيرة ورسالة مفهومة وزرار جرّب تاني', () => {
+  const src = require('node:fs').readFileSync(path.join(ROOT, 'hsx7.js'), 'utf8');
+  const m = src.match(/var AUTH_TIMEOUT_MS = (\d+)/);
+  assert.ok(m, 'لازم يكون فيه مهلة تحقق');
+  assert.ok(Number(m[1]) <= 10000, 'المهلة لازم تكون ≤ 10 ثواني، دلوقتي ' + m[1]);
+  const clock = src.slice(src.indexOf('function hsxAuthClockStart'), src.indexOf('function hsxAuthClockDone'));
+  assert.match(clock, /HSXA\.checking = false/, 'المهلة لازم توقف حالة «بيتحقق»');
+  assert.match(clock, /HSXA\.loadingMe = false/, 'المهلة لازم توقف انتظار قراءة الحساب');
+  assert.match(clock, /renderAuthGate/, 'المهلة لازم تعيد رسم شاشة الدخول');
+  assert.match(src, /id="hsxGateRetry"/, 'لازم يكون فيه زرار «جرّب تاني»');
+  assert.ok(/محتاج تسجل دخول تاني/.test(src), 'رسالة permission-denied لازم تكون مفهومة للمندوب');
+  /* v277: المهلة المطلقة — لازم تشتغل حتى لو فيه مستخدم قديم من الكاش، والأوفيرلاي
+     مايفضلش من غير مؤقّت. القياس اللايف 28/12: أوفيرلاي «بيتحقق…» فضل 18 ثانية. */
+  assert.match(src, /function hsxAuthDeadlineArm/, 'لازم يكون فيه مهلة مطلقة مستقلة عن المستخدم القديم');
+  assert.match(src, /if \(!HSXA\.deadline\) hsxAuthDeadlineArm\(\)/, 'أوفيرلاي الانتظار لازم يشغّل المؤقّت');
+  assert.match(src, /مفيش رد من Firebase بعد/, 'مسار «مفيش رد» لازم يسجّل وينزل شاشة الدخول');
+  assert.ok(!/if \(HSXA\.ready \|\| HSXA\.guest \|\| HSXA\.user \|\| !HSXA\.checking\) return;/.test(src),
+    'الحارس القديم اللي بيخرج لو فيه مستخدم قديم لازم يكون اتشال');
+});

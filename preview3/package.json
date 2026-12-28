@@ -1,0 +1,80 @@
+{
+  "name": "haj-salama-erp",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Haj Salama frozen foods ERP - Arabic RTL, mobile-first. App files are served from the repo root (GitHub Pages). This package holds the quality gate.",
+  "scripts": {
+    "prep": "node -e \"const fs=require('fs');const need=['index.html','styles.css','hsx.min.css','app-bundle.js','assistant-bundle.js','hs-units.js'];const miss=need.filter(f=>!fs.existsSync(f));if(miss.length){console.error('assets missing: '+miss.join(', '));process.exit(1)}console.log('assets in place: '+need.length)\"",
+    "bundle": "node build-bundles.mjs",
+    "lint": "eslint --no-config-lookup -c eslint.config.mjs app.js bak-engine.js core.js hsai-accounting-engine.js hsai-ai-provider.js hsai-analytics-modules.js hsai-anomaly-detector.js hsai-data-adapter.js hsai-decision-engine.js hsai-permissions-guard.js hsai-reconciliation.js hsai-report-engine.js hsai-smart-chat.js hsai-smart-dashboard.js hsai-smart-engine.js hs-units.js hsx7.js schema.js sw.js",
+    "test": "node --test test/accounting.test.js test/schema.test.js test/ai-permissions.test.js test/source-import.test.js test/v265-accounting.test.js test/v265-import-guard.test.js test/v265-debts-match.test.js test/v265-prices-units.test.js test/v265-security.test.js test/v266-assistant.test.js test/v266-exclusions.test.js test/v266-baseline.test.js test/v266-file-reference.test.js test/v266-prices.test.js test/v266-gemini-round3.test.js test/v266-sync.test.js test/v266-round4.test.js test/v266-sync-lock.test.js test/v266-f-scope.test.js test/built-page.test.js test/v266-summary.test.js test/v266-gemini-review.test.js test/v266-offline-boot.test.js test/v266-opening-period.test.js test/v266-preperiod.test.js test/v266-supplier40.test.js test/v266-exclusion-durability.test.js test/v266-one-balance.test.js test/v266-outside-files.test.js test/v266-provider.test.js test/v266-bak-slot-status.test.js test/v266-totals-match-cards.test.js test/v266-search-and-assistant.test.js test/v266-ai-tools.test.js test/v266-missing-source-warning.test.js test/v266-toolbar-buttons.test.js test/v266-doc-clean.test.js test/v266-numbers.test.js test/v266-arabic-inputs.test.js test/v266-export-names.test.js test/v266-dash-debt-card.test.js test/v266-bad-input.test.js",
+    "axe": "node test/axe.js",
+    "axe:local": "node test/serve.js & sleep 2 && BASE=http://127.0.0.1:8124/ node test/axe.js",
+    "smoke": "node test/smoke.js",
+    "dup": "jscpd --min-lines 30 --min-tokens 200 --threshold 15 --reporters console --ignore \"**/node_modules/**,**/test/**\" core.js app.js bak-engine.js hsx7.js",
+    "cycles": "madge --circular --extensions js core.js app.js bak-engine.js hsx7.js",
+    "size": "size-limit",
+    "audit": "npm audit --audit-level=high",
+    "check": "npm run prep && npm run lint && npm test && npm run audit",
+    "test:all": "node --test test/*.test.js"
+  },
+  "size-limit": [
+    {
+      "name": "index.html",
+      "path": "index.html",
+      "limit": "4 kB"
+    },
+    {
+      "name": "styles.css",
+      "path": "styles.css",
+      "limit": "8 kB"
+    },
+    {
+      "name": "hsx.css",
+      "path": "hsx.css",
+      "limit": "11 kB"
+    },
+    {
+      "name": "hsx.min.css",
+      "path": "hsx.min.css",
+      "limit": "9 kB"
+    },
+    {
+      "name": "core.min.js",
+      "path": "core.min.js",
+      "limit": "45 kB"
+    },
+    {
+      "name": "app.min.js",
+      "path": "app.min.js",
+      "limit": "22 kB"
+    },
+    {
+      "name": "hsx7.min.js",
+      "path": "hsx7.min.js",
+      "limit": "160 kB"
+    },
+    {
+      "name": "hs-units.js",
+      "path": "hs-units.js",
+      "limit": "13 kB"
+    },
+    {
+      "name": "sw.js",
+      "path": "sw.js",
+      "limit": "3 kB"
+    }
+  ],
+  "devDependencies": {
+    "@size-limit/file": "*",
+    "axe-core": "^4.14.1",
+    "eslint": "^9.39.0",
+    "fast-check": "^5.0.1",
+    "jscpd": "*",
+    "madge": "*",
+    "puppeteer-core": "^26.3.0",
+    "size-limit": "*",
+    "terser": "^5.51.4",
+    "zod": "^4.6.7"
+  }
+}
