@@ -17426,7 +17426,7 @@ function bakIngestAndApply(file, onProg) {
     }
   };
 
-  root.HSX = { _version: 'v300', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v301', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {
@@ -17610,8 +17610,15 @@ function bakIngestAndApply(file, onProg) {
       if (!c || !/عميل\s*نقد[يى]/.test(String(c.name || ''))) return false;
       if (Math.abs(Number(c.balance) || 0) >= 0.005) return false;
       var d = D() || {}, code = normCode(c.code), hasInv = false, ex = d.ext || {};
+      /* v301 (عيب المراجع 28/12): سطر «رصيد سابق» بمبلغ صفر كان بيتحسب فاتورة،
+         فالسجل النائب «عميل نقدي» كان بيفلت من الفلتر ويفضل في العدّاد (553 مش 552).
+         الفاتورة بقت تتحسب بس لو عليها مبلغ فعلي. */
       [d.invoices, d.allInvoices, ex.sale_invoices].forEach(function (arr) {
-        (arr || []).forEach(function (v) { if (v && normCode(v.customer_code) === code) hasInv = true; });
+        (arr || []).forEach(function (v) {
+          if (!v || normCode(v.customer_code) !== code) return;
+          var amt = Math.abs(Number(v.total != null ? v.total : (v.amount != null ? v.amount : 0)) || 0);
+          if (amt >= 0.005) hasInv = true;
+        });
       });
       return !hasInv;
     } catch (e) { return false; }
@@ -17620,6 +17627,18 @@ function bakIngestAndApply(file, onProg) {
     try {
       var d = D() || {}, cs = d.customers || [];
       if (!cs.length) return 0;
+      /* v301 (سرعة شاشة العملاء 28/12): الفرز ده كان بيتنفذ مع كل رسم للشاشة وبيلف على
+         كل الفواتير والدفعات (≈17 ألف صف) — 107ms من 113ms في كل فتحة. بقى بيتنفذ مرة
+         واحدة لكل بصمة بيانات؛ أي ملف جديد أو باك جديد بيغيّر البصمة فيرجع يشتغل. */
+      var __prSig = '';
+      try {
+        var __prEx = d.ext || {};
+        __prSig = [cs.length, (d.invoices || []).length, (d.allInvoices || []).length,
+          (d.futureInvoices || []).length, (__prEx.sale_invoices || []).length, (d.payments || []).length,
+          ((__srcRows && __srcRows.sales) || []).length, ((__srcRows && __srcRows.pay) || []).length,
+          ((__srcRows && __srcRows.debts) || []).length, String(localStamp())].join('|');
+      } catch (ePrS) { __prSig = ''; }
+      if (__prSig && d.__pruneSig === __prSig) return 0;
       var debtRows = (__srcRows && __srcRows.debts) || [];
       var salesRows = (__srcRows && __srcRows.sales) || [];
       var payRows = (__srcRows && __srcRows.pay) || [];
@@ -17636,7 +17655,7 @@ function bakIngestAndApply(file, onProg) {
           var nn = matchKey(v.customer_name || v.supplier_name || v.customer || v.supplier); if (nn) mvName[nn] = 1;
         });
       });
-      var dropped = [];
+      var dropped = [], __placeholdersDropped = 0;
       var keep = cs.filter(function (c) {
         if (!c) return false;
         /* v298 (ملاحظة المراجع): «عميل نقدي» سجل نائب — رصيده صفر ومفيش عليه أي فاتورة.
@@ -17644,6 +17663,10 @@ function bakIngestAndApply(file, onProg) {
         /* «تسوية المخزن» مش عميل: سجل تسوية مخزنية بيتحسب كطرف في الباك.
            مستبعد بالاسم صريحًا (قرار 28/12) عشان العدد يبقى 552 في كل مسارات التحميل. */
         if (/تسوي[ةه]\s*المخزن/.test(String(c.name || ''))) { dropped.push(String(c.name || '') + ' (' + normCode(c.code) + ')'); return false; }
+        /* v301 (عيب المراجع 28/12): «عميل نقدي» سجل نائب (رصيد صفر · مفيش فاتورة بمبلغ).
+           بيتشال من البيانات نفسها عشان كل عدّاد في المنصة — hsx7 وapp.js والتقارير —
+           يقرأ نفس الرقم من مصدر واحد، مش فلتر في شاشة واحدة. */
+        if (isCashPlaceholder(c)) { __placeholdersDropped++; return false; }
         var src = String(c.balance_source || '');
         /* بنلمس سجلات الباك بس — أي سجل بمصدر تاني (أو بلا مصدر) بيفضل زي ما هو. */
         if (src !== 'bak' && src !== 'files_derived') return true;
@@ -17652,11 +17675,12 @@ function bakIngestAndApply(file, onProg) {
         if (!has) { dropped.push(String(c.name || '') + ' (' + cd + ')'); return false; }
         return true;
       });
-      if (dropped.length) {
+      if (dropped.length || __placeholdersDropped) {
         d.customers = keep;
-        try { d.meta = Object.assign({}, d.meta, { customers_no_movement: dropped.length, customers_no_movement_sample: dropped.slice(0, 8) }); } catch (eM) { }
+        try { d.meta = Object.assign({}, d.meta, { customers_no_movement: dropped.length, customers_no_movement_sample: dropped.slice(0, 8), customers_placeholders: __placeholdersDropped }); } catch (eM) { }
         try { root.__HSX_CACHE = null; } catch (eC) { }
       }
+      if (__prSig) { try { d.__pruneSig = __prSig; } catch (ePrW) { } }
       return dropped.length;
     } catch (e) { return 0; }
   }
