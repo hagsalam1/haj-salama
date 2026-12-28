@@ -1840,7 +1840,26 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
           }
         }
       } catch (eDX2) { __rebuilt315 = false; }
-      if (__rebuilt315) {
+      /* v375 (قاعدة صاحب المنصة، تصحيح 28/12): نافذة 1/1/2026 بتحكم الرصيد كله.
+         لو المورد عنده مستندات في الملف، الرصيد = رصيد أول المدة (صف «رصيد سابق»)
+         + (دائن − مدين) للمستندات من 1/1/2026 بس — ومفيش أي اعتماد على رصيد الجدول
+         اللي بيجمع مستندات 2024/2025 (ده اللي كان بيطلّع للجهاد 102,800). */
+      var __hasDocs = (v.rows > 0) || (v.preWindow > 0);
+      if (__hasDocs) {
+        v.preRebuildBalance = (v.tableBalance != null) ? v.tableBalance : Math.round((openingUsed + v.purchases - (v.returns || 0) - v.paid) * 100) / 100;
+        v.balance = Math.round((openingUsed + v.purchases - (v.returns || 0) - v.paid + __exclAdj - __exclAdjTotals) * 100) / 100;
+        v.balanceFromFile = false; v.rebuiltFromDocs = true;
+        v.exclAdjust = Math.round((__exclAdj - __exclAdjTotals) * 100) / 100;
+        v.exclDocs = __exclDocN;
+        v.windowFrom = SUP_WINDOW_FROM;
+        v.preWindowRows = v.preWindow || 0;
+        v.noOpening = !v.openingKnown;
+        out.push(v);
+        return;
+      }
+      /* v375: إعادة البناء من المستندات بتحصل بس لو فيه مستندات فعلًا — مورد
+         مالوش أي مستند في الملف بياخد رصيد الجدول زي ما هو (كان بيطلع صفر كاذب). */
+      if (__rebuilt315 && v.rows > 0) {
         /* v319: بنحفظ الرصيد قبل إعادة البناء عشان شاشة الموردين تعرف تعرض
            «استُبعد» بالمقدار الصح. */
         var __rebuiltRaw = Math.round((openingUsed + v.purchases - (v.returns || 0) - v.paid) * 100) / 100;

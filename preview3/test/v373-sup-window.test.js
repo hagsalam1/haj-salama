@@ -64,3 +64,27 @@ test('رصيد أول المدة من صف «رصيد سابق» مش من جد�
   sb.HSX._force();
   assert.equal(r2(card(sb, '31').balance), 700, 'الافتتاحي اتاخد من جدول العملاء بالغلط');
 });
+
+test('رصيد الجدول اللي فيه مستندات 2024 ما بيدخلش — الجهاد 0 مش −102,800', () => {
+  /* نفس حالة الملف الحقيقي: رصيد بطاقة المورد في الجدول −102,800 (من مستندات 2024)،
+     والقاعدة: أي مستند قبل 1/1/2026 ما بيدخلش في أي حساب. */
+  const sb = makeSandbox();
+  loadData(sb, rawData({
+    suppliers: [{ code: '31', name: 'الجهاد', balance: -102800 }],
+    invoices: [],
+    ext: Object.assign({}, rawData().ext, {
+      suppliers: [{ code: '31', name: 'الجهاد', balance: -102800 }],
+      buy_invoices: [
+        { number: 'رصيد سابق', supplier_code: '31', supplier_name: 'الجهاد', date: '2026-01-01', creditor: 0, debtor: 0, total: 0, statement: 'رصيد سابق' },
+        { number: 'سداد نقدي', supplier_code: '31', supplier_name: 'الجهاد', date: '2024-10-27', creditor: 0, debtor: 60000, total: 60000, statement: 'سداد نقدي', type: 'payment' },
+        { number: 'سداد نقدي', supplier_code: '31', supplier_name: 'الجهاد', date: '2024-12-31', creditor: 0, debtor: 42800, total: 42800, statement: 'سداد نقدي', type: 'payment' }
+      ]
+    })
+  }));
+  try { sb.HSX_PURCH_EXCL.clear(); } catch (e) { }
+  sb.HSX._force();
+  const c = card(sb, '31');
+  assert.equal(r2(c.balance), 0, 'رصيد الجدول القديم دخل الحساب');
+  assert.equal(r2(c.openingUsed || 0), 0);
+  assert.equal(Number(c.preWindowRows || 0), 2, 'المستندين القديمين مااتعدّوش');
+});
