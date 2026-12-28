@@ -275,6 +275,25 @@
         var k = normDate(v.date) + '|' + (Math.round((num(v.creditor) || 0) * 100) / 100) + '|' + (__nm[String(v.customer_code)] || '');
         if ((__avail[k] || 0) > 0) { __avail[k]--; } else { __deadKeys[k] = (__deadKeys[k] || 0) + 1; }
       });
+      /* v283 (قرار المستخدم 28/12 — تصحيح): ملف الدفعات عند المالك واقف قبل 26/12،
+         والباك فيه سدادات 26 و27/12 (31 سداد · 216,900). دول **مش تكرار، دول أحدث**.
+         القاعدة: الدفعات = الملف + أي سداد في الباك **تاريخه بعد آخر تاريخ في الملف**،
+         مع منع التكرار بمفتاح (كود العميل + التاريخ + المبلغ). */
+      var __lastFileDate = '';
+      try {
+        (srcFileRows('pay') || []).forEach(function (r) {
+          var dd = normDate(r && (r.date || r.pay_date || r.voucher_date));
+          if (dd && dd > __lastFileDate) __lastFileDate = dd;
+        });
+      } catch (eLD) { __lastFileDate = ''; }
+      __base.forEach(function (v) {
+        if (!isCashRowX(v)) return;
+        var k = normDate(v.date) + '|' + (Math.round((num(v.creditor) || 0) * 100) / 100) + '|' + (__nm[String(v.customer_code)] || '');
+        var __d = normDate(v.date);
+        /* أحدث من آخر تاريخ في الملف → يفضل محسوب (مش مكرر) */
+        if (__lastFileDate && __d && __d > __lastFileDate) return;
+        __deadKeys[k] = (__deadKeys[k] || 0) + 1;
+      });
       if (Object.keys(__deadKeys).length) {
         var killCash = function (arr) {
           if (!Array.isArray(arr)) return arr;
@@ -8967,6 +8986,8 @@
         var __isAmbiguousCode = __amb.some(function (r) { return (r.codes || []).some(function (x) { return normCode(x) === __code; }); });
         if (__isAmbiguousCode && c.balance != null && isFinite(Number(c.balance))) return Math.round(Number(c.balance) * 100) / 100;
       }
+      /* v282 (قرار المستخدم 25/12): ملف المديونات فيه اللي عليهم فلوس بس — العميل
+         اللي مش في الملف رصيده من الباك (ممكن يكون صفر أو دائن)، مش صفر مصطنع. */
       if (__df && __df.length) return null;
     } catch (eDbt) {}
     return custBalAsOf(c, PERIOD.to || '');
@@ -17402,7 +17423,7 @@ function bakIngestAndApply(file, onProg) {
     }
   };
 
-  root.HSX = { _version: 'v282', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} } return (c && c.totals) || null; } catch (e) { return null; } }, _force: function () { try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v283', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} } return (c && c.totals) || null; } catch (e) { return null; } }, _force: function () { try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {
