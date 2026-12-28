@@ -2,7 +2,7 @@
    Uses safe update lifecycle (SKIP_WAITING message) so old and new assets are never mixed. */
 const BASE = new URL(self.registration.scope);
 const PREFIX = 'hsbi-shell:' + BASE.pathname + ':';
-const CACHE = PREFIX + 'haj-salama-his-p2-v346';
+const CACHE = PREFIX + 'haj-salama-his-p2-v348';
 const INDEX = new URL('index.html', BASE).href;
 /* v302 (طلب المالك 28/12): الشل بس اللي بيتكاش مقدمًا — كود المنصة والتصميم والخطوط.
    المكتبات (exceljs · xlsx · pdf-lib · jspdf · chart · sql-wasm · zod · fflate …)
@@ -22,6 +22,9 @@ const SHELL_PATHS = new Set(SHELL_FILES.map(p => new URL(p, BASE).pathname));
 /* الملف الأساسي يتكاش قبل التفعيل. حزمة المساعد الاختيارية تتكاش في الخلفية. */
 const CORE_FILES = ['index.html', 'bundle.css', 'styles.css', 'hsx.min.css', 'hsx-followup.css', 'hsx-prices.css', 'app-bundle.js', 'logo.jpg', 'manifest.webmanifest'];
 self.addEventListener('install', event => {
+  /* v348: النسخة الجديدة بتاخد المكان على طول — من غير ما تستنى رسالة من الصفحة.
+     (الشرط اللي كان بيمنع التحديث إن الصفحة القديمة تفضل ماسكة الـSW القديم.) */
+  try { self.skipWaiting(); } catch (eSW) { }
   event.waitUntil((async () => {
     const c = await caches.open(CACHE);
     await c.addAll(CORE_FILES.map(p => new Request(new URL(p, BASE).href, { cache: 'reload', credentials: 'omit' })));
@@ -44,7 +47,9 @@ self.addEventListener('message', event => {
 
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
-    for (const k of await caches.keys()) if (k.startsWith(PREFIX) && k !== CACHE) await caches.delete(k);
+    /* v348: أي كاش مش باسم النسخة الحالية بيتشال — مش بس اللي بنفس البادئة.
+       ده اللي كان بيسيب نسخ قديمة متكاشة على جهاز صاحب المنصة. */
+    for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k);
     await self.clients.claim();
   })());
 });

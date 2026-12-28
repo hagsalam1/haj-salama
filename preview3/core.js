@@ -1773,7 +1773,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
          المستبعدين، بنصحّح رصيد البطاقة بمقدار أثر البند المستبعد بالظبط:
          الرصيد = رصيد البطاقة + (مدين − دائن) للبند المستبعد، لأن الحركة الممسوحة
          بتتشال من حساب المورد. (المشتريات نفسها بتتجمّع من الحركات بعد الاستبعاد.) */
-      var __exclAdj = 0, __exclAdjTotals = 0;
+      var __exclAdj = 0, __exclAdjTotals = 0, __exclDocAdj = 0, __exclDocN = 0;
       try {
         if (window.HSX_PURCH_EXCL && typeof window.HSX_PURCH_EXCL.hit === 'function') {
           (Array.isArray(e.buy_invoices) ? e.buy_invoices : []).forEach(function (b) {
@@ -1788,6 +1788,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
             var __isDocEx = false;
             try { __isDocEx = !!(window.HSX && window.HSX._exclDocs && window.HSX._exclDocs.has && window.HSX._exclDocs.has('buy', b.number, b.supplier_code)); } catch (eDX0) { __isDocEx = false; }
             if (h && !__isDocEx) __exclAdj += __eff;
+            /* v347: المستند المستبعد من قائمة المستندات (v315) لازم ينزل من الرصيد
+               المُعاد بناؤه كمان — قبل كده كان بيتجاهل تمامًا فالإجمالي كان بيرجع
+               لرقم «قبل الاستبعاد» (1,044,847.03) بدل 886,578.93. */
+            if (__isDocEx) { __exclDocAdj += __eff; __exclDocN++; }
             /* البنود اللي بتتشال من الإجماليات بتحسب في المشتريات/المدفوعات خلاص. */
             if (hT) __exclAdjTotals += __eff;
           });
@@ -1816,20 +1820,33 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       if (__rebuilt315) {
         /* v319: بنحفظ الرصيد قبل إعادة البناء عشان شاشة الموردين تعرف تعرض
            «استُبعد» بالمقدار الصح. */
-        v.preRebuildBalance = (v.tableBalance != null) ? v.tableBalance : Math.round((openingUsed + v.purchases - (v.returns || 0) - v.paid) * 100) / 100;
-        v.balance = Math.round((openingUsed + v.purchases - (v.returns || 0) - v.paid) * 100) / 100;
+        var __rebuiltRaw = Math.round((openingUsed + v.purchases - (v.returns || 0) - v.paid) * 100) / 100;
+        v.preRebuildBalance = (v.tableBalance != null) ? v.tableBalance : __rebuiltRaw;
+        /* v347: الرصيد بعد الاستبعاد = المُعاد بناؤه + أثر المستندات المستبعدة. */
+        v.balance = Math.round((__rebuiltRaw + __exclDocAdj) * 100) / 100;
+        v.exclDocs = __exclDocN;
         /* v340 (رجوع): الباتش اللي حسب exclAdjust هنا عكس الرقم وقلّل البنود
            (886,578.93 → 1,044,847.03 و10 بنود → 5). الرصيد المُعاد بناؤه أصلاً
            بعد الاستبعاد، فإضافة الأثر تاني بتزوّد بدل ما تطرح. رجعنا لـ0:
            «قبل · استُبعد · بعد» بتتحسب من preRebuildBalance − balance. */
         v.balanceFromFile = false; v.rebuiltFromDocs = true; v.exclAdjust = 0;
       } else
-      if (v.tableBalance != null && v.sources && v.sources.table) { v.balance = Math.round((v.tableBalance + __exclAdj) * 100) / 100; v.balanceFromFile = true; v.exclAdjust = __exclAdj; }
+      if (v.tableBalance != null && v.sources && v.sources.table) {
+        /* v347: رصيد الجدول محسوب على كل المستندات — بننزّل أثر المستندات المستبعدة
+           (قائمة المستندات + قائمة الإجماليات) عشان الرقم يبقى «بعد الاستبعاد». */
+        v.balance = Math.round((v.tableBalance + __exclAdj + __exclDocAdj) * 100) / 100;
+        v.balanceFromFile = true;
+        v.exclAdjust = Math.round((__exclAdj + __exclDocAdj) * 100) / 100;
+        v.exclDocs = __exclDocN;
+      }
       else if (v.balanceFromFile) { /* الرصيد من الملف مباشرة — مفيش إعادة حساب */ }
       else {
         /* v266: في المسار المحسوب، المشتريات/المدفوعات اتجمّعت بعد استبعاد بنود الإجماليات،
            فبنضيف أثر بنود «رصيد فقط» بس (من غير حساب مرتين). */
-        v.exclAdjust = Math.round((__exclAdj - __exclAdjTotals) * 100) / 100;
+        /* v347: «قبل» لازم يبان فيه أثر المستندات المستبعدة كمان — الرصيد نفسه
+           محسوب بعد الاستبعاد، والتعديل بيوصف الفرق بس. */
+        v.exclAdjust = Math.round((__exclAdj - __exclAdjTotals + __exclDocAdj) * 100) / 100;
+        v.exclDocs = __exclDocN;
         v.balance = Math.round((openingUsed + v.purchases - (v.returns || 0) - v.paid + v.exclAdjust) * 100) / 100;
       }
       v.noOpening = !v.openingKnown;
