@@ -129,19 +129,21 @@ test('تطبيع الاسم: همزات · ة/ه · ى/ي · مسافات · «�
 test('اسم مكرر على كودين: الكود الأصغر والقرار مكتوب — ومفيش تخمين', () => {
   const sb = makeSandbox();
   loadData(sb, rawData({
+    /* v345: كود 112 بقى مستبعد افتراضيًا (طلب صاحب المنصة)، فالاختبار ده
+       بيستخدم أكواد تانية عشان يفضل بيقيس مطابقة الاسم المكرر نفسها. */
     customers: [
-      { code: '112', name: 'عميل مكرر', balance: 0 },
-      { code: '102', name: 'عميل مكرر', balance: 500 }
+      { code: '111', name: 'عميل مكرر', balance: 0 },
+      { code: '101', name: 'عميل مكرر', balance: 500 }
     ],
     invoices: [], openings: [], payments: []
   }));
   const r = sb.HSX_MATCH.resolve('عميل مكرر', 500);
-  assert.equal(r.code, '102', 'اختيار الكود غلط');
+  assert.equal(r.code, '101', 'اختيار الكود غلط');
   assert.ok(r.how === 'رصيد مطابق' || r.how === 'الكود الأصغر', 'سبب غير معروف: ' + r.how);
-  assert.ok((r.rejected || []).indexOf('112') >= 0, 'الكود المرفوض مش مسجّل');
+  assert.ok((r.rejected || []).indexOf('111') >= 0, 'الكود المرفوض مش مسجّل');
   /* من غير أي مرجّح → الكود الأصغر، والقرار مكتوب */
   const r2 = sb.HSX_MATCH.resolve('عميل مكرر', 1);
-  assert.equal(r2.code, '102');
+  assert.equal(r2.code, '101');
   assert.equal(r2.how, 'الكود الأصغر');
 });
 

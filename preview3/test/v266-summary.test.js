@@ -60,9 +60,11 @@ test('صفر فرق: كل صنف في الملخص موجود في المخزو�
 test('الملخص صغير: أقل من 300 كيلوبايت مضغوط لـ900 عميل و400 صنف', () => {
   const zlib = require('node:zlib');
   const customers = [], invoices = [], items = [];
-  for (let i = 0; i < 900; i++) customers.push({ code: String(i), name: 'عميل رقم ' + i });
+  /* v345: الأكواد بتبدأ من 1000 عشان ما تتقابلش مع كود 112 اللي بقى مستبعد
+     افتراضيًا بطلب صاحب المنصة — الاختبار ده عن حجم الملخص مش عن الاستبعاد. */
+  for (let i = 0; i < 900; i++) customers.push({ code: String(1000 + i), name: 'عميل رقم ' + i });
   for (let i = 0; i < 400; i++) items.push({ code: String(9000 + i), name: 'صنف رقم ' + i, cost: 100, price: 200 });
-  for (let i = 0; i < 3000; i++) invoices.push({ kind: 'sale', number: String(100000 + i), customer_code: String(i % 900), date: '2026-02-01', total: 1000, discount: 0, debtor: 1000, creditor: 200, lines: [] });
+  for (let i = 0; i < 3000; i++) invoices.push({ kind: 'sale', number: String(100000 + i), customer_code: String(1000 + (i % 900)), date: '2026-02-01', total: 1000, discount: 0, debtor: 1000, creditor: 200, lines: [] });
   const { sb } = env({ customers, items, invoices, openings: [], payments: [] });
   const sum = sb.HSX_SUMMARY.build();
   const json = JSON.stringify(sum);
