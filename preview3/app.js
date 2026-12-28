@@ -698,7 +698,17 @@
     /* صافي الموردين = مجموع كل الأرصدة (الموجب والسالب). الموجب لوحده مش «علينا»،
        لأن فيه موردين ليهم عندنا — الفرق بيتعرض في سطر صغير تحته. */
     /* المجاميع من HSBI_SUPPLIERS.totals — مصدر واحد للكارت والشاشة والمحرك. */
-    var supT = (s.suppliers.length && window.HSBI_SUPPLIERS && window.HSBI_SUPPLIERS.totals) ? window.HSBI_SUPPLIERS.totals() : null;
+    /* v368: كارت الرئيسية لازم يعرض نفس رقم شاشة الموردين (بعد الاستبعاد).
+       كان بياخد HSBI_SUPPLIERS.totals() = مجموع جدول الموردين الخام (قبل الاستبعاد)،
+       فالكارت يقول 1,044,847.03 والشاشة تقول 886,578.93. */
+    var supT = null;
+    try {
+      if (window.HSX && typeof window.HSX._supTotals === 'function') {
+        var __st = window.HSX._supTotals();
+        if (__st && __st.after != null) supT = { net: __st.after, forUs: __st.forUs || 0, unknown: 0, _src: 'screen' };
+      }
+    } catch (eSt) { supT = null; }
+    if (!supT && s.suppliers.length && window.HSBI_SUPPLIERS && window.HSBI_SUPPLIERS.totals) supT = window.HSBI_SUPPLIERS.totals();
     var supDue = supT ? supT.net : null;
     var supForUs = supT ? supT.forUs : null;
     var supUnknown = supT ? supT.unknown : 0;
