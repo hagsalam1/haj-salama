@@ -919,9 +919,13 @@
           return '<div class="card" style="margin:8px 0;padding:10px">' +
             '<div class="item-title" style="justify-content:space-between"><span>مش في ملف المديونات (' + nf.rows.length + ' عميل · ' + money(nf.sum) + ')</span></div>' +
             '<div class="item-sub" style="white-space:normal;margin:4px 0 8px">أرصدتهم من الباك، ومعروضين هنا للمعلومة — <b>مش داخلين في الإجمالي</b>.</div>' +
-            nf.rows.map(function (x) {
+            /* v385: القسم ده كان بيرسم كل العملاء اللي مش في ملف المديونات — 550 صف
+               في بيانات الاختبار، وكانوا أغلب الـ300 مللي بتاعة شاشة المبيعات.
+               أول 50 صف بس + سطر بيقول العدد الكامل (الأرقام فوق لكل العملاء). */
+            nf.rows.slice(0, 50).map(function (x) {
               return '<div class="item-row" style="display:flex;justify-content:space-between;gap:8px"><span>' + esc(x.name) + ' <small style="opacity:.7">كود ' + esc(x.code) + '</small></span><b>' + money(x.bal) + '</b></div>';
             }).join('') +
+            (nf.rows.length > 50 ? '<div class="hint" style="margin-top:6px">بيتعرض 50 من ' + nf.rows.length + ' عميل — العدد والإجمالي فوق لكل العملاء.</div>' : '') +
           '</div>';
         } catch (e) { return ''; }
       })() : '') +
