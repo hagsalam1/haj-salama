@@ -75,7 +75,7 @@ function makeSandbox(opts) {
   };
   sb.window = sb; sb.self = sb; sb.globalThis = sb;
   vm.createContext(sb);
-  const files = opts.files || ['core.js', 'bak-engine.js', 'hsai-permissions-guard.js', 'hsai-data-adapter.js', 'hs-tools.js', 'hsx7.js', 'hs-units.js', 'hsai-v169-fixes.js'];
+  const files = opts.files || ['core.js', 'bak-engine.js', 'hsai-permissions-guard.js', 'hsai-data-adapter.js', 'hs-tools.js', 'hsx-provider.js', 'hsx7.js', 'hs-units.js', 'hsai-v169-fixes.js'];
   for (const f of files) {
     const file = path.join(ROOT, f);
     vm.runInContext(fs.readFileSync(file, 'utf8'), sb, { filename: f });
