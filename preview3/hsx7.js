@@ -17446,7 +17446,7 @@ function bakIngestAndApply(file, onProg) {
     }
   };
 
-  root.HSX = { _version: 'v285', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} } return (c && c.totals) || null; } catch (e) { return null; } }, _force: function () { try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v286', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} } return (c && c.totals) || null; } catch (e) { return null; } }, _force: function () { try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {
