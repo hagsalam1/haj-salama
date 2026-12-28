@@ -7839,11 +7839,13 @@
       var seenCode = {};
       rows.forEach(function (r) { var k = normCode(r && (r.code != null ? r.code : r.item)); if (k) seenCode[k] = 1; });
       var missing = 0;
+      /* v282 (قرار المستخدم 28/12): ملف الجرد هو المرجع الوحيد لعدد الأصناف.
+         أصناف الباك اللي مش في الملف بتتحسب وتتسجل في meta — من غير ما تتحط
+         في القايمة، عشان العدد يفضل 374 مش 395. */
       (bd.items || []).forEach(function (it) {
         var k = normCode(it && it.code);
         if (!k || seenCode[k]) return;
         seenCode[k] = 1; missing++;
-        rows.push({ code: it.code == null ? '' : String(it.code), item: it.name || '', name: it.name || '', unit: it.unit || '—', category: it.category || 'بدون تصنيف', inQty: null, outQty: null, bal: null, value: 0, notInFile: true });
       });
       try { bd.meta = Object.assign({}, bd.meta, { stock_not_in_file: missing }); } catch (e0) {}
     }
@@ -17400,7 +17402,7 @@ function bakIngestAndApply(file, onProg) {
     }
   };
 
-  root.HSX = { _version: 'v281', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} } return (c && c.totals) || null; } catch (e) { return null; } }, _force: function () { try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v282', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} } return (c && c.totals) || null; } catch (e) { return null; } }, _force: function () { try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {
