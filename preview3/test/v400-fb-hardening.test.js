@@ -16,7 +16,7 @@ test('v400: أجزاء الرفعة القديمة بتتمسح بعد كتاب�
   const i = HSX.indexOf('return F.setDoc(snapMetaDoc(), meta).then(function () {');
   assert.ok(i > 0, 'مفيش تنظيف بعد الكوميت');
   const body = HSX.slice(i, i + 700);
-  assert.match(body, /__old > total/);
+  assert.match(body, /__k >= __old/);
   assert.match(body, /deleteDoc|__del/);
 });
 
