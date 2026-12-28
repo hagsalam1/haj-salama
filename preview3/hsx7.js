@@ -9692,6 +9692,20 @@
      وبعد ما الحساب يبقى مالك/معتمد بنبني الشاشات. */
   var __hsxInited = false;
   /* v266: تسخين فهرس البيانات في الخمول — الشاشات تفتح فورًا بعد كده. */
+  /* v296 (طلب المستخدم: تنقل فوري): بناء صفوف المبيعات/الدفعات بيتعمل مرة واحدة
+     وياخد ~600ms. بنعمله في وقت الخمول بعد أول رسم، فأول فتح لشاشة الفواتير
+     أو كشف الحساب يبقى فوري بدل ما يدفع التكلفة قدام المستخدم. */
+  function warmLedgersIdle() {
+    var run = function () {
+      try { memoGet('led:sales', function () { return ledRows('sales'); }); } catch (e1) { }
+      try { memoGet('led:pay', function () { return ledRows('pay'); }); } catch (e2) { }
+      try { memoGet('ret:rows', function () { return retRows(); }); } catch (e3) { }
+    };
+    try {
+      if (root.requestIdleCallback) root.requestIdleCallback(run, { timeout: 3000 });
+      else setTimeout(run, 1200);
+    } catch (e) { setTimeout(run, 1200); }
+  }
   function warmIndexIdle(delay) {
     try {
       var run = function () {
@@ -9726,6 +9740,7 @@
       try { init(); } catch (e) { hsxLogErr('init', e); }
       try { hsxExclBoot(); } catch (e) {}
       try { warmIndexIdle(600); } catch (eW) {}
+      try { warmLedgersIdle(); } catch (eWL) {}
       /* v208: بعد ما البيانات المحلية تتحمّل — تحقق/رفع آمن قبل أي مسح. */
       try { setTimeout(function () { try { maybeMigrateLocal(); } catch (e) { } }, 1200); } catch (e) {}
     };
@@ -16884,7 +16899,9 @@ function bakIngestAndApply(file, onProg) {
     var v = ensureView('view-returns-x');
     var __returnSourceMissing = sourceUnavailableReason('returns');
     if (__returnSourceMissing) { renderUnavailable(v, 'المرتجعات', 'returns', __returnSourceMissing, ['مرتجعات البيع', 'مرتجعات الشراء', 'سطور المرتجعات المربوطة'], 'بيانات المرتجعات'); return; }
-    var all = retRows();
+    /* v296: بناء صفوف المرتجعات كان بياخد ~1 ثانية عند كل أول فتح للشاشة.
+       بقى محسوب مرة واحدة ومخزّن، وبيتحسب في وقت الخمول بعد الإقلاع. */
+    var all = memoGet('ret:rows', function () { return retRows(); });
     var q = arNorm(String(RET_Q || '').slice(0, 80));
     var rows = all.filter(function (r) { return !q || arNorm(r.party + ' ' + r.number + ' ' + r.date + ' ' + r.type).indexOf(q) !== -1; });
     var sale = all.filter(function (r) { return r.kind === 'saleback'; });
@@ -17687,7 +17704,7 @@ function bakIngestAndApply(file, onProg) {
     }
   };
 
-  root.HSX = { _version: 'v295', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v296', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {
