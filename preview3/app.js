@@ -344,6 +344,12 @@
   }
 
   var __goRenderGeneration = 0;
+  /* v340 (سرعة التنقل): الشاشة اللي اتفتحت مرة ومحصلش أي تغيير في البيانات
+     بتترجع زي ما هي — مفيش «بيحمّل…» ومفيش إعادة حساب. أي تغيير في البيانات
+     بيزوّد __renderEpoch فبيلغي الكاش كله. */
+  var __renderEpoch = 0;
+  var __viewCache = Object.create(null);
+  function invalidateViews() { __renderEpoch++; __viewCache = Object.create(null); }
   function go(id) {
     var v = VIEWS.filter(function (x) { return x.id === id; })[0];
     if (!v) return;
@@ -354,6 +360,13 @@
     Array.prototype.forEach.call(document.querySelectorAll('.view'), function (sec) {
       sec.classList.toggle('active', sec.dataset.view === id);
     });
+    /* كاش: نفس الشاشة بنفس نسخة البيانات → تبديل فوري بدون إعادة رسم. */
+    var __hit = __viewCache[id];
+    if (__hit && __hit.epoch === __renderEpoch) {
+      renderNav();
+      try { window.scrollTo({ top: 0, behavior: 'auto' }); } catch (eSc) { }
+      return;
+    }
     var target = document.querySelector('.view.active');
     if (target) target.innerHTML = '<div role="status" aria-live="polite" style="margin:12px 0;padding:24px 14px;text-align:center;border-radius:12px;background:var(--hsx-card,#111a2b);color:inherit;font-weight:700">بيحمّل…</div>';
     var finish = function () {
@@ -1473,11 +1486,54 @@
     if (inName && day && inName !== day) line = '⚠️ اسم الملف (' + inName + ') مش مطابق ليوم البيانات (' + day + ') — ' + line;
     return line;
   }
+  /* v341: أول حساب في الصفحة كان بيوقف الشاشة كلها لحد ما يخلص. بنرسم فورًا
+     من آخر نسخة محفوظة (أرقام معروفة آخر مرة)، ولو مفيش نسخة بنكتب «بيجهز…»،
+     والحساب الكامل بيتنفذ بعد أول رسم. التصميم زي ما هو — نفس الكروت. */
+  function firstPaintBusy(el, totals) {
+    if (!el) return;
+    var mny = function (v) { return (v == null || !isFinite(Number(v))) ? 'بيجهز…' : Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+    var t = totals || null;
+    var custT = (t && t.custTotals) ? mny(t.custTotals.closing) : 'بيجهز…';
+    el.innerHTML = '<div class="hero-stat">' +
+      '<div class="hero-label">إجمالي المبيعات قبل المرتجعات</div>' +
+      '<div class="hero-value">' + (t ? mny(t.salesTotal) : 'بيجهز…') + '</div>' +
+      '<div class="hero-row">' +
+        '<div class="hero-sub"><span>التحصيل</span><b>' + (t ? mny(t.receiptsTotal) : 'بيجهز…') + '</b></div>' +
+        '<div class="hero-sub"><span>مديونيات العملاء</span><b>' + custT + '</b></div>' +
+      '</div>' +
+    '</div>' +
+    '<div class="note" style="text-align:center">' +
+      (t ? 'دي أرقام آخر نسخة محفوظة على الجهاز — بيتم تحديثها دلوقتي…' : 'بيجهز… أول حساب على الجهاز ده بياخد لحظة.') +
+    '</div>';
+  }
+  function scheduleFirstFull() {
+    if (window.__hsxFullQueued) return;
+    window.__hsxFullQueued = true;
+    var run = function () {
+      window.__hsxFullQueued = false;
+      window.__hsxFirstFullDone = true;
+      try { render(); } catch (e) { console.error('first full render', e); }
+    };
+    if (window.requestIdleCallback) { try { window.requestIdleCallback(run, { timeout: 400 }); return; } catch (eI) { } }
+    setTimeout(run, 16);
+  }
+
   function render() {
     /* v199: قبل ما الجلسة تتأكد مفيش رسم ولا أرقام في الصفحة. */
     if (window.__HSX_LOCKED) {
       try { var __vs = document.querySelectorAll('[id^="view-"]'); for (var __i = 0; __i < __vs.length; __i++) __vs[__i].innerHTML = ''; } catch (eL) {}
       return;
+    }
+    /* v341: أول رسم في الجلسة — الهيكل فورًا، والحساب الكامل بعده. */
+    if (!__snapCache.val && !window.__hsxFirstFullDone && state.view === 'home') {
+      var __el0 = $('view-home');
+      if (__el0) {
+        var __ct = null;
+        try { __ct = (window.HSX_SHELL && window.HSX_SHELL._cache && window.HSX_SHELL._cache.totals) || null; } catch (eCT) { }
+        firstPaintBusy(__el0, __ct);
+        scheduleFirstFull();
+        return;
+      }
     }
     var s = snap();
     var r = getRole();
@@ -1500,6 +1556,8 @@
     else if (state.view === 'profit') renderProfit(s);
     else if (state.view === 'control') renderControl(s);
     else if (state.view === 'followup') { try { window.HSX_FOLLOWUP && window.HSX_FOLLOWUP.render(); } catch (e) { console.error('followup', e); } }
+    /* v340: بعد أي رسم كامل، الشاشة دي بتتسجّل كجاهزة لهذه النسخة من البيانات. */
+    __viewCache[state.view] = { epoch: __renderEpoch };
   }
 
   function init() {
@@ -1513,6 +1571,7 @@
     var off = function () { if ($('offlineBar')) $('offlineBar').hidden = navigator.onLine; };
     off(); window.addEventListener('online', off); window.addEventListener('offline', off);
     var refreshAll = function () {
+      invalidateViews();
       if (window.HSAI_ENGINE && typeof window.HSAI_ENGINE.invalidate === 'function') window.HSAI_ENGINE.invalidate();
       var active = document.querySelector('.view.active');
       if (active && window.HSX && typeof window.HSX._force === 'function' && typeof window.HSX._refreshCurrent === 'function') {
@@ -1543,6 +1602,10 @@
     if ($('drawerBackdrop')) $('drawerBackdrop').onclick = closeDrawer;
     if ($('drawerClose')) $('drawerClose').onclick = closeDrawer;
     if (window.HSBI_LIVE && typeof window.HSBI_LIVE.on === 'function') window.HSBI_LIVE.on(refreshAll);
+    /* v340: أي إشارة إن البيانات اتغيّرت بتلغي كاش الشاشات كلها. */
+    ['hsbi-refresh', 'hsbi-core-ready', 'hsbi-local-data', 'hsx-unlock'].forEach(function (ev) {
+      try { window.addEventListener(ev, function () { invalidateViews(); }); } catch (eEv) { }
+    });
     window.HSBI_UI = { go: go, refresh: refreshAll, openCustomer: openCustomer, openSupplier: openSupplier, openDrawer: openDrawer, closeDrawer: closeDrawer };
   }
 

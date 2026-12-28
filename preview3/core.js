@@ -1818,21 +1818,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
            «استُبعد» بالمقدار الصح. */
         v.preRebuildBalance = (v.tableBalance != null) ? v.tableBalance : Math.round((openingUsed + v.purchases - (v.returns || 0) - v.paid) * 100) / 100;
         v.balance = Math.round((openingUsed + v.purchases - (v.returns || 0) - v.paid) * 100) / 100;
-        /* v324: كان `exclAdjust = 0` هنا، والمسار ده بيمسح البنود المستبعدة من الحساب
-           قبل التجميع فـ`__exclAdj` بيفضل صفر (منع الحساب مرتين) — والنتيجة إن سطر
-           «استُبعد» يطلع 0 والمصدر الوحيد يبقى فرق preRebuildBalance−balance اللي
-           ممكن يطلع صفر كمان. بنحسب أثر المستندات المستبعدة صريح هنا. */
-        var __exSum324 = 0;
-        try {
-          (Array.isArray(e.buy_invoices) ? e.buy_invoices : []).forEach(function (b) {
-            if (!b) return;
-            if (String(b.supplier_code == null ? '' : b.supplier_code).trim() !== String(v.code == null ? '' : v.code).trim()) return;
-            var __isEx324 = false;
-            try { __isEx324 = !!(window.HSX && window.HSX._exclDocs && window.HSX._exclDocs.has && window.HSX._exclDocs.has('buy', b.number, b.supplier_code)); } catch (eX324) { __isEx324 = false; }
-            if (__isEx324) __exSum324 += (Number(b.debtor) || 0) - (Number(b.creditor) || 0);
-          });
-        } catch (eS324) { __exSum324 = 0; }
-        v.balanceFromFile = false; v.rebuiltFromDocs = true; v.exclAdjust = Math.round(__exSum324 * 100) / 100;
+        /* v340 (رجوع): الباتش اللي حسب exclAdjust هنا عكس الرقم وقلّل البنود
+           (886,578.93 → 1,044,847.03 و10 بنود → 5). الرصيد المُعاد بناؤه أصلاً
+           بعد الاستبعاد، فإضافة الأثر تاني بتزوّد بدل ما تطرح. رجعنا لـ0:
+           «قبل · استُبعد · بعد» بتتحسب من preRebuildBalance − balance. */
+        v.balanceFromFile = false; v.rebuiltFromDocs = true; v.exclAdjust = 0;
       } else
       if (v.tableBalance != null && v.sources && v.sources.table) { v.balance = Math.round((v.tableBalance + __exclAdj) * 100) / 100; v.balanceFromFile = true; v.exclAdjust = __exclAdj; }
       else if (v.balanceFromFile) { /* الرصيد من الملف مباشرة — مفيش إعادة حساب */ }

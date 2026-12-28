@@ -575,7 +575,10 @@
   }
 
   var __hsxTimers = {};
-  function deb(fn, ms) { return function () { var k = 'q'; clearTimeout(__hsxTimers[k]); __hsxTimers[k] = setTimeout(fn, ms || 250); }; }
+  var __debSeq = 0;
+  /* v341: كل خانة ليها مؤقت لوحدها — قبل كده كانوا كلهم على مفتاح واحد،
+     فكتابة في خانة كانت بتلغي مؤقت خانة تانية. */
+  function deb(fn, ms) { var k = 'q' + (++__debSeq); return function () { clearTimeout(__hsxTimers[k]); __hsxTimers[k] = setTimeout(fn, ms || 250); }; }
   function normDate(d) {
     if (d == null || d === '') return '';
     /* v266: بنمرّ على dateOf الأول عشان التواريخ اللي جاية من ملفات حساباتي
@@ -8864,9 +8867,11 @@
         '<button type="button" class="chip' + (stockCat === 'all' ? ' active' : '') + '" data-stk-cat="all">كل التصنيفات (' + all.length + ')</button>' +
         catList.map(function (c) { return '<button type="button" class="chip' + (stockCat === c ? ' active' : '') + '" data-stk-cat="' + esc(c) + '">' + esc(c) + ' (' + cats[c] + ')</button>'; }).join('') +
       '</div>' +
+      /* v340 (سرعة): الجدول بيرسم أول 120 صنف بس — مش كل الجرد في DOM واحد. */
       '<div class="hsx-tbl-wrap"><table class="hsx-tbl">' + head + '<tbody>' +
-        (shown.length ? shown.map(rowHtml).join('') : '<tr><td colspan="' + (__perCol ? 9 : 8) + '" class="empty">مفيش أصناف مطابقة.</td></tr>') +
+        (shown.length ? shown.slice(0, 120).map(rowHtml).join('') : '<tr><td colspan="' + (__perCol ? 9 : 8) + '" class="empty">مفيش أصناف مطابقة.</td></tr>') +
       '</tbody></table></div>' +
+      (shown.length > 120 ? ('<div class="hint" style="text-align:center">بيتعرض 120 من ' + shown.length.toLocaleString('en-US') + ' صنف — استخدم البحث أو الفلتر.</div>') : '') +
       (mism.length ? ('<div class="sec-head"><h2>أصناف محتاجة مراجعة (' + mism.length + ')</h2></div>' +
         '<div class="hsx-tbl-wrap"><table class="hsx-tbl"><thead><tr><th>الصنف</th><th>وارد</th><th>صادر</th><th>الباقي في الملف</th><th>وارد − صادر</th><th>الحالة</th></tr></thead><tbody>' +
         mism.slice(0, 100).map(function (r) {
@@ -14464,8 +14469,22 @@ function snapBoot() {
     var rows = SRC_SLOTS.map(function (sl) {
       var e = st[sl.id] || {};
       var stt = srcStatus(st, sl.id);
-      var last = e.at
-        ? ('آخر رفع: ' + esc(String(e.at).slice(0, 16).replace('T', ' ')) + ' · ' + (e.rows || 0) + ' صف · ' + esc(e.file || ''))
+      /* v340 (عيب المراجع): خانة الباك بتخزّن وقت الرفع كرقم epoch بالمللي
+         (1798454665767) فكان بيظهر كرقم خام. بنحوّله لتاريخ زي باقي الملفات،
+         وعدد الصفوف من عدّاد النسخة لو الخانة نفسها مفيهاش rows. */
+      var __atTxt = (function () {
+        var v = e.at;
+        if (v == null || v === '') return '';
+        if (typeof v === 'number' || /^[0-9]{12,}$/.test(String(v))) {
+          var dt = new Date(Number(v));
+          if (!isNaN(dt)) return dt.getFullYear() + '-' + pad2(dt.getMonth() + 1) + '-' + pad2(dt.getDate()) + ' ' + pad2(dt.getHours()) + ':' + pad2(dt.getMinutes());
+          return '';
+        }
+        return String(v).slice(0, 16).replace('T', ' ');
+      })();
+      var __rowsTxt = (e.rows != null && Number(e.rows) > 0) ? Number(e.rows) : (function () { try { return docCounts().total; } catch (eC) { return 0; } })();
+      var last = __atTxt
+        ? ('آخر رفع: ' + esc(__atTxt) + ' · ' + __rowsTxt.toLocaleString('en-US') + ' صف · ' + esc(e.file || ''))
         : (e.live
           ? ('مرفوع · النسخة النشطة: ' + esc(e.file || '') + ' · ' + (function () { try { return docCounts().total.toLocaleString('en-US'); } catch (eC) { return (e.rows || 0); } })() + ' مستند')
           : (e.shared ? ('مرفوع ضمن النسخة المشتركة · ' + (e.rows || 0) + ' صف · ' + esc(e.file || '')) : 'لسه ما اترفعش على الجهاز ده'));
@@ -17720,7 +17739,7 @@ function bakIngestAndApply(file, onProg) {
         ledMore('purch', shown.length);
       wireToolbar(v, 'المشتريات', 'من النسخة · ' + shown.length + ' مستند');
       var pq = v.querySelector('#ledQ');
-      if (pq) pq.oninput = function () { LED_Q[kind] = pq.value; renderLedger('purch'); };
+      if (pq) pq.oninput = deb(function () { LED_Q[kind] = pq.value; renderLedger('purch'); }, 220);
       var pm = v.querySelector('#ledMore');
       if (pm) pm.onclick = function () { LED_LIMIT[kind] = ledLimit(kind) + 400; renderLedger(kind); };
       var px = v.querySelector('#ledXls');
@@ -17794,7 +17813,7 @@ function bakIngestAndApply(file, onProg) {
     if (lm) lm.onclick = function () { LED_LIMIT[kind] = ledLimit(kind) + 400; renderLedger(kind); };
     try { wirePeriod(v, function () { renderLedger(kind); }); } catch (e) { }
     var qi = v.querySelector('#ledQ');
-    if (qi) qi.oninput = function () { LED_Q[kind] = qi.value; renderLedger(kind); };
+    if (qi) qi.oninput = deb(function () { LED_Q[kind] = qi.value; renderLedger(kind); }, 220);
     var ex = v.querySelector('#ledXls');
     if (ex) ex.onclick = function () {
       var hdr = kind === 'pay' ? ['التاريخ', 'العميل', 'المبلغ'] : (kind === 'sales' ? ['رقم الفاتورة', 'التاريخ', 'العميل', 'المندوب', 'الإجمالي', 'دفع', 'الباقي'] : ['رقم المستند', 'التاريخ', 'المورد', 'الإجمالي', 'دفع', 'الباقي']);
@@ -18418,7 +18437,7 @@ function bakIngestAndApply(file, onProg) {
   /* v313: البذرة مطفية لحد ما المالك يأكد التاريخ/المستندات — تشغيلها بيغيّر أرقام
      الموردين (إجمالي المشتريات والافتتاحي)، ومش هشغّلها من غير تحقق كامل. */
   try { if (root.localStorage.getItem('hsx.excl.seed.enable') !== '0') exclDocsSeed(); } catch (eSeed) { }
-  root.HSX = { _version: 'v340', _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v341', _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {
