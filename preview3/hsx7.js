@@ -877,15 +877,18 @@
   }
   /* v313: الفلتر على مستوى البيانات نفسها — بيتنفذ مرة لكل تحميل، فكل مستهلك
      (المحرك · الموردين · الكشوف · الكروت) بيشوف نفس المجموعة المستبعدة. */
-  function applyDocExclusionsToData() {
+  function applyDocExclusionsToData(ds) {
     try {
       var L = exclDocsGet();
-      var d = D();
+      var d = ds || D();
       if (!d) return 0;
       if (!d.__exclOrig) {
         d.__exclOrig = {
           invoices: d.invoices, allInvoices: d.allInvoices,
-          buy: (d.ext && d.ext.buy_invoices) || null, sale: (d.ext && d.ext.sale_invoices) || null
+          buy: (d.ext && d.ext.buy_invoices) || null, sale: (d.ext && d.ext.sale_invoices) || null,
+          /* v314: نسخة الموردين الأصلية لازم تتاخد في نفس اللحظة — لو اتاخدت بعد
+             تطبيق سابق كانت بتخزّن الأرقام المخصومة والخصم يتكرر. */
+          suppliers: (d.suppliers || []).map(function (x) { return Object.assign({}, x); })
         };
       }
       var o = d.__exclOrig;
@@ -895,13 +898,14 @@
         return 0;
       }
       var removed = 0;
+      var __exclDocs = [];
       function filt(arr, kind) {
         if (!Array.isArray(arr)) return arr;
         return arr.filter(function (v) {
           if (!v) return true;
           var k = kind || (/purch|buy/i.test(String(v.kind || '')) ? 'buy' : 'sale');
           var code = (v.supplier_code != null && v.supplier_code !== '') ? v.supplier_code : v.customer_code;
-          if (docExcluded(k, v.number, code)) { removed++; return false; }
+          if (docExcluded(k, v.number, code)) { removed++; __exclDocs.push(v); return false; }
           return true;
         });
       }
@@ -14064,7 +14068,7 @@ function bakIngestAndApply(file, onProg) {
       } catch (eSt1) { }
       /* v313: الاستبعاد بيتطبق قبل ما البيانات تتنشر — عشان تجميع الموردين
          والمحرك يقرا نفس المجموعة من أول لحظة. */
-      try { applyDocExclusionsToData(); } catch (eEx0) { }
+      try { applyDocExclusionsToData(raw); } catch (eEx0) { }
       try { publishNow(raw, null); } catch (e2) {}
       try { ensureBaseline(nd, file.name); } catch (e3) {}
       try { writeState({ lastLoad: { at: new Date().toISOString(), file: file.name, from: (nd.meta && nd.meta.period_from) || '', to: (nd.meta && nd.meta.period_to) || '', day: (nd.meta && nd.meta.day) || '', size: size } }); } catch (e4) {}
@@ -17716,7 +17720,7 @@ function bakIngestAndApply(file, onProg) {
   /* v313: البذرة مطفية لحد ما المالك يأكد التاريخ/المستندات — تشغيلها بيغيّر أرقام
      الموردين (إجمالي المشتريات والافتتاحي)، ومش هشغّلها من غير تحقق كامل. */
   try { if (root.localStorage.getItem('hsx.excl.seed.enable') === '1') exclDocsSeed(); } catch (eSeed) { }
-  root.HSX = { _version: 'v313', _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v314', _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {
