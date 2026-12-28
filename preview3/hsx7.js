@@ -1331,7 +1331,7 @@
       '<div><span>سداد</span><b>' + money(paid) + '</b></div>' +
       '<div class="big"><span>' + (isBuy ? 'الباقي للمورد' : 'باقي') + '</span><b>' + money(total != null && paid != null ? total - paid : null) + '</b></div></div>' +
       /* المبلغ كتابة: سطر واحد بس، وبيختفي خالص لو الإجمالي صفر أو مش رقم. */
-      (total != null && total > 0 && root.HSX_TFQ ? root.HSX_TFQ.line(total) : '') +
+      (total != null && total > 0 && root.HSX_TFQ ? (root.HSX_TFQ.load && root.HSX_TFQ.load(), root.HSX_TFQ.line(total)) : '') +
       (noteText(v.notes) ? '<div class="f"><b>ملاحظة:</b> ' + esc(noteText(v.notes)) + '</div>' : '') +
       '<div class="f">طُبعت من منصة الحاج سلامة · ' + esc(new Date().toLocaleString('ar-EG')) + '</div>' +
       '</body></html>';
@@ -6333,7 +6333,9 @@
   }
 
   function init() {
-    if (root.HSX_TFQ) root.HSX_TFQ.load();
+    /* v303 (طلب المالك 28/12): التفقيط مابيتحمّلش عند الفتح. بيتطلب أول مرة حد
+       يفتح مستند/فاتورة/كشف فيه مبلغ كتابة (شوف wordsLine وbuildInvoiceHtml). */
+
     /* كل خطوة معزولة: لو واحدة فشلت (ودي كانت بتوقف التنقل كله) الباقي بيكمل. */
     /* مسار مباشر لكل شاشة: #upload · #reps · #prices · #customers … عشان أي حد (أو اختبار) يفتحها بلينك. */
     (function () {
@@ -6348,7 +6350,7 @@
         setTimeout(function () { try { focusGo(h); } catch (e) { try { if (root.HSBI_UI && root.HSBI_UI.go) root.HSBI_UI.go(h); } catch (e2) {} } }, 300);
       } catch (e) {}
     })();
-    [ensureInputLabels, installHomeDash, themeInit, periodLoad, installThemeBtn, installToolbarDelegate, installDecimalNormalizer, installActions, ensurePapa, installEnvBadge, pullShared, installErrorLog, ensureBack, watchMore, headerUploadButton, installDrill].forEach(function (fn) {
+    [ensureInputLabels, installHomeDash, themeInit, periodLoad, installThemeBtn, installToolbarDelegate, installDecimalNormalizer, installActions, installEnvBadge, pullShared, installErrorLog, ensureBack, watchMore, headerUploadButton, installDrill].forEach(function (fn) {
       try { fn(); } catch (e) { try { logStep('init: ' + ((fn && fn.name) || 'step') + ' فشل — ' + (e && e.message || e), false); } catch (x) {} }
     });
     window.addEventListener('scroll', function () { if (current) saveScroll(); }, { passive: true });
@@ -10434,7 +10436,12 @@ var REPORTS = [
   }
   function wordsLine(v) {
     /* التفقيط بيرجّع HTML جاهز (بخط صغير) — بيتحط زي ما هو، وبس للقيم الموجبة. */
-    try { return (v != null && isFinite(v) && v > 0 && root.HSX_TFQ) ? root.HSX_TFQ.line(v) : ''; } catch (e) { return ''; }
+    try {
+      if (!(v != null && isFinite(v) && v > 0 && root.HSX_TFQ)) return '';
+      /* v303: أول استخدام فعلي للتفقيط هو اللي بيحمّل المكتبة (50KB مش في مسار الفتح). */
+      try { if (root.HSX_TFQ.load) root.HSX_TFQ.load(); } catch (eL) { }
+      return root.HSX_TFQ.line(v);
+    } catch (e) { return ''; }
   }
   /* ---------- الفاتورة في نافذة كبيرة ---------- */
   /* نوع المستند مرة واحدة: بيع · شراء · مرتجع بيع · مرتجع شراء.
@@ -11850,7 +11857,8 @@ var REPORTS = [
       throw new Error('«' + String((file && file.name) || 'الملف') + '» مش ملف إكسل — لازم .xlsx أو .csv. النسخة الحالية زي ما هي.');
     }
     if (/\.csv$/.test(name) || /\.txt$/.test(name)) {
-      return new Promise(function (res, rej) {
+      /* v303 (طلب المالك 28/12): PapaParse بيتحمّل عند أول استيراد CSV فعلي، مش عند الفتح. */
+      return ensurePapa().catch(function () { return false; }).then(function () { return new Promise(function (res, rej) {
         var fr = new FileReader();
         fr.onload = function () {
           try {
@@ -11866,7 +11874,7 @@ var REPORTS = [
         };
         fr.onerror = function () { rej(new Error('read failed')); };
         fr.readAsText(file, 'utf-8');
-      });
+      }); });
     }
     if (/\.xlsx$/.test(name)) {
       /* SheetJS (Apache-2.0) — القارئ الأساسي لملفات الإكسل، والقارئ اليدوي احتياطي. */
@@ -13590,13 +13598,14 @@ function srcIngestProg(id, file, onProg) {
       return bakIngestAndApply(file, function (p) { try { onProg && onProg(p); } catch (e) {} });
     }
     if (/\.(csv|txt)$/.test(nm)) {
-      return readWithProgress(file, 'text', onProg).then(function (text) {
+      /* v303: PapaParse عند أول استيراد فعلي. */
+      return ensurePapa().catch(function () { return false; }).then(function () { return readWithProgress(file, 'text', onProg).then(function (text) {
         onProg({ phase: 'parse', loaded: total, total: total });
         var out = [];
         if (root.Papa && root.Papa.parse) out = (root.Papa.parse(String(text || ''), { skipEmptyLines: true }).data || []);
         else out = String(text || '').split(/\r?\n/).filter(Boolean).map(function (l) { return l.split(','); });
         return srcApplyRows(id, file, out);
-      });
+      }); });
     }
     if (/\.xlsx$/.test(nm)) {
       return readWithProgress(file, 'buf', onProg).then(function (buf) {
@@ -17426,7 +17435,7 @@ function bakIngestAndApply(file, onProg) {
     }
   };
 
-  root.HSX = { _version: 'v302', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v303', _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {
@@ -17592,7 +17601,7 @@ function bakIngestAndApply(file, onProg) {
       ensureView: ensureView, toolbar: toolbar, memoGet: memoGet, dataVersion: dataVersion,
       custBal: custBal, reconcileNow: reconcileNow, invoices: invoices, supplierRows: supplierRows,
       stockRowsAll: stockRowsAll, priceListRows: priceListRows, ledRows: ledRows, retRows: retRows,
-      lateRows: lateRows, repTable: repTable, wirePeriod: wirePeriod, ensureExcel: ensureExcel, refDay: refDay, openDrawer: openDrawer, hsxLogErr: hsxLogErr, paintIcons: paintIcons, activate: activate, $: $, reapply: reapply, forceView: forceView, REPORTS: REPORTS, buyHeaders: buyHeaders, debtScopeLabel: debtScopeLabel, ico: ico, logoUrl: logoUrl, matchQ: matchQ, moveTypeLabel: moveTypeLabel, pdfReport: pdfReport, periodBar: periodBar, renderStatement: renderStatement, repFileAgg: repFileAgg, repLabel: repLabel, shareToWhatsApp: shareToWhatsApp, supBal: supBal, wireToolbar: wireToolbar,  invMath: invMath, stmtMath: stmtMath, stockMath: stockMath,
+      lateRows: lateRows, repTable: repTable, wirePeriod: wirePeriod, ensureExcel: ensureExcel, ensurePapa: ensurePapa, refDay: refDay, openDrawer: openDrawer, hsxLogErr: hsxLogErr, paintIcons: paintIcons, activate: activate, $: $, reapply: reapply, forceView: forceView, REPORTS: REPORTS, buyHeaders: buyHeaders, debtScopeLabel: debtScopeLabel, ico: ico, logoUrl: logoUrl, matchQ: matchQ, moveTypeLabel: moveTypeLabel, pdfReport: pdfReport, periodBar: periodBar, renderStatement: renderStatement, repFileAgg: repFileAgg, repLabel: repLabel, shareToWhatsApp: shareToWhatsApp, supBal: supBal, wireToolbar: wireToolbar,  invMath: invMath, stmtMath: stmtMath, stockMath: stockMath,
       money2: function (v) { return money(v); }, NA: NA, esc0: esc
     };
   } catch (eInt) { }
