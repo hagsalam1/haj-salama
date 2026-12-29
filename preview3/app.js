@@ -121,8 +121,21 @@
   /* v462 (مطلب صاحب المنصة): الملخص في الـmanifest لازم يشيل **نفس أرقام الهيرو
      بالحرف**. الدالة دي بترجّع التلاتة اللي الهيرو بيعرضهم من نفس `snap()` اللي
      الشاشة بترسم بيه — فمستحيل الملخص يبقى بمقياس تاني. */
+  /* v463: آخر أرقام ظهرت **على الشاشة** فعلاً. الملخص بيتكتب منها، فمستحيل
+     يبقى فيه مقياسين: اللي بتشوفه هو اللي بيتحفظ. */
+  function noteHeroShown(src, sales, receipts, cust) {
+    try {
+      if (sales == null) return;
+      window.__hsHeroShown = { src: String(src || ''), salesTotal: Number(sales), receiptsTotal: (receipts == null ? null : Number(receipts)), custClosing: (cust == null ? null : Number(cust)), at: Date.now() };
+    } catch (e) { }
+  }
   function heroTotals() {
     try {
+      var h = window.__hsHeroShown;
+      /* الأفضل: أرقام الهيرو الكامل (بيانات محمّلة). لو مفيش، بنقع على snap(). */
+      if (h && h.src === 'full' && h.salesTotal != null) {
+        return { salesTotal: h.salesTotal, receiptsTotal: h.receiptsTotal, custClosing: h.custClosing };
+      }
       var s = snap();
       return {
         salesTotal: s.salesTotal,
@@ -132,6 +145,17 @@
     } catch (e) { return null; }
   }
   try { window.HSX_SNAP_TOTALS = heroTotals; } catch (eHT) { }
+  try {
+    window.HSX_HERO_DIAG = function () {
+      var out = { shown: window.__hsHeroShown || null, snapTotals: null, totals: null, custTotals: null };
+      try { out.snapTotals = heroTotals(); } catch (e0) { }
+      try { out.totals = (window.HSX && window.HSX._totals) ? window.HSX._totals() : null; } catch (e1) { }
+      try { out.custTotals = (window.HSX && window.HSX._custTotals) ? window.HSX._custTotals() : null; } catch (e2) { }
+      if (out.totals) { out.totals = { sales: out.totals.sales, payments: out.totals.payments, paidInvoices: out.totals.paidInvoices, returns: out.totals.returns }; }
+      if (out.custTotals) { out.custTotals = { closing: out.custTotals.closing, net: out.custTotals.net, count: out.custTotals.count }; }
+      return out;
+    };
+  } catch (eDg) { }
   function invalidateSnap() { __snapCache.key = null; __snapCache.val = null; __profitCache = null; }
   try { window.addEventListener('hsbi-refresh', invalidateSnap); window.addEventListener('hsbi-local-data', invalidateSnap); } catch (e) {}
   /* v455 (السبب اللي خلى الهيرو يفضل «بيجهز…»): الملخص بيوصل بعد أول رسم، وكان
@@ -801,6 +825,7 @@
     var negCnt = s.wh && s.wh.ok ? (s.wh.neg || []).length : null;
     var alertCnt = s.smart && s.smart.alerts ? (s.smart.alerts.counts.urgent + s.smart.alerts.counts.review) : null;
 
+    try { noteHeroShown('full', s.salesTotal, s.receiptsTotal, (s.custTotals ? s.custTotals.closing : null)); } catch (eN2) { }
     el.innerHTML =
       '<div class="hero-stat">' +
         '<div class="hero-label">إجمالي المبيعات بعد الخصم' + srcB('sales') + '</div>' +
@@ -1663,6 +1688,7 @@
   }
   function firstPaintBusy(el, totals) {
     if (!el) return;
+    try { if (totals) noteHeroShown('busy', totals.salesTotal, totals.receiptsTotal, (totals.custTotals ? totals.custTotals.closing : null)); } catch (eN1) { }
     var mny = function (v) { return (v == null || !isFinite(Number(v))) ? 'بيجهز…' : Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
     var t = totals || null;
     var custT = (t && t.custTotals) ? mny(t.custTotals.closing) : 'بيجهز…';

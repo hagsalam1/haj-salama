@@ -14744,7 +14744,8 @@ var REPORTS = [
               },
               /* v455 (R2): بصمة استبعادات الرافع — الجهاز التاني ما يعرضش الملخص
                  غير لو استبعاداته هي هي بالحرف. */
-              exclSig: localExclSig()
+              exclSig: localExclSig(),
+              firstSrc: (__heroT ? 'hero' : 'engine')
             };
             meta.calcVersion = SUM_FORMULA_V;
           }
@@ -20039,7 +20040,7 @@ function bakIngestAndApply(file, onProg) {
   /* v313: البذرة مطفية لحد ما المالك يأكد التاريخ/المستندات — تشغيلها بيغيّر أرقام
      الموردين (إجمالي المشتريات والافتتاحي)، ومش هشغّلها من غير تحقق كامل. */
   try { if (root.localStorage.getItem('hsx.excl.seed.enable') !== '0') exclDocsSeed(); } catch (eSeed) { }
-  root.HSX = { _version: 'v462', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v464', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
@@ -20048,6 +20049,11 @@ function bakIngestAndApply(file, onProg) {
     _srcBadge: srcBadge, _srcBadgeText: srcBadgeText, _localExcl: function () { try { return { sig: localExclSig(), any: hasLocalExcl() }; } catch (e) { return null; } },
     _firstTotals: function () {
       try {
+        /* v464: لو الكاش المحسوب استبدل الملخص في الذاكرة، بنقرا المرآة الصغيرة
+           من localStorage — أول رقم ما يقفش بسبب ترتيب التنفيذ. */
+        if (!__sumCache || !__sumCache.first) {
+          try { var __mr = sumMirrorRead(true); if (__mr && __mr.first) __sumCache = __mr; } catch (eMR) { }
+        }
         if (!__sumCache || !__sumCache.first) return null;
         /* v455 (R2): مفيش أرقام أول شاشة من ملخص استبعاداته مختلفة عن استبعاداتنا. */
         try { if (String(__sumCache.exclVersion || '') !== String(localExclSig())) return null; } catch (eS) { return null; }
@@ -20361,7 +20367,10 @@ function bakIngestAndApply(file, onProg) {
     } catch (e2) { }
     try { parts.push('c:' + (custExclList() || []).map(String).sort().join(',')); } catch (e3) { }
     try { parts.push('t:' + String(cutoffGet() || '')); } catch (e4) { }
-    try { parts.push('x:' + String(root.__deadNosSig || '')); } catch (e5) { }
+    /* v464: ممنوع أي جزء بيتغيّر مع تحميل البيانات. `__deadNosSig` بيتحسب من ملف
+       المبيعات بعد وصوله، فكان بيخلي البصمة تختلف بين لحظة كتابة الملخص ولحظة
+       قراءته → الملخص كان بيترفض على نفس الجهاز. المبيعات الميتة مش استبعاد
+       محلي: مشتقة من الملف المرفوع نفسه، فالتحقق منها بيحصل بالنسخة (version). */
     return parts.join('|');
   }
   /* v455 (R2): هل الجهاز ده عنده أي استبعاد محلي؟ (بيتقال في التشخيص وفي اختباراتنا) */
