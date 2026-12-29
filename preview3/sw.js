@@ -8,7 +8,7 @@ const PREFIX = 'hsbi-shell:' + BASE.pathname + ':';
 /* v466: رقم نسخة الشل — **لازم يساوي** `?v=` في index.html (فيه اختبار آلي بيتأكد).
    الملفات اللي عليها ?v= متخزنة بالرابط الكامل، فأي نشر جديد بيسيب نسخة قديمة
    جنب الجديدة، والتنظيف هنا بيعتمد على الرقم ده. */
-const SHELL_V = '472';
+const SHELL_V = '476';
 const V_RE = /[?&]v=(\d+)/;
 const CACHE = PREFIX + 'shell-v' + SHELL_V;
 const INDEX = new URL('index.html', BASE).href;
@@ -16,6 +16,8 @@ const INDEX = new URL('index.html', BASE).href;
    ومش بيتسلّم من الكاش غير لو كل الأصول اللي بيشير ليها موجودة في الكاش
    بنفس الرقم — شل قديم + أصول جديدة = تطبيق مكسور. */
 const INDEX_V = new URL('index.html?v=' + SHELL_V, BASE).href;
+/* v473: مسارات الملفات اللي اتكاشت برابط ?v= — مشترك بين مرحلتي التثبيت. */
+const refPaths = new Set();
 /* v470: الملفات الحرجة بس هي اللي بتتحقق. أصل كسول (assistant-bundle · app-lazy)
    بيتحمّل عند أول استخدام، فلو شرطناه كان أي مندوب ما فتحش المساعد
    مايشوفش الشل من الكاش خالص — والتسريع يتلغي عند أغلب الناس. */
@@ -69,11 +71,11 @@ self.addEventListener('install', event => {
   try { self.skipWaiting(); } catch (eSW) { }
   event.waitUntil((async () => {
     const c = await caches.open(CACHE);
-    await c.addAll(CORE_FILES.map(p => new Request(new URL(p, BASE).href, { cache: 'reload', credentials: 'omit' })));
-    /* v470: كل ملف عليه ?v= في index.html بيتكاش بنفس الرابط، حتى اللي بيتطلب
-       عند أول لمسة (assistant-bundle · app-lazy). من غير كده مقارنة الروابط
-       بالإصدار بتفشل، والتنقل بيفضل مستني الشبكة في كل فتحة. */
+    /* v470/v473: كل ملف عليه ?v= في index.html بيتكاش بنفس الرابط (حتى الكسول:
+       assistant-bundle · app-lazy). v473: الملف اللي ليه رابط بالإصدار مش بيتخزن
+       كمان من غير إصدار — كان بيخزّن نسختين من نفس الملف. */
     try {
+      await c.add(new Request(INDEX, { cache: 'reload', credentials: 'omit' }));
       const idx = await c.match(INDEX);
       if (idx) {
         await c.put(INDEX_V, idx.clone());
@@ -84,15 +86,24 @@ self.addEventListener('install', event => {
           if (m[2] !== SHELL_V) continue;
           const u = new URL(m[1] + '?v=' + m[2], BASE);
           if (u.origin !== BASE.origin || u.pathname.endsWith('/sw.js')) continue;
+          refPaths.add(u.pathname);
           try { await c.add(new Request(u.href, { credentials: 'omit' })); } catch (eV2) { }
         }
       }
     } catch (eV) { }
+    const restCore = CORE_FILES.filter(function (p) {
+      if (p === 'index.html') return false;
+      try { return !refPaths.has(new URL(p, BASE).pathname); } catch (eP) { return true; }
+    });
+    await c.addAll(restCore.map(p => new Request(new URL(p, BASE).href, { cache: 'reload', credentials: 'omit' })));
   })());
   /* الباقي في الخلفية: مش بيعطّل التفعيل، ولو فشل مش بيكسر حاجة. */
   event.waitUntil((async () => {
     const c = await caches.open(CACHE);
-    const rest = SHELL_FILES.filter(p => CORE_FILES.indexOf(p) < 0);
+    const rest = SHELL_FILES.filter(function (p) {
+      if (p === 'index.html' || CORE_FILES.indexOf(p) >= 0) return false;
+      try { return !refPaths.has(new URL(p, BASE).pathname); } catch (eP) { return true; }
+    });
     for (const p of rest) {
       try { await c.add(new Request(new URL(p, BASE).href, { cache: 'reload', credentials: 'omit' })); } catch (e) {}
     }
