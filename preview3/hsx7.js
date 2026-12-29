@@ -15837,6 +15837,42 @@ var REPORTS = [
      وهمية). بيختفي لوحده لما يخلص، ولو فشل بيبقى أحمر مع زرار «إعادة المحاولة».
      مفيش أي رسالة «بيتحدث» متكررة، ومفيش أي عنصر بيتضاف لو مفيش تنزيل. */
   var __dlBarEls = null;
+  /* v491 (بلاغ المراجع): النسبة من البايتات اللي وصلت فعلاً، مش من عدد الأجزاء.
+     __dlGotBytes = مجموع طول الأجزاء اللي اتنزلت، __dlTotalBytes = m.bytes.
+     وقبل أول بايت مفيش رقم — شريط متحرك (مش نسبة وهمية) + نص بيقول إحنا فين. */
+  var __dlGotBytes = 0, __dlTotalBytes = 0, __dlIndet = false;
+  function __dlMb(n) { return (Math.round((Number(n) || 0) / 104857.6) / 10).toFixed(1); }
+  function hsxDlCss() {
+    try {
+      if (document.getElementById('hsxDlCss')) return;
+      var st = document.createElement('style'); st.id = 'hsxDlCss';
+      st.textContent = '@keyframes hsxDlInd{from{transform:translateX(-100%)}to{transform:translateX(340%)}}';
+      document.head.appendChild(st);
+    } catch (e) { }
+  }
+  function hsxDlInd() {
+    try {
+      hsxDlCss();
+      var e = hsxDlShow(); if (!e) return;
+      __dlIndet = true;
+      try { e.bar.style.transition = 'none'; } catch (eT) { }
+      e.bar.style.width = '30%';
+      e.bar.style.background = '#38bdf8';
+      e.bar.style.animation = 'hsxDlInd 1.15s linear infinite';
+    } catch (x) { }
+  }
+  function hsxDlDet(pct) {
+    try {
+      var e = __dlBarEls; if (!e || !e.bar) return;
+      __dlIndet = false;
+      e.bar.style.animation = 'none';
+      try { e.bar.style.transition = 'width .3s ease-out'; } catch (eT) { }
+      e.bar.style.width = Math.max(2, Math.min(100, pct)) + '%';
+    } catch (x) { }
+  }
+  function hsxDlReset() {
+    try { __dlGotBytes = 0; __dlTotalBytes = 0; } catch (e) { }
+  }
   function hsxDlEnsure() {
     try {
       if (__dlBarEls && __dlBarEls.wrap && __dlBarEls.wrap.parentNode) return __dlBarEls;
@@ -15846,7 +15882,7 @@ var REPORTS = [
       wrap.setAttribute('aria-valuemin', '0');
       wrap.setAttribute('aria-valuemax', '100');
       wrap.setAttribute('aria-valuenow', '0');
-      wrap.setAttribute('style', 'position:fixed;top:0;left:0;right:0;height:4px;z-index:100000;background:rgba(22,50,79,.28);pointer-events:none;opacity:0;transition:opacity .18s linear');
+      wrap.setAttribute('style', 'position:fixed;top:0;left:0;right:0;height:4px;z-index:100000;background:rgba(22,50,79,.28);pointer-events:none;opacity:0;overflow:hidden;transition:opacity .18s linear');
       var bar = document.createElement('div');
       bar.id = 'hsxDlBar';
       bar.setAttribute('style', 'height:100%;width:0;background:#38bdf8;transition:width .25s linear');
@@ -15884,6 +15920,7 @@ var REPORTS = [
     try {
       var e = hsxDlShow();
       if (!e) return;
+      e.bar.style.animation = 'none';
       e.bar.style.background = '#f87171';
       e.bar.style.width = '100%';
       e.box.style.display = 'flex';
@@ -15891,7 +15928,7 @@ var REPORTS = [
       if (e.retry) {
         e.retry.style.display = '';
         e.retry.onclick = function () {
-          try { e.retry.style.display = 'none'; if (e.txt) e.txt.textContent = 'بيحاول تاني…'; e.bar.style.background = '#38bdf8'; e.bar.style.width = '2%'; } catch (x) { }
+          try { e.retry.style.display = 'none'; hsxDlReset(); if (e.txt) e.txt.textContent = 'بيحاول تاني…'; hsxDlInd(); } catch (x) { }
           try { snapDownload({ force: true }).catch(function () { }); } catch (x2) { }
         };
       }
@@ -15904,17 +15941,18 @@ var REPORTS = [
       try { root.dispatchEvent(new CustomEvent('hsx-boot-progress', { detail: { pct: pct || 0, label: txt || '' } })); } catch (eP2) { }
       try { clearTimeout(root.__hsxDlHideT); } catch (eP3) { }
       var __dl = root.__dlReal ? hsxDlShow() : null;
+      var __line = pct ? (String(txt || '') + ' · ' + Math.round(pct) + '%') : String(txt || '');
       if (__dl) {
         try {
-          if (pct) { __dl.bar.style.width = Math.max(2, Math.min(100, pct)) + '%'; __dl.wrap.setAttribute('aria-valuenow', String(Math.round(pct))); }
+          if (pct && __dlGotBytes > 0) { hsxDlDet(pct); __dl.wrap.setAttribute('aria-valuenow', String(Math.round(pct))); }
           __dl.box.style.display = 'flex';
-          if (__dl.txt) __dl.txt.textContent = String(txt || '');
+          if (__dl.txt) __dl.txt.textContent = __line;
           if (__dl.retry) __dl.retry.style.display = 'none';
         } catch (x) { }
       }
       var t = $('hsxDlTxt'), bar = $('hsxDlBar'), eta = $('hsxDlEta');
       if (!__dlT0) __dlT0 = Date.now();
-      if (t) t.textContent = txt;
+      if (t) t.textContent = __line;
       if (bar && pct) bar.style.width = Math.max(8, Math.min(100, pct)) + '%';
       if (eta) {
         var el = Math.round((Date.now() - __dlT0) / 1000);
@@ -15960,7 +15998,7 @@ var REPORTS = [
       var t = $('hsxDlTxt'), bar = $('hsxDlBar'), rb = $('hsxDlRetry');
       if (t) t.textContent = msg;
       if (bar) bar.style.background = '#ef4444';
-      if (rb) { rb.style.display = 'inline-block'; rb.onclick = function () { __dlT0 = 0; try { rb.style.display = 'none'; if (bar) bar.style.background = '#10b981'; } catch (e2) { } if (retry) retry(); }; }
+      if (rb) { rb.style.display = 'inline-block'; rb.onclick = function () { __dlT0 = 0; try { hsxDlReset(); rb.style.display = 'none'; if (bar) { bar.style.animation = 'none'; bar.style.background = '#10b981'; } } catch (e2) { } if (retry) retry(); }; }
     } catch (e) { }
   }
   function dlDone() {
@@ -16463,8 +16501,10 @@ var REPORTS = [
       } catch (eTk) { }
       /* v490: من هنا يبدأ تنزيل فعلي — الشريط يظهر من اللحظة دي بس. */
       try { root.__dlReal = true; } catch (eDR) { }
-      hsxDlShow();
-      dlStep('بينزّل البيانات (' + m.chunks + ' جزء)…', 20);
+      hsxDlReset();
+      try { __dlTotalBytes = Number(m.bytes) || 0; } catch (eTB) { }
+      hsxDlInd();
+      dlStep('بنجهّز التنزيل…', 20);
       /* v394 — 4 أجزاء متوازية بدل واحد ورا التاني: نفس عدد القراءات، ووقت أقل.
          التجميع بالترتيب بعد النزول (parts[idx]) فمفيش أي تأثير على النتيجة. */
       /* v450: 6 أجزاء متوازية بدل 4 — نفس عدد القراءات، ووقت تنزيل أقل على
@@ -16479,9 +16519,13 @@ var REPORTS = [
           var __readChunk = fbNetOn() ? snapGetDocRetry(F, snapDocRef(__cn), 3) : F.getDoc(snapDocRef(__cn));
           return __readChunk.then(function (snap) {
             if (!snap.exists()) throw new Error('جزء ناقص: ' + __cn);
-            parts[idx] = snapB64ToU8(snap.data().d);
+            var __u8 = snapB64ToU8(snap.data().d);
+            parts[idx] = __u8;
             __doneN++;
-            dlStep('بينزّل بيانات السحابة — جزء ' + __doneN + ' من ' + m.chunks, 20 + Math.round((__doneN / Math.max(1, m.chunks)) * 55));
+            try { __dlGotBytes += __u8.length; } catch (eGb) { }
+            var __tot = __dlTotalBytes || Number(m.bytes) || 0;
+            var __frac = __tot > 0 ? Math.min(1, __dlGotBytes / __tot) : (__doneN / Math.max(1, m.chunks));
+            dlStep('بينزّل البيانات — جزء ' + __doneN + ' من ' + m.chunks + (__tot > 0 ? ' · ' + __dlMb(__dlGotBytes) + ' من ' + __dlMb(__tot) + ' ميجا' : ''), 20 + Math.round(__frac * 55));
             return next();
           });
         }
