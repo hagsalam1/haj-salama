@@ -1934,14 +1934,25 @@
   /* v374: عامل البيانات (data-worker.js) — بيقرا الملخص المحفوظ في IndexedDB
      (crm-v2) ويبعته قبل أي انتظار للسحابة، فالشاشة بترسم من الجهاز فورًا.
      مفيش أي تغيير في شكل الشاشات: بنملأ نفس الكاش اللي أول رسم بيقرا منه. */
+  /* v490 (ملاحظة المراجعة): الكاش كان بيرسم التحصيل من payments والمديونية من
+     balances، والشاشة بترسمهم من paidInvoices و net — رقمين لنفس الحاجة.
+     المصدر بقى واحد: نفس اللي الشاشة بتستخدمه، والقديم بس لو الجديد مش موجود. */
   function viewToTotals(v) {
     var t = (v && v.totals) || {};
     return {
       salesTotal: t.sales,
-      receiptsTotal: t.payments,
-      custTotals: { closing: t.balances },
+      receiptsTotal: (t.paidInvoices != null ? t.paidInvoices : t.payments),
+      custTotals: { closing: (t.net != null ? t.net : t.balances) },
       suppliersDue: t.suppliersDue
     };
+  }
+  /* بصمة البيانات الحالية (نفس اللي الملخص المحفوظ بيتحقق بيها). */
+  function dataSigNow() {
+    try {
+      var m = JSON.parse(window.localStorage.getItem('hsx.snap.meta.v1') || 'null');
+      var mm = (m && m.m) || null;
+      return String((mm && (mm.sha256 || mm.uploadId)) || '');
+    } catch (e) { return ''; }
   }
   function startDataWorker() {
     try {
@@ -1959,7 +1970,7 @@
         }
       };
       w.onerror = function () { };
-      w.postMessage({ type: 'boot' });
+      w.postMessage({ type: 'boot', dataSig: dataSigNow() });
       return w;
     } catch (e) { return null; }
   }
@@ -1975,9 +1986,18 @@
       var custs = (d && Array.isArray(d.customers)) ? d.customers : [];
       /* v374: ممنوع نحفظ ملخص من بيانات فاضية — ده بيمسح الملخص الحقيقي المحفوظ. */
       if (!custs.length) return;
+      var __t = totals || {};
+      var __ct = null;
+      try { __ct = (window.HSX && window.HSX._custTotals) ? window.HSX._custTotals() : null; } catch (eCT) { }
+      var __paid = (__t.paidInvoices != null) ? __t.paidInvoices : __t.payments;
+      var __net = (__t.net != null) ? __t.net : (__ct && __ct.net != null ? __ct.net : __t.balances);
       w.postMessage({
         type: 'calc',
-        data: { customers: custs.map(function (c) { return { code: c.code, name: c.name, balance: c.balance }; }), totals: totals || {} }
+        data: {
+          dataSig: dataSigNow(),
+          customers: custs.map(function (c) { return { code: c.code, name: c.name, balance: c.balance }; }),
+          totals: { sales: __t.sales, payments: __t.payments, paidInvoices: __paid, balances: __t.balances, net: __net, suppliersDue: __t.suppliersDue }
+        }
       });
     } catch (e) { }
   }

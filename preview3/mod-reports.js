@@ -3,6 +3,13 @@
 (function () {
   var INT = window.HSX_INT || {};
   if (!INT.D) { window.__hsxModReportsErr = 'bridge'; return; }
+  /* v490 (ملاحظة المراجعة): الأسماء دي كانت جوه hsx7 (IIFE) وماانتقلتش مع الملف،
+     فكانت بترمي ReferenceError في نص التقارير — وده اللي كان بيخلي تقرير يفتح
+     تحت عنوان تقرير تاني. بقت معرّفة هنا، والقيم من الجسر لو موجودة. */
+  var root = window;
+  var NA = (INT.NA != null ? INT.NA : 'غير متاح');
+  function lateMinNow() { try { return Number(INT.lateMin ? INT.lateMin() : 60) || 60; } catch (e) { return 60; } }
+  var lateMin = lateMinNow();
   /* ===================== قسم التقارير =====================
      سبعة تقارير من نفس البيانات المتحققة اللي الشاشات بتقراها. كل تقرير
      بياخد فلتر تاريخ (من/إلى) وطباعة بالشعار وواتساب وتصدير CSV، وإجمالي
@@ -72,6 +79,7 @@
          كان مثبّت على 30 يوم والشاشة على 60. بقى مصدر واحد: نفس عتبة الشاشة. */
       /* v266 (بلوكر المراجع 28/12): مصدر واحد للرقم — نفس دالة الشاشة بالحرف.
          قبل كده التقرير كان بياخد من HSX_FOLLOWUP وكان بيفرق 4 عملاء عن الشاشة. */
+      var lateMin = lateMinNow();
       var lateSrc = INT.lateRows(lateMin);
       rows = lateSrc.map(function (r) {
         return [C(r.name), C(r.code), C(r.balance, 'INT.money'), C(r.last || 'مفيش'), C(r.days == null ? 'غير متاح (لا يوجد تاريخ حركة صالح)' : r.days, 'INT.num')];
@@ -308,7 +316,7 @@
       var pb2 = v.querySelector('#hsxRepPdf'); if (pb2) pb2.onclick = function () { INT.pdfReport(rep); };
       INT.wireToolbar(v, rep.title, rep.title + ' · ' + rep.rows.length + ' صف');
     }
-    current = 'reports';
+    try { root.__hsxCurrentView = 'reports'; } catch (eCur) { }
     INT.activate('view-reports-x', 'التقارير', 'مديونيات · متأخرين · كشوف · موردين · مناديب · أصناف');
     INT.reapply();
   }
@@ -318,9 +326,9 @@
   /* v266: أكبر صنف مبيعًا — من سطور فواتير البيع في الباك. */
   function repXlsx(rep) {
     INT.ensureExcel().then(function (ok) {
-      if (!ok || !root.ExcelJS) { INT.toast('مكتبة Excel ماتحمّلتش — بنصدّر CSV', 'warn'); repCsv(rep); return; }
+      if (!ok || !window.ExcelJS) { INT.toast('مكتبة Excel ماتحمّلتش — بنصدّر CSV', 'warn'); repCsv(rep); return; }
       try {
-        var wb = new root.ExcelJS.Workbook();
+        var wb = new window.ExcelJS.Workbook();
         wb.creator = INT.companyName();
         var ws = wb.addWorksheet((rep.title || 'تقرير').slice(0, 30), { views: [{ rightToLeft: true }] });
         var head = ws.addRow(['الفترة', INT.periodTitle(), INT.refDay()]);

@@ -355,21 +355,21 @@
         }
       }
       if (__nm.length >= 2) {
-        var __sum = 0, __n = 0, __grand = 0;
+        var __sum = 0, __n2 = 0, __grand = 0;
         rows('sales').forEach(function (r) {
           var __s = String(r.seller || '').trim();
           var __v = Number(r.total) || 0;
           __grand += __v;
-          if (__s && __s.indexOf(__nm) >= 0) { __sum += __v; __n++; }
+          if (__s && __s.indexOf(__nm) >= 0) { __sum += __v; __n2++; }
         });
         steps.push('salesBySeller(' + __nm + ')');
-        if (!__n) {
+        if (!__n2) {
           var __reps2 = salesByRep('', '').slice(0, 6).map(function (x) { return x.rep; });
           return { text: 'مفيش مندوب اسمه «' + __nm + '» في ملف المبيعات. المندوبين الموجودين: ' + __reps2.join(' · ') + '.', steps: steps };
         }
         __sum = Math.round(__sum * 100) / 100;
         var __pct = __grand ? Math.round(__sum / __grand * 1000) / 10 : 0;
-        return { text: 'مبيعات المندوب «' + __nm + '»: **' + m2(__sum) + '** (' + __n + ' فاتورة · ' + __pct + '% من إجمالي ' + m2(__grand) + ').', steps: steps, data: { rep: __nm, total: __sum, count: __n } };
+        return { text: 'مبيعات المندوب «' + __nm + '»: **' + m2(__sum) + '** (' + __n2 + ' فاتورة · ' + __pct + '% من إجمالي ' + m2(__grand) + ').', steps: steps, data: { rep: __nm, total: __sum, count: __n2 } };
       }
     }
     /* سنة محددة: «مبيعات 2024 كام» · «فواتير شراء 2024» */

@@ -12,11 +12,12 @@ function calc() { return self.HSX_CALC; }
 
 function post(msg) { try { self.postMessage(msg); } catch (e) { } }
 
-function boot() {
+function boot(dataSig) {
   var st = store();
   if (!st) { post({ type: 'ready', hasStore: false }); return; }
   st.get(VIEW_KEY).then(function (view) {
-    var fresh = calc() ? calc().isFresh(view) : false;
+    /* v490: بصمة البيانات بقت شرط في الطزاجة — view قديم بعد رفع جديد = مش طازة. */
+    var fresh = calc() ? calc().isFresh(view, dataSig) : false;
     if (fresh) post({ type: 'view', view: view, from: 'cache' });
     return st.get(META_KEY).then(function (meta) {
       return st.get(ROWS_KEY).then(function (rows) {
@@ -45,13 +46,13 @@ function compute(src) {
   var src2 = src || {};
   /* ممنوع نبعت أو نحفظ view من بيانات ناقصة. */
   if (!Array.isArray(src2.customers) || !src2.customers.length) { post({ type: 'skip', where: 'calc', reason: 'empty' }); return; }
-  var view = c.buildView(src2);
+  var view = c.buildView(src2, { dataSig: src2.dataSig });
   store().set(VIEW_KEY, view).then(function () { post({ type: 'view', view: view, from: 'calc' }); });
 }
 
 self.onmessage = function (ev) {
   var m = ev && ev.data || {};
-  if (m.type === 'boot') return boot();
+  if (m.type === 'boot') return boot(m.dataSig);
   if (m.type === 'rows') return saveRows(m.rows);
   if (m.type === 'calc') return compute(m.data);
   if (m.type === 'view') { var st = store(); if (st) st.get(VIEW_KEY).then(function (v) { post({ type: 'view', view: v, from: 'cache' }); }); return; }

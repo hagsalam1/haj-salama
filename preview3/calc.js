@@ -19,6 +19,10 @@
   /* المدخل: نفس اللي الشاشة بتستخدمه (D() أو أي كائن فيه customers + totals). */
   function buildView(src, opts) {
     opts = opts || {};
+    /* v490 (ملاحظة المراجعة): الملخص المحفوظ كان بيتحقق من رقم الصيغة بس، مش من
+       بصمة البيانات — فجهاز عنده view قديم كان بيعتبره طازة ويعرض أرقام قديمة
+       بعد رفع جديد. بقت بصمة البيانات جزء من الملخص ومن شرط التحقق. */
+    var __sig = String(opts.dataSig || src.dataSig || '');
     src = src || {};
     var list = Array.isArray(src.customers) ? src.customers : [];
     var customers = list.map(function (c) {
@@ -32,6 +36,7 @@
     var totals = src.totals || {};
     var out = {
       calcVersion: CALC_VERSION,
+      dataSig: __sig,
       savedAt: opts.savedAt || Date.now(),
       customers: customers,
       totals: {
@@ -39,13 +44,24 @@
         balances: totals.balances != null ? r2(totals.balances) : r2(customers.reduce(function (a, c) { return a + c.balance; }, 0)),
         sales: totals.sales != null ? r2(totals.sales) : null,
         payments: totals.payments != null ? r2(totals.payments) : null,
+        /* v490: نفس أرقام الشاشة بالحرف — التحصيل من paidInvoices والمديونية من net.
+           قبل كده الكاش كان بيرسم payments/balances والشاشة paidInvoices/net،
+           فكان يبان رقمين لنفس الحاجة. */
+        paidInvoices: totals.paidInvoices != null ? r2(totals.paidInvoices) : (totals.payments != null ? r2(totals.payments) : null),
+        net: totals.net != null ? r2(totals.net) : (totals.balances != null ? r2(totals.balances) : null),
         suppliersDue: totals.suppliersDue != null ? r2(totals.suppliersDue) : null
       }
     };
     return out;
   }
 
-  function isFresh(view) { return !!(view && Number(view.calcVersion) === CALC_VERSION && Array.isArray(view.customers)); }
+  /* v490: شرط الطزاجة = نفس صيغة الحساب + نفس بصمة البيانات (لو معروف). */
+  function isFresh(view, dataSig) {
+    if (!view || Number(view.calcVersion) !== CALC_VERSION || !Array.isArray(view.customers)) return false;
+    var want = String(dataSig == null ? '' : dataSig);
+    if (!want) return true;
+    return String(view.dataSig || '') === want;
+  }
 
   root.HSX_CALC = { CALC_VERSION: CALC_VERSION, buildView: buildView, isFresh: isFresh, round2: r2 };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
