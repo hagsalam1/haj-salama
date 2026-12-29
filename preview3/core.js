@@ -1494,14 +1494,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       /* v491 (مراجعة 29/12): المرتجع ممكن يكون موجود كمان كصف في ملف الدفعات — لازم
          يتستهلك مرة واحدة، وإلا يتحسب مرتين (دفعة + مرتجع). بنعلّم صف الدفعة المطابق
          كـ«مستخدم» قبل ما نعرض الدفعات، وسطر المرتجع هو اللي بيظهر. */
-      mineR.forEach(function (rv) {
-        var amt = r2(rv.total);
-        if (!amt) return;
-        var cand = __pool.filter(function (pp) { return !pp.done && !pp.isRet && Math.abs(pp.amt - amt) < 0.005; });
-        if (!cand.length) return;
-        var sameDate = cand.filter(function (pp) { return pp.date === String(rv.date || ''); });
-        (sameDate[0] || cand[0]).done = true;
-      });
+      /* v491: المرتجع سطر لوحده. ممنوع نستهلك صفوف دفعات عشان «نمنع التكرار» —
+         ده بيكسر إقفال الكشف على رصيد الكارت (اتأكد بالتجربة). أي تنظيم للعرض
+         بيحصل جوه سطر واحد بس، مش بحذف صفوف. */
+      var __retConsumed = 0;
       var __payTyped = false;
       __pool.forEach(function (pp) {
         if (pp.done) return;
