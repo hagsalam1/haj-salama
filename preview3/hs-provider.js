@@ -37,8 +37,40 @@
     }
   };
   function list() { return Object.keys(PROVIDERS).map(function (k) { return { id: k, label: PROVIDERS[k].label, needsEndpoint: !!PROVIDERS[k].needsEndpoint, defaultModel: PROVIDERS[k].defaultModel }; }); }
-  function providerId() { var p = String(lsGet(K_PROVIDER) || '').trim(); return PROVIDERS[p] ? p : DEFAULT_PROVIDER; }
-  function settings() { return { provider: providerId(), endpoint: String(lsGet(K_ENDPOINT) || ''), model: '' }; }
+  /* v491 (عيب الإعدادات): المزوّد والـendpoint والموديل كانوا في localStorage بس،
+     والموديل في مستند مشترك — فأي جهاز تاني يقرا موديل مزوّد ويرسله لمزوّد تاني.
+     بقوا كلهم في مستند واحد مشترك؛ ودي النسخة اللي جاية منه. */
+  var REMOTE = null;
+  function applyRemote(cfg) { REMOTE = (cfg && typeof cfg === 'object') ? cfg : null; }
+  function remoteCfg() { return REMOTE || {}; }
+  function providerId() {
+    var p = String((REMOTE && REMOTE.provider) || lsGet(K_PROVIDER) || '').trim();
+    return PROVIDERS[p] ? p : DEFAULT_PROVIDER;
+  }
+  function settings() {
+    var r = remoteCfg();
+    return {
+      provider: providerId(),
+      endpoint: String((r.endpoint != null ? r.endpoint : lsGet(K_ENDPOINT)) || ''),
+      model: String((r.model != null ? r.model : '') || ''),
+      hasKey: !!(r.key || lsGet(K_FB_KEY))
+    };
+  }
+  /* جلب الموديلات من أي endpoint متوافق (GET /models) — للمزوّد المتوافق مع OpenAI. */
+  function fetchModels(cfg) {
+    cfg = cfg || {};
+    var ep = String(cfg.endpoint || settings().endpoint || '').replace(/\/+$/, '');
+    var key = String(cfg.key || remoteCfg().key || '');
+    if (!ep) return Promise.resolve({ ok: false, error: 'اكتب عنوان الـendpoint الأول.' });
+    if (typeof root.fetch !== 'function') return Promise.resolve({ ok: false, error: 'المتصفح مش بيدعم الاتصال.' });
+    return root.fetch(ep + '/models', { method: 'GET', headers: key ? { 'Authorization': 'Bearer ' + key } : {} })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) return { ok: false, error: errText(r.status, j) };
+        var arr = [];
+        try { arr = (j.data || j.models || []).map(function (x) { return String(x.id || x.name || '').replace(/^models\//, ''); }).filter(Boolean); } catch (e) { arr = []; }
+        return { ok: true, models: arr };
+      }); }, function () { return { ok: false, error: 'مش قادر أوصل للـendpoint — راجع العنوان والشبكة.' }; });
+  }
   function save(cfg) {
     cfg = cfg || {};
     if (cfg.provider != null) lsSet(K_PROVIDER, PROVIDERS[String(cfg.provider)] ? String(cfg.provider) : '');
@@ -77,5 +109,5 @@
       });
     }, function () { return { ok: false, kind: 'network', error: 'مفيش اتصال بالمزوّد — المساعد بيشتغل محليًا لحد ما الشبكة ترجع.' }; });
   }
-  root.HSX_PROVIDER = { PROVIDERS: PROVIDERS, list: list, settings: settings, save: save, send: send, providerId: providerId, fallback: fallback, saveFallback: saveFallback, FB_DEFAULT_MODEL: FB_DEFAULT_MODEL, _errText: errText };
+  root.HSX_PROVIDER = { PROVIDERS: PROVIDERS, list: list, settings: settings, save: save, send: send, providerId: providerId, fallback: fallback, saveFallback: saveFallback, FB_DEFAULT_MODEL: FB_DEFAULT_MODEL, _errText: errText, applyRemote: applyRemote, fetchModels: fetchModels, remote: remoteCfg };
 })(typeof window !== 'undefined' ? window : this);
