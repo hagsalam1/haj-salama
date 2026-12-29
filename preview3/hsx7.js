@@ -14692,8 +14692,9 @@ var REPORTS = [
            إصدار الصيغة (SUM_FORMULA_V) عشان أي تغيير في الحساب يبطل الملخص. */
         try {
           var __sumT = null, __sumC = null;
-          try { __sumT = (root.HSX && root.HSX._totals) ? root.HSX._totals() : null; } catch (eST) { }
-          try { __sumC = (root.HSX && root.HSX._custTotals) ? root.HSX._custTotals() : null; } catch (eSC) { }
+          /* v457: أرقام بس — salesRows وأي مصفوفة تتشال قبل ما تدخل الميتا. */
+          try { __sumT = (root.HSX && root.HSX._totals) ? sumScalars(root.HSX._totals()) : null; } catch (eST) { }
+          try { __sumC = (root.HSX && root.HSX._custTotals) ? sumScalars(root.HSX._custTotals()) : null; } catch (eSC) { }
           if (__sumT || __sumC) {
             meta.summary = {
               totals: __sumT || null, custTotals: __sumC || null,
@@ -14805,6 +14806,24 @@ var REPORTS = [
   try { __appliedSig = String(root.localStorage.getItem('hsx.snap.sig.v1') || ''); } catch (eSig) { }
   /* v451: الملخص اللي جاي جوّه الـmanifest — بنعرضه فورًا (قراءة واحدة صغيرة)
      من غير ما نستنى الأجزاء. شرط الأمان: نفس إصدار صيغة الحساب (calcVersion). */
+  /* v457: **أرقام مجمّعة بس** جوّه الـmanifest. `_totals()` بترجّع salesRows
+     (كل صفوف ملف المبيعات — 7,327 صف ≈ 1.73 مليون حرف) وكانت بتتكتب في مستند
+     الميتا، فأي فتح كان بيسحب الملف كله قبل أول رقم (50 ثانية على بروفايل فاضي).
+     الدالة دي بتاخد القيم البسيطة بس — أي مصفوفة أو كائن بيتشال. */
+  function sumScalars(o) {
+    var out = null;
+    try {
+      if (!o || typeof o !== 'object') return null;
+      out = {};
+      Object.keys(o).forEach(function (k) {
+        var v = o[k], t = typeof v;
+        if (v == null) return;
+        if (t === 'number' || t === 'string' || t === 'boolean') out[k] = v;
+      });
+      if (!Object.keys(out).length) return null;
+    } catch (e) { return null; }
+    return out;
+  }
   function applyManifestSummary(m) {
     try {
       if (!m || !m.summary || Number(m.calcVersion) !== Number(SUM_FORMULA_V)) return false;
@@ -14816,8 +14835,8 @@ var REPORTS = [
       if (__msig !== __lsig) return false;
       var rec = {
         fv: SUM_FORMULA_V, version: '', exclVersion: localExclSig(),
-        totals: m.summary.totals || null,
-        custTotals: m.summary.custTotals || null,
+        totals: sumScalars(m.summary.totals),
+        custTotals: sumScalars(m.summary.custTotals),
         dataDate: m.summary.dataDate || m.dataDate || '',
         first: m.summary.first || null,
         at: Date.now(), fromManifest: true
@@ -19987,7 +20006,7 @@ function bakIngestAndApply(file, onProg) {
   /* v313: البذرة مطفية لحد ما المالك يأكد التاريخ/المستندات — تشغيلها بيغيّر أرقام
      الموردين (إجمالي المشتريات والافتتاحي)، ومش هشغّلها من غير تحقق كامل. */
   try { if (root.localStorage.getItem('hsx.excl.seed.enable') !== '0') exclDocsSeed(); } catch (eSeed) { }
-  root.HSX = { _version: 'v456', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v457', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
