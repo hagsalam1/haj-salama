@@ -983,6 +983,8 @@
       el.style.display = '';
       el.removeAttribute('data-hsxGateHidden');
     });
+    /* v491: شاشتين فوق بعض (الأسعار + التقارير) — بنقفل شاشات hsx7 المخصصة قبل التفعيل */
+    try { if (typeof hideCustom === 'function') hideCustom(id); } catch (eHC) { }
     Array.prototype.forEach.call(document.querySelectorAll('.view'), function (v) {
       var on = v.id === id;
       v.classList.toggle('active', on);
@@ -7159,6 +7161,9 @@
     b.style.cssText = 'display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:10px;border:1px solid rgba(148,163,184,.35);background:rgba(148,163,184,.08);color:inherit;font:inherit;font-size:13px;cursor:pointer';
     b.innerHTML = '<span aria-hidden="true">→</span><span>رجوع</span>';
     b.onclick = function () {
+      /* v491 (مراجعة 29/12): «رجوع» كانت بتتبلع لو الشاشة الحالية اتفتحت خلال آخر
+         ثانية ونص (قفل التفعيل المتأخر). الرجوع قرار مستخدم — بنفكّ القفل قبل التنقل. */
+      try { root.__hsxNavLockUntil = 0; root.__hsxNavTarget = ''; } catch (eLk2) { }
       var state = readState(), hist = Array.isArray(state.hist) ? state.hist.slice() : [];
       var prev = hist.pop();
       prev = prev && prev !== 'back' ? prev : 'home';
