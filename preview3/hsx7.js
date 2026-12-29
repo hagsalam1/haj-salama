@@ -9375,8 +9375,8 @@
       }
       /* v491: مدخل إعدادات المساعد — للمالك/المدير بس (فيه مفتاح) */
       try {
-        var __canAI = true; try { __canAI = (typeof hsxIsManager === 'function') ? hsxIsManager() : true; } catch (eCA) { }
-        if (__canAI && !document.getElementById('hsxAiBtn')) {
+        /* v491 (طلب صاحب المنصة): المدخل ظاهر لكل المستخدمين — مش للمدير بس */
+        if (!document.getElementById('hsxAiBtn')) {
           var ab = document.createElement('button');
           ab.type = 'button'; ab.id = 'hsxAiBtn'; ab.className = 'mnav-btn';
           ab.textContent = 'إعدادات المساعد';
@@ -13572,6 +13572,7 @@ var REPORTS = [
             });
             __out.openBefore = __open;
             __out.fromFiles = true;
+            try { __out.orphanReturns = Number(__st.orphanReturns || 0); } catch (eOR) { }
             return __out;
           }
         }
@@ -13743,6 +13744,9 @@ var REPORTS = [
     var __int = function (v) { return money(Math.round(Number(v) || 0)); };
     var __signed = function (v) { return (Number(v) < 0 ? '−' : '') + money(Math.abs(Number(v) || 0)); };
     var __k = 0;
+    /* v491 (دليل المراجع 29/12): سطر الإجمالي بيتجمع من الصفوف المعروضة نفسها —
+       مش من أي مصدر تاني ممكن يكون ناقص المرتجعات. */
+    var __sumA = 0, __sumP = 0;
     var rowsHtml = __dRows.map(function (r, i) {
       var __isOpen = !!(r && (r.opening || r.type === 'opening'));
       if (__isOpen && i !== __openIdx) return '';
@@ -13750,16 +13754,18 @@ var REPORTS = [
          مش بفهرسة الأصل (الفهرسة كانت بتعمل فجوة لو فيه سطر افتتاحي في النص). */
       var __run = __open;
       if (!__isOpen && __M.rows[__k] != null) { __run = __M.rows[__k].bal; __k++; }
-      return '<tr><td class="n d">' + (__isOpen ? 'قبل أول فاتورة' : esc(isoToDmy(r.date) || 'بدون تاريخ')) + '</td>' +
-        '<td class="b"><span class="bd-ty bd-ty-' + esc(tcls(__isOpen ? 'opening' : r.type).replace('bd-t-', '')) + '">' + esc(__isOpen ? 'رصيد افتتاحي' : String(r.label || '')) + '</span>' +
+      return '<tr><td class="n d">' + (__isOpen ? '' : esc(isoToDmy(r.date) || 'بدون تاريخ')) + '</td>' +
+        '<td class="b"><span class="bd-ty bd-ty-' + esc(tcls(__isOpen ? 'opening' : r.type).replace('bd-t-', '')) + '">' + esc(__isOpen ? 'الرصيد اللي قبله' : String(r.label || '')) + '</span>' +
           /* v419: «سداد نقدي» كانت بتتكتب مرتين (نوع الحركة + رقم المستند). */
           (!__isOpen && r.number && String(r.number) !== String(r.label || '') ? (' <span class="bd-no">' + esc(String(r.number)) + '</span>') : '') +
           (stNoteClean(r.note) ? ('<div class="bd-note" style="display:block;margin-top:3px;color:#475569;font-size:11px">ملاحظة: ' + esc(stNoteClean(r.note)) + '</div>') : '') + '</td>' +
-        '<td class="n a">' + (!__isOpen && Number(isSup ? r.credit : r.debit) ? money(isSup ? r.credit : r.debit) : '') + '</td>' +
-        '<td class="n p">' + (!__isOpen && Number(isSup ? r.debit : r.credit) ? money(isSup ? r.debit : r.credit) : '') + '</td>' +
+        '<td class="n a">' + (function () { var v = __isOpen ? 0 : (Number(isSup ? r.credit : r.debit) || 0); __sumA += v; return v ? money(v) : ''; })() + '</td>' +
+        '<td class="n p">' + (function () { var v = __isOpen ? 0 : (Number(isSup ? r.debit : r.credit) || 0); __sumP += v; return v ? money(v) : ''; })() + '</td>' +
         '<td class="n r">' + __signed(__run) + '</td></tr>';
     }).join('');
     if (!rowsHtml) rowsHtml = '<tr><td colspan="5" class="bd-empty">مفيش حركات في الفترة المختارة.</td></tr>';
+    /* الإجمالي = مجموع خلايا الصفوف المعروضة بالحرف (بما فيها صفوف المرتجع) */
+    if (__sumA || __sumP) { __sales = Math.round(__sumA * 100) / 100; __paid = Math.round(__sumP * 100) / 100; }
     var rest = balDir(isSup, __rest);
     var __perOn = !!(from || to);
     var __suf = __perOn ? ' (الرصيد الحالي)' : '';
@@ -13883,7 +13889,10 @@ var REPORTS = [
         '<button type="button" class="chip" id="stShare"' + (data ? '' : ' disabled') + '>ابعت على واتساب</button>' +
         '<span class="tag tag-mute" style="align-self:center">' + (data ? (((Array.isArray(data) ? data.length : ((data && data.rows) || []).length)) + ' حركة') : 'اختار الشخص') + '</span>' +
       '</div>' +
-      (data ? stDoc(stKind, String(party.name || ''), String(party.code == null ? '' : party.code), data, stFrom, stTo)
+      (data ? (stDoc(stKind, String(party.name || ''), String(party.code == null ? '' : party.code), data, stFrom, stTo) +
+        ((Number(data.orphanReturns || 0) > 0)
+          ? ('<div class="note" style="margin-top:8px;white-space:normal">فيه ' + Number(data.orphanReturns) + ' مرتجع في البيانات مش مربوط بعميل — بيتحسب في الإجمالي ومحتاج مراجعة في شاشة المرتجعات.</div>')
+          : ''))
             : '<div class="empty">' + (stPick ? 'مفيش ' + (isSup ? 'مورد' : 'عميل') + ' مطابق لـ«' + esc(stPick) + '».' : 'اكتب اسم ' + (isSup ? 'المورد' : 'العميل') + ' أو كوده فوق، والكشف هيظهر هنا.') + '</div>');
     Array.prototype.forEach.call(v.querySelectorAll('[data-st-kind]'), function (b) {
       b.onclick = function () { stKind = b.dataset.stKind === 'sup' ? 'sup' : 'cust'; stPick = ''; renderStatement(stKind); };
@@ -17462,8 +17471,8 @@ try { setTimeout(hsxCheckBuildFresh, 1500); setTimeout(hsxCheckBuildFresh, 8000)
       ms.appendChild(d);
       /* v491: مدخل إعدادات المساعد — للمالك/المدير بس (فيه مفتاح) */
       try {
-        var can = true; try { can = (typeof hsxIsManager === 'function') ? hsxIsManager() : true; } catch (eC) { }
-        if (can && !document.getElementById('hsxAiBtn')) {
+        /* v491: ظاهر لكل المستخدمين */
+        if (!document.getElementById('hsxAiBtn')) {
           var ab = document.createElement('button');
           ab.type = 'button'; ab.id = 'hsxAiBtn'; ab.className = 'chip';
           ab.style.cssText = 'margin:6px 12px 10px;display:block';

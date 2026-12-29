@@ -1410,7 +1410,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       /* v491 (قرار المستخدم 29/12): المرتجع سطر لوحده في الكشف — من مستندات الباك
          (saleback) — ومتخصومش مدموج مع الدفعات. الرقم النهائي ما بيتغيّرش: المرتجع
          بيتخصم جوه سطر أول المدة عشان الكشف يفضل يقفل على رصيد الكارت بالقرش. */
-      var mineR = [], totR = 0;
+      var mineR = [], totR = 0, out_orphans = 0;
       /* v491: للعميل اللي برّه ملف المديونات، مرتجع الباك ظاهر أصلًا في كشف الباك
          بسطر مستند لوحده — فمايتكررش هنا (قاعدة: مفيش حركة تتكرر). */
       try {
@@ -1421,6 +1421,21 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
         });
         totR = r2(mineR.reduce(function (a, v) { return a + (Number(v.total) || 0); }, 0));
       } catch (eRt) { mineR = []; totR = 0; }
+      /* v491: مستندات مرتجع في الباك مش مربوطة بأي عميل — مانسقطهاش بصمت */
+      try {
+        if (!__outside) {
+          var __allRb = (d.invoices || []).filter(function (v) { return v && String(v.kind) === 'saleback'; });
+          var __orph = __allRb.filter(function (v) {
+            var __cc = String(v.customer_code == null ? '' : v.customer_code);
+            var __nm2 = String(v.customer_name || v.customer || '').trim();
+            if (!__cc && !__nm2) return true;
+            var __ok = false;
+            try { __ok = __resolve({ customer: __nm2 }); } catch (eO) { __ok = false; }
+            return !__ok && __cc !== String(c.code);
+          });
+          out_orphans = __orph.length;
+        }
+      } catch (eOr) { }
       var opening = r2(target - totS + totP + totR);
       var out = [];
       /* v266 (قرار المالك 27/12): كل عميل ليه سطر أول مدة — مصدره ملف المديونات (421) أو الباك (132). */
@@ -1534,6 +1549,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       out.paymentsTotal = totP;
       out.returnsTotal = totR;
       out.returnRows = mineR.length;
+      out.orphanReturns = out_orphans;
       out.unexplained = r2(target - bal);
       out.paymentsMixed = !__payTyped;   /* ملف الدفعات مش بيفرّق المرتجع عن الدفعة */
       out.creditTotal = totP;            /* إجمالي اللي اتخصم من ملف الدفعات مرة واحدة */

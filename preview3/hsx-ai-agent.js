@@ -552,9 +552,13 @@
           o.localMode = true; o.reason = r.reason;
           /* v284 (طلب المستخدم 28/12): ممنوع الرجوع للمحلي بسكوت. بنقول سبب جوجل
              بالعربي، والرد المحلي بيبان كخطة بديلة مش كأنه رد الموديل. */
-          var __why = (r.reason === 'http_error')
-            ? ('جيميناي رجّع خطأ (' + (r.code || '?') + (r.detail ? (' · ' + r.detail) : '') + ')')
-            : (r.reason === 'rate_limited' ? 'جيميناي مشغول دلوقتي (حد الاستخدام)' : 'مش قادر أوصل لجيميناي');
+          /* v491 (طلب صاحب المنصة 29/12): أي خطأ من المزوّد يطلع بالعربي وبس —
+             التفاصيل التقنية (الكود ونص جوجل الإنجليزي) في الكونسول، مش في الرد. */
+          try { console.warn('[assistant] provider error', { reason: r.reason, code: r.code, detail: r.detail }); } catch (eLG) { }
+          var __why;
+          if (r.reason === 'rate_limited') __why = 'المساعد مشغول دلوقتي، جرّب تاني بعد شوية';
+          else if (r.reason === 'http_error') __why = 'المساعد مش متاح دلوقتي، جرّب تاني';
+          else __why = 'مش قادر أوصل بالمساعد دلوقتي، جرّب تاني';
           o.aiError = __why;
           o.text = __why + ' — الرد ده من المحرك المحلي (خطة بديلة): ' + String(o.text || '');
           return o;
