@@ -779,6 +779,16 @@
   } catch (eOv) { }
   /* v468: زر خروج واضح — في الشريط الجانبي وفي شيت «المزيد». */
   function hsxSignOutNow() {
+    /* v485: الخروج يمسح البيانات المحلية (نسخة الجهاز + الصفوف) — جهاز مشترك
+       ممنوع يفضل فيه بيانات الشركة بعد خروج المندوب. */
+    try {
+      var keys = ['hsx-src-v1', 'hsx.snap.sig.v1', 'hsx.cust.excl.v1', 'hsx.open.last.v1', 'hsx.seen.user', 'hsx.device.seen'];
+      try { if (typeof snapRepair === 'function') { /* بيستخدم نفس مسار المسح */ } } catch (eR) { }
+      try { srcDbDel(SNAP_LOCAL_KEY); srcDbDel(SNAP_STAGING_KEY); } catch (e1) { }
+      try { ['sales', 'pay', 'debts', 'stock', 'purch'].forEach(function (k) { try { srcDbDel(k); } catch (e2) { } }); } catch (e3) { }
+      try { keys.forEach(function (k) { try { root.localStorage.removeItem(k); } catch (e4) { } }); } catch (e5) { }
+      try { root.__HSX_CACHE = null; root.__HSX_SUMMARY = null; } catch (e6) { }
+    } catch (eClr) { try { hsxLogErr('signOutClear', eClr); } catch (x) { } }
     try { if (root.HSX_AUTH && root.HSX_AUTH.out) { root.HSX_AUTH.out(); } } catch (e) { }
     setTimeout(function () { try { root.location.reload(); } catch (e2) { } }, 400);
   }
@@ -4668,7 +4678,23 @@
   /* v199: قفل العرض. أي حاجة فيها أرقام الشركة أو أسماء عملاء ممنوعة تتبني في الصفحة
      قبل ما الجلسة تتأكد — حتى لو البيانات محفوظة على الجهاز. البوابة بتغطي الشاشة،
      لكن الأرقام كانت بتترسم تحتها، فبقى القفل بيمسحها ويمنع رسمها. */
+  /* v485: مستخدم سبق دخوله على الجهاز ده + فيه نسخة محلية + مفيش نت
+     → بيفتح على آخر نسخة محفوظة بدل ما يتقفل ورا بوابة مالهاش نت.
+     الخروج بيمسح العلم والبيانات (جهاز مشترك). */
+  function hsxOfflineOk() {
+    try {
+      if (root.navigator && root.navigator.onLine !== false) return false;
+      if (root.localStorage.getItem('hsx.seen.user') !== '1') return false;
+      return true;
+    } catch (e) { return false; }
+  }
   function hsxLockDom() {
+    if (hsxOfflineOk()) {
+      try { window.__HSX_LOCKED = false; } catch (eOL) { }
+      try { root.__hsxOfflineOpen = true; } catch (eOL2) { }
+      try { root.dispatchEvent(new Event('hsx-unlock')); } catch (eOL3) { }
+      return;
+    }
     try { window.__HSX_LOCKED = true; } catch (e) {}
     try {
       var vs = document.querySelectorAll('[id^="view-"]');
@@ -5259,6 +5285,7 @@
     });
   }
   function hsxAuthUser(u) {
+    try { if (u) root.localStorage.setItem('hsx.seen.user', '1'); } catch (eSU) { }
     try { if (__verifyTimer) { clearTimeout(__verifyTimer); __verifyTimer = null; } } catch (eVT) {}
     try { hsxUserDocCacheClear(); } catch (eUC) { }
     try { if (u) hsxNetBadge(false, 0); } catch (eNB) {}
@@ -15149,6 +15176,9 @@ var REPORTS = [
   }
   root.HSX_SUMMARY_PUSH = snapPushSummary;
 
+  /* v485: نفسح للحدث الرئيسي بين المراحل عشان شريط التقدّم يرسم والشاشة تفضل
+     مستجيبة. (الضغط نفسه لسه على الخيط الرئيسي — الـWorker في الجولة الجاية.) */
+  function hsxPause(ms) { return new Promise(function (r) { setTimeout(r, ms || 0); }); }
   function snapUpload(onProg) {
     var fb = snapFb();
     if (!fb) return Promise.reject(new Error('محتاج تسجيل دخول حقيقي الأول'));
@@ -15170,7 +15200,8 @@ var REPORTS = [
     return srcHydrate().catch(function () { return false; }).then(function () {
       var __noRows = __need.filter(function (x) { var r = __srcRows[x[0]]; return !(r && r.length); });
       if (__noRows.length) throw new Error('اللقطة ناقصة — صفوف الملفات دي مش متحمّلة على الجهاز: ' + __noRows.map(function (x) { return x[1]; }).join(' · ') + '. استنى ثانية وحدّث الصفحة وجرّب تاني.');
-      return packSources();
+      onProg && onProg('بيجهّز الحزمة… (ضغط وتقسيم)');
+      return hsxPause(30).then(function () { return packSources(); });
     }).then(function (blob) { return blob.arrayBuffer(); }).then(function (buf) {
       var u8 = new Uint8Array(buf);
       var total = Math.ceil(u8.length / SNAP_CHUNK_BYTES);
@@ -15179,11 +15210,13 @@ var REPORTS = [
       var __uploadId = snapNewUploadId();
       function next() {
         if (i >= total) return Promise.resolve();
+        return hsxPause(0).then(function () {
         var slice = u8.subarray(i * SNAP_CHUNK_BYTES, (i + 1) * SNAP_CHUNK_BYTES);
         return F.setDoc(snapDocRef(snapChunkName({ uploadId: __uploadId }, i)), { i: i, n: total, u: __uploadId, d: snapU8ToB64(slice) }).then(function () {
           onProg && onProg('اترفع ' + (i + 1) + ' من ' + total + ' جزء');
           i++;
           return next();
+        });
         });
       }
       return next().then(function () {
@@ -15495,6 +15528,9 @@ var REPORTS = [
   }
   function dlDone() {
     try { __snapAttempted = true; } catch (eAt) { }
+    /* v485: تخزين دائم للجهاز بعد أول تنزيل ناجح — المتصفح مايمسحش البيانات
+       لو المساحة ضاقت. */
+    try { if (root.navigator && root.navigator.storage && root.navigator.storage.persist) { root.navigator.storage.persist().then(function (ok) { try { root.__hsxPersist = !!ok; } catch (e) { } }, function () { }); } } catch (ePs) { }
     try { clearTimeout(root.__hsxBusyT); } catch (eTc) { }
     try { root.__hsxSnapBusy = false; root.__hsxBootBusy = false; } catch (eB) {}
     try { __dlT0 = 0; var b = $('hsxDlBox'); if (b && b.parentNode) b.parentNode.removeChild(b); } catch (e) { }
@@ -20630,7 +20666,7 @@ function bakIngestAndApply(file, onProg) {
   /* v313: البذرة مطفية لحد ما المالك يأكد التاريخ/المستندات — تشغيلها بيغيّر أرقام
      الموردين (إجمالي المشتريات والافتتاحي)، ومش هشغّلها من غير تحقق كامل. */
   try { if (root.localStorage.getItem('hsx.excl.seed.enable') !== '0') exclDocsSeed(); } catch (eSeed) { }
-  root.HSX = { _version: 'v484', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v486', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },

@@ -8,7 +8,7 @@ const PREFIX = 'hsbi-shell:' + BASE.pathname + ':';
 /* v466: رقم نسخة الشل — **لازم يساوي** `?v=` في index.html (فيه اختبار آلي بيتأكد).
    الملفات اللي عليها ?v= متخزنة بالرابط الكامل، فأي نشر جديد بيسيب نسخة قديمة
    جنب الجديدة، والتنظيف هنا بيعتمد على الرقم ده. */
-const SHELL_V = '484';
+const SHELL_V = '486';
 const V_RE = /[?&]v=(\d+)/;
 const CACHE = PREFIX + 'shell-v' + SHELL_V;
 const INDEX = new URL('index.html', BASE).href;
@@ -61,6 +61,13 @@ const SHELL_FILES = [
 ];
 /* أي ملف تحت vendor/ غير الخطوط = مكتبة: تتكاش عند أول استخدام بس. */
 const LIB_PATH = /\/vendor\/(?!Cairo-)/;
+/* v485: مكتبات الطباعة/PDF/Excel للاستخدام أوفلاين — بتتكاش في الخلفية بعد التثبيت
+   (مش في المسار الحرج، عشان الإقلاع مايتأثرش). */
+const VENDOR_OFFLINE = [
+  'vendor/exceljs.min.js', 'vendor/pdf-lib.min.js', 'vendor/jspdf.umd.min.js',
+  'vendor/html2canvas.min.js', 'vendor/fflate.min.js', 'vendor/papaparse.min.js',
+  'vendor/print.min.js'
+];
 const SHELL_PATHS = new Set(SHELL_FILES.map(p => new URL(p, BASE).pathname));
 
 /* الملف الأساسي يتكاش قبل التفعيل. حزمة المساعد الاختيارية تتكاش في الخلفية. */
@@ -103,7 +110,7 @@ self.addEventListener('install', event => {
     const rest = SHELL_FILES.filter(function (p) {
       if (p === 'index.html' || CORE_FILES.indexOf(p) >= 0) return false;
       try { return !refPaths.has(new URL(p, BASE).pathname); } catch (eP) { return true; }
-    });
+    }).concat(VENDOR_OFFLINE);
     for (const p of rest) {
       try { await c.add(new Request(new URL(p, BASE).href, { cache: 'reload', credentials: 'omit' })); } catch (e) {}
     }
