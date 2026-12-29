@@ -679,6 +679,21 @@
       }
     } catch (eBusy) { }
     if (window.HSAI_DASHBOARD && typeof window.HSAI_DASHBOARD.render === 'function' && el) {
+      /* v458 (طلب صاحب المنصة: فتح تاني أقل من ثانية): لوحة المدير الذكي بتحسب
+         تحليلات ثقيلة (≈2.9 ث على بيانات حقيقية) والرقم كان بيستنى اللوحة كلها.
+         الأرقام موجودة في الكاش/الملخص من أول لحظة، فبنرسمها فورًا، واللوحة
+         تكمل فوقها في وقت الخمول. الرقم اللي بيظهر هو نفس رقم المحرك. */
+      try {
+        if (!window.__hsDashDone) {
+          var __tq = null, __cq = null;
+          try { __tq = (window.HSX && window.HSX._totals) ? window.HSX._totals() : null; } catch (eTQ) { }
+          try { __cq = (window.HSX && window.HSX._custTotals) ? window.HSX._custTotals() : null; } catch (eCQ) { }
+          if (__tq && __tq.sales != null) {
+            firstPaintBusy(el, { salesTotal: __tq.sales, receiptsTotal: __tq.payments, custTotals: { closing: (__cq ? __cq.closing : null) } });
+            try { if (window.HSX && window.HSX._mark) window.HSX._mark('numbers-early'); } catch (eMK) { }
+          }
+        }
+      } catch (eEarly) { }
       /* لوحة الرئيسية بتحسب تحليلات ثقيلة (≈4 ثواني على ملف كامل). بنرسم هيكل
          فوري وبعدها نحسب في مهمة منفصلة — المستخدم يشوف الشاشة بدل ما يستنى
          صفحة بيضا. أول رندر بس؛ بعد كده النتيجة متحسوبة وبتترسم على طول. */
