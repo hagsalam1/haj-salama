@@ -14,7 +14,7 @@ const SHELL_V = '490';
    (BUILD_TAG) بتتحسب من الملفات نفسها وقت البناء، وأي تغيير في أي ملف = اسم كاش
    جديد = تثبيت جديد + مسح القديم. البوابة (version-gate) بترفض أي حزمة البصمة
    فيها مش مطابقة للملفات. */
-const BUILD_TAG = '96a1dcb6c1';
+const BUILD_TAG = '4b49c86b1a';
 const V_RE = /[?&]v=(\d+)/;
 const CACHE = PREFIX + 'shell-v' + SHELL_V + '-' + BUILD_TAG;
 const INDEX = new URL('index.html', BASE).href;

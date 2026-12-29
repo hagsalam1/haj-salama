@@ -17458,6 +17458,16 @@ function snapProblem(msg, canRetry) {
   }
 
 try { setTimeout(hsxCheckBuildFresh, 1500); setTimeout(hsxCheckBuildFresh, 8000); } catch (eBF) { }
+/* v491: لو ملف المبيعات فيه فواتير أحدث من الباك (الباك أقدم)، بنضيفها مرة عند الإقلاع
+   عشان كل حساب مبني على invoices يشوفها. لو مفيش ناقص بترجع فورًا من غير أي شغل. */
+try {
+  setTimeout(function () {
+    try {
+      var r = remergeFileSales();
+      if (r && r.added > 0) { try { if (typeof rerenderCurrent === 'function') rerenderCurrent(); } catch (eRC) { } }
+    } catch (eM) { }
+  }, 5000);
+} catch (eBoot) { }
   /* v491: رقم النسخة اللي المستخدم يقدر يشوفه بنفسه — سطر صغير في شاشة «المزيد» */
   function hsxStampVersionLine() {
     try {
@@ -17842,6 +17852,96 @@ function arabicFileError(e) {
     return m || 'الملف مش مقروء';
   }
 
+/* v491 (قرار صاحب المنصة 29/12): «المرجع الأساسي المبيعات والملفات، والباك بيكمّل».
+   الباك ممكن يكون أقدم من ملف المبيعات، فآخر فواتير الملف ما بتكونش في raw.invoices
+   وكل حساب مبني على invoices بيفقدها. الدالة دي بتضيف الناقص بس — مفيش حذف
+   ومفيش تعديل لموجود. بترجّع عدد اللي اتضاف وعدد اللي مالقاش له كود عميل. */
+function rawWithFileSales(raw) {
+  try {
+    if (!raw) return raw;
+    var rows = (__srcRows && __srcRows.sales) || [];
+    if (!rows.length) return raw;
+    var inv = Array.isArray(raw.invoices) ? raw.invoices : (raw.invoices = []);
+    var have = Object.create(null);
+    inv.forEach(function (v) {
+      if (!v) return;
+      var k = String(v.kind || 'sale').toLowerCase();
+      if (k !== 'sale' && k !== '') return;
+      var no0 = String(v.number == null ? '' : v.number).trim();
+      if (no0) have[no0] = 1;
+    });
+    var added = 0, withCode = 0, sample = [];
+    rows.forEach(function (r) {
+      var no = String(r && r.number == null ? '' : r.number).trim();
+      if (!no || have[no]) return;
+      var nm = String(r.customer || '').trim();
+      var t = Number(r.total) || 0;
+      if (!t && !nm) return;
+      have[no] = 1;
+      var code = '';
+      try {
+        var m = (root.HSX_MATCH && root.HSX_MATCH.resolve) ? root.HSX_MATCH.resolve(nm, null) : null;
+        if (m && m.code != null && String(m.code) !== '') code = String(m.code);
+      } catch (eM) { code = ''; }
+      if (code) withCode++;
+      var p = Number(r.paid) || 0;
+      inv.push({
+        id: 'file-sale-' + no, number: no, date: String(r.date || '').slice(0, 10), kind: 'sale',
+        total: t, discount: 0, paid: p, debtor: t, creditor: p,
+        customer_code: code, customer_name: nm, notes: 'من ملف المبيعات', statement: '', type_raw: '',
+        seller: String(r.seller || ''), lines: []
+      });
+      added++;
+      if (sample.length < 40) sample.push(no);
+    });
+    raw.__fileSalesAdded = added;
+    raw.__fileSalesNoCode = added - withCode;
+    raw.__fileSalesSample = sample;
+    return raw;
+  } catch (e) { return raw; }
+}
+/* بعد رفع ملف مبيعات جديد: نعيد بناء مجموعة البيانات من نفس الباك + الملف الجديد،
+   عشان invoices تفضل = الملف. مفيش حذف: الباك زي ما هو والناقص بيتضاف. */
+function remergeFileSales() {
+  try {
+    var cur = root.HSBI_GET_DATA && root.HSBI_GET_DATA();
+    /* مسار أول: عندنا الباك الخام → نعيد بناء البيانات (الأدق).
+       مسار تاني: مفيش خام (بيانات محفوظة) → بنضيف على invoices مباشرة بنفس الشكل. */
+    var raw = (cur && cur._raw) || root.HSBI_LAST_RAW || null;
+    if (!raw || !root.HSBI_DATASET || !root.HSBI_DATASET.shape) {
+      if (!cur || !Array.isArray(cur.invoices)) return { err: 'no raw' };
+      var rowsD = (__srcRows && __srcRows.sales) || [];
+      var haveD = Object.create(null);
+      cur.invoices.forEach(function (v) { if (!v) return; var k = String(v.kind || 'sale').toLowerCase(); if (k !== 'sale' && k !== '') return; var n0 = String(v.number == null ? '' : v.number).trim(); if (n0) haveD[n0] = 1; });
+      var addedD = 0, codeD = 0, sampleD = [];
+      rowsD.forEach(function (r) {
+        var no = String(r && r.number == null ? '' : r.number).trim();
+        if (!no || haveD[no]) return;
+        var nm = String(r.customer || '').trim();
+        var t = Number(r.total) || 0;
+        if (!t && !nm) return;
+        haveD[no] = 1;
+        var code = '';
+        try { var m = (root.HSX_MATCH && root.HSX_MATCH.resolve) ? root.HSX_MATCH.resolve(nm, null) : null; if (m && m.code != null && String(m.code) !== '') code = String(m.code); } catch (eM) { code = ''; }
+        if (code) codeD++;
+        var pp = Number(r.paid) || 0;
+        cur.invoices.push({ id: 'file-sale-' + no, number: no, date: String(r.date || '').slice(0, 10), kind: 'sale',
+          total: t, discount: 0, paid: pp, debtor: t, creditor: pp, customer_code: code, customer_name: nm,
+          notes: 'من ملف المبيعات', statement: '', type_raw: '', seller: String(r.seller || ''), lines: [] });
+        addedD++; if (sampleD.length < 40) sampleD.push(no);
+      });
+      if (addedD) { try { if (root.HSX && root.HSX._bumpData) root.HSX._bumpData(); } catch (eBD) { } }
+      return { added: addedD, noCode: addedD - codeD, sample: sampleD, mode: 'inplace' };
+    }
+    var raw2 = rawWithFileSales(raw);
+    if (!raw2 || !(raw2.__fileSalesAdded > 0)) return { added: 0 };
+    var nd = root.HSBI_DATASET.shape(raw2, { filename: (cur.meta && cur.meta.filename) || '', report: cur.report || null });
+    nd._raw = raw2; nd.report = cur.report || null;
+    if (root.HSBI_USE_DATA) root.HSBI_USE_DATA(nd, 'file-sales-merge'); else root.__HSX_D = nd;
+    try { if (root.HSX && root.HSX._bumpData) root.HSX._bumpData(); } catch (eB) { }
+    return { added: raw2.__fileSalesAdded, noCode: raw2.__fileSalesNoCode, sample: raw2.__fileSalesSample };
+  } catch (e) { return { err: String((e && e.message) || e) }; }
+}
 function bakIngestAndApply(file, onProg) {
     var size = file && file.size || 0;
     var prog = function (p, phase) {
@@ -17882,6 +17982,8 @@ function bakIngestAndApply(file, onProg) {
     };
     return run().then(function (out) {
       var raw = out && out.raw, rep = (out && out.report) || {};
+      /* v491: ملف المبيعات مرجع، والباك بيكمّل — الناقص من فواتير الملف بيتضاف هنا */
+      try { raw = rawWithFileSales(raw); } catch (eFM) { }
       var vz = validateRaw(raw);
       if (!vz.ok) {
         var err = new Error('الملف مرفوض — شكله ناقص أو فيه حقول غلط: ' + ((vz.issues || []).join(' · ')));
@@ -22095,7 +22197,7 @@ function bakIngestAndApply(file, onProg) {
     var seen = {}, divUniq = [];
     divided.forEach(function (d) { if (!seen[d.code]) { seen[d.code] = 1; divUniq.push(d); } });
     return { dividedCodes: divUniq.length, dividedSample: divUniq.slice(0, 6), multiUnitCodes: multi.length, multiUnitSample: multi.slice(0, 6).map(function (c) { return { code: c, units: Object.keys(unitsByCode[c]), name: raw[c] ? raw[c].name : '' }; }) };
-  }, _custExcl: { list: custExclList, set: custExclSet, has: custExclHas, report: custExclReport }, _paidAudit: invoicePaidAudit, _balCompare: balSourceCompare, _orphanPays: orphanPays, _deadWindow: deadWindowReport, _periodBar: function (extra) { return periodBar(extra); }, _wirePeriod: function (host, cb) { return wirePeriod(host, cb); }, _period: function () { return { from: PERIOD.from, to: PERIOD.to, preset: PERIOD.preset }; }, _presetRange: function (id) { return presetRange(id); }, _adminUid: function () { return ADMIN_UID; }, _role: function () { try { return authRole(); } catch (e) { return ''; } }, _ledger: renderLedger, _best: renderBest, _salePrices: function () { return salePrices(); }, _normDate: normDate, _salesFileMap: function () { return salesFileMap(); }, _docNoKey: docNoKey, _buyPrices: function () { return buyPrices(); }, _saleRawMax: function () { var m = {}; invoices().forEach(function (v) { if (!v || (v.kind && v.kind !== 'sale')) return; (v.lines || []).forEach(function (l) { var c = normCode(l.item_code), p = num(l.price); if (!c || p == null || p <= 0) return; if (!m[c] || p > m[c].p) m[c] = { p: p, unit: String(l.unit || ''), no: String(v.number || '') }; }); }); return m; }, _srcNorm: srcNormalize, _missing: srcMissingCols, _blockingMissing: srcBlockingMissingCols, _headerRow: srcHeaderRowIndex, _srcApplyRows: srcApplyRows, _srcStatus: srcStatus, _salesNet: salesNetVerified, _bakStockTotal: bakStockTotal, _stockFileTotals: stockFileTotals, _priceUnavail: priceUnavailableStats, _stockNormalize: stockNormalize, _stockRows: stockRowsAll, _salesItemLines: salesItemLines, _repFileAgg: repFileAgg, _plSrcInfo: function () { return __plSrc; }, _srcSet: function (id, rows, lines) { if (rows) __srcRows[id] = rows; if (lines) __srcLines[id] = lines; }, _srcGet: function () { return { rows: __srcRows, lines: __srcLines }; }, _homeMissing: function () { try { return homeMissingSources(); } catch (e) { return []; } }, _num: function (v) { try { return num(v); } catch (e) { return null; } }, _themePref: function () { try { return themePref(); } catch (e) { return 'auto'; } }, _themeNow: function () { try { return themeNow(); } catch (e) { return ''; } }, _themeAuto: themeAuto, _srcDiffLog: srcDiffLog, _logSourceDiff: logSourceDiff, _num2: num2, _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _purchSplit: purchLineSplit, _bakIngest: bakIngestAndApply, _autoPush: snapAutoPush, _pushState: snapPushState, _prePeriod: prePeriodScan, _snapUp: snapUpload, _computeMirror: { save: computeMirrorSave, read: computeMirrorRead, drop: computeMirrorDrop, key: COMPUTE_MIRROR_KEY }, _packPath: function () { try { return root.__packPath || null; } catch (e) { return null; } }, _upMarks: function () { try { return root.__upMarks || []; } catch (e) { return []; } }, _snapWErr: function () { try { return String(root.__snapWErr || '') + ' || ' + String(root.__snapWErr2 || ''); } catch (e) { return ''; } }, _packWorker: function () { var t0 = performance.now(); var tH = 0, tB = 0, tS = 0, tE = 0; return srcHydrate().catch(function () { return false; }).then(function () { tH = Math.round(performance.now() - t0); var t1 = performance.now(); var pl = buildPackPayload(); tB = Math.round(performance.now() - t1); var t2 = performance.now(); var js = JSON.stringify(pl); tS = Math.round(performance.now() - t2); var t3 = performance.now(); var buf = new TextEncoder().encode(js).buffer; tE = Math.round(performance.now() - t3); var t4 = performance.now(); return snapWorkerPack(buf).then(function (r) { r.tHyd = tH; r.tBuild = tB; r.tStr = tS; r.tEnc = tE; r.tWorker = Math.round(performance.now() - t4); r.ok = true; r.nchunks = (r.chunks || []).length; delete r.chunks; r.sha = String(r.sha || '').slice(0, 10); r.psha = String(r.payloadSha || '').slice(0, 10); return r; }); }, function (e) { return { ok: false, err: String((e && e.message) || e).slice(0, 160) }; }); }, _snapDown: snapDownload, _snapLocalSave: snapLocalSave, _snapLocalLoad: snapLocalLoad, _snapAudit: snapPathAudit, _snapDropRaw: snapDropRaw, _snapRepair: snapRepair, _netDiag: netDiag, _showNetDiag: showNetDiag, _install: hsxInstall, _standalone: hsxStandalone, _navTimes: navTimes, _dataDay: dataDayText, _dataVersion: dataVersion, _bumpData: bumpDataVersion, _select: select, _setText: setText, _cacheStats: cacheStats, _cachedScreen: cachedScreen, _patchRows: patchRows, _screenCache: function () { return Object.keys(__screenCache); }, _derivedInfo: derivedBalInfo, _supDiff: supDiffReport, _supDocs: supDocs, _supBalDebug: function (code) {
+  }, _custExcl: { list: custExclList, set: custExclSet, has: custExclHas, report: custExclReport }, _paidAudit: invoicePaidAudit, _balCompare: balSourceCompare, _orphanPays: orphanPays, _mergeFileSales: remergeFileSales, _deadWindow: deadWindowReport, _periodBar: function (extra) { return periodBar(extra); }, _wirePeriod: function (host, cb) { return wirePeriod(host, cb); }, _period: function () { return { from: PERIOD.from, to: PERIOD.to, preset: PERIOD.preset }; }, _presetRange: function (id) { return presetRange(id); }, _adminUid: function () { return ADMIN_UID; }, _role: function () { try { return authRole(); } catch (e) { return ''; } }, _ledger: renderLedger, _best: renderBest, _salePrices: function () { return salePrices(); }, _normDate: normDate, _salesFileMap: function () { return salesFileMap(); }, _docNoKey: docNoKey, _buyPrices: function () { return buyPrices(); }, _saleRawMax: function () { var m = {}; invoices().forEach(function (v) { if (!v || (v.kind && v.kind !== 'sale')) return; (v.lines || []).forEach(function (l) { var c = normCode(l.item_code), p = num(l.price); if (!c || p == null || p <= 0) return; if (!m[c] || p > m[c].p) m[c] = { p: p, unit: String(l.unit || ''), no: String(v.number || '') }; }); }); return m; }, _srcNorm: srcNormalize, _missing: srcMissingCols, _blockingMissing: srcBlockingMissingCols, _headerRow: srcHeaderRowIndex, _srcApplyRows: srcApplyRows, _srcStatus: srcStatus, _salesNet: salesNetVerified, _bakStockTotal: bakStockTotal, _stockFileTotals: stockFileTotals, _priceUnavail: priceUnavailableStats, _stockNormalize: stockNormalize, _stockRows: stockRowsAll, _salesItemLines: salesItemLines, _repFileAgg: repFileAgg, _plSrcInfo: function () { return __plSrc; }, _srcSet: function (id, rows, lines) { if (rows) __srcRows[id] = rows; if (lines) __srcLines[id] = lines; }, _srcGet: function () { return { rows: __srcRows, lines: __srcLines }; }, _homeMissing: function () { try { return homeMissingSources(); } catch (e) { return []; } }, _num: function (v) { try { return num(v); } catch (e) { return null; } }, _themePref: function () { try { return themePref(); } catch (e) { return 'auto'; } }, _themeNow: function () { try { return themeNow(); } catch (e) { return ''; } }, _themeAuto: themeAuto, _srcDiffLog: srcDiffLog, _logSourceDiff: logSourceDiff, _num2: num2, _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _purchSplit: purchLineSplit, _bakIngest: bakIngestAndApply, _autoPush: snapAutoPush, _pushState: snapPushState, _prePeriod: prePeriodScan, _snapUp: snapUpload, _computeMirror: { save: computeMirrorSave, read: computeMirrorRead, drop: computeMirrorDrop, key: COMPUTE_MIRROR_KEY }, _packPath: function () { try { return root.__packPath || null; } catch (e) { return null; } }, _upMarks: function () { try { return root.__upMarks || []; } catch (e) { return []; } }, _snapWErr: function () { try { return String(root.__snapWErr || '') + ' || ' + String(root.__snapWErr2 || ''); } catch (e) { return ''; } }, _packWorker: function () { var t0 = performance.now(); var tH = 0, tB = 0, tS = 0, tE = 0; return srcHydrate().catch(function () { return false; }).then(function () { tH = Math.round(performance.now() - t0); var t1 = performance.now(); var pl = buildPackPayload(); tB = Math.round(performance.now() - t1); var t2 = performance.now(); var js = JSON.stringify(pl); tS = Math.round(performance.now() - t2); var t3 = performance.now(); var buf = new TextEncoder().encode(js).buffer; tE = Math.round(performance.now() - t3); var t4 = performance.now(); return snapWorkerPack(buf).then(function (r) { r.tHyd = tH; r.tBuild = tB; r.tStr = tS; r.tEnc = tE; r.tWorker = Math.round(performance.now() - t4); r.ok = true; r.nchunks = (r.chunks || []).length; delete r.chunks; r.sha = String(r.sha || '').slice(0, 10); r.psha = String(r.payloadSha || '').slice(0, 10); return r; }); }, function (e) { return { ok: false, err: String((e && e.message) || e).slice(0, 160) }; }); }, _snapDown: snapDownload, _snapLocalSave: snapLocalSave, _snapLocalLoad: snapLocalLoad, _snapAudit: snapPathAudit, _snapDropRaw: snapDropRaw, _snapRepair: snapRepair, _netDiag: netDiag, _showNetDiag: showNetDiag, _install: hsxInstall, _standalone: hsxStandalone, _navTimes: navTimes, _dataDay: dataDayText, _dataVersion: dataVersion, _bumpData: bumpDataVersion, _select: select, _setText: setText, _cacheStats: cacheStats, _cachedScreen: cachedScreen, _patchRows: patchRows, _screenCache: function () { return Object.keys(__screenCache); }, _derivedInfo: derivedBalInfo, _supDiff: supDiffReport, _supDocs: supDocs, _supBalDebug: function (code) {
       try {
         var k = normCode(code);
         var rows = supplierRows() || [];
