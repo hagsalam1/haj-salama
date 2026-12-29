@@ -1407,7 +1407,21 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       var totP = r2(mineP.reduce(function (a, v) { return a + (Number(v.amount) || 0); }, 0));
       var target = null;
       try { target = r2(root.HSX._custBal(c)); } catch (eB) { target = r2(c.balance); }
-      var opening = r2(target - (totS - totP));
+      /* v491 (قرار المستخدم 29/12): المرتجع سطر لوحده في الكشف — من مستندات الباك
+         (saleback) — ومتخصومش مدموج مع الدفعات. الرقم النهائي ما بيتغيّرش: المرتجع
+         بيتخصم جوه سطر أول المدة عشان الكشف يفضل يقفل على رصيد الكارت بالقرش. */
+      var mineR = [], totR = 0;
+      /* v491: للعميل اللي برّه ملف المديونات، مرتجع الباك ظاهر أصلًا في كشف الباك
+         بسطر مستند لوحده — فمايتكررش هنا (قاعدة: مفيش حركة تتكرر). */
+      try {
+        if (!__outside) mineR = (d.invoices || []).filter(function (v) {
+          if (!v || String(v.kind) !== 'saleback') return false;
+          if (String(v.customer_code == null ? '' : v.customer_code) === __code) return true;
+          try { return __resolve({ customer: (v.customer_name || v.customer || '') }); } catch (eR) { return false; }
+        });
+        totR = r2(mineR.reduce(function (a, v) { return a + (Number(v.total) || 0); }, 0));
+      } catch (eRt) { mineR = []; totR = 0; }
+      var opening = r2(target - totS + totP + totR);
       var out = [];
       /* v266 (قرار المالك 27/12): كل عميل ليه سطر أول مدة — مصدره ملف المديونات (421) أو الباك (132). */
       /* v266 (قرار المالك 27/12): العميل اللي برّه المديونات — أول مدته من الباك مباشرة.
@@ -1420,7 +1434,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
         } catch (eOp) { __hasBakOpen = false; }
       }
       var __openShown = __outside && __hasBakOpen ? __bakOpen : opening;
-      out.push({ label: 'رصيد أول المدة (قبل أول فاتورة في ملف المبيعات)', opening: true, derived: false, type: 'opening', date: '', number: '', debit: __openShown > 0 ? __openShown : 0, credit: __openShown < 0 ? -__openShown : 0, balance: __openShown, note: __outside ? (__hasBakOpen ? 'رصيد أول المدة من الباك + مبيعات الملف − دفعات الملف' : (__openShown < 0 ? 'مفيش رصيد افتتاحي مسجّل في الباك — الرصيد ليه عندنا في الباك (دفع أكتر مما اشترى)' : 'مفيش رصيد افتتاحي مسجّل في الباك — الرصيد من حركة الملفين')) : 'رصيد المديونات − (مبيعات الملف − دفعات الملف)' });
+      out.push({ label: 'رصيد أول المدة (قبل أول فاتورة في ملف المبيعات)', opening: true, derived: false, type: 'opening', date: '', number: '', debit: __openShown > 0 ? __openShown : 0, credit: __openShown < 0 ? -__openShown : 0, balance: __openShown, note: __outside ? (__hasBakOpen ? 'رصيد أول المدة من الباك + مبيعات الملف − دفعات الملف' : (__openShown < 0 ? 'مفيش رصيد افتتاحي مسجّل في الباك — الرصيد ليه عندنا في الباك (دفع أكتر مما اشترى)' : 'مفيش رصيد افتتاحي مسجّل في الباك — الرصيد من حركة الملفين')) : 'رصيد المديونات − (مبيعات الملف − دفعات الملف − المرتجعات)' });
       /* v308 (طلب المستخدم 28/12): «الدفعة اللي جوه الفاتورة تبقى مع الفاتورة».
          الباك بيسجّل الدفع الداخلي في رأس الفاتورة (حقل «دائن»). بنعرضه في سطر
          الفاتورة نفسها، وبنشيل سطر الدفعة المنفصل المقابل له من ملف الدفعات —
@@ -1483,6 +1497,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
         if (__ty) __payTyped = true;
         rows.push({ date: String(v.date || ''), kind: __isRet ? 'return' : 'payment', number: '', debit: 0, credit: amt, note: __isRet ? 'مرتجع' : '' });
       });
+      /* v491: المرتجع سطر لوحده (نفس قاعدة الدفعة المستقلة) */
+      mineR.forEach(function (v) {
+        var amt = r2(v.total);
+        if (!amt) return;
+        rows.push({ date: String(v.date || ''), kind: 'return', number: docNoKey(v.number || ''), debit: 0, credit: amt, note: 'مرتجع بيع (من الباك)' });
+      });
       rows.sort(function (a, b) { return (a.date < b.date ? -1 : a.date > b.date ? 1 : 0); });
       var bal = opening;
       rows.forEach(function (r) {
@@ -1499,6 +1519,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       out.openingAmount = opening;
       out.salesTotal = totS;
       out.paymentsTotal = totP;
+      out.returnsTotal = totR;
+      out.returnRows = mineR.length;
       out.unexplained = r2(target - bal);
       out.paymentsMixed = !__payTyped;   /* ملف الدفعات مش بيفرّق المرتجع عن الدفعة */
       out.creditTotal = totP;            /* إجمالي اللي اتخصم من ملف الدفعات مرة واحدة */
