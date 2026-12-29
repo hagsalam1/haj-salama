@@ -62,3 +62,20 @@ test('v491: العميل برّه ملف المديونات مايتضافلوش
   assert.equal(rows.filter(r => r.type === 'return').length, 0, 'مرتجع الباك ظاهر أصلًا في كشف الباك');
   assert.equal(rows.returnsTotal || 0, 0);
 });
+
+test('v491: الدفعة المربوطة بفاتورة بتفضل في سطرها حتى لو المبلغ مختلف', () => {
+  /* حالة المستخدم: فاتورة 6,675 والدفعة 10,000 في نفس اليوم — الربط من عمود paid */
+  env({
+    customers: [{ code: '9', name: 'عميل تاسع', balance_source: 'debts', balance: -3325 }],
+    sales: [{ customer: 'عميل تاسع', total: 6675, paid: 10000, date: '2026-12-26', number: '19552' }],
+    pay: [{ customer: 'عميل تاسع', amount: 10000, date: '2026-12-26' }],
+    invoices: []
+  });
+  const rows = core.HSBI_CUSTOMERS.fileStatement('9');
+  const inv = rows.filter(r => r.type === 'invoice');
+  assert.equal(inv.length, 1, 'سطر فاتورة واحد');
+  assert.equal(inv[0].debit, 6675);
+  assert.equal(inv[0].credit, 10000, 'الدفعة جوه سطر الفاتورة');
+  assert.equal(rows.filter(r => r.type === 'payment').length, 0, 'مفيش سطر دفعة منفصل');
+  assert.equal(rows.statementBalance, -3325, 'زيادة سداد زي ملف المبيعات');
+});
