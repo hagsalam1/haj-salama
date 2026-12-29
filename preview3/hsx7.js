@@ -992,7 +992,7 @@
     });
     /* v491 (مراجعة 29/12): الشاشة اللي اتفعّلت بقت هي الهدف — أي رسم قديم لشاشة
        تانية بيوصل متأخر (الأسعار بعد التقارير) بيتقفل بدل ما يسرق العرض. */
-    try { root.__hsxActiveView = id; root.__hsxLastNav = Date.now(); root.__hsxNavTarget = id; root.__hsxNavLockUntil = Date.now() + 4000; } catch (e) {}
+    try { root.__hsxActiveView = id; root.__hsxLastNav = Date.now(); root.__hsxNavTarget = id; root.__hsxNavLockUntil = Date.now() + 2500; } catch (e) {}
     var t = $('pageTitle') || document.querySelector('.topbar h1');
     var s = $('pageSub') || document.querySelector('.topbar p');
     if (t && arguments[1]) t.textContent = arguments[1];
@@ -1524,7 +1524,8 @@
       var x = L[i]; if (!x) continue;
       if (String(x.number == null ? '' : x.number).trim() !== n) continue;
       /* v313: لو القيد محدد بكود، لازم المستند يكون بنفس الكود — مش أي مستند بنفس الرقم. */
-      if (x.code != null && String(x.code) !== '') { if (normCode(x.code) !== c) continue; }
+      /* v491: لو المستدعي مش معاه كود (مصدر ملفات)، المطابقة بالرقم والنوع بس */
+      if (x.code != null && String(x.code) !== '' && c) { if (normCode(x.code) !== c) continue; }
       if (x.kind && kind && String(x.kind) !== String(kind)) continue;
       return true;
     }
@@ -5465,7 +5466,30 @@
     d.setAttribute('aria-label', 'الدخول إلى المنصة');
     d.innerHTML = '<main style="width:100%;max-width:420px;background:#111c2e;border:1px solid #24344d;border-radius:16px;padding:22px;box-shadow:0 18px 50px rgba(0,0,0,.45)">' + inner + '</main>';
     document.body.appendChild(d);
+    try { hsxGateA11y(); } catch (eA11y) { }
     return d;
+  }
+  /* v491 (مراجعة 29/12): أزرار مخفية في شاشة الدخول كانت بتتوقف عليها التاب وقارئ
+     الشاشة. أي عنصر مش ظاهر بيطلع من ترتيب التركيز، وأي عنصر ظهر تاني بيرجع. */
+  function hsxGateA11y() {
+    try {
+      var g = document.getElementById('hsxAuthGate');
+      if (!g) return;
+      Array.prototype.forEach.call(g.querySelectorAll('button,a,[role="button"],input,select,textarea'), function (el) {
+        var box = el.getBoundingClientRect();
+        var vis = !!(el.offsetParent) && box.width > 0 && box.height > 0 && el.style.visibility !== 'hidden';
+        if (!vis) {
+          el.setAttribute('tabindex', '-1');
+          el.setAttribute('aria-hidden', 'true');
+          if (el.tagName === 'BUTTON' && !el.disabled) { el.disabled = true; el.setAttribute('data-hsx-a11y-off', '1'); }
+        } else if (el.getAttribute('data-hsx-a11y-off') === '1') {
+          el.removeAttribute('data-hsx-a11y-off');
+          el.removeAttribute('aria-hidden');
+          el.removeAttribute('tabindex');
+          el.disabled = false;
+        }
+      });
+    } catch (e) { }
   }
   /* v467: من أول لحظة تحميل الملف — بيقيس قد إيه إحنا في حالة «بيتحقق».
      لو عدّى AUTH_TIMEOUT_MS بنعرض شاشة الدخول بدل الانتظار. */
@@ -7217,7 +7241,7 @@
 
   /* ---------- الربط مع تنقل المنصة ---------- */
   var current = null;
-  var CUSTOM_IDS = ['view-customers-x', 'view-late-x', 'view-debts-x', 'view-suppliers', 'view-prices-x', 'view-schema-x', 'view-reps-x', 'view-aging-x', 'view-diag-x', 'view-upload-x', 'view-backup-x', 'view-vault-x', 'view-users-x', 'view-messages-x', 'view-login-x', 'view-reports-x', 'view-test-x', 'view-saved-copy'];
+  var CUSTOM_IDS = ['view-ai-x', 'view-customers-x', 'view-late-x', 'view-debts-x', 'view-suppliers', 'view-prices-x', 'view-schema-x', 'view-reps-x', 'view-aging-x', 'view-diag-x', 'view-upload-x', 'view-backup-x', 'view-vault-x', 'view-users-x', 'view-messages-x', 'view-login-x', 'view-reports-x', 'view-test-x', 'view-saved-copy'];
   function hideCustom(except) {
     CUSTOM_IDS.forEach(function (id) {
       if (id === except) return;
@@ -8898,6 +8922,9 @@
     } catch (e) { return null; }
   }
   function focusGo(key) {
+    /* v491: التنقل الصريح بيعلن هدفه قبل التفعيل — القفل بيمنع الرسوم المتأخرة بس،
+       مش دوسة المستخدم (كانت محتاجة دوسة تانية). */
+    try { root.__hsxNavTarget = (__VIEW_IDS && __VIEW_IDS[key]) || ''; } catch (eTN) { }
     /* شاشة مبنية بنفس نسخة البيانات والفترة → نفعّلها زي ما هي، مفيش إعادة رسم. */
     try {
       if (!root.__hsxNoReuse) {
@@ -12111,6 +12138,53 @@
   function aiModels(cfg) {
     try { return root.HSX_PROVIDER.fetchModels(cfg || {}); } catch (e) { return Promise.resolve({ ok: false, error: 'طبقة المزوّد مش متحمّلة.' }); }
   }
+  /* v491: واجهة إعدادات المساعد — المزوّد وendpoint والموديل والمفتاح في مستند واحد
+     مشترك (company/ai/settings/main). المفتاح ما بيترجعش للعرض أبدًا: بيتكتب بس. */
+  function renderAiSettings() {
+    var v = ensureView('view-ai-x');
+    var cur = {};
+    try { cur = JSON.parse(root.localStorage.getItem('hsx.ai.cfg.v1') || '{}') || {}; } catch (e) { cur = {}; }
+    function esc2(x) { return esc(String(x == null ? '' : x)); }
+    v.innerHTML = '<div class="hsx-bar"><div><div class="hsx-bar-t">إعدادات المساعد</div>' +
+      '<div class="hsx-bar-s">المزوّد · العنوان · الموديل · المفتاح — مشتركة لكل الأجهزة</div></div></div>' +
+      '<div class="note" style="margin:8px 0">المفتاح بيتحفظ في مستند المنصة ومش بيرجع للشاشة تاني. اكتبه هنا مرة واحدة.</div>' +
+      '<label for="hsxAiProvider" style="display:block;font-size:12px;margin:8px 0 4px">المزوّد</label>' +
+      '<input id="hsxAiProvider" value="' + esc2(cur.provider || 'aether') + '" style="width:100%;padding:10px;border-radius:10px;border:1px solid #2b3b55;background:#0b1220;color:inherit">' +
+      '<label for="hsxAiEndpoint" style="display:block;font-size:12px;margin:8px 0 4px">العنوان (endpoint)</label>' +
+      '<input id="hsxAiEndpoint" dir="ltr" placeholder="https://api.example.com/v1" value="' + esc2(cur.endpoint || '') + '" style="width:100%;padding:10px;border-radius:10px;border:1px solid #2b3b55;background:#0b1220;color:inherit">' +
+      '<label for="hsxAiKey" style="display:block;font-size:12px;margin:8px 0 4px">المفتاح</label>' +
+      '<input id="hsxAiKey" type="password" dir="ltr" placeholder="' + (cur.hasKey ? '•••• محفوظ — اكتب مفتاح جديد لو عايز تغيّره' : 'اكتب المفتاح') + '" style="width:100%;padding:10px;border-radius:10px;border:1px solid #2b3b55;background:#0b1220;color:inherit">' +
+      '<div style="display:flex;gap:8px;margin:10px 0"><button type="button" class="chip" id="hsxAiFetch">جلب الموديلات</button>' +
+      '<button type="button" class="chip" id="hsxAiSave">حفظ</button></div>' +
+      '<label for="hsxAiModel" style="display:block;font-size:12px;margin:8px 0 4px">الموديل</label>' +
+      '<select id="hsxAiModel" style="width:100%;padding:10px;border-radius:10px;border:1px solid #2b3b55;background:#0b1220;color:inherit"><option value="' + esc2(cur.model || '') + '">' + esc2(cur.model || '— اختر —') + '</option></select>' +
+      '<div id="hsxAiMsg" class="note" role="status" aria-live="polite" style="margin-top:10px;display:none"></div>';
+    var msg = function (t, bad) { var m = $('hsxAiMsg'); if (!m) return; m.style.display = 'block'; m.className = 'note' + (bad ? ' note-warn' : ''); m.textContent = t; };
+    var read = function () {
+      return { provider: ($('hsxAiProvider') || {}).value || '', endpoint: ($('hsxAiEndpoint') || {}).value || '',
+        model: ($('hsxAiModel') || {}).value || '', key: ($('hsxAiKey') || {}).value || '' };
+    };
+    $('hsxAiFetch').onclick = function () {
+      msg('بجيب الموديلات…');
+      aiModels(read()).then(function (r) {
+        var list = (r && (r.models || r.data)) || [];
+        if (!list.length) { msg((r && r.error) || 'مفيش موديلات راجعة من العنوان ده.', true); return; }
+        var sel = $('hsxAiModel');
+        sel.innerHTML = list.map(function (m) { var id = String(m.id || m.name || m); return '<option value="' + esc2(id) + '">' + esc2(id) + '</option>'; }).join('');
+        msg('وصل ' + list.length + ' موديل.');
+      }).catch(function (e) { msg('فشل جلب الموديلات: ' + String((e && e.message) || e), true); });
+    };
+    $('hsxAiSave').onclick = function () {
+      var cfg = read();
+      if (!cfg.key) delete cfg.key;
+      aiCfgSave(cfg).then(function (saved) {
+        try { var c2 = Object.assign({}, cfg); if (cfg.key) c2.hasKey = 1; root.localStorage.setItem('hsx.ai.cfg.v1', JSON.stringify(c2)); } catch (e) { }
+        msg('اتحفظ. المساعد هيستخدم الإعدادات دي من أي جهاز.');
+      }).catch(function (e) { msg('مش قادر أحفظ: ' + String((e && e.message) || e), true); });
+    };
+    try { activate('view-ai-x', 'إعدادات المساعد', 'المزوّد والعنوان والموديل'); } catch (eA) { }
+  }
+  function showAiSettings() { try { renderAiSettings(); } catch (e) { } }
   /* v491: كتابة الأرقام في عناصر الكارت الموجودة (مفيش بناء شاشة، مفيش قوايم). */
   var HERO_KEY = 'hsx.hero.v1';
   function hsxHeroSave(t) {
@@ -13412,6 +13486,23 @@ var REPORTS = [
   }
   /* من كارت العميل/المورد: الكشف على طول بالفترة المحفوظة. */
   function stOpenFor(kind, name) {
+    /* v491: الكشف بيتفتح من شاشة (العملاء/الموردين/التقارير) — بنسجّل الشاشة اللي
+       جيت منها في سجل التنقل، عشان «رجوع» ترجّعك لها مش للرئيسية. */
+    try {
+      var __curId = String(root.__hsxActiveView || '');
+      if (__curId && __curId !== 'view-reports-x') {
+        var __key = '';
+        try { Object.keys(__VIEW_IDS || {}).forEach(function (k) { if (__VIEW_IDS[k] === __curId) __key = k; }); } catch (eV) { }
+        if (__key) {
+          var __st0 = readState();
+          var __h0 = Array.isArray(__st0.hist) ? __st0.hist.slice() : [];
+          if (__h0[__h0.length - 1] !== __key) __h0.push(__key);
+          writeState({ hist: __h0.slice(-20), view: 'reports', scroll: 0 });
+        }
+      }
+    } catch (eHist) { }
+    /* v491: الكشف فعل مستخدم صريح — بيفكّ قفل التفعيل وبيعلن هدفه */
+    try { root.__hsxNavLockUntil = 0; root.__hsxNavTarget = 'view-reports-x'; } catch (eLk3) { }
     stKind = kind === 'sup' ? 'sup' : 'cust';
     stPick = String(name || '');
     stPeriodParty = '';
@@ -16263,7 +16354,7 @@ var REPORTS = [
       e.bar.style.background = '#f87171';
       e.bar.style.width = '100%';
       e.box.style.display = 'flex';
-      if (e.txt) e.txt.textContent = String(msg || 'التنزيل وقف').slice(0, 90);
+      if (e.txt) e.txt.textContent = hsxSafeLine(String(msg || 'التنزيل وقف')).slice(0, 90);
       if (e.retry) {
         e.retry.style.display = '';
         e.retry.onclick = function () {
@@ -16273,7 +16364,14 @@ var REPORTS = [
       }
     } catch (x) { }
   }
+  /* v491: أي نص بيتعرض في شريط التنزيل بيمر من هنا — كلام تقني ممنوع على الشاشة */
+  function hsxSafeLine(txt) {
+    var t = String(txt == null ? '' : txt);
+    if (/حزمة|السحابة|سحابة|batchGet|permission|quota|firebase|BATCH/i.test(t)) return 'مش قادر أجيب بياناتك دلوقتي — بنحاول تلقائيًا.';
+    return t;
+  }
   function dlStep(txt, pct) {
+    txt = hsxSafeLine(txt);
     try {
       try { root.__hsxDlText = pct ? (txt + ' (' + Math.round(pct) + '%)') : txt; } catch (eT0) { }
 
@@ -16304,6 +16402,8 @@ var REPORTS = [
     } catch (e) { }
   }
   function dlFail(msg, retry) {
+    /* v491: حاجز أخير — أي رسالة فيها كلام تقني بتتحوّل لنص هادي قبل ما تظهر */
+    try { if (/حزمة|السحابة|سحابة|BATCH|batchGet|permission|quota|فايربيس|firebase/i.test(String(msg || ''))) msg = 'مش قادر أجيب بياناتك دلوقتي — بنحاول تلقائيًا.'; } catch (eSan) { }
     try { hsxDlFailUi(msg); } catch (eDF) { }
     try { __snapAttempted = true; } catch (eAt) { }
     /* v476: لو فيه بيانات محفوظة على الجهاز، مفيش خطأ قاتل — بانر خفيف بتاريخ
@@ -16971,7 +17071,7 @@ var REPORTS = [
           try {
             snapSha256(all).then(function (sha) {
               var expect = String((m && m.sha256) || '');
-              if (expect && sha && expect !== sha) { try { dlFail('الملف المنزّل مش مطابق للبصمة — الكاش القديم زي ما هو', true); } catch (eM) { } return; }
+              if (expect && sha && expect !== sha) { try { dlFail('التنزيل ما اكتملش — بنحاول تاني.', true); } catch (eM) { } return; }
               return snapStagingSave(payload, m, sha).then(function () { return snapPromote(); });
             }).catch(function () { });
           } catch (eSave) { try { hsxLogErr('snapLocalSave', eSave); } catch (e2) {} }
@@ -16992,7 +17092,7 @@ var REPORTS = [
         });
     }).catch(function (e) {
       /* v265: أي فشل في مسار التنزيل بيظهر برسالته وزرار «جرّب تاني» — مش شاشة واقفة. */
-      try { dlFail(snapErrText(e), function () { snapDownload({}); }); } catch (eDl) { }
+      try { dlFail(snapUserText(e), function () { snapDownload({}); }); } catch (eDl) { }
       throw e;
     });
   }
@@ -17139,7 +17239,7 @@ function maybeMigrateLocal() {
     if (!snapFb() || !hsxIsOwner()) return Promise.resolve(null);
     if (!hasDataInMemory()) return Promise.resolve(null);
     __migBusy = true;
-    try { snapProblem('بيتحقق من بيانات السحابة قبل أي مسح…', false); } catch (eM) { }
+    try { snapProblem('بيتحقق من بياناتك قبل أي مسح…', false); } catch (eM) { }
     return snapMigrate().then(function (r) {
       __migResult = r; __migBusy = false;
       try { snapClearProblem(); } catch (e) { }
@@ -17235,6 +17335,18 @@ function snapClearProblem() {
     try { var b = $('hsxSnapBar'); if (b && b.parentNode) b.parentNode.removeChild(b); } catch (e) { }
   }
 
+/* v491 (شكوى المستخدم 29/12): الشاشة كانت بتقول له «مافيش حزمة مرفوعة على السحابة»
+   وأشباهها — كلام تقني مش بتاعه. النص اللي بيشوفه بقى هادي، والتفاصيل التقنية
+   بتروح للكونسول/شاشة التشخيص بس. */
+function snapUserText(e) {
+  var c = String((e && (e.code || e.message)) || e || '');
+  if (/resource-exhausted|quota/i.test(c)) return 'الخدمة مشغولة دلوقتي — بنحاول تلقائيًا بعد شوية.';
+  if (/permission-denied/.test(c)) return 'محتاج إذن من المسؤول عشان تفتح بيانات المنصة.';
+  if (/unauthenticated/.test(c)) return 'الجلسة انتهت — ادخل تاني.';
+  if (/unavailable|network|Failed to fetch|offline/i.test(c)) return 'مفيش نت دلوقتي — بنكمل أول ما يرجع.';
+  if (/جزء ناقص/.test(c)) return 'البيانات لسه بتوصل — بنكملها تلقائيًا.';
+  return 'البيانات لسه بتوصل — بنحاول تلقائيًا.';
+}
 function snapErrText(e) {
     var c = String((e && (e.code || e.message)) || e || '');
     if (/resource-exhausted|quota/i.test(c)) {
@@ -17261,7 +17373,9 @@ function snapErrText(e) {
     var __seen = {}, __uniq = [];
     __bits.forEach(function (x) { if (!__seen[x]) { __seen[x] = 1; __uniq.push(x); } });
     if (__path) __uniq.push('مسار: ' + __path);
-    return 'مش قادر أجيب بيانات المنصة (' + (__uniq.join(' · ') || 'سبب غير معروف') + ')';
+    /* v491: التفاصيل التقنية للكونسول بس — اللي المستخدم بيشوفه نص هادي */
+    try { console.info('[HSX-SNAP] تفاصيل: ' + (__uniq.join(' · ') || 'سبب غير معروف')); } catch (eLog) { }
+    return 'مش قادر أجيب بياناتك دلوقتي — بنحاول تلقائيًا.';
   }
 
 function snapProblem(msg, canRetry) {
@@ -17298,6 +17412,74 @@ function snapProblem(msg, canRetry) {
     return d;
   }
 
+try { setTimeout(hsxCheckBuildFresh, 1500); setTimeout(hsxCheckBuildFresh, 8000); } catch (eBF) { }
+  /* v491: رقم النسخة اللي المستخدم يقدر يشوفه بنفسه — سطر صغير في شاشة «المزيد» */
+  function hsxStampVersionLine() {
+    try {
+      var ms = document.getElementById('moreSheet');
+      if (!ms || ms.hidden) return;
+      var old = document.getElementById('hsxBuildLine');
+      if (old && old.parentNode) old.parentNode.removeChild(old);
+      var d = document.createElement('div');
+      d.id = 'hsxBuildLine';
+      d.setAttribute('dir', 'rtl');
+      d.style.cssText = 'margin:10px 12px 4px;padding:8px 10px;border-radius:10px;background:rgba(148,163,184,.10);font-size:11.5px;color:inherit;opacity:.85;text-align:center';
+      var v = ''; try { v = String((root.HSX && root.HSX._version) || ''); } catch (eV) { }
+      d.textContent = 'النسخة ' + v + ' · بناء ' + String(root.__HSX_BUILD || '—');
+      ms.appendChild(d);
+      /* v491: مدخل إعدادات المساعد — للمالك/المدير بس (فيه مفتاح) */
+      try {
+        var can = true; try { can = (typeof hsxIsManager === 'function') ? hsxIsManager() : true; } catch (eC) { }
+        if (can && !document.getElementById('hsxAiBtn')) {
+          var ab = document.createElement('button');
+          ab.type = 'button'; ab.id = 'hsxAiBtn'; ab.className = 'chip';
+          ab.style.cssText = 'margin:6px 12px 10px;display:block';
+          ab.textContent = 'إعدادات المساعد';
+          ab.onclick = function () { try { if (ms) ms.hidden = true; } catch (eH) { } try { showAiSettings(); } catch (eS) { } };
+          ms.appendChild(ab);
+        }
+      } catch (eAB) { }
+    } catch (e) { }
+  }
+  try {
+    document.addEventListener('click', function (e) {
+      var t = e && e.target;
+      if (t && (t.id === 'shellMoreBtn' || (t.closest && t.closest('#shellMoreBtn')))) setTimeout(hsxStampVersionLine, 60);
+    }, true);
+    setTimeout(hsxStampVersionLine, 2000);
+  } catch (eVL) { }
+var __autoRetryN = 0;
+function hsxCheckBuildFresh() {
+  try {
+    var mine = String(root.__HSX_BUILD || '');
+    if (!mine) return;
+    var k = 'hsx.buildcheck.at';
+    var last = 0;
+    try { last = Number(root.sessionStorage.getItem(k) || 0) || 0; } catch (eL) { }
+    fetch('sw.js?ts=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
+      var m = String(t || '').match(/const BUILD_TAG = '([^']+)'/);
+      if (!m || !m[1] || m[1] === mine) return;
+      if (Date.now() - last < 60000) return;
+      try { root.sessionStorage.setItem(k, String(Date.now())); } catch (eS) { }
+      var p = Promise.resolve();
+      try {
+        if (root.caches && root.caches.keys) p = p.then(function () { return root.caches.keys().then(function (ks) { return Promise.all(ks.map(function (n) { return root.caches['delete'](n); })); }); });
+      } catch (eC) { }
+      try {
+        if (root.navigator && root.navigator.serviceWorker && root.navigator.serviceWorker.getRegistrations) p = p.then(function () { return root.navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }); });
+      } catch (eR) { }
+      p.catch(function () { }).then(function () { try { root.location.reload(); } catch (eL2) { } });
+    }).catch(function () { });
+  } catch (e) { }
+}
+function snapAutoRetry() {
+  if (__autoRetryN >= 3) return;
+  var wait = [20000, 45000, 90000][__autoRetryN] || 90000;
+  __autoRetryN++;
+  setTimeout(function () {
+    try { __snapErr = null; snapBoot(); } catch (e) { }
+  }, wait);
+}
 function snapBoot() {
     if (!snapFb() || !HSXA.ready) return;
     if (__quotaHit) return;   /* v214: الحصة خلصت — مفيش أي محاولة قراءة تانية في الجلسة */
@@ -17325,11 +17507,13 @@ function snapBoot() {
       if (!m) {
         if (!owner && (!hasLocal || !hasBak)) {
           if (__snapErr) {
-            snapProblem(snapErrText(__snapErr), !__quotaHit);
+            snapProblem(snapUserText(__snapErr), !__quotaHit);
           } else {
-            snapProblem('لسه مفيش بيانات مرفوعة على السحابة — كلّم المالك يرفعها من حسابه', false);
-            try { snapEmptyBanner('مفيش بيانات على جهازك، ولسه مفيش حزمة مرفوعة على السحابة — المالك لازم يرفعها (شاشة الرفع ← «ارفع البيانات للسحابة»).'); } catch (eB2) {}
+            /* v491: رسالة هادية، مفيش «حزمة» ولا «سحابة» على شاشة المستخدم */
+            snapProblem('لسه مفيش بيانات على جهازك — بنجيبها تلقائيًا. لو ماجاتش، كلّم المسؤول.', false);
           }
+          /* v491: محاولة تلقائية في الخلفية — المستخدم مش مطالب يعمل حاجة */
+          try { snapAutoRetry(); } catch (eAR) { }
         }
         try { console.info('[HSX-SNAP] مفيش حزمة (' + (__snapErr ? 'خطأ: ' + String(__snapErr.code || __snapErr.message || '') : 'فاضية') + ') — ' + (Date.now() - t0) + 'ms'); } catch (e) {}
         return;
@@ -17385,8 +17569,9 @@ function snapBoot() {
           try { console.info('[HSX-SNAP] نزلت بيانات المنصة في ' + (Date.now() - t0) + 'ms'); } catch (e) {}
         }).catch(function (e) {
           var why = snapErrText(e);
-          snapProblem(why, !__quotaHit);
-          try { snapEmptyBanner('مفيش بيانات على جهازك — ' + why); } catch (eB) {}
+          /* v491: اللي المستخدم بيشوفه نص هادي — التفاصيل التقنية للكونسول بس */
+          snapProblem(snapUserText(e), !__quotaHit);
+          try { snapEmptyBanner('لسه مفيش بيانات على الجهاز — بنحاول نجيبها تلقائيًا.'); } catch (eB) {}
           try { console.info('[HSX-SNAP] التنزيل فشل بعد ' + (Date.now() - t0) + 'ms — ' + why); } catch (e2) {}
         });
     }
@@ -20081,6 +20266,17 @@ function bakIngestAndApply(file, onProg) {
     EXCL_PAY_IDS.forEach(function (id) { xPay['id:' + id] = 1; });
     var __sfm = {}, __pfm = {};
     try { __sfm = (typeof salesFileMap === 'function') ? salesFileMap() : {}; } catch (e) { __sfm = {}; }
+    /* v491: المستبعَد مايدخلش الإجمالي حتى لو المبيعات جاية من الملف */
+    var __sfmExcl = { n: 0, total: 0, paid: 0 };
+    try {
+      Object.keys(__sfm).forEach(function (k) {
+        var e = __sfm[k] || {};
+        if (docExcluded('sale', e.number != null ? e.number : k, e.customer_code != null ? e.customer_code : e.customer)) {
+          __sfmExcl.n++; __sfmExcl.total += Number(e.total || 0); __sfmExcl.paid += Number(e.paid || 0);
+          delete __sfm[k];
+        }
+      });
+    } catch (eSFX) { }
     var __sfmReady = false;
     try { __sfmReady = Object.keys(__sfm).length > 0; } catch (eSfm) { __sfmReady = false; }
     try { __pfm = (typeof purchFileMap === 'function') ? purchFileMap() : {}; } catch (e) { __pfm = {}; }
@@ -20131,9 +20327,11 @@ function bakIngestAndApply(file, onProg) {
            قبل كده كان في فرع d.invoices بس، فأرصدة الموردين وإجمالي المشتريات
            كانوا بيختلفوا حسب مسار التحميل. */
         try { if (root.HSX_PURCH_EXCL && root.HSX_PURCH_EXCL.hit(b)) return; } catch (eX) {}
+        /* v491: مستندات المستبعَدة (شاشة الاستبعاد) بتتشال من إجمالي المشتريات كمان */
+        try { if (docExcluded('buy', b && b.number, b && (b.supplier_code || b.customer_code))) return; } catch (eDX1) { }
         var k = num(b.number);
         heads[k] = 1;
-        buyDocs.push({ num: k, total: n(b.total), disc: n(b.discount) });
+        buyDocs.push({ num: k, code: b && (b.supplier_code || b.customer_code), total: n(b.total), disc: n(b.discount) });
       });
       var Lb = ((ex.invoice_lines || {}).buy) || [];
       Lb.forEach(function (l) {
@@ -20152,7 +20350,9 @@ function bakIngestAndApply(file, onProg) {
         if (kind === 'purchase') {
           /* v266: البند المستبعد (قائمة المالك) مش بيدخل إجمالي المشتريات ولا أرصدة الموردين. */
           try { if (root.HSX_PURCH_EXCL && root.HSX_PURCH_EXCL.hit(v)) return; } catch (eX) {}
-          buyDocs.push({ num: no, total: n(v.total), disc: n(v.discount) });
+          /* v491: نفس القاعدة على مسار الباك */
+          try { if (docExcluded('buy', v && v.number, v && (v.supplier_code || v.customer_code))) return; } catch (eDX2) { }
+          buyDocs.push({ num: no, code: v && (v.supplier_code || v.customer_code), total: n(v.total), disc: n(v.discount) });
           (v.lines || []).forEach(function (l) { if (l) buyLines.push({ num: no, item: num(l.item_code), total: n(l.total != null ? l.total : (n(l.qty) * n(l.price))) }); });
           return;
         }
@@ -20173,6 +20373,8 @@ function bakIngestAndApply(file, onProg) {
     var futureCounted = 0, __paidFuture = 0, __paidFutureN = 0;
     var cash = 0, cashN = 0, sb = 0, sbN = 0, deletedN = 0, deletedVal = 0, bal = {};
     var bakOnlySalesN = 0, bakOnlySalesValue = 0, bakOnlySaleSeen = {};
+    /* v491: مستندات بيع مستبعَدة — بتتشال من الإجمالي والمدفوع والعدد */
+    var __exclSale = 0, __exclPaid = 0, __exclSaleN = 0;
     var bakOnlyPaymentsN = 0, bakOnlyPaymentsValue = 0;
     /* v266: كود الافتتاحي يتوحّد زي أي كود (أرقام عربي · '.0') — قبل كده كان
        خام فمابيتطابقش مع كود العميل. */
@@ -20195,6 +20397,15 @@ function bakIngestAndApply(file, onProg) {
       if (s.kind === 'saleback') { sb += s.creditor; if (s.creditor > 0) sbN++; return; }
       var __net = s.total - s.disc;
       var __fileSale = __sfm[docNoKey(s.num)] || null;
+      /* v491 (قاعدة المستخدم): أي فاتورة مستبعَدة تتشال من كل رقم */
+      try {
+        if (s.kind === 'sale' && docExcluded('sale', s.num, s.cust)) {
+          __exclSale += (__sfmReady && __fileSale) ? Number(__fileSale.total || 0) : __net;
+          __exclPaid += (__sfmReady && __fileSale) ? Number(__fileSale.paid || 0) : s.creditor;
+          __exclSaleN++;
+          return;
+        }
+      } catch (eEXS) { }
       if (__sfmReady && !__fileSale) {
         if (!bakOnlySaleSeen[s.num]) { bakOnlySaleSeen[s.num] = 1; bakOnlySalesN++; bakOnlySalesValue += __net; }
         return;
@@ -20211,9 +20422,10 @@ function bakIngestAndApply(file, onProg) {
       if (__paid > 0 && __isAfterSnapshot(s.date)) { __paidFuture += __paid; __paidFutureN++; }
     });
     if (__sfmReady) {
-      out.sales = r2(Object.keys(__sfm).reduce(function (a,k) { return a + Number(__sfm[k].total || 0); },0));
-      out.paid = r2(Object.keys(__sfm).reduce(function (a,k) { return a + Number(__sfm[k].paid || 0); },0));
-      out.salesN = Object.keys(__sfm).length;
+      out.sales = r2(Object.keys(__sfm).reduce(function (a,k) { return a + Number(__sfm[k].total || 0); },0) - __exclSale);
+      out.paid = r2(Object.keys(__sfm).reduce(function (a,k) { return a + Number(__sfm[k].paid || 0); },0) - __exclPaid);
+      out.salesN = Math.max(0, Object.keys(__sfm).length - __exclSaleN);
+      out.salesExcluded = { n: __exclSaleN, total: r2(__exclSale), paid: r2(__exclPaid) };
     }
     out.sales = r2(out.sales); out.paid = r2(out.paid);
     var vouchers = (d.sourcePayments || d.allPayments || d.payments || []).filter(function (p) { return p && !(p.supplier_code || p.supplierCode) && p.customer_code != null && isFinite(Number(p.amount)); });
@@ -20258,6 +20470,8 @@ function bakIngestAndApply(file, onProg) {
          وإجمالي المشتريات من غير ملف = مجموع الرؤوس — سطور الباك فيها سطور يتيمة،
          فمش مصدر موثوق للإجمالي. */
       var __bh = 0;
+      /* v491: المستبعد مايدخلش الإجمالي — الفلتر هنا كمان لأن بعض المسارات بتبني buyDocs من الباك */
+      buyDocs = buyDocs.filter(function (b) { try { return !docExcluded('buy', b && b.num, b && b.code); } catch (eFB2) { return true; } });
       buyDocs.forEach(function (b) { __bh += (b.total - b.disc); });
       out.purchases = r2(__bh);
       out.purchasesN = buyDocs.length;
@@ -21662,7 +21876,7 @@ function bakIngestAndApply(file, onProg) {
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
-    _dlStep: dlStep, _dlDone: hsxDlDone, _heroSave: function (t) { try { return hsxHeroSave(t); } catch (e) { return false; } }, _repPack: function () { try { return hsxRepPack(); } catch (e) { return null; } }, _aiCfg: { load: aiCfgLoad, save: aiCfgSave, models: aiModels, apply: aiCfgApply }, _repsRender: function () { try { var t0 = performance.now(); renderRepsFromFile(); return Math.round(performance.now() - t0); } catch (e) { return -1; } }, _seedView: function (m) { try { return hsxSeedView(m); } catch (e) { return false; } }, _applyManifest: function (m) { try { return applyManifestSummary(m); } catch (e) { return false; } },
+    _dlStep: dlStep, _dlDone: hsxDlDone, _heroSave: function (t) { try { return hsxHeroSave(t); } catch (e) { return false; } }, _repPack: function () { try { return hsxRepPack(); } catch (e) { return null; } }, _aiCfg: { load: aiCfgLoad, save: aiCfgSave, models: aiModels, apply: aiCfgApply }, _aiSettings: showAiSettings, _repsRender: function () { try { var t0 = performance.now(); renderRepsFromFile(); return Math.round(performance.now() - t0); } catch (e) { return -1; } }, _seedView: function (m) { try { return hsxSeedView(m); } catch (e) { return false; } }, _applyManifest: function (m) { try { return applyManifestSummary(m); } catch (e) { return false; } },
     _missingSrc: function () { try { return missingSrcList(); } catch (e) { return []; } },
     _sumMirror: function () { try { return sumMirrorRead(true); } catch (e) { return null; } },
     _srcBadge: srcBadge, _srcBadgeText: srcBadgeText, _localExcl: function () { try { return { sig: localExclSig(), any: hasLocalExcl() }; } catch (e) { return null; } },
@@ -21861,7 +22075,7 @@ function bakIngestAndApply(file, onProg) {
     _invDocHtml: function (v) { try { return invoiceDocHtml(v); } catch (e) { return ''; } },
     _openParty: function (kind, code) { try { openParty(kind, code); return true; } catch (e) { return false; } },
     _reads: function () { try { return fbReadsInfo(); } catch (e) { return null; } }, _readsReset: function () { try { fbReadsReset(); return true; } catch (e) { return false; } },
-    _priorBalance: function (v) { try { return priorBalance(v); } catch (e) { return 0; } },
+    _priorBalance: function (v) { try { return priorBalance(v); } catch (e) { return 0; } }, _checkBuild: function () { try { hsxCheckBuildFresh(); return true; } catch (e) { return false; } }, _build: function () { try { return String(root.__HSX_BUILD || ''); } catch (e) { return ''; } },
     _supHeaderCheck: function () { try { var rows = supplierRows() || []; var cards = rows.map(function (s) { var b = supBalView(s); return (b === null ? null : Math.round(Number(b) * 100) / 100); }); var cardsSum = Math.round(cards.reduce(function (a, b) { return a + (b === null ? 0 : b); }, 0) * 100) / 100; var t = supKpiTotals(rows, cards); return { header: t.after, cardsSum: cardsSum, diff: Math.round((t.after - cardsSum) * 100) / 100, pre: t.pre, excl: t.excl, hits: t.hits, positives: cards.filter(function (b) { return b != null && b > 0; }).length, rows: rows.length, mismatch: root.__hsxSupMismatch || null }; } catch (e) { return { error: String(e && e.message || e) }; } }, _mark: function (n) { try { openMark(String(n)); return true; } catch (e) { return false; } }, _snapSilentSync: snapSilentSync, _snapNotifyState: function () { return { allowed: __notifyAllowed, afterMs: __notifyAfterMs, applied: __snapApplied && __snapApplied.sig || '' }; }, _snapMigrate: snapMigrate, _maybeMigrate: maybeMigrateLocal, _migResult: function () { return __migResult; }, _localStamp: localStamp, _localClear: localStoresClear, _archInfo: function () { return archGet().then(function (r) { return r ? { name: r.name, size: r.size, hasBlob: !!r.blob, blobSize: r.blob ? r.blob.size : 0, at: r.at, rawDroppedAt: r.rawDroppedAt || 0 } : null; }); }, _store: function () { return (root.navigator && root.navigator.storage && root.navigator.storage.estimate) ? root.navigator.storage.estimate() : Promise.resolve(null); }, _snapMetaRef: function () { try { var r = snapMetaDoc(); return { path: r.path, segs: String(r.path || '').split('/').filter(Boolean).length }; } catch (e) { return { err: String(e && e.message || e) }; } }, _snapChunkRef: function (n) { try { var r = snapDocRef(n); return { path: r.path, segs: String(r.path || '').split('/').filter(Boolean).length }; } catch (e) { return { err: String(e && e.message || e) }; } }, _fileKind: fileKind, _stmtAsk: askStatement, _pack: packSources, _unpack: unpackSources, _compare: askCompare, _alerts: askAlerts, _ask: askData, _askPeriod: askPeriod, _findEntity: findEntity, _invMath: invMath, _stmtMath: stmtMath, _stockMath: stockMath, _sql: sqlQuery, _sqlInit: sqlInit, _sqlDispose: sqlDispose, _pdf: pdfFromNode, _fuse: fuseSuggest, _readXlsx: readXlsxFast, match: renderMatch, _reconcile: reconcileNow, _waShort: waShortText, _pdfName: pdfName, _pdfBlob: pdfMakeBlob, _printHtml: screenPrintHtml, _pdfFrom: pdfFromHtml, _srcIngest: srcIngest, _matchKey: matchKey, _srcState: srcState, _stRows: stRows, _stDoc: stDoc, _bigCss: function(){return BIGDOC_CSS;}, _stResolve: stResolve, _invoiceDocBig: invoiceDocBig, _openInvoiceBig: openInvoiceBig, _statement: renderStatement, _stOpenFor: stOpenFor, _stShare: shareStatement, _pdfPages: pdfPagesFromNode, _stPeriod: function () { return stPeriodAll(); }, _icons: { paint: paintIcons, ensure: ensureLucide }, _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _loadMod: hsxLoadMod, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { hsxLoadMod('reports').then(function (m) { if (m) m.open(id); }); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: function () { try { cachedScreen('reps', renderReps, refSales); } catch (e) { try { renderReps(); } catch (e2) { } } }, late: function () { try { cachedScreen('late', renderLate, refSales); } catch (e) { try { renderLate(); } catch (e2) { } } }, debts: function () { try { cachedScreen('debts', renderDebts, refSales); } catch (e) { try { renderDebts(); } catch (e2) { } } }, aging: function () { try { cachedScreen('aging', showAging, refSales); } catch (e) { try { showAging(); } catch (e2) { } } }, customers: showCustomers, _focus: function () { applyFocus(); }, _go: focusGo, _refreshCurrent: function () { var id = root.__hsxActiveView || ((document.querySelector('.view.active') || {}).id || ''); var key = Object.keys(__VIEW_IDS).filter(function (k) { return __VIEW_IDS[k] === id; })[0] || 'home'; return focusGo(key); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice, check: showCheck, _checkCounts: checkCounts, _asOf: balancesAsOf, _supBal: supBal, _normSearch: normSearch, _matchQ: matchQ, _plSheet: plSheetHtml, _plRowsRaw: priceListRows, _stNoteClean: stNoteClean, _srcStatusFn: srcStatus, _srcStateLive: srcStateLive, _srcStatusBlock: srcStatusBlock, _srcUploadPanel: srcUploadPanel, _supTotals: function () { return supKpiTotals(supplierRows()); }, _custBalAsOf2: custBalAsOf, _asOfSig: asOfSig, _realInvoices: realInvoiceStats, _topSoldItem: topSoldItem, _profit: profitNumbers, _paySplit: paySplit, anomaly: showAnomaly, _anomalyScan: anomalyScan, _vdiff: vdiffCompare, selfcheck: runSelfCheck };
   /* v299 (تحضير التقسيم المعماري): جسر صريح للدوال الداخلية اللي أي وحدة مؤجلة
      (mod-reports · mod-stock · mod-prices …) هتحتاجها. تعريفه هنا مابيغيّرش أي سلوك —
