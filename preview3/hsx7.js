@@ -13299,6 +13299,34 @@ var REPORTS = [
     var code = isBuy ? v.supplier_code : v.customer_code;
     var d = normDate(v.date) || '';
     if (!code || !d) return 0;
+    /* v491 (مراجعة 29/12): «قديم» في ورقة الفاتورة كان بيتحسب من حركة الباك، فالعميل
+       اللي رصيده من ملفات المستخدم كان بيطلع «قديم = 0» و«الباقي» = باقي الفاتورة
+       بدل رصيد الحساب بعدها. المرجع بقى ملف المبيعات نفسه: الباقي بعد الفاتورة −
+       (إجمالي − مدفوع) = الرصيد قبلها. */
+    try {
+      if (!isBuy) {
+        var __no = String(v.number || '').trim();
+        var __rows = srcFileRows('sales') || [];
+        var __nm = String(v.customer_name || '').trim();
+        if (!__nm) { try { var __card0 = customerRow(code); __nm = __card0 ? String(__card0.name || '').trim() : ''; } catch (eNm) { } }
+        for (var __i = 0; __i < __rows.length; __i++) {
+          var __r = __rows[__i];
+          if (String(__r.number || '').trim() !== __no) continue;
+          if (normCode(__r.customer) !== normCode(code) && String(__r.customer || '').trim() !== __nm) continue;
+          /* «remaining» في ملف المبيعات = باقي الفاتورة نفسها. الرصيد بعد الفاتورة
+             مكتوب في الملاحظة «بعد 21260» — ده اللي بيستخدمه الكشف. */
+          var __after = NaN;
+          var __mm2 = String(__r.note || '').match(/بعد\s*([0-9][0-9.,\u0660-\u0669]*)/);
+          if (__mm2) {
+            var __raw = __mm2[1].replace(/[,\u066C]/g, '').replace(/[\u0660-\u0669]/g, function (ch) { return String(ch.charCodeAt(0) - 0x0660); });
+            __after = Number(__raw);
+          }
+          if (!isFinite(__after)) __after = Number(__r.remaining);
+          if (!isFinite(__after)) continue;
+          return Math.round((__after - ((Number(__r.total) || 0) - (Number(__r.paid) || 0))) * 100) / 100;
+        }
+      }
+    } catch (eFilePrior) { }
     var mv = partyMoves(isBuy ? 'supplier' : 'customer', code);
     var sum = 0;
     (mv.rows || []).forEach(function (m) {
