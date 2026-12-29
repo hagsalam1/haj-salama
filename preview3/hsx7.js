@@ -12977,17 +12977,12 @@ var REPORTS = [
     /* v297: كل النداءات بتستنى نفس الوعد. قبل كده أي نداء تاني كان بيرجع false فورًا
        وهو لسه بيقرا، فـbootApp وsnapUpload كانوا يكمّلوا و__srcRows فاضي. */
     if (__srcHydrateP) return __srcHydrateP;
-    /* v459: كان بيعيد قراءة كل التخزين (ومعاه __snap — 30 ميجا عند صاحب المنصة)
-       بعد ما snapLocalLoad قراه خلاص. بنستخدم القراءة اللي في الإيد، وإلا بنقرا
-       مفاتيح الصفوف بس، والقراءة الكاملة آخر حل. */
+    /* v460 (رجوع عن v459): قراءة المفاتيح المحددة كانت بتضيف معاملة تانية على
+       المسار الحرج لما الصفوف تكون جوّه __snap (المعتاد)، فالمسافة من apply-done
+       لـnumbers زادت من 2,622 لـ5,171 مللي في قياس الناشر. رجعنا لمسار v458:
+       القراءة الكاملة مرة واحدة، ونفس القراءة لو snapLocalLoad قراها قبلنا. */
     var __src = null;
-    try { __src = (typeof __snapAllRec !== 'undefined' && __snapAllRec) ? Promise.resolve(__snapAllRec) : null; } catch (eAll) { __src = null; }
-    if (!__src) {
-      __src = srcDbGetMany(['sales', 'pay', 'debts', 'stock', 'bak', 'items', '__derived_bal', '__summary']).then(function (some) {
-        var hasRows = Object.keys(some || {}).some(function (k) { return Array.isArray(some[k] && some[k].rows) && some[k].rows.length; });
-        return hasRows ? some : srcDbAll();
-      });
-    }
+    try { __src = (typeof __snapAllRec !== 'undefined' && __snapAllRec) ? Promise.resolve(__snapAllRec) : srcDbAll(); } catch (eAll) { __src = srcDbAll(); }
     __srcHydrateP = __src.then(function (all) {
       var any = false;
       Object.keys(all || {}).forEach(function (k) {
@@ -20040,7 +20035,7 @@ function bakIngestAndApply(file, onProg) {
   /* v313: البذرة مطفية لحد ما المالك يأكد التاريخ/المستندات — تشغيلها بيغيّر أرقام
      الموردين (إجمالي المشتريات والافتتاحي)، ومش هشغّلها من غير تحقق كامل. */
   try { if (root.localStorage.getItem('hsx.excl.seed.enable') !== '0') exclDocsSeed(); } catch (eSeed) { }
-  root.HSX = { _version: 'v459', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v460', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
