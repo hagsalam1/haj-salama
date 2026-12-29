@@ -990,7 +990,9 @@
       v.classList.toggle('active', on);
       v.style.display = on ? 'block' : '';
     });
-    try { root.__hsxActiveView = id; root.__hsxLastNav = Date.now(); } catch (e) {}
+    /* v491 (مراجعة 29/12): الشاشة اللي اتفعّلت بقت هي الهدف — أي رسم قديم لشاشة
+       تانية بيوصل متأخر (الأسعار بعد التقارير) بيتقفل بدل ما يسرق العرض. */
+    try { root.__hsxActiveView = id; root.__hsxLastNav = Date.now(); root.__hsxNavTarget = id; root.__hsxNavLockUntil = Date.now() + 4000; } catch (e) {}
     var t = $('pageTitle') || document.querySelector('.topbar h1');
     var s = $('pageSub') || document.querySelector('.topbar p');
     if (t && arguments[1]) t.textContent = arguments[1];

@@ -50,7 +50,9 @@
 
   function $(id) { return document.getElementById(id); }
   /* v491 (sonarjs): نفس نسخة الهروب الموحّدة — مفيش نسخة تانية في الملف. */
-  function esc(v) { return (root.__hsxEsc || (root.__hsxEsc = function (v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }))(v); }
+  /* v491: `root` مش موجود في نطاق الموديول ده — استخدامه كان بيرمي
+     «root is not defined» ويمنع رسم شاشات كاملة (التقارير). بنستخدم window مباشرة. */
+  function esc(v) { var __g = (typeof window !== 'undefined') ? window : {}; return (__g.__hsxEsc || (__g.__hsxEsc = function (v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }))(v); }
   function money(v) {
     if (v == null || !isFinite(Number(v))) return 'غير متاح';
     if (window.HSBI_FMT_MONEY) { try { return window.HSBI_FMT_MONEY(v); } catch (e) {} }
