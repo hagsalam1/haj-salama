@@ -29,7 +29,9 @@ test('v472 hsxRepairNow في hsx7: نفس السلوك', () => {
   const seg = h.slice(i, i + 4000);
   assert.match(seg, /p\.then\(function \(\) \{/, 'بيستنى الوعد');
   assert.ok(!/}, 1500\)/.test(seg), 'مفيش مؤقت 1500');
-  assert.match(seg, /التنزيل مافشلش/, 'رسالة فشل واضحة');
+  /* v491: النص كان مقلوب («مافشلش») — بقى «التنزيل فشل». */
+  assert.match(seg, /التنزيل فشل — /, 'رسالة فشل واضحة');
+  assert.ok(!/مافشلش/.test(seg), 'النص المقلوب رجع');
 });
 
 test('v472 missingSrcList: مش «ناقص» وهو بينزّل، ومش ناقص على جهاز لسه ماجرّبش', () => {
