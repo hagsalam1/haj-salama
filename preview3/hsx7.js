@@ -12783,6 +12783,33 @@ var REPORTS = [
     var pay = 'دفعات ' + lv.pay + (lv.pay ? (' (18 سداد نقدي + ' + Math.max(0, lv.pay - 18) + ' مدفوعة فواتير ممسوحة)') : '');
     return '<div class="hint" style="white-space:normal;margin-bottom:10px">قوائم المستبعدين المطبّقة على النسخة: مبيعات ' + lv.sales + ' · ' + pay + ' · مشتريات ' + lv.purch + ' — محفوظة في المنصة وبتتطبق على كل رفع باك.</div>';
   }
+  /* v491 (عيب الجولة 23:39): «فحص البيانات» من «المزيد» هي showAnomaly مش showCheck —
+     الكارت كان اتحط في الشاشة الغلط. ده الكارت الصح، وبيوضّح إن رقم «في النسخة مش في
+     الملف» هو نفسه عدد أرقام قايمة الاستبعاد. */
+  function exclStaleCard() {
+    try {
+      var r = exclStaleReport();
+      if (!r.total && !r.stale.length) return '';
+      var ls = null; try { ls = linkStats(); } catch (eL) { ls = null; }
+      var bakOnly = (ls && ls.sales && ls.sales.bakOnly) || 0;
+      if (!r.stale.length) {
+        return '<div class="hsx-card" style="padding:12px;margin-bottom:10px">' +
+          '<div style="font-weight:800;margin-bottom:6px">قايمة الاستبعاد</div>' +
+          '<span class="tag tag-ok">' + r.total + ' رقم · كلهم موجودين في ملف المبيعات</span></div>';
+      }
+      var sample = r.stale.slice(0, 12).join(' · ') + (r.stale.length > 12 ? ' …' : '');
+      return '<div class="hsx-card" style="padding:12px;margin-bottom:10px">' +
+        '<div style="font-weight:800;margin-bottom:6px">قايمة الاستبعاد</div>' +
+        '<div style="padding:8px;border-radius:8px;background:var(--bad-bg,#fee2e2);color:var(--bad,#991b1b);font-weight:800;white-space:normal">' +
+          r.stale.length + ' رقم في قايمة الاستبعاد مش موجود في ملف المبيعات — يعني مفيش أي فاتورة بتتستبعد دلوقتي.</div>' +
+        (bakOnly ? ('<div class="hint" style="margin-top:4px;white-space:normal">ده نفسه رقم «' + bakOnly + ' في النسخة مش في الملف» اللي فوق: مستندات قديمة كانت في باك أقدم، اتخزنت مرة كقايمة استبعاد، ومابقاش لها وجود في الملف الحالي.</div>') : '') +
+        (r.inFile ? ('<div class="hint" style="margin-top:4px">منهم ' + r.inFile + ' رقم موجود وشغال.</div>') : '') +
+        (r.buyCollide.length ? ('<div class="hint" style="margin-top:4px;color:#b45309;white-space:normal">' + r.buyCollide.length + ' رقم من دول بيصادف رقم فاتورة شراء — الاستبعاد بالرقم لوحده ممكن يطابق مستند غلط، فخد بالك.</div>') : '') +
+        '<div class="hint" style="margin-top:6px;direction:ltr;text-align:left">' + esc(sample) + '</div>' +
+        '<div class="chips" style="margin-top:8px"><button type="button" class="chip" id="exclStaleDrop2">شيل الـ' + r.stale.length + ' رقم اللي مش موجودين</button></div>' +
+      '</div>';
+    } catch (e) { return ''; }
+  }
   function showAnomaly() {
     var r = anomalyScan();
     try {
@@ -12829,12 +12856,22 @@ var REPORTS = [
       unusedTablesLine() +
       linkLine() +
       exclLine() +
+      exclStaleCard() +
       '<div class="hsx-tbl-wrap"><table class="hsx-tbl"><thead><tr><th>النوع</th><th>العدد</th><th>المبلغ</th></tr></thead><tbody>' + tbl + '</tbody></table></div>' +
       (top ? '<h2 style="margin:14px 0 6px;font-size:14px">أول 20 ملاحظة</h2><div class="hsx-tbl-wrap"><table class="hsx-tbl"><thead><tr><th>النوع</th><th>رقم الفاتورة</th><th>العميل</th><th>التاريخ</th><th>المبلغ</th></tr></thead><tbody>' + top + '</tbody></table></div>' : '') +
       '<div class="hint" style="white-space:normal;margin-top:8px">الفحص ده بيعرض اللي في حساباتي زي ما هو — <b>مبنحذفش ومبنعدّلش</b>. أي رقم غريب بيظهر هنا بالرقم والعميل عشان تراجعه بنفسك.</div>';
     current = 'anom';
     reapply();
     activate('view-anom-x', 'فحص البيانات', r.total + ' ملاحظة · ' + (r.ref || ''));
+    /* v491: زرار تنضيف القايمة — المستخدم هو اللي بيشيل، إحنا بنعرض بس */
+    try {
+      var __xd = v.querySelector('#exclStaleDrop2');
+      if (__xd) __xd.onclick = function () {
+        var n2 = exclDropStale();
+        try { toast(n2 ? ('اتشال ' + n2 + ' رقم من قايمة الاستبعاد') : 'مفيش حاجة اتشالت'); } catch (eT2) { }
+        try { showAnomaly(); } catch (eR2) { }
+      };
+    } catch (eXD) { }
     return { ok: true, total: r.total, byCode: r.byCode };
   }
 
