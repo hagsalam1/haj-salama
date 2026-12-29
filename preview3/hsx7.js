@@ -6365,8 +6365,8 @@
             ['الأصناف', rep.items],
             ['أرصدة افتتاحية', rep.openings],
             ['الموردين', rep.suppliers],
-            ['إجمالي المبيعات بعد الخصم', money(salesTotals && salesTotals.gross)],
-            ['صافي بعد المرتجعات', money(salesTotals && salesTotals.net)],
+            ['إجمالي المبيعات', money(salesTotals && salesTotals.gross)],
+            ['صافي المبيعات بعد المرتجعات', money(salesTotals && salesTotals.net)],
             ['مديونيات العملاء', tot ? money(tot.closing) : NA],
             ['مستحقات الموردين', money(Math.round(sup * 100) / 100)]
           ].concat(tableCounts.map(function (t) { return ['صفوف: ' + t[0], t[1]]; }));
@@ -10529,7 +10529,7 @@
         '<div class="hsx-kpis">' +
           '<div><span>فواتير</span><b>' + o.invoices + '</b></div>' +
           '<div><span>عملاء</span><b>' + o.customersN + '</b></div>' +
-          '<div><span>إجمالي المبيعات بعد الخصم</span><b>' + money(o.sales) + '</b></div>' +
+          '<div><span>إجمالي المبيعات</span><b>' + money(o.sales) + '</b></div>' +
 
           '<div><span>قبض</span><b class="c-ok">' + money(o.paid) + '</b></div>' +
           '<div><span>باع آجل</span><b class="c-bad">' + money(o.remaining) + '</b>' +
@@ -10562,8 +10562,8 @@
         { label: 'أسماء البائعين في الملف', value: String(agg.list.filter(function (o) { return !o.fromBak && o.name !== 'بدون مندوب'; }).length), sub: 'من عمود «اسم البائع» في ملف المبيعات' },
         { label: 'موظفون في جدول الباك', value: String(named.length), sub: agg.list.filter(function (o) { return o.fromBak; }).length + ' بلا فواتير في ملف المبيعات' },
         { label: 'فواتير', value: String(A.invoices), cls: 'kpi-v-big' },
-        { label: 'إجمالي المبيعات بعد الخصم', value: money(A.sales) },
-        { label: 'صافي بعد المرتجعات', value: netFromFile == null ? NA : money(netFromFile), sub: netFromFile == null ? 'مرتجعات الفترة غير متاحة من الفواتير' : 'إجمالي المبيعات بعد الخصم − مرتجعات البيع بعد الخصم: ' + money(A.sales) + ' − ' + money(periodReturns) },
+        { label: 'إجمالي المبيعات', value: money(A.sales) },
+        { label: 'صافي المبيعات بعد المرتجعات', value: netFromFile == null ? NA : money(netFromFile), sub: netFromFile == null ? 'مرتجعات الفترة غير متاحة من الفواتير' : 'إجمالي المبيعات − مرتجعات البيع بعد الخصم: ' + money(A.sales) + ' − ' + money(periodReturns) },
         { label: 'قبض', value: money(A.paid), cls: 'c-ok' },
         { label: 'باع آجل', value: money(A.remaining), cls: 'c-bad', sub: A.over > 0 ? ('دفع زيادة ' + money(A.over) + ' خارج الحساب') : '' },
         { label: 'مصدر الأرقام', value: 'ملف المبيعات', sub: (window.__sfName ? '' : '') + (A.invoices + ' فاتورة') }
@@ -10586,14 +10586,14 @@
     });
     wireRepPeriod(v);
     wirePeriod(v, renderReps);
-    wireToolbar(v, 'تحليل المناديب', named.length + ' مندوب · إجمالي المبيعات بعد الخصم ' + money(A.sales) + ' · صافي بعد المرتجعات ' + (netFromFile == null ? NA : money(netFromFile)) + ' · قبض ' + money(A.paid) + ' · باقي ' + money(A.remaining));
+    wireToolbar(v, 'تحليل المناديب', named.length + ' مندوب · إجمالي المبيعات ' + money(A.sales) + ' · صافي المبيعات بعد المرتجعات ' + (netFromFile == null ? NA : money(netFromFile)) + ' · قبض ' + money(A.paid) + ' · باقي ' + money(A.remaining));
     current = 'reps';
     activate('view-reps-x', 'تحليل المناديب', 'من ملف المبيعات: اسم البائع · فواتير · مدفوع · باقي');
     reapply();
   }
   function renderReps() {
     var __repSourceMissing = sourceUnavailableReason('reps');
-    if (__repSourceMissing) { var __rv = ensureView('view-reps-x'); renderUnavailable(__rv, 'تحليل المناديب', 'reps', __repSourceMissing, ['إجمالي المبيعات بعد الخصم', 'صافي بعد المرتجعات', 'فواتير', 'محصّل', 'متبقي'], 'تحليل المندوبين'); return; }
+    if (__repSourceMissing) { var __rv = ensureView('view-reps-x'); renderUnavailable(__rv, 'تحليل المناديب', 'reps', __repSourceMissing, ['إجمالي المبيعات', 'صافي المبيعات بعد المرتجعات', 'فواتير', 'محصّل', 'متبقي'], 'تحليل المندوبين'); return; }
     /* عند رفع ملف المبيعات، عمود «اسم البائع» هو المرجع المباشر لتحليل المناديب
        وربط كل فاتورة بالمندوب؛ الباك يستخدم للمراجعة المقارنة فقط. */
     var _salesRows = srcFileRows('sales') || [];
@@ -10665,11 +10665,11 @@
       periodBar('المبيعات والتحصيل والفواتير محسوبة على حركات الفترة المختارة (' + esc(periodTitle()) + ').') +
       (function () {
         var retSum = repRetSum();
-        return '<div class="hint" style="white-space:normal;margin:4px 0">«إجمالي المبيعات بعد الخصم» = إجمالي الفاتورة − الخصم. «صافي بعد المرتجعات» = إجمالي المبيعات بعد الخصم − مرتجعات البيع بعد الخصم: ' + money(Math.round((kpiSales - retSum) * 100) / 100) + '.</div>';
+        return '<div class="hint" style="white-space:normal;margin:4px 0">«إجمالي المبيعات» = إجمالي الفاتورة − الخصم. «صافي المبيعات بعد المرتجعات» = إجمالي المبيعات − مرتجعات البيع بعد الخصم: ' + money(Math.round((kpiSales - retSum) * 100) / 100) + '.</div>';
       })() +
       kpiRow([
-        { label: 'إجمالي المبيعات بعد الخصم' + srcBadgeText('sales'), value: money(kpiSales), cls: 'kpi-v-big', sub: 'إجمالي الفاتورة − الخصم · كل الفواتير' },
-        { label: 'صافي بعد المرتجعات', value: money(Math.round((kpiSales - repRetSum()) * 100) / 100), sub: 'إجمالي المبيعات − مرتجعات البيع' },
+        { label: 'إجمالي المبيعات' + srcBadgeText('sales'), value: money(kpiSales), cls: 'kpi-v-big', sub: 'إجمالي الفاتورة − الخصم · كل الفواتير' },
+        { label: 'صافي المبيعات بعد المرتجعات', value: money(Math.round((kpiSales - repRetSum()) * 100) / 100), sub: 'إجمالي المبيعات − مرتجعات البيع' },
         /* v491: الرقم ده المدفوع داخل الفواتير — «إجمالي التحصيلات» (مع السداد النقدي
            المستقل) بيتعرض في الرئيسية من نفس مصدر ملف الدفعات. */
         { label: 'محصّل (داخل الفواتير)', value: money(kpiPaid), cls: 'c-ok', sub: (kpiSales ? (Math.round((kpiPaid / kpiSales) * 1000) / 10 + '% نسبة التحصيل') : 'مفيش مبيعات') + ' · ده جزء من «إجمالي التحصيلات» في الرئيسية · السداد النقدي المستقل مش موزّع على المناديب في الملفات' },
@@ -10681,7 +10681,7 @@
       /* مفيش رسم بياني: المستخدم رافض الرسوم — أرقام وجداول بس. */
       (body ? '<div class="hsx-list">' + body + '</div>' : '<div class="empty">مفيش مندوبين في النسخة.</div>');
     wirePeriod(v, renderReps);
-    wireToolbar(v, 'تحليل المناديب', named.length + ' مندوب · إجمالي المبيعات بعد الخصم ' + money(tot.sales) + ' · محصّل ' + money(tot.paid) + ' · متبقي ' + money(Math.round((tot.sales - tot.paid) * 100) / 100));
+    wireToolbar(v, 'تحليل المناديب', named.length + ' مندوب · إجمالي المبيعات ' + money(tot.sales) + ' · محصّل ' + money(tot.paid) + ' · متبقي ' + money(Math.round((tot.sales - tot.paid) * 100) / 100));
     current = 'reps';
     activate('view-reps-x', 'تحليل المناديب', 'كل مندوب: مبيعات وتحصيل وفواتير وعملاء');
     reapply();
@@ -11543,7 +11543,7 @@
       }
     } catch (e) { }
   }
-  /* الترتيب: الأهم للمستخدم الأول. كارت «صافي بعد المرتجعات» بيستنى كارت المبيعات. */
+  /* الترتيب: الأهم للمستخدم الأول. كارت «صافي المبيعات بعد المرتجعات» بيستنى كارت المبيعات. */
   var HOME_PARTS = [
     { id: 'sales', cards: ['sales'], fn: hsPartSales },
     { id: 'net', cards: ['net'], fn: null },
@@ -11640,8 +11640,10 @@
     var __snapLoading = false;
     try { __snapLoading = !!root.__hsxSnapBusy; } catch (eSL) { __snapLoading = false; }
     var cardDefs = [
-      { id: 'sales', t: 'إجمالي المبيعات بعد الخصم', go: 'sales', cls: 'up', need: ['sales', 'bak'] },
-      { id: 'net', t: 'صافي بعد المرتجعات', go: 'sales', cls: 'up', need: ['bak'] },
+      /* v491 (قاعدة صاحب المنصة 29/12): رقم واحد، اسم واحد — مفيش «بعد الخصم»
+         على رقم هو صافي مرتجعات، ومفيش كلمتين لنفس الرقم. */
+      { id: 'sales', t: 'إجمالي المبيعات (قبل المرتجعات)', go: 'sales', cls: 'up', need: ['sales', 'bak'] },
+      { id: 'net', t: 'صافي المبيعات بعد المرتجعات', go: 'sales', cls: 'up', need: ['bak'] },
       { id: 'up', t: 'أسعار شراء زادت', go: 'prices', cls: 'up', need: ['bak'] },
       { id: 'stale', t: 'أصناف راكدة', go: 'stock', cls: 'warn', need: ['stock'] },
       { id: 'debtUp', t: 'مديونيتهم زادت', go: 'customers', cls: 'warn' },
@@ -21351,13 +21353,13 @@ function bakIngestAndApply(file, onProg) {
       if (__noFilter && __tt && __tt.salesN) {
         return [
           { label: 'فواتير', value: Number(__tt.salesN).toLocaleString('en-US'), cls: 'kpi-v-big' },
-          { label: 'إجمالي الفواتير (قبل المرتجعات)', value: money(__tt.sales), sub: (__tt.returns ? ('صافي بعد المرتجعات ' + money(Math.round((__tt.sales - __tt.returns) * 100) / 100)) : '') },
+          { label: 'إجمالي الفواتير (قبل المرتجعات)', value: money(__tt.sales), sub: (__tt.returns ? ('صافي المبيعات بعد المرتجعات ' + money(Math.round((__tt.sales - __tt.returns) * 100) / 100)) : '') },
           { label: 'دفع', value: money(__tt.paidInvoices), cls: 'c-ok' },
           { label: 'الباقي', value: money(Math.round((__tt.sales - __tt.paidInvoices) * 100) / 100), cls: 'c-bad' }
         ];
       }
       /* v491 (عيب «رقمين لنفس الكلمة»): «الإجمالي» هنا فواتير بس (قبل المرتجعات)،
-         والرئيسية بتعرض صافي بعد المرتجعات — فالاتنين صح بكلمتين مختلفتين.
+         والرئيسية بتعرض صافي المبيعات بعد المرتجعات — فالاتنين صح بكلمتين مختلفتين.
          بنسمّي الرقم باسمه وبنحط تحته الصافي، فمفيش لبس. */
       var __retP = 0;
       try {
@@ -21372,7 +21374,7 @@ function bakIngestAndApply(file, onProg) {
       } catch (eRP) { __retP = 0; }
       return [
         { label: 'فواتير', value: String(shown.length), cls: 'kpi-v-big', sub: __noFilter ? '' : 'نتيجة الفلتر' },
-        { label: 'إجمالي الفواتير (قبل المرتجعات)', value: money(sumT), sub: __retP ? ('صافي بعد المرتجعات ' + money(Math.round((sumT - __retP) * 100) / 100)) : '' },
+        { label: 'إجمالي الفواتير (قبل المرتجعات)', value: money(sumT), sub: __retP ? ('صافي المبيعات بعد المرتجعات ' + money(Math.round((sumT - __retP) * 100) / 100)) : '' },
         { label: 'المدفوع', value: money(sumP), cls: 'c-ok' },
         { label: 'الباقي', value: money(sumR), cls: 'c-bad' }
       ];
@@ -21865,7 +21867,7 @@ function bakIngestAndApply(file, onProg) {
         var sTotals = salesTotalsVerified();
         var grossText = sTotals ? money(sTotals.gross) : sSum.toFixed(2);
         var netText = sTotals ? money(sTotals.net) : 'غير متاح (مرتجعات غير متاحة)';
-        return { ok: true, readOnly: true, period: ins.period, answer: 'إجمالي المبيعات بعد الخصم: ' + grossText + ' ج.م · صافي بعد المرتجعات: ' + netText + ' ج.م عبر ' + sArr.length + ' فاتورة.', sources: ['sales'] };
+        return { ok: true, readOnly: true, period: ins.period, answer: 'إجمالي المبيعات: ' + grossText + ' ج.م · صافي المبيعات بعد المرتجعات: ' + netText + ' ج.م عبر ' + sArr.length + ' فاتورة.', sources: ['sales'] };
       }
       return { ok: true, readOnly: true, answer: 'لا توجد بيانات مبيعات محملة حاليًا.', sources: [] };
     }
