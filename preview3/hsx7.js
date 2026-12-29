@@ -14667,19 +14667,6 @@ var REPORTS = [
           files: SRC_SLOTS.filter(function (sl) { var r = st[sl.id], rows = __srcRows[sl.id]; return (r && r.at) || (rows && rows.length); }).map(function (sl) { var rows = __srcRows[sl.id]; return sl.id + ':' + ((rows && rows.length) || ((st[sl.id] || {}).rows) || 0); }).join(','),
           bytes: u8.length, chunks: total, uploadId: __uploadId, by: (HSXA.user && HSXA.user.email) || ''
         };
-        /* v451 (خطة صاحب المنصة): الملخص بيتحسب وقت الرفع ويتكتب جوّه الـmanifest —
-           فالفتح على جهاز جديد بيقرا مستند واحد صغير ويعرض أرقام أول شاشة فورًا،
-           والأجزاء تنزل بعده. نفس دوال الحساب (HSX._totals/_custTotals) وبنفس
-           إصدار الصيغة (SUM_FORMULA_V) عشان أي تغيير في الحساب يبطل الملخص. */
-        try {
-          var __sumT = null, __sumC = null;
-          try { __sumT = (root.HSX && root.HSX._totals) ? root.HSX._totals() : null; } catch (eST) { }
-          try { __sumC = (root.HSX && root.HSX._custTotals) ? root.HSX._custTotals() : null; } catch (eSC) { }
-          if (__sumT || __sumC) {
-            meta.summary = { totals: __sumT || null, custTotals: __sumC || null, dataDate: (dd.meta && (dd.meta.day || dd.meta.period_to)) || '' };
-            meta.calcVersion = SUM_FORMULA_V;
-          }
-        } catch (eSum) { }
         /* v266: المستند الخفيف اللي كل الأجهزة بتقراه في الخلفية: نسخة + تاريخ البيانات. */
         meta.version = Number(meta.at) || Date.now();
         meta.dataDate = meta.day || '';
@@ -14768,26 +14755,6 @@ var REPORTS = [
   function fbNetOn() { try { return !!(root.HSX_FLAGS && root.HSX_FLAGS.flag && root.HSX_FLAGS.flag('fbnet')); } catch (e) { return false; } }
   var __appliedSig = '';
   try { __appliedSig = String(root.localStorage.getItem('hsx.snap.sig.v1') || ''); } catch (eSig) { }
-  /* v451: الملخص اللي جاي جوّه الـmanifest — بنعرضه فورًا (قراءة واحدة صغيرة)
-     من غير ما نستنى الأجزاء. شرط الأمان: نفس إصدار صيغة الحساب (calcVersion). */
-  function applyManifestSummary(m) {
-    try {
-      if (!m || !m.summary || Number(m.calcVersion) !== Number(SUM_FORMULA_V)) return false;
-      if (!m.summary.totals && !m.summary.custTotals) return false;
-      var rec = {
-        fv: SUM_FORMULA_V, version: '', exclVersion: '',
-        totals: m.summary.totals || null,
-        custTotals: m.summary.custTotals || null,
-        dataDate: m.summary.dataDate || m.dataDate || '',
-        at: Date.now(), fromManifest: true
-      };
-      __sumCache = rec;
-      try { sumMirrorWrite(rec); } catch (eW) { }
-      try { if (typeof rerenderCurrent === 'function') rerenderCurrent(); } catch (eR) { }
-      try { sumBadge(); } catch (eB) { }
-      return true;
-    } catch (e) { return false; }
-  }
   function snapMeta(force) {
     try { fbCountRead(1); } catch (eCR) { }
     var fb = snapFb();
@@ -14798,14 +14765,13 @@ var REPORTS = [
       try {
         var c = JSON.parse(root.localStorage.getItem(SNAP_META_KEY) || 'null');
         var __ttl = __fast ? SNAP_META_TTL_FAST : SNAP_META_TTL;
-        if (c && (Date.now() - (Number(c.at) || 0)) < __ttl) { __snapMeta = c.m || null; try { applyManifestSummary(c.m); } catch (eM) { } return Promise.resolve(c.m || null); }
+        if (c && (Date.now() - (Number(c.at) || 0)) < __ttl) { __snapMeta = c.m || null; return Promise.resolve(c.m || null); }
       } catch (eC) { }
     }
     return fb.F.getDoc(snapMetaDoc()).then(function (snap) {
       __snapErr = null;
       var m = snap.exists() ? snap.data() : null;
       try { root.localStorage.setItem(SNAP_META_KEY, JSON.stringify({ at: Date.now(), m: m })); } catch (eW) { }
-      try { applyManifestSummary(m); } catch (eM2) { }
       return m;
     }).catch(function (e) { __snapErr = e || new Error('snapMeta'); return null; });
   }
@@ -17173,20 +17139,9 @@ function bakIngestAndApply(file, onProg) {
     return bak;
   }
   var __packPayloadSha = null;
-  /* v452 (خطة صاحب المنصة — تصغير الحمولة): المفاتيح اللي بتبدأ بـ«__» هي نسخ
-     احتياطية داخلية بتتبني وقت التشغيل (__deadOrig · __exclOrig …) ومش جزء من
-     عقد البيانات — الجهاز المستقبِل بيعيد بناءها من نفس الفواتير. كانت بتشكّل
-     16.7 ميجا من 27.3 ميجا باك في اللقطة الحقيقية. */
-  function packStripInternal(bak) {
-    try {
-      if (!bak || typeof bak !== 'object') return bak;
-      Object.keys(bak).forEach(function (k) { if (k.indexOf('__') === 0) { try { delete bak[k]; } catch (e) { } } });
-    } catch (e) { }
-    return bak;
-  }
   function packSources() {
     var st = srcState();
-    var payload = { v: 1, files: {}, rows: {}, lines: {}, bak: packStripInternal(packBak()), cfg: null };
+    var payload = { v: 1, files: {}, rows: {}, lines: {}, bak: packBak(), cfg: null };
     SRC_SLOTS.forEach(function (sl) {
       /* v295 (عطل 28/12): اللقطة كانت بتتبني من `srcState().at` بس، فملف مرفوع من
          مسار الاستيراد (صفوف موجودة بدون بصمة وقت) كان بيتسقط. المعيار بقى: فيه صفوف. */
@@ -19922,7 +19877,7 @@ function bakIngestAndApply(file, onProg) {
   /* v313: البذرة مطفية لحد ما المالك يأكد التاريخ/المستندات — تشغيلها بيغيّر أرقام
      الموردين (إجمالي المشتريات والافتتاحي)، ومش هشغّلها من غير تحقق كامل. */
   try { if (root.localStorage.getItem('hsx.excl.seed.enable') !== '0') exclDocsSeed(); } catch (eSeed) { }
-  root.HSX = { _version: 'v452', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { /* v343: مفيش حساب في الجلسة — لو فيه ملخص محفوظ بنفس إصدار البيانات نرجّعه فورًا ونحسب في الخلفية، بدل ما أول فتح يستنى الحساب الكامل. */ var v0 = null; try { v0 = sumVersion(); } catch (eV) { } if (__sumCache && __sumCache.totals && v0 && __sumCache.version === v0.version && __sumCache.exclVersion === v0.exclVersion) { try { if (root.requestIdleCallback) root.requestIdleCallback(function () { try { var rr = computeOnce(true); if (rr && rr.totals) sumCacheSave({ totals: rr.totals }); } catch (eBG) { } }, { timeout: 2500 }); else setTimeout(function () { try { var rr2 = computeOnce(true); if (rr2 && rr2.totals) sumCacheSave({ totals: rr2.totals }); } catch (eBG2) { } }, 800); } catch (eSch) { } return __sumCache.totals; } try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { if (root.__dMemoClear) root.__dMemoClear(); } catch (eDM2) {} try { if (root.__arNormClear) root.__arNormClear(); } catch (eAN2) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v450', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { /* v343: مفيش حساب في الجلسة — لو فيه ملخص محفوظ بنفس إصدار البيانات نرجّعه فورًا ونحسب في الخلفية، بدل ما أول فتح يستنى الحساب الكامل. */ var v0 = null; try { v0 = sumVersion(); } catch (eV) { } if (__sumCache && __sumCache.totals && v0 && __sumCache.version === v0.version && __sumCache.exclVersion === v0.exclVersion) { try { if (root.requestIdleCallback) root.requestIdleCallback(function () { try { var rr = computeOnce(true); if (rr && rr.totals) sumCacheSave({ totals: rr.totals }); } catch (eBG) { } }, { timeout: 2500 }); else setTimeout(function () { try { var rr2 = computeOnce(true); if (rr2 && rr2.totals) sumCacheSave({ totals: rr2.totals }); } catch (eBG2) { } }, 800); } catch (eSch) { } return __sumCache.totals; } try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { if (root.__dMemoClear) root.__dMemoClear(); } catch (eDM2) {} try { if (root.__arNormClear) root.__arNormClear(); } catch (eAN2) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {
