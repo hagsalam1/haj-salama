@@ -10500,6 +10500,13 @@
       /* v405 — مندوب فيه فاتورة بلا إجمالي: وسم «جزئي» + عدّاد «غير متاح»، ممنوع صفر مكان مجهول. */
       var __unk = Number(o.unknown) || 0;
       var __partialTag = __unk > 0 ? ' <span class="tag tag-warn">جزئي · ' + __unk + ' غير متاح</span>' : '';
+      /* v491 (مراجعة): موظف موجود في جدول الموظفين ومالوش أي صف في ملف المبيعات
+         مايتعرضش كأصفار — الصفر معناه «اتحسب وطلع صفر»، والحالة دي «مفيش فواتير». */
+      if (o.fromBak && !(o.invoices > 0)) {
+        return '<div class="hsx-card"><div class="hsx-card-h"><span>' + esc(o.name) +
+          ' <span class="tag tag-mute">مفيش فواتير في الملف</span></span><b class="hsx-num">—</b></div>' +
+          '<div class="item-sub" style="margin:0">الاسم موجود في جدول الموظفين، ومفيش أي فاتورة مربوطة بيه في ملف المبيعات — مفيش أرقام تتحسب.</div></div>';
+      }
       return '<div class="hsx-card"><div class="hsx-card-h"><span>' + esc(o.name) +
         ((o.name === 'بدون مندوب' || o.name === 'بدون بائع') ? ' <span class="tag tag-warn">فواتير بلا بائع</span>' : '') +
         __partialTag +
@@ -12093,6 +12100,20 @@
         try { openMark('numbers'); } catch (e3) { }
         var __heavy = function () {
           try { if (typeof rerenderCurrent === 'function') rerenderCurrent(); } catch (e1) { }
+          /* v491: الرسم الكامل بيفضّي الشاشة لحظة — بنعيد كتابة الأرقام في نفس المهمة
+             (قبل أي إطار) فمفيش وميض ولا شاشة فاضية. */
+          try {
+            var __mir2 = sumMirrorRead(true);
+            if (__mir2 && __mir2.totals) {
+              var __t2 = __mir2.totals;
+              hsxPaintNumbersFast({
+                sales: __t2.sales, collections: __t2.collections, payments: __t2.payments, returns: __t2.returns,
+                paidInvoices: __t2.paidInvoices,
+                net: (__mir2.custTotals && __mir2.custTotals.net != null ? __mir2.custTotals.net : __t2.net),
+                balances: (__mir2.custTotals && __mir2.custTotals.closing != null ? __mir2.custTotals.closing : __t2.balances)
+              });
+            }
+          } catch (eRp) { }
           try { sumBadge(); } catch (e2) { }
           /* self-healing: بعد أول رسم كامل بنحفظ أرقام الكارت للفتحة الجاية */
           try { var __tt = (root.HSX && root.HSX._totals) ? root.HSX._totals() : null; if (__tt) hsxHeroSave(__tt); } catch (e3) { }
