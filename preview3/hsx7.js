@@ -21351,14 +21351,28 @@ function bakIngestAndApply(file, onProg) {
       if (__noFilter && __tt && __tt.salesN) {
         return [
           { label: 'فواتير', value: Number(__tt.salesN).toLocaleString('en-US'), cls: 'kpi-v-big' },
-          { label: 'الإجمالي', value: money(__tt.sales) },
+          { label: 'إجمالي الفواتير (قبل المرتجعات)', value: money(__tt.sales), sub: (__tt.returns ? ('صافي بعد المرتجعات ' + money(Math.round((__tt.sales - __tt.returns) * 100) / 100)) : '') },
           { label: 'دفع', value: money(__tt.paidInvoices), cls: 'c-ok' },
           { label: 'الباقي', value: money(Math.round((__tt.sales - __tt.paidInvoices) * 100) / 100), cls: 'c-bad' }
         ];
       }
+      /* v491 (عيب «رقمين لنفس الكلمة»): «الإجمالي» هنا فواتير بس (قبل المرتجعات)،
+         والرئيسية بتعرض صافي بعد المرتجعات — فالاتنين صح بكلمتين مختلفتين.
+         بنسمّي الرقم باسمه وبنحط تحته الصافي، فمفيش لبس. */
+      var __retP = 0;
+      try {
+        retRows().forEach(function (r) {
+          if (!r || r.kind !== 'saleback') return;
+          var d0 = normDate(r.date) || String(r.date || '').slice(0, 10);
+          if (pf0 && d0 && d0 < pf0) return;
+          if (pt0 && d0 && d0 > pt0) return;
+          __retP += Number(r.total) || 0;
+        });
+        __retP = Math.round(__retP * 100) / 100;
+      } catch (eRP) { __retP = 0; }
       return [
         { label: 'فواتير', value: String(shown.length), cls: 'kpi-v-big', sub: __noFilter ? '' : 'نتيجة الفلتر' },
-        { label: 'الإجمالي', value: money(sumT) },
+        { label: 'إجمالي الفواتير (قبل المرتجعات)', value: money(sumT), sub: __retP ? ('صافي بعد المرتجعات ' + money(Math.round((sumT - __retP) * 100) / 100)) : '' },
         { label: 'المدفوع', value: money(sumP), cls: 'c-ok' },
         { label: 'الباقي', value: money(sumR), cls: 'c-bad' }
       ];
