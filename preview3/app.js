@@ -1991,20 +1991,25 @@
     renderNav();
     render();
     /* v479: الشريط بيقول تاريخ البيانات الفعلي (مش تاريخ اليوم) — طلب المالك. */
-    var off = function () {
+    /* v484: يوم البيانات من HSX._dataDay() (الباك/الميتا) — وممنوع «آخر تحديث»
+       أو تاريخ اليوم كبديل. لو مش معروف: «غير معروف» صريح. */
+    var paintOfflineBar = function () {
       try {
         var b = $('offlineBar'); if (!b) return;
         var day = '';
-        /* v483: نفس مصدر الشارة اللي على الشاشة (badgeInfo.day) — قبل كده كان بيقرا
-           من مصدرين مش موجودين فالنص كان «تاريخ البيانات غير معروف» دايمًا. */
         try { if (window.HSX && HSX._dataDay) day = String(HSX._dataDay() || ''); } catch (e0) { }
-        if (!day) { try { var ln = (window.HSX_SUMMARY && HSX_SUMMARY.line) ? String(HSX_SUMMARY.line() || '') : ''; var mm = /(\d{4}-\d{2}-\d{2})/.exec(ln); if (mm) day = mm[1]; } catch (e1) { } }
-        if (!day) { try { var dd = (window.HSX && HSX._dataset) ? HSX._dataset() : null; day = String((dd && dd.meta && (dd.meta.day || dd.meta.filename)) || ''); } catch (e2) { } }
         var sp = document.getElementById('offlineDay');
         if (sp) sp.textContent = day || 'تاريخ البيانات غير معروف';
         b.hidden = navigator.onLine;
       } catch (e) { }
     };
+    var off = paintOfflineBar;
+    try { window.__hsxPaintOffline = paintOfflineBar; } catch (ePO) { }
+    try {
+      ['offline', 'online', 'hsbi-local-data', 'hsbi-refresh', 'hsbi-core-ready'].forEach(function (ev) {
+        window.addEventListener(ev, function () { setTimeout(paintOfflineBar, 60); });
+      });
+    } catch (eEV) { }
     off(); window.addEventListener('online', off); window.addEventListener('offline', off);
     var refreshAll = function () {
       invalidateViews();

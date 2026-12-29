@@ -9133,7 +9133,7 @@
      توست خاص بينا، وبيستخدم HSX.say لو موجود. */
   function hsxToast(t) {
     var txt = String(t == null ? '' : t);
-    try { if (root.HSX && typeof root.HSX.say === 'function') { root.HSX.say(txt); return; } } catch (e0) { }
+    /* v484: توست قائم بذاته — مفيش أي اعتماد على HSX.say (مش موجود في التصدير). */
     try {
       var old = document.getElementById('hsxToastX');
       if (old && old.parentNode) old.parentNode.removeChild(old);
@@ -14981,7 +14981,19 @@ var REPORTS = [
   }
   /* v483: نفس مصدر «بيانات حتى …» اللي على الشاشة — للشريط وللتشخيص. */
   function dataDayText() {
-    try { var bi = badgeInfo(); return String((bi && bi.day) || ''); } catch (e) { return ''; }
+    /* v484: يوم البيانات من مصدر البيانات نفسه (الباك/الميتا)، وممنوع أي بديل
+       من «آخر تحديث» أو تاريخ اليوم — ده اللي كان بيكتب 29 بدل 28. */
+    try {
+      var d = D() || {};
+      var day = normDate((d.meta && (d.meta.day || d.meta.period_to)) || '');
+      if (day) return day;
+    } catch (e1) { }
+    try {
+      var m = __snapMeta || {};
+      var day2 = normDate(String(m.day || ''));
+      if (day2) return day2;
+    } catch (e2) { }
+    return '';
   }
   function renderBadge() {
     try {
@@ -20618,7 +20630,7 @@ function bakIngestAndApply(file, onProg) {
   /* v313: البذرة مطفية لحد ما المالك يأكد التاريخ/المستندات — تشغيلها بيغيّر أرقام
      الموردين (إجمالي المشتريات والافتتاحي)، ومش هشغّلها من غير تحقق كامل. */
   try { if (root.localStorage.getItem('hsx.excl.seed.enable') !== '0') exclDocsSeed(); } catch (eSeed) { }
-  root.HSX = { _version: 'v483', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v484', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
