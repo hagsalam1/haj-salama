@@ -10,6 +10,9 @@
   try { root.HSX_FORMULA_V = CALC_VERSION; } catch (eV) { }
   /* تقريب الفلوس في مكان واحد كمان (R3): نفس الدالة للشاشة وللمحرك. */
   function r2(v) { var n = Number(v); return Math.round((isFinite(n) ? n : 0) * 100) / 100; }
+  /* v471: num كانت مستخدمة هنا ومش معرّفة في الملف — أي totals.customers جاهزة
+     كانت بترمي ReferenceError وتوقف buildView. */
+  function num(v) { var n = Number(v); return isFinite(n) ? n : null; }
   try { root.HSX_ROUND2 = r2; } catch (eR) { }
 
 
@@ -32,7 +35,7 @@
       savedAt: opts.savedAt || Date.now(),
       customers: customers,
       totals: {
-        customers: totals.customers != null ? num(totals.customers) : customers.length,
+        customers: (totals.customers != null && num(totals.customers) != null) ? num(totals.customers) : customers.length,
         balances: totals.balances != null ? r2(totals.balances) : r2(customers.reduce(function (a, c) { return a + c.balance; }, 0)),
         sales: totals.sales != null ? r2(totals.sales) : null,
         payments: totals.payments != null ? r2(totals.payments) : null,

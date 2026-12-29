@@ -17,8 +17,10 @@
       try { r = root.indexedDB.open(DB, VER); } catch (e) { _opening = null; return res(null); }
       r.onupgradeneeded = function () { try { if (!r.result.objectStoreNames.contains(STORE)) r.result.createObjectStore(STORE); } catch (e) { } };
       r.onsuccess = function () { _db = r.result; res(_db); };
-      r.onerror = function () { res(null); };
-      r.onblocked = function () { res(null); };
+      /* v471: لو الفتح فشل أو اتحجب، _opening لازم يتصفّر عشان المحاولة الجاية
+         تفتح من جديد — قبل كده كان بيفضل وعد فاشل محفوظ للأبد. */
+      r.onerror = function () { _opening = null; res(null); };
+      r.onblocked = function () { _opening = null; res(null); };
     });
     return _opening;
   }

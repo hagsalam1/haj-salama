@@ -3118,7 +3118,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       var cvx = r.cov || {};
       box.innerHTML = '<h3>مجمل الربح</h3>' +
         '<div class="note warn"><b>التكلفة غير مكتملة — محتاج مراجعة.</b> التكلفة المحسوبة أكبر من المبيعات، فمش بنعرض رقم ربح غلط.</div>' +
-        '<div class="np-row"><span>صافي مبيعات السطور بعد المرتجعات (أساس تكلفة مجمل الربح)</span><b>' + money(r.net) + '</b></div>' + +
+        '<div class="np-row"><span>صافي مبيعات السطور بعد المرتجعات (أساس تكلفة مجمل الربح)</span><b>' + money(r.net) + '</b></div>' +
         '<div class="np-row"><span>التكلفة المحسوبة</span><b>' + money(r.cost) + '</b></div>' +
         '<div class="item-sub" style="white-space:normal;color:#b45309;font-weight:600">التغطية ' + (cvx.pct != null ? cvx.pct + '%' : 'غير متاح') + ' · ' + (cvx.unavailable || 0) + ' سطر غير متاح · ' + (cvx.suspicious || 0) + ' سطر مشكوك فيه</div>';
       return;
@@ -3148,7 +3148,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     }
     box.innerHTML =
       '<h3>مجمل الربح</h3>' +
-      '<div class="np-row"><span>صافي مبيعات السطور بعد المرتجعات (أساس تكلفة مجمل الربح)</span><b>' + money(r.net) + '</b></div>' + +
+      '<div class="np-row"><span>صافي مبيعات السطور بعد المرتجعات (أساس تكلفة مجمل الربح)</span><b>' + money(r.net) + '</b></div>' +
       '<div class="np-row"><span>تكلفة المبيعات</span><b>' + money(r.cost) + '</b></div>' +
       '<div class="item-sub" style="white-space:normal">' + money(r.net) + ' − ' + money(r.cost) + ' = ' + money(r.gross) + '</div>' +
       '<div class="np-row np-total"><span>مجمل الربح' + (r.tier === 'low' ? ' <span class="np-warn">(غير مكتمل)</span>' : (r.tier === 'est' ? ' <span class="np-warn">(تقديري)</span>' : '')) + '</span><b>' + money(r.gross) + '</b></div>' +

@@ -33,6 +33,7 @@
       var missing = false;
       r.onupgradeneeded = function () { missing = true; try { r.transaction.abort(); } catch (e) { } };
       r.onerror = function () { ok(null); };
+      r.onblocked = function () { ok(null); };   /* v471: من غيرها كان ممكن يعلّق للأبد */
       r.onsuccess = function () {
         var db = r.result;
         if (!db || !db.objectStoreNames.length) { try { db && db.close(); } catch (e) { } return ok(null); }
