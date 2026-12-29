@@ -685,13 +685,32 @@
          تكمل فوقها في وقت الخمول. الرقم اللي بيظهر هو نفس رقم المحرك. */
       try {
         if (!window.__hsDashDone) {
-          var __tq = null, __cq = null;
-          try { __tq = (window.HSX && window.HSX._totals) ? window.HSX._totals() : null; } catch (eTQ) { }
-          try { __cq = (window.HSX && window.HSX._custTotals) ? window.HSX._custTotals() : null; } catch (eCQ) { }
-          if (__tq && __tq.sales != null) {
-            firstPaintBusy(el, { salesTotal: __tq.sales, receiptsTotal: __tq.payments, custTotals: { closing: (__cq ? __cq.closing : null) } });
+          /* v461: المصدر الأول = ملخص الـmanifest (موجود في localStorage عند ~244 مللي)
+             لأن _totals() مابتكونش جاهزة وقت الرسم. لو الملخص مش موجود، نقع على
+             المحرك المحسوب. الأرقام نفسها في الحالتين. */
+          var __s = null, __r = null, __c = null, __src = '';
+          try {
+            var __ft = (window.HSX && window.HSX._firstTotals) ? window.HSX._firstTotals() : null;
+            if (__ft && __ft.salesTotal != null) {
+              __s = __ft.salesTotal; __r = __ft.receiptsTotal;
+              __c = (__ft.custTotals ? __ft.custTotals.closing : null);
+              __src = 'manifest';
+            }
+          } catch (eFT2) { }
+          if (__s == null) {
+            try {
+              var __tq = (window.HSX && window.HSX._totals) ? window.HSX._totals() : null;
+              if (__tq && __tq.sales != null) {
+                var __cq = (window.HSX && window.HSX._custTotals) ? window.HSX._custTotals() : null;
+                __s = __tq.sales; __r = __tq.payments; __c = (__cq ? __cq.closing : null);
+                __src = 'engine';
+              }
+            } catch (eTQ2) { }
+          }
+          if (__s != null) {
+            firstPaintBusy(el, { salesTotal: __s, receiptsTotal: __r, custTotals: { closing: __c } });
             window.__hsEarlyHero = true;
-            try { if (window.HSX && window.HSX._mark) window.HSX._mark('numbers-early'); } catch (eMK) { }
+            try { if (window.HSX && window.HSX._mark) window.HSX._mark('numbers-early:' + __src); } catch (eMK) { }
           }
         }
       } catch (eEarly) { }
