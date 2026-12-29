@@ -958,6 +958,9 @@
     } catch (e) { return { last: [], avg: null }; }
   }
   function activate(id) {
+    /* v490 («الرسمة الكاملة»): كل رسم بينتهي بـactivate — فبنختم هنا إن الشاشة
+       دي مبنية بنسخة البيانات والفترة الحاليتين، والتنقل بعد كده بيعيد استخدامها. */
+    try { if (id) hsxStampView(id); } catch (eSt0) { }
     try {
       var __t0 = (root.performance && root.performance.now) ? root.performance.now() : Date.now();
       setTimeout(function () {
@@ -8822,7 +8825,46 @@
       v.innerHTML = '<div role="status" aria-live="polite" style="margin:12px 0;padding:26px 14px;text-align:center;border-radius:12px;background:var(--hsx-card,#111a2b);font-weight:700">بيتحسب…</div>';
     } catch (eS) { }
   }
+  /* بصمة الشاشة = نسخة البيانات + الفترة المختارة (الفترة بتغيّر أرقام الشاشات). */
+  function hsxViewStamp() {
+    try {
+      /* __dataVersion بيرتفع مع أي تغيير بيانات معلن (bumpDataVersion)، وdataVersion
+         بصمة المحتوى — الاتنين مع الفترة. */
+      return String(typeof __dataVersion === 'number' ? __dataVersion : 0) + '|' + String(dataVersion()) + '|' + String((PERIOD && PERIOD.from) || '') + '|' + String((PERIOD && PERIOD.to) || '');
+    }
+    catch (e) { return 'x'; }
+  }
+  function hsxStampView(vid) {
+    try {
+      var v = vid ? document.getElementById(vid) : null;
+      if (v && v.dataset) v.dataset.hsxDv = hsxViewStamp();
+    } catch (e) { }
+  }
+  function hsxViewIsFresh(vid) {
+    try {
+      var v = vid ? document.getElementById(vid) : null;
+      if (!v || !v.dataset) return null;
+      if (!v.dataset.hsxDv || v.dataset.hsxDv !== hsxViewStamp()) return null;
+      if (String(v.innerText || '').trim().length < 30) return null;
+      return v;
+    } catch (e) { return null; }
+  }
   function focusGo(key) {
+    /* شاشة مبنية بنفس نسخة البيانات والفترة → نفعّلها زي ما هي، مفيش إعادة رسم. */
+    try {
+      if (!root.__hsxNoReuse) {
+        var __vid = '';
+        try { __vid = (__VIEW_IDS && __VIEW_IDS[key]) || ''; } catch (eV0) { }
+        if (__vid && hsxViewIsFresh(__vid)) {
+          try { activate(__vid); } catch (eA1) { }
+          try { reapply(); } catch (eA2) { }
+          return;
+        }
+      }
+    } catch (eFR) { }
+    return focusGoInner(key);
+  }
+  function focusGoInner(key) {
     /* أول شاشة بعد التحميل: ممنوع تفضل واقفة لحد ما الحساب يخلص. */
     try {
       if (!root.__hsxFirstComputeDone && !root.__HSX_CACHE && root.HSX_COMPUTE && root.HSX_COMPUTE.run) {
@@ -15541,6 +15583,27 @@ var REPORTS = [
                     /* v490: «مستحق للموردين» = مجموع أرصدة الموردين الموجبة — نفس
                        اللي شاشة الموردين بتجمعه (supKpiTotals)، مش رقم تاني.
                        `_totals()` مابيرجّعش suppliersDue فكان بيطلع null. */
+                    /* v490: قيمة المخزون — نفس قواعد شاشة المخزون: الموجب بس هو القيمة،
+                       والسالب بيتجمع لوحده، وعدد الأصناف من الملف. */
+                    stock: (function () {
+                      try {
+                        var __srows = srcFileRows('stock') || [];
+                        if (!__srows.length) return null;
+                        var __pos = 0, __neg = 0, __negN = 0;
+                        var __complete = __srows.every(function (r) { return r && r.value != null && isFinite(Number(r.value)); });
+                        __srows.forEach(function (r) {
+                          var vv = Number(r.value), bb = (r.bal == null ? null : Number(r.bal));
+                          if (bb != null && bb < -0.0005) { __neg += vv; __negN++; } else { __pos += vv; }
+                        });
+                        return {
+                          value: __complete ? Math.round(__pos * 100) / 100 : null,
+                          items: __srows.length,
+                          negValue: Math.round(__neg * 100) / 100,
+                          negItems: __negN,
+                          complete: __complete
+                        };
+                      } catch (eStk) { return null; }
+                    })(),
                     suppliersDue: (function () {
                       try {
                         var __sr = supplierRows() || [], __sum = 0;
@@ -15769,12 +15832,86 @@ var REPORTS = [
       } catch (e) { reject(e); }
     });
   }
+  /* v490 (طلب صاحب المنصة): شريط رفيع فوق الشاشة بيوضح تنزيل النسخة على الجهاز.
+     بيظهر بس وقت تنزيل فعلي، ونسبته من الأجزاء اللي اتنزلت من إجماليها (مش نسبة
+     وهمية). بيختفي لوحده لما يخلص، ولو فشل بيبقى أحمر مع زرار «إعادة المحاولة».
+     مفيش أي رسالة «بيتحدث» متكررة، ومفيش أي عنصر بيتضاف لو مفيش تنزيل. */
+  var __dlBarEls = null;
+  function hsxDlEnsure() {
+    try {
+      if (__dlBarEls && __dlBarEls.wrap && __dlBarEls.wrap.parentNode) return __dlBarEls;
+      var wrap = document.createElement('div');
+      wrap.id = 'hsxDlWrap';
+      wrap.setAttribute('role', 'progressbar');
+      wrap.setAttribute('aria-valuemin', '0');
+      wrap.setAttribute('aria-valuemax', '100');
+      wrap.setAttribute('aria-valuenow', '0');
+      wrap.setAttribute('style', 'position:fixed;top:0;left:0;right:0;height:4px;z-index:100000;background:rgba(22,50,79,.28);pointer-events:none;opacity:0;transition:opacity .18s linear');
+      var bar = document.createElement('div');
+      bar.id = 'hsxDlBar';
+      bar.setAttribute('style', 'height:100%;width:0;background:#38bdf8;transition:width .25s linear');
+      wrap.appendChild(bar);
+      document.body.appendChild(wrap);
+      var box = document.createElement('div');
+      box.id = 'hsxDlBox';
+      box.setAttribute('style', 'position:fixed;top:6px;left:0;right:0;z-index:100000;display:none;justify-content:center;pointer-events:none');
+      box.innerHTML = '<div style="pointer-events:auto;display:flex;align-items:center;gap:8px;background:#16324f;color:#e2e8f0;font-family:Cairo,Tahoma,Arial,sans-serif;font-size:12px;padding:5px 10px;border-radius:9px;box-shadow:0 4px 14px rgba(0,0,0,.25);max-width:92vw">' +
+        '<span id="hsxDlTxt" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></span>' +
+        '<button type="button" id="hsxDlRetry" style="display:none;border:0;border-radius:7px;padding:3px 9px;background:#38bdf8;color:#04140d;font-weight:800;font-size:12px;cursor:pointer">إعادة المحاولة</button>' +
+        '</div>';
+      document.body.appendChild(box);
+      __dlBarEls = { wrap: wrap, bar: bar, box: box, txt: box.querySelector('#hsxDlTxt'), retry: box.querySelector('#hsxDlRetry') };
+      return __dlBarEls;
+    } catch (e) { return null; }
+  }
+  function hsxDlShow() {
+    var e = hsxDlEnsure();
+    if (!e) return null;
+    try { e.wrap.style.opacity = '1'; e.bar.style.background = '#38bdf8'; } catch (x) { }
+    return e;
+  }
+  function hsxDlDone() {
+    try {
+      if (!__dlBarEls) return;
+      __dlBarEls.wrap.style.opacity = '0';
+      __dlBarEls.box.style.display = 'none';
+      var els = __dlBarEls;
+      setTimeout(function () { try { if (els.wrap && els.wrap.parentNode) els.wrap.parentNode.removeChild(els.wrap); if (els.box && els.box.parentNode) els.box.parentNode.removeChild(els.box); } catch (x) { } }, 320);
+      __dlBarEls = null;
+    } catch (e) { }
+  }
+  function hsxDlFailUi(msg) {
+    try {
+      var e = hsxDlShow();
+      if (!e) return;
+      e.bar.style.background = '#f87171';
+      e.bar.style.width = '100%';
+      e.box.style.display = 'flex';
+      if (e.txt) e.txt.textContent = String(msg || 'التنزيل وقف').slice(0, 90);
+      if (e.retry) {
+        e.retry.style.display = '';
+        e.retry.onclick = function () {
+          try { e.retry.style.display = 'none'; if (e.txt) e.txt.textContent = 'بيحاول تاني…'; e.bar.style.background = '#38bdf8'; e.bar.style.width = '2%'; } catch (x) { }
+          try { snapDownload({ force: true }).catch(function () { }); } catch (x2) { }
+        };
+      }
+    } catch (x) { }
+  }
   function dlStep(txt, pct) {
     try {
       try { root.__hsxDlText = pct ? (txt + ' (' + Math.round(pct) + '%)') : txt; } catch (eT0) { }
 
       try { root.dispatchEvent(new CustomEvent('hsx-boot-progress', { detail: { pct: pct || 0, label: txt || '' } })); } catch (eP2) { }
       try { clearTimeout(root.__hsxDlHideT); } catch (eP3) { }
+      var __dl = root.__dlReal ? hsxDlShow() : null;
+      if (__dl) {
+        try {
+          if (pct) { __dl.bar.style.width = Math.max(2, Math.min(100, pct)) + '%'; __dl.wrap.setAttribute('aria-valuenow', String(Math.round(pct))); }
+          __dl.box.style.display = 'flex';
+          if (__dl.txt) __dl.txt.textContent = String(txt || '');
+          if (__dl.retry) __dl.retry.style.display = 'none';
+        } catch (x) { }
+      }
       var t = $('hsxDlTxt'), bar = $('hsxDlBar'), eta = $('hsxDlEta');
       if (!__dlT0) __dlT0 = Date.now();
       if (t) t.textContent = txt;
@@ -15789,6 +15926,7 @@ var REPORTS = [
     } catch (e) { }
   }
   function dlFail(msg, retry) {
+    try { hsxDlFailUi(msg); } catch (eDF) { }
     try { __snapAttempted = true; } catch (eAt) { }
     /* v476: لو فيه بيانات محفوظة على الجهاز، مفيش خطأ قاتل — بانر خفيف بتاريخ
        البيانات. الرقم ده بيبان دايمًا مع تاريخه، ومفيش أي رقم من نسخة أقدم
@@ -16254,7 +16392,10 @@ var REPORTS = [
        الميتا والأجزاء من جديد (الفاتح البارد كان 27 قراءة). */
     if (__snapDlP) return __snapDlP;
     __snapDlP = snapDownloadRun(opts);
-    try { __snapDlP.then(function () { __snapDlP = null; }, function () { __snapDlP = null; }); } catch (eGP) { __snapDlP = null; }
+    try {
+      __snapDlP.then(function (m) { __snapDlP = null; try { root.__dlReal = false; } catch (eR1) { } hsxDlDone(); return m; },
+        function (e) { __snapDlP = null; try { root.__dlReal = false; } catch (eR2) { } hsxDlFailUi(e && e.message); return null; });
+    } catch (eGP) { __snapDlP = null; }
     return __snapDlP;
   }
   function snapDownloadRun(opts) {
@@ -16320,6 +16461,9 @@ var REPORTS = [
           __tokReady = __cu.getIdToken(true).then(function () { return null; }, function () { throw new Error('الجلسة محتاجة تجديد — سجّل خروج ودخول تاني'); });
         }
       } catch (eTk) { }
+      /* v490: من هنا يبدأ تنزيل فعلي — الشريط يظهر من اللحظة دي بس. */
+      try { root.__dlReal = true; } catch (eDR) { }
+      hsxDlShow();
       dlStep('بينزّل البيانات (' + m.chunks + ' جزء)…', 20);
       /* v394 — 4 أجزاء متوازية بدل واحد ورا التاني: نفس عدد القراءات، ووقت أقل.
          التجميع بالترتيب بعد النزول (parts[idx]) فمفيش أي تأثير على النتيجة. */
@@ -21097,7 +21241,7 @@ function bakIngestAndApply(file, onProg) {
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
-    _seedView: function (m) { try { return hsxSeedView(m); } catch (e) { return false; } }, _applyManifest: function (m) { try { return applyManifestSummary(m); } catch (e) { return false; } },
+    _dlStep: dlStep, _dlDone: hsxDlDone, _seedView: function (m) { try { return hsxSeedView(m); } catch (e) { return false; } }, _applyManifest: function (m) { try { return applyManifestSummary(m); } catch (e) { return false; } },
     _missingSrc: function () { try { return missingSrcList(); } catch (e) { return []; } },
     _sumMirror: function () { try { return sumMirrorRead(true); } catch (e) { return null; } },
     _srcBadge: srcBadge, _srcBadgeText: srcBadgeText, _localExcl: function () { try { return { sig: localExclSig(), any: hasLocalExcl() }; } catch (e) { return null; } },

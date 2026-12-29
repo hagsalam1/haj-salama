@@ -49,7 +49,16 @@
            فكان يبان رقمين لنفس الحاجة. */
         paidInvoices: totals.paidInvoices != null ? r2(totals.paidInvoices) : (totals.payments != null ? r2(totals.payments) : null),
         net: totals.net != null ? r2(totals.net) : (totals.balances != null ? r2(totals.balances) : null),
-        suppliersDue: totals.suppliersDue != null ? r2(totals.suppliersDue) : null
+        suppliersDue: totals.suppliersDue != null ? r2(totals.suppliersDue) : null,
+        /* v490: قيمة المخزون محسوبة وقت الرفع (نفس قواعد شاشة المخزون) عشان
+           الشاشة تفتح جاهزة على جهاز المندوب من غير حساب من ملف المخزون. */
+        stock: (totals.stock && typeof totals.stock === 'object') ? {
+          value: totals.stock.value != null ? r2(totals.stock.value) : null,
+          items: totals.stock.items != null ? Number(totals.stock.items) : 0,
+          negValue: totals.stock.negValue != null ? r2(totals.stock.negValue) : 0,
+          negItems: totals.stock.negItems != null ? Number(totals.stock.negItems) : 0,
+          complete: !!totals.stock.complete
+        } : null
       }
     };
     return out;

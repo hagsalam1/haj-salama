@@ -142,6 +142,12 @@ self.addEventListener('activate', event => {
       }
     } catch (eClean) { }
     await self.clients.claim();
+    /* v490 (شكوى «نسخة قديمة شغالة»): نبلّغ كل الصفحات المفتوحة إن نسخة جديدة
+       اشتغلت، والصفحة تعمل reload مرة واحدة لو نسختها أقدم. */
+    try {
+      const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      for (const cl of list) { try { cl.postMessage({ type: 'HSX_SW_ACTIVATED', v: 'v' + SHELL_V }); } catch (eMsg) { } }
+    } catch (eAll) { }
   })());
 });
 

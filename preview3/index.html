@@ -438,10 +438,33 @@
       var SW_APPLIED = 'hsx.sw.applied.v1';
       function swIsNewer() { try { return String(localStorage.getItem(SW_APPLIED) || '') !== SWVER; } catch (e) { return false; } }
       function swMarkApplied() { try { localStorage.setItem(SW_APPLIED, SWVER); } catch (e) { } }
+      /* v490: تحديث إجباري — الـSW الجديد بيبعت HSX_SW_ACTIVATED، والصفحة اللي
+         نسختها أقدم بتعمل reload مرة واحدة. جهاز فيه SW قديم كان يفضل شغال على
+         نسخة قديمة لحد ما حد يمسحه بإيده. */
+      try {
+        navigator.serviceWorker.addEventListener('message', function (ev) {
+          var d = ev && ev.data || {};
+          if (d.type !== 'HSX_SW_ACTIVATED' || !d.v) return;
+          if (String(d.v) === String(SWVER)) { swMarkApplied(); return; }
+          try {
+            var g = 'hsx.sw.forced.' + String(d.v);
+            if (sessionStorage.getItem(g) === '1') return;
+            sessionStorage.setItem(g, '1');
+          } catch (eG) { }
+          try { localStorage.setItem(SW_APPLIED, String(d.v)); } catch (eL) { }
+          refreshing = true;
+          try { window.location.reload(); } catch (eR) { }
+        });
+      } catch (eMsgL) { }
       navigator.serviceWorker.register('sw.js?v=490', { updateViaCache: 'none' }).then(function (reg) {
+        /* فحص تحديث صريح في كل فتح — الـSW بيتجاب من الشبكة (updateViaCache: none)
+           فمش هيستنى دورة المتصفح. */
+        try { setTimeout(function () { try { reg.update(); } catch (eU) { } }, 1200); } catch (eUT) { }
         if (reg.waiting) {
           if (swIsNewer()) showUpdate(reg.waiting);
-          else { try { reg.waiting.postMessage({ type: 'SKIP_WAITING' }); } catch (eW) { } }
+          /* v490: حتى لو البانر ظاهر، بنطلب من الـSW الجديد ياخد المكان — والتحديث
+             الإجباري بيتم لما يبعت HSX_SW_ACTIVATED. */
+          try { reg.waiting.postMessage({ type: 'SKIP_WAITING' }); } catch (eSW2) { }
         } else if (!reg.installing) { swMarkApplied(); }
         reg.addEventListener('updatefound', function () {
           var nw = reg.installing;
