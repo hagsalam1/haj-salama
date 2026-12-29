@@ -15,7 +15,11 @@ export function buildTag(root) {
       let buf = fs.readFileSync(dir + '/' + f);
       /* v491: بصمة البناء مكتوبة جوه index.html — بنحيّدها من الحساب عشان البصمة
          ماتبقاش بتغيّر نفسها كل بناء. */
-      if (f === 'index.html') buf = Buffer.from(String(buf).replace(/window\.__HSX_BUILD\s*=\s*"[^"]*"/, 'window.__HSX_BUILD=""'), 'utf8');
+      if (f === 'index.html') buf = Buffer.from(String(buf)
+        .replace(/window\.__HSX_BUILD\s*=\s*"[^"]*"/, 'window.__HSX_BUILD=""')
+        /* v491: بصمة الـcache-busting في روابط الملفات مش جزء من البصمة، وإلا البصمة
+           بتغيّر نفسها كل بناء. */
+        .replace(/([?&])b=[0-9a-f]{10}/g, ''), 'utf8');
       h.update(buf);
     } catch (e) { h.update(f + ':missing'); }
   }
@@ -31,7 +35,13 @@ if (import.meta.url === 'file://' + process.argv[1]) {
   /* v491: بصمة البناء في الصفحة نفسها — بيها نعرف إن الجهاز على نسخة قديمة */
   try {
     const html = fs.readFileSync('index.html', 'utf8');
-    const nhtml = html.replace(/window\.__HSX_BUILD\s*=\s*"[^"]*"/, 'window.__HSX_BUILD="' + tag + '"');
+    /* v491 (عيب «اتصلح عندي ومش عندك»): روابط الملفات كانت ثابتة على ?v=490، فكاش
+       المتصفح/الاستضافة بيسلّم نسخة قديمة من app-bundle.js مع index.html جديد.
+       بنضيف بصمة البناء لكل رابط، فكل بناء بيجيب ملفاته من الشبكة. */
+    const nhtml = html
+      .replace(/window\.__HSX_BUILD\s*=\s*"[^"]*"/, 'window.__HSX_BUILD="' + tag + '"')
+      .replace(/([?&])b=[0-9a-f]{10}/g, '')
+      .replace(/(\?v=[0-9]+)(?!&b=)/g, '$1&b=' + tag);
     if (nhtml !== html) fs.writeFileSync('index.html', nhtml);
   } catch (e) { console.error('✖ مش قادر أكتب بصمة البناء في index.html'); process.exit(1); }
   console.log('BUILD_TAG=' + tag + (next === sw ? ' (مطابق)' : ' (اتحدث)'));
