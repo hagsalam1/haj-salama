@@ -1491,6 +1491,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       /* v266: ملف الدفعات فيه الدفعات والمرتجعات مع بعض. لو فيه عمود نوع بيفرّقهم
          بنعرضهم بسطرين مختلفين، ولو مفيش (زي ملف المالك) بنعتبرهم كلهم دفعات
          في الحساب — والأهم: **كل صف بيتخصم مرة واحدة بس** (مفيش خصم مرتين). */
+      /* v491 (مراجعة 29/12): المرتجع ممكن يكون موجود كمان كصف في ملف الدفعات — لازم
+         يتستهلك مرة واحدة، وإلا يتحسب مرتين (دفعة + مرتجع). بنعلّم صف الدفعة المطابق
+         كـ«مستخدم» قبل ما نعرض الدفعات، وسطر المرتجع هو اللي بيظهر. */
+      mineR.forEach(function (rv) {
+        var amt = r2(rv.total);
+        if (!amt) return;
+        var cand = __pool.filter(function (pp) { return !pp.done && !pp.isRet && Math.abs(pp.amt - amt) < 0.005; });
+        if (!cand.length) return;
+        var sameDate = cand.filter(function (pp) { return pp.date === String(rv.date || ''); });
+        (sameDate[0] || cand[0]).done = true;
+      });
       var __payTyped = false;
       __pool.forEach(function (pp) {
         if (pp.done) return;

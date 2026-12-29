@@ -9207,6 +9207,8 @@
     var v = '';
     try { v = (root.HSX && root.HSX._version) || ''; } catch (e1) { }
     if (!v) { try { v = 'v' + (root.HSX_SHELL && root.HSX_SHELL.version); } catch (e2) { } }
+    /* v491: رقم البناء جنب الإصدار — المستخدم يقدر يقول إحنا على أي نسخة */
+    try { var __b = String(root.__HSX_BUILD || ''); if (__b) v = String(v || 'v?') + ' · بناء ' + __b; } catch (eB) { }
     return String(v || 'v?');
   }
   /* v472: ممنوع reload بمؤقت قبل ما التنزيل يخلص — كان بيقطع التنزيل
@@ -9371,6 +9373,17 @@
         d.textContent = 'الإصدار: ' + hsxVerText();
         g.appendChild(d);
       }
+      /* v491: مدخل إعدادات المساعد — للمالك/المدير بس (فيه مفتاح) */
+      try {
+        var __canAI = true; try { __canAI = (typeof hsxIsManager === 'function') ? hsxIsManager() : true; } catch (eCA) { }
+        if (__canAI && !document.getElementById('hsxAiBtn')) {
+          var ab = document.createElement('button');
+          ab.type = 'button'; ab.id = 'hsxAiBtn'; ab.className = 'mnav-btn';
+          ab.textContent = 'إعدادات المساعد';
+          ab.onclick = function () { try { var m2 = document.getElementById('moreSheet'); if (m2) m2.hidden = true; } catch (eH2) { } try { showAiSettings(); } catch (eS2) { } };
+          g.appendChild(ab);
+        }
+      } catch (eAI2) { }
       if (!hsxStandalone() && !document.getElementById('hsxInstallMore')) {
         var ib = document.createElement('button');
         ib.type = 'button'; ib.id = 'hsxInstallMore'; ib.className = 'mnav-btn';
@@ -13490,7 +13503,7 @@ var REPORTS = [
        جيت منها في سجل التنقل، عشان «رجوع» ترجّعك لها مش للرئيسية. */
     try {
       var __curId = String(root.__hsxActiveView || '');
-      if (__curId && __curId !== 'view-reports-x') {
+      if (__curId && __curId !== 'view-ai-x') {
         var __key = '';
         try { Object.keys(__VIEW_IDS || {}).forEach(function (k) { if (__VIEW_IDS[k] === __curId) __key = k; }); } catch (eV) { }
         if (__key) {
@@ -13763,7 +13776,7 @@ var REPORTS = [
         '<div class="nm">' + esc(party || '—') + '</div>' +
         '<div class="cd">' + (isSup ? 'مورد' : 'عميل') + (code ? (' · كود ' + esc(code)) : '') + '</div>' +
       '</div>' +
-      '<div class="bd-per">' + esc(per) + '</div>' +
+      '<div class="bd-per">' + esc(per) + ' · عليه ' + __int(__sales) + ' · دفع ' + __int(__paid) + ' · ' + esc(balDir(isSup, __rest).text) + ' ' + __int(rest.abs) + '</div>' +
       openLine +
       '<table class="bd-tbl"><thead><tr><th class="d">التاريخ</th><th class="b">البيان</th><th class="a">عليه</th><th class="p">دفع</th><th class="r">الباقي</th></tr></thead>' +
       '<tbody>' + rowsHtml +
@@ -13837,11 +13850,11 @@ var REPORTS = [
       '<div class="hsx-repfilter" style="display:flex;flex-wrap:wrap;gap:8px;align-items:end">' +
         '<label style="flex:1 1 220px">' + (isSup ? 'المورد' : 'العميل') + ' <input type="search" id="stPick" list="stList" value="' + esc(stPick) + '" placeholder="اكتب الاسم أو الكود"></label>' +
         '<div style="display:flex;gap:8px;flex:1 1 100%;min-width:0">' +
-          '<label style="flex:1 1 0;min-width:0">من <input type="date" id="stFrom" dir="ltr" value="' + esc(stFrom) + '" style="width:100%"></label>' +
-          '<label style="flex:1 1 0;min-width:0">إلى <input type="date" id="stTo" dir="ltr" value="' + esc(stTo) + '" style="width:100%"></label>' +
+          '<label style="flex:1 1 0;min-width:0">من تاريخ <input type="date" id="stFrom" dir="ltr" value="' + esc(stFrom) + '" style="width:100%"></label>' +
+          '<label style="flex:1 1 0;min-width:0">إلى تاريخ <input type="date" id="stTo" dir="ltr" value="' + esc(stTo) + '" style="width:100%"></label>' +
         '</div>' +
         '<button type="button" class="chip" id="stGo">اعرض</button>' +
-        '<button type="button" class="chip chip-quiet" id="stClear">كل الفترة</button>' +
+        '<button type="button" class="chip chip-quiet" id="stClear">من غير تواريخ</button>' +
       '</div>' +
       __dateErrBox +
       /* v312 (طلب المالك 28/12): مفتاح استبعاد المستندات قبل تاريخ — فاضي افتراضيًا. */
@@ -13851,8 +13864,8 @@ var REPORTS = [
         '<button type="button" class="chip chip-quiet" id="stCutClear">إلغاء الاستبعاد</button>' +
         (cutoffGet() ? '<span class="tag tag-warn">مطبّق: قبل ' + esc(cutoffGet()) + '</span>' : '<span class="tag tag-mute">مفيش استبعاد</span>') +
       '</div>' +
-      '<div class="chips" style="margin:8px 0">' +
-        /* v413 (طلب صاحب المنصة 28/12): أزرار فترة سريعة زي ما طلب. */
+      '<div class="chips" style="margin:8px 0;display:none">' +
+        /* v491 (طلب المستخدم 29/12): شيلنا أزرار الفترات السريعة — «من تاريخ/إلى تاريخ» وزر واحد كفاية */
         '<button type="button" class="chip" data-st-q="month">هذا الشهر</button>' +
         '<button type="button" class="chip" data-st-q="lastmonth">الشهر اللي فات</button>' +
         '<button type="button" class="chip" data-st-q="last3">آخر 3 شهور</button>' +
