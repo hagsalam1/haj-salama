@@ -11980,6 +11980,103 @@
     } catch (e) {}
   }
   root.HSX_WARM_INDEX = warmIndexIdle;
+  /* v491: كتابة الأرقام في عناصر الكارت الموجودة (مفيش بناء شاشة، مفيش قوايم). */
+  var HERO_KEY = 'hsx.hero.v1';
+  function hsxHeroSave(t) {
+    try {
+      if (!t) return false;
+      var o = {
+        sales: (t.sales != null ? t.sales : t.salesTotal),
+        receipts: (t.collections != null ? t.collections
+          : ((t.payments != null && t.returns != null) ? (Number(t.payments) - Number(t.returns))
+            : (t.paidInvoices != null ? t.paidInvoices : t.receiptsTotal))),
+        debt: (t.net != null ? t.net : (t.balances != null ? t.balances : (t.custTotals ? t.custTotals.closing : null))),
+        day: (function () { try { return String(dataDayText() || ''); } catch (e) { return ''; } })(),
+        at: Date.now()
+      };
+      if (o.sales == null && o.receipts == null && o.debt == null) return false;
+      root.localStorage.setItem(HERO_KEY, JSON.stringify(o));
+      return true;
+    } catch (e) { return false; }
+  }
+  function hsxPaintNumbersFast(t) {
+    try {
+      if (!t) return false;
+      var mny = function (v) { return (v == null || !isFinite(Number(v))) ? 'غير متاح' : Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+      var sales = (t.sales != null ? t.sales : t.salesTotal);
+      var receipts = (t.collections != null ? t.collections
+        : ((t.payments != null && t.returns != null) ? (Number(t.payments) - Number(t.returns))
+          : (t.paidInvoices != null ? t.paidInvoices : t.receiptsTotal)));
+      var debt = (t.net != null ? t.net : (t.balances != null ? t.balances : (t.custTotals ? t.custTotals.closing : null)));
+      var hv = document.querySelector('.hero-value');
+      if (hv && sales != null && /بيجهز|—|^$/.test(String(hv.textContent || '').trim())) hv.textContent = mny(sales);
+      var subs = document.querySelectorAll('.hero-sub');
+      for (var i = 0; i < subs.length; i++) {
+        var lab = String((subs[i].querySelector('span') || {}).textContent || '');
+        var bEl = subs[i].querySelector('b');
+        if (!bEl) continue;
+        var val = null;
+        if (/تحصيل|محصّل/.test(lab)) val = receipts;
+        else if (/مديون/.test(lab)) val = debt;
+        if (val != null && /بيجهز|—|^$/.test(String(bEl.textContent || '').trim())) bEl.textContent = mny(val);
+      }
+      try { root.dispatchEvent(new CustomEvent('hsx-fast-numbers', { detail: { sales: sales, receipts: receipts, debt: debt } })); } catch (eD) { }
+      /* self-healing: كل رسم ناجح بيكتب نسخة صغيرة متزامنة للفتحة الجاية */
+      try { hsxHeroSave(t); } catch (eSv) { }
+      return true;
+    } catch (e) { return false; }
+  }
+  /* v491 (قياس: الأرقام عند 6.4s والبيانات جاهزة عند 1.4s): الإقلاع كان مستني
+     تحميل موديولات Firebase والجلسة قبل ما يرسم أي رقم. بقى أول رسم للأرقام من
+     الكاش المحلي بيبدأ فورًا مع تحميل الملف — من غير أي انتظار شبكة. */
+  try {
+    var __paintEarly = function () {
+      /* 1) قراءة متزامنة من مرآة الملخص في localStorage (hsx.sum.mirror.v1) —
+         مفيش أي await على شبكة ولا IndexedDB. لو مش موجودة، نجرّب hsx.hero.v1. */
+      var __done = false;
+      try {
+        var __rec0 = sumMirrorRead(true);
+        if (__rec0 && __rec0.totals) {
+          var __t0 = __rec0.totals;
+          var __p0 = hsxPaintNumbersFast({
+            sales: __t0.sales, collections: __t0.collections,
+            payments: __t0.payments, returns: __t0.returns, paidInvoices: __t0.paidInvoices,
+            net: (__rec0.custTotals && __rec0.custTotals.net != null ? __rec0.custTotals.net : __t0.net),
+            balances: (__rec0.custTotals && __rec0.custTotals.closing != null ? __rec0.custTotals.closing : __t0.balances)
+          });
+          if (__p0) {
+            __done = true;
+            try { openMark('numbers-early'); } catch (e0) { }
+            try {
+              var __day0 = String(__rec0.dataDate || (__rec0.first && __rec0.first.day) || '');
+              var __bl = document.getElementById('hsxBootLine');
+              if (__bl && __day0) __bl.textContent = 'دي آخر نسخة محفوظة على الجهاز — بيانات حتى ' + __day0 + ' · بنحدّثها في الخلفية…';
+            } catch (e1) { }
+          }
+        }
+      } catch (e2) { }
+      if (!__done) {
+        try {
+          var __raw = root.localStorage.getItem(HERO_KEY);
+          if (__raw) {
+            var __h = JSON.parse(__raw);
+            if (hsxPaintNumbersFast({ sales: __h.sales, collections: __h.receipts, net: __h.debt })) {
+              try { openMark('numbers-early'); } catch (e3) { }
+            }
+          }
+        } catch (e4) { }
+      }
+      /* 2) بعدين نحاول نقرا الملخص الكامل (لو موجود) لتحديث نفس العناصر */
+      try {
+        sumCacheLoad().then(function (rec) {
+          if (!rec || !rec.totals) return;
+          try { hsxPaintNumbersFast(rec.totals); } catch (e3) { }
+        }).catch(function () { });
+      } catch (e4) { }
+    };
+    if (root.requestAnimationFrame) root.requestAnimationFrame(function () { setTimeout(__paintEarly, 0); });
+    else setTimeout(__paintEarly, 0);
+  } catch (ePaint) { }
   function bootApp() {
     if (__hsxInited) return;
     __hsxInited = true;
@@ -11989,9 +12086,21 @@
     try {
       sumCacheLoad().then(function (rec) {
         if (!rec) return;
-        try { if (typeof rerenderCurrent === 'function') rerenderCurrent(); } catch (e1) { }
-        try { sumBadge(); } catch (e2) { }
+        /* v491 (قياس موبايل: البيانات جاهزة 1.4s والأرقام 6.4s): بنكتب الأرقام في
+           عناصر الشاشة الموجودة على طول، والبناء التقيل (rerenderCurrent + القوايم)
+           بيستنى أول إطارين. مفيش أي شغل تقيل قبل أول رسم للأرقام. */
+        try { hsxPaintNumbersFast(rec.totals || null); } catch (eFP) { }
         try { openMark('numbers'); } catch (e3) { }
+        var __heavy = function () {
+          try { if (typeof rerenderCurrent === 'function') rerenderCurrent(); } catch (e1) { }
+          try { sumBadge(); } catch (e2) { }
+          /* self-healing: بعد أول رسم كامل بنحفظ أرقام الكارت للفتحة الجاية */
+          try { var __tt = (root.HSX && root.HSX._totals) ? root.HSX._totals() : null; if (__tt) hsxHeroSave(__tt); } catch (e3) { }
+        };
+        try {
+          if (root.requestAnimationFrame) root.requestAnimationFrame(function () { root.requestAnimationFrame(function () { setTimeout(__heavy, 0); }); });
+          else setTimeout(__heavy, 32);
+        } catch (eDf) { setTimeout(__heavy, 32); }
       });
     } catch (eSC) { }
     var go = function () {
@@ -21308,7 +21417,7 @@ function bakIngestAndApply(file, onProg) {
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
-    _dlStep: dlStep, _dlDone: hsxDlDone, _seedView: function (m) { try { return hsxSeedView(m); } catch (e) { return false; } }, _applyManifest: function (m) { try { return applyManifestSummary(m); } catch (e) { return false; } },
+    _dlStep: dlStep, _dlDone: hsxDlDone, _heroSave: function (t) { try { return hsxHeroSave(t); } catch (e) { return false; } }, _seedView: function (m) { try { return hsxSeedView(m); } catch (e) { return false; } }, _applyManifest: function (m) { try { return applyManifestSummary(m); } catch (e) { return false; } },
     _missingSrc: function () { try { return missingSrcList(); } catch (e) { return []; } },
     _sumMirror: function () { try { return sumMirrorRead(true); } catch (e) { return null; } },
     _srcBadge: srcBadge, _srcBadgeText: srcBadgeText, _localExcl: function () { try { return { sig: localExclSig(), any: hasLocalExcl() }; } catch (e) { return null; } },
@@ -21741,8 +21850,10 @@ function bakIngestAndApply(file, onProg) {
   function sumCacheLoad() {
     var fast = sumMirrorRead(true);
     if (fast) return Promise.resolve(fast);
-    return srcDbAll().then(function (all) {
-      var r = all && all[__SUM_ID];
+    /* v491: كنا بنقرا كل السجلات (srcDbAll) عشان نطلّع سجل الملخص واحد — على موبايل
+       بطيء ده كان بياخد ~4.5 ثانية قبل ما أي رقم يظهر. بقى قراءة سجل واحد. */
+    return srcDbGetMany([__SUM_ID]).then(function (one) {
+      var r = one && one[__SUM_ID];
       if (!r || !r.totals) return null;
       var v = sumVersion();
       /* exclVersion جوّه المفتاح: أي تعديل في المستبعدين يبطل الكاش حتى بدون ملفات جديدة. */

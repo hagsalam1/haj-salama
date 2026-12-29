@@ -1799,9 +1799,14 @@
       };
     } catch (e) { }
   }
+  /* v491: بعد أول رسم كامل بنحفظ أرقام الكارت (5 أرقام) للفتحة الجاية. */
+  function __saveHero(t) {
+    try { if (window.HSX && window.HSX._heroSave) window.HSX._heroSave(t || {}); } catch (e) { }
+  }
   function firstPaintBusy(el, totals) {
     if (!el) return;
     try { if (totals) noteHeroShown('busy', totals.salesTotal, totals.receiptsTotal, (totals.custTotals ? totals.custTotals.closing : null)); } catch (eN1) { }
+    try { if (totals) __saveHero({ sales: totals.salesTotal, collections: totals.receiptsTotal, net: (totals.custTotals ? totals.custTotals.closing : null) }); } catch (eH1) { }
     var mny = function (v) { return (v == null || !isFinite(Number(v))) ? 'بيجهز…' : Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
     var t = totals || null;
     var custT = (t && t.custTotals) ? mny(t.custTotals.closing) : 'بيجهز…';
