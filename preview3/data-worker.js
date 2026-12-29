@@ -59,7 +59,10 @@ self.onmessage = function (ev) {
      (بعد التحقق من البصمة في hsx7) عشان الفتحة الجاية تلاقيه «طازة» من غير حساب. */
   if (m.type === 'setview') {
     var sv = m.view;
-    if (!sv || !Array.isArray(sv.customers) || !calc() || !calc().isFresh(sv, sv.dataSig)) { post({ type: 'viewskip', why: 'invalid' }); return; }
+    /* v491 (مراجعة): قبل كده كنا بنقارن الـview بالبصمة اللي جواه هو نفسه — أي view
+       شايل dataSig كان بيعدّي. دلوقتي البصمة المتوقعة بتيجي مع الرسالة. */
+    var expect = String(m.expectSig || '');
+    if (!expect || !sv || !Array.isArray(sv.customers) || !calc() || !calc().isFresh(sv, expect)) { post({ type: 'viewskip', why: 'invalid' }); return; }
     var st3 = store();
     if (!st3) { post({ type: 'viewskip', why: 'nostore' }); return; }
     return st3.set(VIEW_KEY, sv).then(function () { post({ type: 'view', view: sv, from: 'seed' }); });

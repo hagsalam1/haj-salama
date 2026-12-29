@@ -14,7 +14,7 @@ const SHELL_V = '490';
    (BUILD_TAG) بتتحسب من الملفات نفسها وقت البناء، وأي تغيير في أي ملف = اسم كاش
    جديد = تثبيت جديد + مسح القديم. البوابة (version-gate) بترفض أي حزمة البصمة
    فيها مش مطابقة للملفات. */
-const BUILD_TAG = 'b3fd9e97c2';
+const BUILD_TAG = '27c1b20d0d';
 const V_RE = /[?&]v=(\d+)/;
 const CACHE = PREFIX + 'shell-v' + SHELL_V + '-' + BUILD_TAG;
 const INDEX = new URL('index.html', BASE).href;
@@ -79,9 +79,10 @@ const SHELL_PATHS = new Set(SHELL_FILES.map(p => new URL(p, BASE).pathname));
 /* الملف الأساسي يتكاش قبل التفعيل. حزمة المساعد الاختيارية تتكاش في الخلفية. */
 const CORE_FILES = ['index.html', 'bundle.css', 'styles.css', 'hsx.min.css', 'hsx-followup.css', 'hsx-prices.css', 'app-bundle.js', 'logo.jpg', 'manifest.webmanifest'];
 self.addEventListener('install', event => {
-  /* v348: النسخة الجديدة بتاخد المكان على طول — من غير ما تستنى رسالة من الصفحة.
-     (الشرط اللي كان بيمنع التحديث إن الصفحة القديمة تفضل ماسكة الـSW القديم.) */
-  try { self.skipWaiting(); } catch (eSW) { }
+  /* v491 (مراجعة): ممنوع skipWaiting هنا. الـSW الجديد كان بياخد الصفحة وهي شغالة،
+     فصفحة مبنية على نسخة قديمة تطلب أصل من النسخة الجديدة في نص الشغل (وعامل
+     البيانات/الحساب بروتوكولهم بيتغير). التبديل بقى على رسالة SKIP_WAITING من
+     الصفحة بس، والصفحة بتعمل reload واحد بعدها. */
   event.waitUntil((async () => {
     const c = await caches.open(CACHE);
     /* v470/v473: كل ملف عليه ?v= في index.html بيتكاش بنفس الرابط (حتى الكسول:

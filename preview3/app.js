@@ -1708,6 +1708,14 @@
   /* v472: الإصلاح بقى بينتظر التنزيل فعلاً (وعد من _snapRepair) — قبل كده كان
      فيه reload بعد 1500 مللي بيقطع التنزيل ويسيب الجهاز فاضي للأبد.
      ولو فشل، المستخدم بيشوف السبب والزرار يرجع شغال. */
+  /* v491 (بلاغ المراجع): مستمع التقدّم بيتسجّل مرة واحدة هنا بره onclick — قبل كده
+     كان بيتضاف جوه الضغطة فيتراكم. الوجهة بتتغيّر عن طريق __repairProgSink. */
+  var __repairProgSink = null;
+  try {
+    window.addEventListener('hsx-boot-progress', function (e) {
+      try { if (__repairProgSink) __repairProgSink(e); } catch (x) { }
+    });
+  } catch (eRPS) { }
   function wireRepair() {
     try {
       var b = document.getElementById('hsxRepairBtn');
@@ -1734,7 +1742,7 @@
         var cleanup = function () {
           done = true;
           try { if (timer) clearTimeout(timer); } catch (eT) { }
-          try { window.removeEventListener('hsx-boot-progress', onProg); } catch (eR2) { }
+          try { __repairProgSink = null; } catch (eR2) { }
         };
         var reason = function (eX) {
           var t = String((eX && (eX.code || eX.message)) || eX || '');
@@ -1746,16 +1754,17 @@
         var fail = function (eX) {
           if (done) return;
           cleanup();
-          say('التنزيل مافشلش — ' + reason(eX) + ' اضغط «إعادة تنزيل النسخة» تاني.', true);
+          say('التنزيل فشل — ' + reason(eX) + ' اضغط «إعادة تنزيل النسخة» تاني.', true);
           b.removeAttribute('data-busy'); b.disabled = false; b.textContent = 'إعادة تنزيل النسخة';
         };
-        try { window.addEventListener('hsx-boot-progress', onProg); } catch (eL) { }
+        __repairProgSink = onProg;
         /* مهلة قصوى: لو عدّت، رسالة فشل — مش تعليق. */
+        /* v491: المهلة بتطمّن بس — التنزيل مابيتلغيش والزرار مابيرجعش شغال لحد ما
+           العملية تخلص فعلاً. قبل كده الزرار كان يرجع والتنزيل لسه ماشي، فالضغطة
+           التانية كانت تفتح تنزيل تاني بالتوازي. */
         timer = setTimeout(function () {
           if (done) return;
-          cleanup();
-          say('التنزيل خد وقت أطول من المتوقع (دقيقتين) — اتأكد من النت واضغط «إعادة تنزيل النسخة» تاني.', true);
-          b.removeAttribute('data-busy'); b.disabled = false; b.textContent = 'إعادة تنزيل النسخة';
+          say('التنزيل لسه شغال وبياخد وقت أطول من المتوقع (دقيقتين) — استنى شوية كمان. لو واقف خالص، حدّث الصفحة.', true);
         }, 120000);
         var p = null;
         try { p = (window.HSX && window.HSX._snapRepair) ? window.HSX._snapRepair() : null; } catch (e2) { p = null; }

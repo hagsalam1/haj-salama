@@ -5528,15 +5528,17 @@
       err +
       '<div id="hsxAuthMsg" class="note' + (HSXA.loginMsg && HSXA.loginKind === 'warn' ? ' note-warn' : '') + '" style="' + (HSXA.loginMsg ? '' : 'display:none;') + 'margin:0 0 10px;white-space:normal">' + esc(HSXA.loginMsg || '') + '</div>' +
       (HSXA.slow ? '<button type="button" id="hsxRetryBtn" class="chip" style="width:100%;margin:0 0 10px">جرّب تاني</button>' : '') +
-      '<label style="display:block;font-size:12px;color:#94a3b8;margin-bottom:4px">البريد الإلكتروني</label>' +
+      /* v491 (pa11y): كل خانة ليها label مربوط بالـid + aria-label، وكل خانة
+         autocomplete الصح — التليفون «tel» مش «username». */
+      '<label for="hsxAuthEmail" style="display:block;font-size:12px;color:#94a3b8;margin-bottom:4px">البريد الإلكتروني</label>' +
       '<input id="hsxAuthEmail" aria-label="البريد الإلكتروني" type="email" inputmode="email" autocomplete="username" value="' + esc(HSXA.loginEmail || '') + '" style="width:100%;padding:12px;border-radius:10px;border:1px solid #2b3b55;background:#0b1220;color:#e2e8f0;margin-bottom:10px;font-size:15px">' +
-      '<label style="display:block;font-size:12px;color:#94a3b8;margin-bottom:4px">كلمة السر</label>' +
+      '<label for="hsxAuthPw" style="display:block;font-size:12px;color:#94a3b8;margin-bottom:4px">كلمة السر</label>' +
       '<input id="hsxAuthPw" aria-label="كلمة السر" type="password" autocomplete="current-password" style="width:100%;padding:12px;border-radius:10px;border:1px solid #2b3b55;background:#0b1220;color:#e2e8f0;margin-bottom:10px;font-size:15px">' +
       '<div id="hsxAuthNameWrap" style="display:none">' +
-      '<label style="display:block;font-size:12px;color:#94a3b8;margin-bottom:4px">الاسم</label>' +
-      '<input id="hsxAuthName" type="text" style="width:100%;padding:12px;border-radius:10px;border:1px solid #2b3b55;background:#0b1220;color:#e2e8f0;margin-bottom:10px;font-size:15px">' +
-      '<label style="display:block;font-size:12px;color:#94a3b8;margin-bottom:4px">الموبايل (اختياري)</label>' +
-      '<input id="hsxAuthPhone" type="tel" inputmode="tel" style="width:100%;padding:12px;border-radius:10px;border:1px solid #2b3b55;background:#0b1220;color:#e2e8f0;margin-bottom:10px;font-size:15px">' +
+      '<label for="hsxAuthName" style="display:block;font-size:12px;color:#94a3b8;margin-bottom:4px">الاسم</label>' +
+      '<input id="hsxAuthName" aria-label="الاسم" type="text" autocomplete="name" style="width:100%;padding:12px;border-radius:10px;border:1px solid #2b3b55;background:#0b1220;color:#e2e8f0;margin-bottom:10px;font-size:15px">' +
+      '<label for="hsxAuthPhone" style="display:block;font-size:12px;color:#94a3b8;margin-bottom:4px">الموبايل (اختياري)</label>' +
+      '<input id="hsxAuthPhone" aria-label="الموبايل (اختياري)" type="tel" inputmode="tel" autocomplete="tel" style="width:100%;padding:12px;border-radius:10px;border:1px solid #2b3b55;background:#0b1220;color:#e2e8f0;margin-bottom:10px;font-size:15px">' +
       '</div>' +
       '<button type="button" id="hsxAuthGo" style="width:100%;padding:13px;border-radius:10px;border:0;background:#10b981;color:#04140d;font-weight:800;font-size:15px">دخول</button>' +
       '<button type="button" id="hsxAuthSwap" style="width:100%;margin-top:10px;padding:10px;border-radius:10px;border:1px solid #2b3b55;background:transparent;color:#93c5fd;font-size:13px">طلب حساب جديد</button>');
@@ -5581,6 +5583,8 @@
       if (nameWrap) nameWrap.style.display = mode === 'up' ? 'block' : 'none';
       swap.textContent = mode === 'up' ? 'رجوع للدخول' : 'طلب حساب جديد';
       go.textContent = mode === 'up' ? 'تسجيل' : 'دخول';
+      /* v491: كلمة السر في «حساب جديد» تبقى new-password، وفي الدخول current-password. */
+      try { var __pwEl = $('hsxAuthPw'); if (__pwEl) __pwEl.setAttribute('autocomplete', mode === 'up' ? 'new-password' : 'current-password'); } catch (eAc) { }
       var h = document.querySelector('#hsxAuthGate h1');
       if (h) h.textContent = mode === 'up' ? 'حساب جديد' : 'الحاج سلامة للمجمدات';
     };
@@ -9141,9 +9145,11 @@
     try { ok = root.confirm('هنمسح النسخة المحلية اللي على الجهاز وننزّل نسخة جديدة من السحابة. نكمل؟'); } catch (eC) { ok = true; }
     if (!ok) return;
     var b = document.getElementById('hsxRepairMore');
-    var say = function (t, bad) {
+    /* v491: الزرار مايرجعش شغال غير لما العملية تخلص فعلاً (idle) — قبل كده كانت
+       المهلة بترجّعه والتنزيل لسه ماشي، فضغطة تانية تفتح تنزيل بالتوازي. */
+    var say = function (t, bad, idle) {
       try { if (root.HSX && root.HSX.say) root.HSX.say(t); } catch (eS) { }
-      try { if (b) { b.textContent = bad ? 'إعادة تنزيل النسخة' : 'بينزّل…'; b.disabled = !bad; } } catch (eB2) { }
+      try { if (b) { b.textContent = bad ? 'إعادة تنزيل النسخة' : 'بينزّل…'; b.disabled = !idle; } } catch (eB2) { }
     };
     say('بينزّل النسخة من السحابة… استنى لحد ما تخلص.', false);
     var done = false, timer = null;
@@ -9154,20 +9160,22 @@
       if (/network|offline|fetch|timeout|unavailable/i.test(t)) return 'الشبكة مش مستقرة — جرّب على نت تاني.';
       return t ? ('السبب: ' + t) : 'السبب مش معروف.';
     };
+    /* v491: المهلة بتطمّن بس — مابتلغيش التنزيل ومابترجّعش الزرار، عشان مايفتحش
+       تنزيل تاني بالتوازي على نفس الجهاز. */
     timer = setTimeout(function () {
-      if (done) return; done = true;
-      say('التنزيل خد وقت أطول من المتوقع — اضغط «إعادة تنزيل النسخة» تاني.', true);
+      if (done) return;
+      say('التنزيل لسه شغال وبياخد وقت أطول من المتوقع — استنى شوية كمان، ولو واقف خالص حدّث الصفحة.', true, false);
     }, 120000);
     var p = null;
     try { p = (root.HSX && root.HSX._snapRepair) ? root.HSX._snapRepair() : null; } catch (eR) { p = null; }
-    if (!p || typeof p.then !== 'function') { done = true; try { clearTimeout(timer); } catch (eT) { } say('مش قادر أبدأ التنزيل — اضغط تحديث الصفحة وجرّب.', true); return; }
+    if (!p || typeof p.then !== 'function') { done = true; try { clearTimeout(timer); } catch (eT) { } say('مش قادر أبدأ التنزيل — اضغط تحديث الصفحة وجرّب.', true, true); return; }
     p.then(function () {
       if (done) return; done = true; try { clearTimeout(timer); } catch (eT2) { }
       say('خلص التنزيل — بنعيد تحميل الصفحة.', false);
       setTimeout(function () { try { root.location.reload(); } catch (eL) { } }, 800);
     }, function (eX) {
       if (done) return; done = true; try { clearTimeout(timer); } catch (eT3) { }
-      say('التنزيل مافشلش — ' + reason(eX) + ' جرّب تاني.', true);
+      say('التنزيل فشل — ' + reason(eX) + ' جرّب تاني.', true, true);
     });
   }
   /* v475: تشخيص من داخل المنصة — المستخدم على موبايل ومش بيفتح كونسول.
@@ -15883,6 +15891,8 @@ var REPORTS = [
       wrap.setAttribute('aria-valuemax', '100');
       wrap.setAttribute('aria-valuenow', '0');
       wrap.setAttribute('style', 'position:fixed;top:0;left:0;right:0;height:4px;z-index:100000;background:rgba(22,50,79,.28);pointer-events:none;opacity:0;overflow:hidden;transition:opacity .18s linear');
+      wrap.setAttribute('aria-label', 'تقدم تنزيل بيانات المنصة');
+      wrap.setAttribute('aria-live', 'polite');
       var bar = document.createElement('div');
       bar.id = 'hsxDlBar';
       bar.setAttribute('style', 'height:100%;width:0;background:#38bdf8;transition:width .25s linear');
@@ -15891,6 +15901,8 @@ var REPORTS = [
       var box = document.createElement('div');
       box.id = 'hsxDlBox';
       box.setAttribute('style', 'position:fixed;top:6px;left:0;right:0;z-index:100000;display:none;justify-content:center;pointer-events:none');
+      box.setAttribute('role', 'status');
+      box.setAttribute('aria-live', 'polite');
       box.innerHTML = '<div style="pointer-events:auto;display:flex;align-items:center;gap:8px;background:#16324f;color:#e2e8f0;font-family:Cairo,Tahoma,Arial,sans-serif;font-size:12px;padding:5px 10px;border-radius:9px;box-shadow:0 4px 14px rgba(0,0,0,.25);max-width:92vw">' +
         '<span id="hsxDlTxt" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></span>' +
         '<button type="button" id="hsxDlRetry" style="display:none;border:0;border-radius:7px;padding:3px 9px;background:#38bdf8;color:#04140d;font-weight:800;font-size:12px;cursor:pointer">إعادة المحاولة</button>' +
@@ -15945,6 +15957,7 @@ var REPORTS = [
       if (__dl) {
         try {
           if (pct && __dlGotBytes > 0) { hsxDlDet(pct); __dl.wrap.setAttribute('aria-valuenow', String(Math.round(pct))); }
+          try { __dl.wrap.setAttribute('aria-valuetext', __line); } catch (eAv) { }
           __dl.box.style.display = 'flex';
           if (__dl.txt) __dl.txt.textContent = __line;
           if (__dl.retry) __dl.retry.style.display = 'none';
