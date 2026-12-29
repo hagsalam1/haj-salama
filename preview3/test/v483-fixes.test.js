@@ -5,12 +5,16 @@ const fs = require('node:fs');
 const path = require('node:path');
 const R = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 
-test('v483 تاريخ البيانات من badgeInfo', () => {
+test('v484 تاريخ البيانات من بيانات الباك نفسها (مش آخر تحديث ولا تاريخ اليوم)', () => {
   const h = R('hsx7.js');
-  assert.match(h, /function dataDayText\(\) \{[\s\S]{0,120}badgeInfo\(\)/);
-  assert.match(h, /_dataDay: dataDayText/);
+  const i = h.indexOf('function dataDayText()');
+  const seg = h.slice(i, i + 700);
+  assert.match(seg, /d\.meta && \(d\.meta\.day \|\| d\.meta\.period_to\)/, 'من ميتا البيانات');
+  assert.match(seg, /__snapMeta/, 'بديل: ميتا النسخة');
+  assert.ok(seg.indexOf('refDay()') < 0, 'ممنوع refDay (بيرجع تاريخ اليوم كبديل)');
   const a = R('app.js');
   assert.match(a, /if \(window\.HSX && HSX\._dataDay\) day = String\(HSX\._dataDay\(\) \|\| ''\)/);
+  assert.match(a, /تاريخ البيانات غير معروف/);
 });
 
 test('v483 توست مضمون لل تثبيت', () => {
