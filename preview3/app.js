@@ -1995,7 +1995,10 @@
       try {
         var b = $('offlineBar'); if (!b) return;
         var day = '';
-        try { var ln = (window.HSX_SUMMARY && HSX_SUMMARY.line) ? String(HSX_SUMMARY.line() || '') : ''; var mm = /(\d{4}-\d{2}-\d{2})/.exec(ln); if (mm) day = mm[1]; } catch (e1) { }
+        /* v483: نفس مصدر الشارة اللي على الشاشة (badgeInfo.day) — قبل كده كان بيقرا
+           من مصدرين مش موجودين فالنص كان «تاريخ البيانات غير معروف» دايمًا. */
+        try { if (window.HSX && HSX._dataDay) day = String(HSX._dataDay() || ''); } catch (e0) { }
+        if (!day) { try { var ln = (window.HSX_SUMMARY && HSX_SUMMARY.line) ? String(HSX_SUMMARY.line() || '') : ''; var mm = /(\d{4}-\d{2}-\d{2})/.exec(ln); if (mm) day = mm[1]; } catch (e1) { } }
         if (!day) { try { var dd = (window.HSX && HSX._dataset) ? HSX._dataset() : null; day = String((dd && dd.meta && (dd.meta.day || dd.meta.filename)) || ''); } catch (e2) { } }
         var sp = document.getElementById('offlineDay');
         if (sp) sp.textContent = day || 'تاريخ البيانات غير معروف';
