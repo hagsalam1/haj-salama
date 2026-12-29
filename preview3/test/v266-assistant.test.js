@@ -49,8 +49,17 @@ test('مفيش مفتاح Gemini مكتوب في أي ملف من ملفات ا�
 test('المفتاح مايتطبعش في أي log: مفيش console.log للمفتاح', () => {
   const files = fs.readdirSync(ROOT).filter(f => /\.js$/.test(f));
   const bad = [];
+  /* v491 (طلب صاحب المنصة 29/12): تفاصيل خطأ المزوّد بتروح للكونسول. الملفات
+     المضغوطة سطر واحد، ففحص «السطر» فيها بيبلّغ غلط على أي console.warn — بنفحصها
+     بالمسافة حول console بدل السطر كله، والمصادر العادية بتتفحص سطر سطر زي الأول. */
+  const MINI = /\.min\.js$|-bundle\.js$|^app-bundle\.js$|^app-lazy\.js$/;
   files.forEach(f => {
     const src = fs.readFileSync(path.join(ROOT, f), 'utf8');
+    if (MINI.test(f)) {
+      const re = /console\.(log|info|warn|error|debug)[\s\S]{0,80}?(geminiKey|K_KEY|getKey\(\))/g;
+      if (re.test(src)) bad.push(f + ':mini');
+      return;
+    }
     const lines = src.split('\n');
     lines.forEach((l, i) => {
       if (!/console\.(log|info|warn|error|debug)/.test(l)) return;
