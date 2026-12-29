@@ -95,11 +95,25 @@
 
   /* ---------- 3) تحليل الأصناف: مصدر واحد للأرقام ---------- */
   var __aRef = null, __aVal = null;
+  var __sbRef = null, __sbVal = null;
+  function _arrSig(arr) { return Array.isArray(arr) ? arr.length : 0; }
+  function _linesSig(L, ip, extra) {
+    return (L.sale ? 'S' + _arrSig(L.sale) : 'S0') + '|' +
+      (L.returns ? 'R' + _arrSig(L.returns) : 'R0') + '|' +
+      (L.buy ? 'B' + _arrSig(L.buy) : 'B0') + '|' +
+      (L.opening ? 'O' + _arrSig(L.opening) : 'O0') + '|' +
+      'I' + _arrSig(ip) + '|' + (extra || '');
+  }
   function analyze(opts) {
     opts = opts || {};
     var staleDays = Number(opts.staleDays) > 0 ? Number(opts.staleDays) : 180;
     var e = extOf();
     var L = e.invoice_lines || {};
+    var ip = Array.isArray(e.item_prices) ? e.item_prices : [];
+    var aKey = _linesSig(L, ip, staleDays);
+    if (__aVal && __aRef && __aRef.key === aKey && __aRef.sale === L.sale && __aRef.ret === L.returns && __aRef.buy === L.buy && __aRef.open === L.opening && __aRef.ip === ip) {
+      return __aVal;
+    }
     var cat = catalog();
     var catList = Object.keys(cat).map(function (k) { return cat[k]; });
     var by = {}, salesValue = 0, costValue = 0, costStrict = 0, noCostLines = 0, lines = 0, refDate = '';
@@ -199,7 +213,7 @@
     var profitSum = all.reduce(function (a, o) { return a + (o.profit == null ? 0 : o.profit); }, 0);
 
     var costComplete = (st.ambiguousLines === 0 && noCostLines === 0);
-    return {
+    var res = {
       version: V,
       lines: lines, items: catList.length, soldCount: sold.length, neverSold: neverSold, notInCatalog: notInCatalog,
       salesValue: r2(salesValue), cost: r2(costValue), profit: r2(salesValue - costValue),
@@ -218,12 +232,20 @@
       zeroSoldBefore: zeroStock.filter(function (r) { return r.soldQty > 0; }), negative: negative,
       profitSum: r2(profitSum), balOk: balOk, all: all
     };
+    __aRef = { key: aKey, sale: L.sale, ret: L.returns, buy: L.buy, open: L.opening, ip: ip };
+    __aVal = res;
+    return res;
   }
 
   /* ---------- 4) المخزون: الكمية الحالية بالوحدة الأساسية + قيمة كل صنف ---------- */
   function stockBalances() {
     var e = extOf();
     var L = e.invoice_lines || {};
+    var ip = Array.isArray(e.item_prices) ? e.item_prices : [];
+    var sKey = _linesSig(L, ip, '');
+    if (__sbVal && __sbRef && __sbRef.key === sKey && __sbRef.sale === L.sale && __sbRef.ret === L.returns && __sbRef.buy === L.buy && __sbRef.open === L.opening && __sbRef.ip === ip) {
+      return __sbVal;
+    }
     var cat = catalog();
     var acc = {}, stat = { converted: 0, nopack: 0, ambiguous: 0, nounit: 0, ambiguousItems: {} };
     function add(r, sign, group) {
@@ -269,7 +291,7 @@
       rows.push(row);
     });
     rows.sort(function (a, b) { return (b.value || 0) - (a.value || 0); });
-    return {
+    var sbRes = {
       ok: true, rows: rows, count: rows.length,
       totals: {
         value: r2(tot.posValue), positiveValue: r2(tot.posValue), negativeValue: r2(tot.negValue), netValue: r2(tot.value),
@@ -278,6 +300,9 @@
       lines: stat, source: 'movement+item_card',
       note: 'الرصيد = افتتاحي + مشتريات − مبيعات + مرتجع بيع − مرتجع شراء، كله بالوحدة الأساسية بعد تحويل سطور الكرتونة بمعامل بطاقة الصنف. القيمة = الرصيد × سعر شراء الوحدة الأساسية.'
     };
+    __sbRef = { key: sKey, sale: L.sale, ret: L.returns, buy: L.buy, open: L.opening, ip: ip };
+    __sbVal = sbRes;
+    return sbRes;
   }
 
   /* ---------- 4ب) سيناريوهات التصنيف: نفس البيانات بثلاث قواعد تحويل ----------
@@ -364,11 +389,16 @@
      اللي كلها رقم (2020 · 3000 · 5000) كانت بتضيع. عمود الملاحظة نفسه (سلوت 8
      في رأس الفاتورة) معروف من الملف، فبنكمّل الناقص منه بس — من غير ما نلمس
      أي ملاحظة ظاهرة. */
+  var __notesSig = '';
   function fillNumericNotes() {
     try {
       var d = D() || {};
       var e = extOf();
-      var heads = [].concat(e.sale_invoices || [], e.buy_invoices || []);
+      var sH = e.sale_invoices || [], bH = e.buy_invoices || [], invs = d.invoices || [];
+      if (!sH.length && !bH.length) return 0;
+      var sig = sH.length + '|' + bH.length + '|' + invs.length + '|' + String((d.meta && (d.meta.filename || d.meta.source || '')) || '');
+      if (sig === __notesSig && d.__notesFilledRef === invs) return d.meta && d.meta.numeric_notes_filled || 0;
+      var heads = [].concat(sH, bH);
       if (!heads.length) return 0;
       var map = {};
       heads.forEach(function (h) {
@@ -384,7 +414,7 @@
         map[kind + '|' + String(h.number).trim()] = t;
       });
       var n = 0;
-      ((d.invoices) || []).forEach(function (v) {
+      invs.forEach(function (v) {
         if (!v || v.number == null) return;
         if (String(v.notes || '').trim()) return;
         var kk = String(v.kind || '');
@@ -393,6 +423,8 @@
         if (t) { v.notes = t; n++; }
       });
       try { d.meta = Object.assign({}, d.meta, { numeric_notes_filled: n }); } catch (e0) {}
+      d.__notesFilledRef = invs;
+      __notesSig = sig;
       return n;
     } catch (err) { return 0; }
   }
@@ -513,10 +545,10 @@
   function attachProfitNote() {
     try {
       var v = document.getElementById('view-profit');
-      if (!v) return;
+      if (!v || (v.classList && !v.classList.contains('active') && !document.getElementById('netProfitBox'))) return;
       var html = noteHtml();
       if (!html) return;
-      if (html === __noteSig) return;
+      if (html === __noteSig && v.querySelector('#v169ProfitNote')) return;
       var old = v.querySelector('#v169ProfitNote');
       if (old) { old.outerHTML = html; __noteSig = html; return; }
       var box = document.getElementById('netProfitBox');
@@ -533,7 +565,12 @@
   }
   function watchProfit() {
     try {
-      var mo = new MutationObserver(function () { clearTimeout(watchProfit._t); watchProfit._t = setTimeout(function () { try { fillNumericNotes(); } catch (e) {} attachProfitNote(); }, 500); });
+      var mo = new MutationObserver(function () {
+        var v = document.getElementById('view-profit');
+        if (!v || (v.classList && !v.classList.contains('active'))) return;
+        clearTimeout(watchProfit._t);
+        watchProfit._t = setTimeout(function () { try { fillNumericNotes(); } catch (e) {} attachProfitNote(); }, 500);
+      });
       mo.observe(document.body, { childList: true, subtree: true });
     } catch (e) {}
   }
@@ -546,13 +583,13 @@
   function hookUseData() {
     var _use = root.HSBI_USE_DATA;
     if (typeof _use === 'function' && !_use.__v169) {
-      var wrapped = function () { var r = _use.apply(this, arguments); __cat = null; __catRef = null; __aRef = null; try { install(); } catch (e) {} return r; };
+      var wrapped = function () { var r = _use.apply(this, arguments); __cat = null; __catRef = null; __aRef = null; __aVal = null; __sbRef = null; __sbVal = null; __notesSig = ''; __noteSig = ''; try { install(); } catch (e) {} return r; };
       wrapped.__v169 = true;
       root.HSBI_USE_DATA = wrapped;
     }
     var _raw = root.HSBI_BAK_TO_RAW;
     if (typeof _raw === 'function' && !_raw.__v170) {
-      var wrappedRaw = function () { var out = _raw.apply(this, arguments); try { setTimeout(function () { fillNumericNotes(); }, 0); } catch (e) {} return out; };
+      var wrappedRaw = function () { var out = _raw.apply(this, arguments); __aRef = null; __aVal = null; __sbRef = null; __sbVal = null; __notesSig = ''; try { setTimeout(function () { fillNumericNotes(); }, 0); } catch (e) {} return out; };
       wrappedRaw.__v170 = true;
       root.HSBI_BAK_TO_RAW = wrappedRaw;
     }

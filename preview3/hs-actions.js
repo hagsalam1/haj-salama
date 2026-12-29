@@ -41,8 +41,16 @@
   }
   function boot() {
     move();
+    /* v473: move() كان بيتنفّذ مع كل تغيير في الصفحة. بقى throttle 180 مللي،
+       والمراقب بيتفصل بعد 12 ثانية (الشريط اتركب خلاص). */
     try {
-      new MutationObserver(function () { move(); }).observe(document.body, { childList: true, subtree: true });
+      var __t = 0;
+      var mo = new MutationObserver(function () {
+        if (__t) return;
+        __t = setTimeout(function () { __t = 0; try { move(); } catch (e) { } }, 180);
+      });
+      mo.observe(document.body, { childList: true, subtree: true });
+      setTimeout(function () { try { mo.disconnect(); } catch (e) { } }, 12000);
     } catch (e) { }
     setTimeout(move, 800); setTimeout(move, 2500);
   }

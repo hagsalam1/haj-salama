@@ -1765,6 +1765,20 @@
           b.removeAttribute('data-busy'); b.disabled = false; b.textContent = 'إعادة تنزيل النسخة';
           return;
         }
+        var poll = setInterval(function () {
+          if (done) { clearInterval(poll); return; }
+          try {
+            var missNow = (window.HSX && window.HSX._missingSrc) ? window.HSX._missingSrc() : null;
+            var tot = (window.HSX && window.HSX._totals) ? window.HSX._totals() : null;
+            if (missNow && missNow.length === 0 && tot) {
+              clearInterval(poll); cleanup();
+              say('خلص التنزيل — بنعيد تحميل الصفحة.', false);
+              setTimeout(function () { try { location.reload(); } catch (e4) { } }, 800);
+            }
+          } catch (eP) { }
+        }, 800);
+        var _cleanup0 = cleanup;
+        cleanup = function () { try { clearInterval(poll); } catch (eC) { } _cleanup0(); };
         p.then(function () {
           if (done) return;
           cleanup();
@@ -1957,7 +1971,7 @@
       var d = null;
       /* v471: D() محبوسة جوه hsx7، فـtypeof D هنا دايمًا 'undefined' —
          يعني الملخص ماكانش بيتحفظ من هنا خالص. بنقرا نفس المصدر اللي D بتقراه. */
-      try { d = (typeof D === 'function') ? D() : ((typeof window.HSBI_GET_DATA === 'function') ? window.HSBI_GET_DATA() : null); } catch (eD0) { d = null; }
+      try { d = (typeof window.D === 'function') ? window.D() : ((typeof window.HSBI_GET_DATA === 'function') ? window.HSBI_GET_DATA() : null); } catch (eD0) { d = null; }
       var custs = (d && Array.isArray(d.customers)) ? d.customers : [];
       /* v374: ممنوع نحفظ ملخص من بيانات فاضية — ده بيمسح الملخص الحقيقي المحفوظ. */
       if (!custs.length) return;

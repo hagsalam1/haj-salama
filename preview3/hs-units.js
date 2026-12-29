@@ -611,7 +611,11 @@
     if (!HAS_DOM) return;
     injectCss();
     try {
-      var mo = new MutationObserver(function () { schedule(); });
+      /* v473: بيعيد الحساب بس لما شاشة الأسعار تكون نشطة. */
+      var __pricesActive = function () {
+        try { var v = document.getElementById('view-prices-x'); return !!v && v.classList.contains('active'); } catch (e) { return false; }
+      };
+      var mo = new MutationObserver(function () { if (__pricesActive()) schedule(); });
       mo.observe(document.body, { childList: true, subtree: true });
     } catch (e) { }
     schedule();
