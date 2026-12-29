@@ -1388,3 +1388,7 @@ html[data-theme=light] .pc-head .pc-name { color: #f1f5f9 !important; }
   font-size:10px;font-weight:600;line-height:1.5;vertical-align:middle;
   background:rgba(148,163,184,.28);color:inherit;opacity:.9}
 html[data-theme=light] .src-bak{background:rgba(100,116,139,.18)}
+
+/* v468: زر الخروج في الشريط الجانبي */
+.snav-out{margin-top:10px;color:#fca5a5 !important;border-top:1px solid rgba(148,163,184,.25);padding-top:10px}
+.snav-out:hover{background:rgba(248,113,113,.12)}

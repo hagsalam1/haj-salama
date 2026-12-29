@@ -8,10 +8,42 @@ const PREFIX = 'hsbi-shell:' + BASE.pathname + ':';
 /* v466: رقم نسخة الشل — **لازم يساوي** `?v=` في index.html (فيه اختبار آلي بيتأكد).
    الملفات اللي عليها ?v= متخزنة بالرابط الكامل، فأي نشر جديد بيسيب نسخة قديمة
    جنب الجديدة، والتنظيف هنا بيعتمد على الرقم ده. */
-const SHELL_V = '467';
+const SHELL_V = '471';
 const V_RE = /[?&]v=(\d+)/;
 const CACHE = PREFIX + 'shell-v' + SHELL_V;
 const INDEX = new URL('index.html', BASE).href;
+/* v469: index.html بيتخزن بمفتاح فيه رقم الإصدار (?v=) عشان مايتلخبطش مع أقدم،
+   ومش بيتسلّم من الكاش غير لو كل الأصول اللي بيشير ليها موجودة في الكاش
+   بنفس الرقم — شل قديم + أصول جديدة = تطبيق مكسور. */
+const INDEX_V = new URL('index.html?v=' + SHELL_V, BASE).href;
+/* v470: الملفات الحرجة بس هي اللي بتتحقق. أصل كسول (assistant-bundle · app-lazy)
+   بيتحمّل عند أول استخدام، فلو شرطناه كان أي مندوب ما فتحش المساعد
+   مايشوفش الشل من الكاش خالص — والتسريع يتلغي عند أغلب الناس. */
+const CRITICAL_REFS = ['app-bundle.js', 'bundle.css', 'hsx7.min.js'];
+async function cachedIndexComplete(c) {
+  try {
+    const hit = await c.match(INDEX_V, { ignoreSearch: false });
+    if (!hit) return null;
+    let html = '';
+    try { html = await hit.clone().text(); } catch (eT) { return null; }
+    if (!html) return null;
+    const re = /(?:src|href)\s*=\s*["']([^"']+\.(?:js|css)(?:\?[^"']*)?)["']/g;
+    const refs = [];
+    let m;
+    while ((m = re.exec(html))) refs.push(m[1]);
+    const need = refs.filter(function (raw) {
+      return CRITICAL_REFS.some(function (f) { return new URL(raw, BASE).pathname.endsWith('/' + f); });
+    });
+    if (!need.length) return null;   /* مفيش أصول حرجة في الصفحة = مش شل معروف */
+    for (const raw of need) {
+      let u; try { u = new URL(raw, BASE); } catch (eU) { return null; }
+      if (u.origin !== BASE.origin) continue;
+      const got = await c.match(u.href, { ignoreSearch: false });
+      if (!got) return null;   /* أصل حرج مش موجود بنفس الرقم = مانسلّمهاش من الكاش */
+    }
+    return hit;
+  } catch (eC) { return null; }
+}
 /* v302 (طلب المالك 28/12): الشل بس اللي بيتكاش مقدمًا — كود المنصة والتصميم والخطوط.
    المكتبات (exceljs · xlsx · pdf-lib · jspdf · chart · sql-wasm · zod · fflate …)
    مابتنزلش في الخلفية خالص؛ بتتكاش أول مرة حد يستخدمها فعلًا (cache-on-demand)
@@ -38,6 +70,24 @@ self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const c = await caches.open(CACHE);
     await c.addAll(CORE_FILES.map(p => new Request(new URL(p, BASE).href, { cache: 'reload', credentials: 'omit' })));
+    /* v470: كل ملف عليه ?v= في index.html بيتكاش بنفس الرابط، حتى اللي بيتطلب
+       عند أول لمسة (assistant-bundle · app-lazy). من غير كده مقارنة الروابط
+       بالإصدار بتفشل، والتنقل بيفضل مستني الشبكة في كل فتحة. */
+    try {
+      const idx = await c.match(INDEX);
+      if (idx) {
+        await c.put(INDEX_V, idx.clone());
+        const html = await idx.text();
+        const re = /["']([^"'?]+\.(?:js|css))\?v=(\d+)/g;
+        let m;
+        while ((m = re.exec(html))) {
+          if (m[2] !== SHELL_V) continue;
+          const u = new URL(m[1] + '?v=' + m[2], BASE);
+          if (u.origin !== BASE.origin || u.pathname.endsWith('/sw.js')) continue;
+          try { await c.add(new Request(u.href, { credentials: 'omit' })); } catch (eV2) { }
+        }
+      }
+    } catch (eV) { }
   })());
   /* الباقي في الخلفية: مش بيعطّل التفعيل، ولو فشل مش بيكسر حاجة. */
   event.waitUntil((async () => {
@@ -90,21 +140,22 @@ self.addEventListener('fetch', event => {
        index.html من الكاش فورًا والتحديث بيكمل في الخلفية. */
     event.respondWith((async () => {
       const c = await caches.open(CACHE);
-      const cached = await c.match(INDEX);
       const netP = fetch(req, { cache: 'no-cache' }).then(function (res) {
-        if (res && res.ok) { try { c.put(INDEX, res.clone()); } catch (eP) { } }
+        if (res && res.ok) { try { c.put(INDEX_V, res.clone()); } catch (eP) { } }
         return res;
-      });
-      if (!cached) {
-        try { return await netP; } catch (eNet0) { }
-        return new Response('المنصة مش متاحة من غير اتصال لأن النسخة المحلية لسه ما اتحفظتش.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+      }).catch(function () { return '__fail'; });
+      /* v469: من الكاش بس لو النسخة اللي في الكاش كاملة (كل أصولها موجودة بنفس الرقم). */
+      const cachedOk = await cachedIndexComplete(c);
+      if (cachedOk) {
+        try { event.waitUntil(netP.then(function () { })); } catch (eBG) { }   /* تحديث في الخلفية من غير ما المتصفح يقفل الـSW */
+        return cachedOk;
       }
-      const timeout = new Promise(function (res) { setTimeout(function () { res('__timeout'); }, 2000); });
-      let winner;
-      try { winner = await Promise.race([netP.catch(function () { return '__fail'; }), timeout]); } catch (eR) { winner = '__fail'; }
-      if (winner && winner !== '__timeout' && winner !== '__fail' && winner.ok) return winner;
-      try { netP.catch(function () { }); } catch (eBG) { }
-      return cached;
+      /* مش كاملة (أو مفيش) = نستنى الشبكة زي ما هي، من غير سباق 2000 مللي. */
+      const net = await netP;
+      if (net && net !== '__fail' && net.ok) return net;
+      const anyOld = (await c.match(INDEX, { ignoreSearch: true })) || (await c.match(INDEX_V, { ignoreSearch: false }));
+      if (anyOld) return anyOld;   /* آخر حل: نسخة قديمة أحسن من شاشة بيضا */
+      return new Response('المنصة مش متاحة من غير اتصال لأن النسخة المحلية لسه ما اتحفظتش.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
     })());
     return;
   }

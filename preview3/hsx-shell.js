@@ -37,7 +37,9 @@
     } catch (e) { cb(null); }
   }
   function readState() {
-    try { return JSON.parse(root.localStorage.getItem('hsx.src.state.v1') || 'null'); } catch (e) { return null; }
+    /* v471: المفتاح اللي hsx7 بيكتب بيه فعلاً هو 'hsx-src-v1' (SRC_KEY).
+       'hsx.src.state.v1' مكانش بيتكتب أصلاً، فمخزون الشل كان دايمًا null. */
+    try { return JSON.parse(root.localStorage.getItem('hsx-src-v1') || null); } catch (e) { return null; }
   }
   function applySummary(rec) {
     if (!rec) return false;

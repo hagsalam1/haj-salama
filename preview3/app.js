@@ -1686,6 +1686,38 @@
   function srcB(kind) {
     try { return (window.HSX && window.HSX._srcBadge) ? window.HSX._srcBadge(kind) : ''; } catch (e) { return ''; }
   }
+  /* v468: بوابة البيانات الناقصة — مفيش أي رقم مجمّع بيتعرض لو مصدر أساسي
+     معلن عنه وما وصلش. بدلها رسالة واحدة + زرار إصلاح. */
+  var SRC_NAMES = { bak: 'النسخة (الباك)', sales: 'ملف المبيعات', pay: 'ملف الدفعات', debts: 'ملف المديونات', stock: 'ملف المخزون' };
+  function missingBanner(list, withButton) {
+    var names = (list || []).map(function (k) { return SRC_NAMES[k] || k; }).join(' · ');
+    return '<div class="note note-warn" id="hsxMissingBanner" style="white-space:normal;margin:10px 0">' +
+      '<b>البيانات ناقصة — الأرقام متوقفة.</b><br>' +
+      'مصادر معلن عنها وما وصلتش على الجهاز: <b>' + esc(names) + '</b>.<br>' +
+      'الأرقام المجمّعة مش هتتعرض لحد ما النسخة تكتمل.' +
+      (withButton ? '<div style="margin-top:8px"><button type="button" class="chip" id="hsxRepairBtn">إعادة تنزيل النسخة</button></div>' : '') +
+      '</div>';
+  }
+  function renderHomeIncomplete(el, list) {
+    if (!el) return;
+    el.innerHTML = missingBanner(list, true);
+    wireRepair();
+  }
+  try { window.__hsxHomeIncomplete = renderHomeIncomplete; } catch (eX) { }
+  function wireRepair() {
+    try {
+      var b = document.getElementById('hsxRepairBtn');
+      if (!b) return;
+      b.onclick = function () {
+        var ok = true;
+        try { ok = window.confirm('هنمسح النسخة المحلية الناقصة وننزّل نسخة جديدة من السحابة. نكمل؟'); } catch (e) { ok = true; }
+        if (!ok) return;
+        b.disabled = true; b.textContent = 'بينزّل…';
+        try { if (window.HSX && window.HSX._snapRepair) window.HSX._snapRepair(); } catch (e2) { }
+        setTimeout(function () { try { location.reload(); } catch (e3) { } }, 1500);
+      };
+    } catch (e) { }
+  }
   function firstPaintBusy(el, totals) {
     if (!el) return;
     try { if (totals) noteHeroShown('busy', totals.salesTotal, totals.receiptsTotal, (totals.custTotals ? totals.custTotals.closing : null)); } catch (eN1) { }
@@ -1801,7 +1833,10 @@
        كان على snap() بس. دلوقتي بنعتبر البيانات موجودة لو أي مصدر حيّ عنده meta. */
     updateSideMeta(s);
 
-    if (state.view === 'home') renderHome(s);
+    /* v468: أي شاشة فيها بيانات ناقصة — رسالة واضحة فوق، ومفيش أرقام من جزء ناقص. */
+    var __miss = [];
+    try { __miss = (window.HSX && window.HSX._missingSrc) ? window.HSX._missingSrc() : []; } catch (eMiss) { __miss = []; }
+    if (state.view === 'home') { if (__miss.length) renderHomeIncomplete($('view-home'), __miss); else renderHome(s); }
     else if (state.view === 'sales') renderSales(s);
     else if (state.view === 'purchases') renderPurchases(s);
     else if (state.view === 'prices') renderPrices(s);
@@ -1809,7 +1844,18 @@
     else if (state.view === 'profit') renderProfit(s);
     else if (state.view === 'control') renderControl(s);
     else if (state.view === 'followup') { try { window.HSX_FOLLOWUP && window.HSX_FOLLOWUP.render(); } catch (e) { console.error('followup', e); } }
-    /* v340: بعد أي رسم كامل، الشاشة دي بتتسجّل كجاهزة لهذه النسخة من البيانات. */
+    if (__miss.length) {
+      try {
+        var __v = document.querySelector('.view.active') || $('view-' + state.view);
+        if (__v && !document.getElementById('hsxMissingBanner')) {
+          var __d = document.createElement('div');
+          __d.innerHTML = missingBanner(__miss, true);
+          __v.insertBefore(__d.firstChild, __v.firstChild);
+          wireRepair();
+        }
+      } catch (eB) { }
+    }
+    /* v340: بعد أي رسم كامل، الشاشة دي بتسجّل كجاهزة لهذه النسخة من البيانات. */
     var __uiKey2 = '';
     try { __uiKey2 = (window.__hsxUiKey ? window.__hsxUiKey() : ''); } catch (eUk2) { __uiKey2 = ''; }
     __viewCache[state.view] = { epoch: __renderEpoch, uiKey: __uiKey2 };
@@ -1853,7 +1899,9 @@
       var w = window.__hsxDataWorker;
       if (!w || !window.HSX_CALC) return;
       var d = null;
-      try { d = (typeof D === 'function') ? D() : null; } catch (eD0) { d = null; }
+      /* v471: D() محبوسة جوه hsx7، فـtypeof D هنا دايمًا 'undefined' —
+         يعني الملخص ماكانش بيتحفظ من هنا خالص. بنقرا نفس المصدر اللي D بتقراه. */
+      try { d = (typeof D === 'function') ? D() : ((typeof window.HSBI_GET_DATA === 'function') ? window.HSBI_GET_DATA() : null); } catch (eD0) { d = null; }
       var custs = (d && Array.isArray(d.customers)) ? d.customers : [];
       /* v374: ممنوع نحفظ ملخص من بيانات فاضية — ده بيمسح الملخص الحقيقي المحفوظ. */
       if (!custs.length) return;
