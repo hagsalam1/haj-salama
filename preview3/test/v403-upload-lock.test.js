@@ -15,7 +15,8 @@ test('v403: اسم كل جزء فيه uploadId', () => {
 test('v403: الرفع بيقرا/يمسح بنفس معرّف الرفعة', () => {
   assert.match(HSX, /var __cn = snapChunkName\(m, idx\);/);
   assert.match(HSX, /snapDocRef\(snapChunkName\(\{ uploadId: __uploadId \}, i\)\)/);
-  assert.match(HSX, /var nm = snapChunkName\(__prev, idx\);/);
+  /* v491: المسح بقى في snapSweepOld بعد فترة السماح، وبيستخدم معرّف الرفعة السابقة */
+  assert.match(HSX, /snapChunkName\(\{ uploadId: keep\.id \}, k\+\+\)/);
 });
 
 test('v403: توافق مع الحزم القديمة (c{i})', () => {

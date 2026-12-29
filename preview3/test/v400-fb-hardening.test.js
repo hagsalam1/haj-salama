@@ -12,12 +12,16 @@ test('v400: بصمة الحمولة بتتحسب وقت الرفع وبتتحق�
   assert.match(HSX, /بصمة محتوى الحزمة مش مطابقة/);
 });
 
-test('v400: أجزاء الرفعة القديمة بتتمسح بعد كتابة الميتا', () => {
+test('v491: أجزاء الرفعة القديمة بتفضل فترة سماح 24 ساعة قبل المسح', () => {
+  /* v491: المسح الفوري كان بيكسر الأجهزة اللي بتعرض المانييفست القديم.
+     بقى: الرفعة السابقة تتسجل في الميتا (keepPrev) والمسح بعد 24 ساعة. */
   const i = HSX.indexOf('return F.setDoc(snapMetaDoc(), meta).then(function () {');
-  assert.ok(i > 0, 'مفيش تنظيف بعد الكوميت');
-  const body = HSX.slice(i, i + 700);
-  assert.match(body, /__k >= __old/);
-  assert.match(body, /deleteDoc|__del/);
+  assert.ok(i > 0);
+  const body = HSX.slice(i, i + 900);
+  assert.match(body, /meta\.keepPrev = \{ id:/);
+  assert.ok(!/__k >= __old/.test(body), 'لسه بيمسح فورًا');
+  assert.match(HSX, /SWEEP_GRACE_MS = 24 \* 60 \* 60 \* 1000/);
+  assert.match(HSX, /function snapSweepOld\(\)/);
 });
 
 test('v400: كاش مستند الحساب في الجلسة', () => {
