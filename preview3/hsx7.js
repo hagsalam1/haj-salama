@@ -14699,10 +14699,14 @@ var REPORTS = [
               totals: __sumT || null, custTotals: __sumC || null,
               dataDate: (dd.meta && (dd.meta.day || dd.meta.period_to)) || '',
               /* v454: أرقام أول شاشة جاهزة للعرض (نفس أسماء اللي أول رسم بيقراها). */
+              /* v455: **نفس أرقام الشاشة** بالحرف — الهيرو بيعرض «التحصيل» من
+                 _totals().payments (مش paidInvoices) و«مديونيات العملاء» من
+                 _custTotals().closing (مش net). أي رقم مختلف هنا كان هيبان
+                 لحظة وبعدين يتغيّر لما البيانات تنزل. */
               first: {
                 salesTotal: __sumT ? __sumT.sales : null,
-                receiptsTotal: __sumT ? __sumT.paidInvoices : null,
-                custClosing: __sumC ? __sumC.net : null
+                receiptsTotal: __sumT ? __sumT.payments : null,
+                custClosing: __sumC ? __sumC.closing : null
               },
               /* v455 (R2): بصمة استبعادات الرافع — الجهاز التاني ما يعرضش الملخص
                  غير لو استبعاداته هي هي بالحرف. */
@@ -14821,6 +14825,8 @@ var REPORTS = [
       __sumCache = rec;
       try { sumMirrorWrite(rec); } catch (eW) { }
       try { if (typeof rerenderCurrent === 'function') rerenderCurrent(); } catch (eR) { }
+      /* v455: الرئيسية بتاعة app.js بترسم لوحدها — بنقولها إن أرقام أول شاشة وصلت. */
+      try { root.dispatchEvent(new CustomEvent('hsx-first-totals', { detail: { at: Date.now() } })); } catch (eEv) { }
       try { sumBadge(); } catch (eB) { }
       return true;
     } catch (e) { return false; }
@@ -19981,7 +19987,7 @@ function bakIngestAndApply(file, onProg) {
   /* v313: البذرة مطفية لحد ما المالك يأكد التاريخ/المستندات — تشغيلها بيغيّر أرقام
      الموردين (إجمالي المشتريات والافتتاحي)، ومش هشغّلها من غير تحقق كامل. */
   try { if (root.localStorage.getItem('hsx.excl.seed.enable') !== '0') exclDocsSeed(); } catch (eSeed) { }
-  root.HSX = { _version: 'v455', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v456', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },

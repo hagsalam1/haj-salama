@@ -120,6 +120,22 @@
   }
   function invalidateSnap() { __snapCache.key = null; __snapCache.val = null; __profitCache = null; }
   try { window.addEventListener('hsbi-refresh', invalidateSnap); window.addEventListener('hsbi-local-data', invalidateSnap); } catch (e) {}
+  /* v455 (السبب اللي خلى الهيرو يفضل «بيجهز…»): الملخص بيوصل بعد أول رسم، وكان
+     بيتحط في الكاش من غير ما الرئيسية تترسم تاني. الإشارة دي بترسمها بالأرقام. */
+  try {
+    window.addEventListener('hsx-first-totals', function () {
+      try {
+        invalidateSnap();
+        if (window.__HSX_LOCKED) return;
+        if (state.view !== 'home') return;
+        var el0 = $('view-home');
+        if (!el0) return;
+        var t = (window.HSX && window.HSX._firstTotals) ? window.HSX._firstTotals() : null;
+        if (!t) return;
+        render();
+      } catch (eFT1) { }
+    });
+  } catch (eFT2) { }
   /* قراءة نفس الأرقام المحسوبة من المنصة كما هي — صفر تغيير في الحسابات */
   /* v331 (تنظيف): snapBuild كانت دالة واحدة بطول 155 سطر وتفرّعات 122.
      اتقسمت لبنّائين صغيرين، كل واحد ليه مدخل ومخرج واضح — نفس السلوك بالحرف. */
@@ -1595,8 +1611,8 @@
       '<div class="hero-label">إجمالي المبيعات بعد الخصم' + srcB('sales') + '</div>' +
       '<div class="hero-value">' + (t ? mny(t.salesTotal) : 'بيجهز…') + '</div>' +
       '<div class="hero-row">' +
-        '<div class="hero-sub"><span>التحصيل</span><b>' + (t ? mny(t.receiptsTotal) : 'بيجهز…') + '</b></div>' +
-        '<div class="hero-sub"><span>مديونيات العملاء</span><b>' + custT + '</b></div>' +
+        '<div class="hero-sub"><span>التحصيل' + srcB('pay') + '</span><b>' + (t ? mny(t.receiptsTotal) : 'بيجهز…') + '</b></div>' +
+        '<div class="hero-sub"><span>مديونيات العملاء' + srcB('debts') + '</span><b>' + custT + '</b></div>' +
       '</div>' +
     '</div>' +
     '<div class="note" style="text-align:center" id="hsxBootLine">' +
@@ -1676,6 +1692,8 @@
       if (__el0) {
         var __ct = null;
         try { __ct = (window.HSX_SHELL && window.HSX_SHELL._cache && window.HSX_SHELL._cache.totals) || null; } catch (eCT) { }
+        /* v455: نفس مصدر أول شاشة بتاع renderHome — ملخص الـmanifest لو الكاش فاضي. */
+        if (!__ct) { try { __ct = (window.HSX && window.HSX._firstTotals) ? window.HSX._firstTotals() : null; } catch (eFT0) { } }
         firstPaintBusy(__el0, __ct);
         scheduleFirstFull();
         return;
