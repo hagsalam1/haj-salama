@@ -118,6 +118,20 @@
     __snapCache.key = key; __snapCache.val = out;
     return out;
   }
+  /* v462 (مطلب صاحب المنصة): الملخص في الـmanifest لازم يشيل **نفس أرقام الهيرو
+     بالحرف**. الدالة دي بترجّع التلاتة اللي الهيرو بيعرضهم من نفس `snap()` اللي
+     الشاشة بترسم بيه — فمستحيل الملخص يبقى بمقياس تاني. */
+  function heroTotals() {
+    try {
+      var s = snap();
+      return {
+        salesTotal: s.salesTotal,
+        receiptsTotal: s.receiptsTotal,
+        custClosing: (s.custTotals ? s.custTotals.closing : null)
+      };
+    } catch (e) { return null; }
+  }
+  try { window.HSX_SNAP_TOTALS = heroTotals; } catch (eHT) { }
   function invalidateSnap() { __snapCache.key = null; __snapCache.val = null; __profitCache = null; }
   try { window.addEventListener('hsbi-refresh', invalidateSnap); window.addEventListener('hsbi-local-data', invalidateSnap); } catch (e) {}
   /* v455 (السبب اللي خلى الهيرو يفضل «بيجهز…»): الملخص بيوصل بعد أول رسم، وكان
@@ -675,6 +689,11 @@
            صغيرة من السحابة) — بدل «بيجهز…» لحد ما الأجزاء تنزل. */
         if (!__ct2) { try { __ct2 = (window.HSX && window.HSX._firstTotals) ? window.HSX._firstTotals() : null; } catch (eFT) { } }
         firstPaintBusy(el, __ct2);
+        /* v462: ده المسار الحقيقي لأول رقم على الفتح البارد — بيتسجل عشان القياس
+           يبقى على نفس العلامة في كل المسارات. */
+        try {
+          if (window.HSX && window.HSX._mark) window.HSX._mark(__ct2 ? 'numbers-early:busy' : 'early:busy-no-totals');
+        } catch (eMK2) { }
         return;
       }
     } catch (eBusy) { }
@@ -684,6 +703,7 @@
          الأرقام موجودة في الكاش/الملخص من أول لحظة، فبنرسمها فورًا، واللوحة
          تكمل فوقها في وقت الخمول. الرقم اللي بيظهر هو نفس رقم المحرك. */
       try {
+        try { if (window.HSX && window.HSX._mark) window.HSX._mark(window.__hsDashDone ? 'early:dash-done' : 'early:dash-open'); } catch (eMK0) { }
         if (!window.__hsDashDone) {
           /* v461: المصدر الأول = ملخص الـmanifest (موجود في localStorage عند ~244 مللي)
              لأن _totals() مابتكونش جاهزة وقت الرسم. لو الملخص مش موجود، نقع على
@@ -711,6 +731,8 @@
             firstPaintBusy(el, { salesTotal: __s, receiptsTotal: __r, custTotals: { closing: __c } });
             window.__hsEarlyHero = true;
             try { if (window.HSX && window.HSX._mark) window.HSX._mark('numbers-early:' + __src); } catch (eMK) { }
+          } else {
+            try { if (window.HSX && window.HSX._mark) window.HSX._mark('early:dash-no-totals'); } catch (eMK3) { }
           }
         }
       } catch (eEarly) { }

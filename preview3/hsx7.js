@@ -14720,7 +14720,9 @@ var REPORTS = [
            والأجزاء تنزل بعده. نفس دوال الحساب (HSX._totals/_custTotals) وبنفس
            إصدار الصيغة (SUM_FORMULA_V) عشان أي تغيير في الحساب يبطل الملخص. */
         try {
-          var __sumT = null, __sumC = null;
+          var __sumT = null, __sumC = null, __heroT = null;
+          /* v462: نفس أرقام الهيرو اللي على الشاشة — مش مقياس تاني من المحرك. */
+          try { __heroT = (root.HSX_SNAP_TOTALS ? root.HSX_SNAP_TOTALS() : null); } catch (eHT) { __heroT = null; }
           /* v457: أرقام بس — salesRows وأي مصفوفة تتشال قبل ما تدخل الميتا. */
           try { __sumT = (root.HSX && root.HSX._totals) ? sumScalars(root.HSX._totals()) : null; } catch (eST) { }
           try { __sumC = (root.HSX && root.HSX._custTotals) ? sumScalars(root.HSX._custTotals()) : null; } catch (eSC) { }
@@ -14733,10 +14735,12 @@ var REPORTS = [
                  _totals().payments (مش paidInvoices) و«مديونيات العملاء» من
                  _custTotals().closing (مش net). أي رقم مختلف هنا كان هيبان
                  لحظة وبعدين يتغيّر لما البيانات تنزل. */
+              /* v462: أرقام الهيرو بالحرف من نفس دالة الشاشة (app.js snap()).
+                 الترتيب: الهيرو ← وإلا حقول المحرك. */
               first: {
-                salesTotal: __sumT ? __sumT.sales : null,
-                receiptsTotal: __sumT ? __sumT.payments : null,
-                custClosing: __sumC ? __sumC.closing : null
+                salesTotal: (__heroT && __heroT.salesTotal != null) ? __heroT.salesTotal : (__sumT ? __sumT.sales : null),
+                receiptsTotal: (__heroT && __heroT.receiptsTotal != null) ? __heroT.receiptsTotal : (__sumT ? __sumT.payments : null),
+                custClosing: (__heroT && __heroT.custClosing != null) ? __heroT.custClosing : (__sumC ? __sumC.closing : null)
               },
               /* v455 (R2): بصمة استبعادات الرافع — الجهاز التاني ما يعرضش الملخص
                  غير لو استبعاداته هي هي بالحرف. */
@@ -20035,7 +20039,7 @@ function bakIngestAndApply(file, onProg) {
   /* v313: البذرة مطفية لحد ما المالك يأكد التاريخ/المستندات — تشغيلها بيغيّر أرقام
      الموردين (إجمالي المشتريات والافتتاحي)، ومش هشغّلها من غير تحقق كامل. */
   try { if (root.localStorage.getItem('hsx.excl.seed.enable') !== '0') exclDocsSeed(); } catch (eSeed) { }
-  root.HSX = { _version: 'v461', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v462', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
