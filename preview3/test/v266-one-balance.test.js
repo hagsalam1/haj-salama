@@ -78,7 +78,8 @@ test('كشف العميل المطابق من ملفاته: أول مدة + مب
   sb.HSX._force();
   const rows = sb.HSBI_CUSTOMERS.statement('1') || [];
   assert.ok(rows.length >= 4, 'الكشف لازم يكون فيه أول مدة + فاتورتين + دفعة');
-  assert.match(String(rows[0].label), /رصيد أول المدة/, 'أول سطر لازم يكون رصيد أول المدة');
+  /* v491: الكلام بقى بسيط للمستخدم — «الرصيد اللي قبله» بدل المصطلح المحاسبي */
+  assert.match(String(rows[0].label), /الرصيد اللي قبله/, 'أول سطر لازم يكون الرصيد اللي قبله');
   assert.equal(Number(rows[0].balance), 400, 'أول المدة غلط');
   assert.equal(Number(rows[rows.length - 1].balance), 1000, 'آخر رصيد مش رصيد المديونات');
   /* مفيش أي فاتورة من الباك (999) جوه الكشف */
