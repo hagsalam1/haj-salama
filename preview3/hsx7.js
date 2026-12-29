@@ -5231,7 +5231,7 @@
       HSXA.fb = { app: app, auth: auth, db: db, A: mods[1], F: mods[2] };
       try { hsxProjectGuard(); } catch (ePG) { }
       HSXA.busy = false;
-      mods[1].onAuthStateChanged(auth, function (u) { hsxAuthUser(u); });
+      mods[1].onAuthStateChanged(auth, function (u) { HSXA.authResolved = true; hsxAuthUser(u); });
     }).catch(function (e) {
       HSXA.busy = false;
       HSXA.checking = false;
@@ -5269,6 +5269,7 @@
       try { hsxProjectGuard(); } catch (ePG2) { }
       HSXA.busy = false;
       mods[1].onAuthStateChanged(auth, function (u) {
+        HSXA.authResolved = true;   /* v491: الحالة اتأكدت — القراءة مسموحة من هنا */
         HSXA.fromCache = false;
         if (!u) { authLastClear(); HSXA.ready = false; HSXA.guest = true; HSXA.err = ''; HSXA.lastErr = null; HSXA.slow = false; HSXA.user = null; HSXA.me = null; HSXA.checking = false; HSXA.loadingMe = false; HSXA.authStalled = false; gateLockDom(); renderAuthGate(); return; }
         hsxAuthUser(u);
@@ -5453,13 +5454,31 @@
     d.id = 'hsxAuthGate';
     d.dir = 'rtl';
     d.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#0b1220;color:#e2e8f0;display:flex;align-items:center;justify-content:center;padding:18px;overflow:auto';
-    d.innerHTML = '<div style="width:100%;max-width:420px;background:#111c2e;border:1px solid #24344d;border-radius:16px;padding:22px;box-shadow:0 18px 50px rgba(0,0,0,.45)">' + inner + '</div>';
+    /* v491 (مراجعة 29/12): شاشة الدخول كانت كل عناصرها بره أي landmark (مخالفة region).
+       المحتوى بقى جوه <main>، والإطار نفسه dialog مُعلَّم. الشكل ما اتغيّرش. */
+    d.setAttribute('role', 'dialog');
+    d.setAttribute('aria-modal', 'true');
+    d.setAttribute('aria-label', 'الدخول إلى المنصة');
+    d.innerHTML = '<main style="width:100%;max-width:420px;background:#111c2e;border:1px solid #24344d;border-radius:16px;padding:22px;box-shadow:0 18px 50px rgba(0,0,0,.45)">' + inner + '</main>';
     document.body.appendChild(d);
     return d;
   }
   /* v467: من أول لحظة تحميل الملف — بيقيس قد إيه إحنا في حالة «بيتحقق».
      لو عدّى AUTH_TIMEOUT_MS بنعرض شاشة الدخول بدل الانتظار. */
   var __authStartedAt = Date.now();
+  /* v491 (مراجعة 29/12): نداء Firestore قبل ما حالة الدخول تتأكد بيرجع 403 ويسيب
+     خطأ أحمر في الكونسول مع كل زيارة. بنستنى التأكيد بمهلة قصيرة، ولو الحالة
+     «زائر» منقراش أصلًا. لو المهلة عدّت (نت بطيء) بنكمل زي الأول. */
+  function hsxWaitAuth(ms) {
+    return new Promise(function (res) {
+      var t0 = Date.now();
+      (function tick() {
+        try { if (HSXA.authResolved) return res(!!HSXA.user); } catch (e) { }
+        if (Date.now() - t0 >= ms) return res(null);
+        setTimeout(tick, 60);
+      })();
+    });
+  }
   function renderAuthGate() {
     try { hsxLockDom(); } catch (eLk) {}
     var g = $('hsxAuthGate');
@@ -5681,7 +5700,9 @@
         }).then(function (done) {
           if (done) return;
           if (!snapFb()) { __boot(); return; }   /* مفيش Firebase لسه ومفيش كاش → منعطّلش الفتح */
-          snapDownload({ quiet: true, force: true }).then(function (m) {
+          return hsxWaitAuth(1500).then(function (authed) {
+          if (authed === false) { __boot(); return null; }   /* زائر — مفيش قراءة على السحابة */
+          return snapDownload({ quiet: true, force: true }).then(function (m) {
         try { snapClearProblem(); } catch (eC) { }
         __boot();
         try { if (typeof rerenderCurrent === 'function') setTimeout(function () { try { rerenderCurrent(); } catch (e) { } }, 80); } catch (e) { }
@@ -5699,6 +5720,7 @@
           }
         } catch (e2) { }
         __boot();
+          });
           });
         }).catch(function () { try { __boot(); } catch (eB) { } });
       } catch (eFast) {
@@ -16027,6 +16049,7 @@ var REPORTS = [
       return true;
     } catch (e) { return false; }
   }
+  var __metaAuthWaited = false;
   function snapMeta(force) {
     try { fbCountRead(1); } catch (eCR) { }
     var fb = snapFb();
@@ -16040,6 +16063,17 @@ var REPORTS = [
         if (c && (Date.now() - (Number(c.at) || 0)) < __ttl) { __snapMeta = c.m || null; try { applyManifestSummary(c.m); } catch (eM) { } return Promise.resolve(c.m || null); }
       } catch (eC) { }
     }
+    /* v491: مفيش قراءة قبل تأكيد الدخول (الزائر كان بياخد 403 في الكونسول) */
+    var __canKnow = !!(HSXA.fb && HSXA.fb.A && typeof HSXA.fb.A.onAuthStateChanged === 'function');
+    if (__canKnow && !HSXA.authResolved) {
+      if (__metaAuthWaited) return Promise.resolve(null);
+      __metaAuthWaited = true;
+      return hsxWaitAuth(2000).then(function (a) {
+        if (a === false || !HSXA.user) return null;
+        return snapMeta(force);
+      });
+    }
+    if (__canKnow && !HSXA.user) return Promise.resolve(null);
     return fb.F.getDoc(snapMetaDoc()).then(function (snap) {
       __snapErr = null;
       var m = snap.exists() ? snap.data() : null;
