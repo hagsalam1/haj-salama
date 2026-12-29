@@ -15522,6 +15522,9 @@ var REPORTS = [
           /* v490: الملخص الكامل يتحسب مرة واحدة هنا (على جهاز المدير) ويروح مع المانيفست. */
           try {
             if (sha && root.HSX_CALC && root.HSX_CALC.buildView) {
+              /* v490: الملخص لازم يتاخد من حساب **طازة** — قبل كده كان ممكن ياخد
+                 أرقام محفوظة قديمة، فالمانيفست يحمل رقم غير اللي على الشاشة. */
+              try { computeOnce(true); } catch (eFC) { }
               var __cs0 = ((D() || {}).customers) || [];
               var __tv0 = null, __cv0 = null;
               try { __tv0 = (root.HSX && root.HSX._totals) ? root.HSX._totals() : null; } catch (eTV) { }
@@ -15535,7 +15538,16 @@ var REPORTS = [
                     paidInvoices: __tv0 ? __tv0.paidInvoices : null,
                     balances: __cv0 ? __cv0.closing : null,
                     net: __cv0 ? __cv0.net : null,
-                    suppliersDue: __tv0 ? __tv0.suppliersDue : null
+                    /* v490: «مستحق للموردين» = مجموع أرصدة الموردين الموجبة — نفس
+                       اللي شاشة الموردين بتجمعه (supKpiTotals)، مش رقم تاني.
+                       `_totals()` مابيرجّعش suppliersDue فكان بيطلع null. */
+                    suppliersDue: (function () {
+                      try {
+                        var __sr = supplierRows() || [], __sum = 0;
+                        __sr.forEach(function (x) { var b = supBalView(x); if (b !== null && b > 0) __sum += b; });
+                        return Math.round(__sum * 100) / 100;
+                      } catch (eSup) { return (__tv0 && __tv0.suppliersDue != null) ? __tv0.suppliersDue : null; }
+                    })()
                   }
                 }, { dataSig: sha });
               }
