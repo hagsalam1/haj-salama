@@ -208,6 +208,22 @@
       '</div>';
     document.body.appendChild(d);
     var go = $('shellAuthGo');
+    /* v467 (عيب الدخول): البوابة بتتبني قبل ما موديول الدخول يوصل (hsx7 بيتحمّل
+       بعد أول رسم)، فكان الزر بيقول «لسه بتتحمّل» ويفضل كده لحد ما المستخدم يدوس
+       تاني. بقى بيدور كل 300 مللي لحد ما الخدمة تجهز، ويقفل الزر لحد ساعتها. */
+    if (go) {
+      go.disabled = true;
+      go.style.opacity = '.6';
+      (function waitAuth(tries) {
+        if (root.HSX_AUTH && root.HSX_AUTH.signIn) {
+          go.disabled = false; go.style.opacity = '1';
+          gateHint('جاهز — اكتب بريدك وكلمة السر');
+          return;
+        }
+        if (tries > 60) { gateHint('خدمة الدخول ما وصلتش — اضغط تحديث الصفحة'); return; }
+        setTimeout(function () { waitAuth(tries + 1); }, 300);
+      })(0);
+    }
     if (go) go.onclick = function () {
       var msg = $('shellAuthMsg');
       var em = String(($('shellAuthEmail') || {}).value || '').trim();
@@ -215,7 +231,13 @@
       /* المحرك وصل؟ بنبعتله نفس المدخلات بدل ما نطلب من المستخدم يكتب تاني. */
       if (root.HSX_AUTH && root.HSX_AUTH.signIn) {
         go.disabled = true; go.textContent = 'بيدخل…';
-        root.HSX_AUTH.signIn(em, pw).then(function () { }).catch(function () { go.disabled = false; go.textContent = 'دخول'; });
+        root.HSX_AUTH.signIn(em, pw).then(function () {
+          /* v467: البوابة كانت بتفضل على الشاشة بعد نجاح الدخول — بتتشال دلوقتي. */
+          try { var g2 = $('hsxAuthGate'); if (g2 && g2.parentNode) g2.parentNode.removeChild(g2); } catch (eG) { }
+        }).catch(function (e) {
+          go.disabled = false; go.textContent = 'دخول';
+          if (msg) { msg.style.display = 'block'; msg.className = 'note note-warn'; msg.textContent = String((e && e.message) || 'الدخول ما تمّش — راجع البريد وكلمة السر.'); }
+        });
         return;
       }
       if (msg) { msg.style.display = 'block'; msg.className = 'note note-warn'; msg.textContent = 'خدمة الدخول لسه بتتحمّل — استنى ثانية وجرّب تاني.'; }
