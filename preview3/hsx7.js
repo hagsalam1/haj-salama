@@ -4152,7 +4152,7 @@
           return t.name + ': ' + (t.cols || 0) + ' عمود · مرفوض ' + (t.bad || 0) + ' · متسامح ' + (t.lenient || 0);
         }).join(' — ');
       })()],
-      ['قيمة المخزون', (function () {
+      ['قيمة المخزون (بدون السالب)', (function () {
         var v = (d.inventory && d.inventory.valuation) || null;
         if (!v) return 'مش محتسبة — النسخة دي مفيهاش جدول مخزون';
         var costTxt = (v.cost == null) ? 'مفيش تكلفة في النسخة' : money(v.cost);
@@ -10508,7 +10508,7 @@
         '<div class="hsx-kpis">' +
           '<div><span>فواتير</span><b>' + o.invoices + '</b></div>' +
           '<div><span>متوسط الفاتورة</span><b>' + (noSales ? 'مفيش مبيعات' : (o.avg == null ? NA : money(o.avg))) + '</b></div>' +
-          '<div><span>محصّل</span><b class="c-ok">' + money(o.paid) + '</b></div>' +
+          '<div><span>محصّل (داخل الفواتير)</span><b class="c-ok">' + money(o.paid) + '</b><i style="font-style:normal;font-size:10.5px;opacity:.7;display:block">جزء من إجمالي التحصيلات · السداد النقدي مش موزّع على المناديب في الملفات</i></div>' +
           (o.remaining < 0
             ? '<div><span>دفع زيادة</span><b class="c-ok">' + money(Math.abs(o.remaining)) + '</b></div>'
             : '<div><span>متبقي</span><b class="c-bad">' + money(o.remaining) + '</b></div>') +
@@ -10535,7 +10535,9 @@
       kpiRow([
         { label: 'إجمالي المبيعات بعد الخصم' + srcBadgeText('sales'), value: money(kpiSales), cls: 'kpi-v-big', sub: 'إجمالي الفاتورة − الخصم · كل الفواتير' },
         { label: 'صافي بعد المرتجعات', value: money(Math.round((kpiSales - repRetSum()) * 100) / 100), sub: 'إجمالي المبيعات − مرتجعات البيع' },
-        { label: 'محصّل', value: money(kpiPaid), cls: 'c-ok', sub: (kpiSales ? (Math.round((kpiPaid / kpiSales) * 1000) / 10 + '% نسبة التحصيل') : 'مفيش مبيعات') + ' · سداد على فواتير البيع (مش المرتجعات)' },
+        /* v491: الرقم ده المدفوع داخل الفواتير — «إجمالي التحصيلات» (مع السداد النقدي
+           المستقل) بيتعرض في الرئيسية من نفس مصدر ملف الدفعات. */
+        { label: 'محصّل (داخل الفواتير)', value: money(kpiPaid), cls: 'c-ok', sub: (kpiSales ? (Math.round((kpiPaid / kpiSales) * 1000) / 10 + '% نسبة التحصيل') : 'مفيش مبيعات') + ' · ده جزء من «إجمالي التحصيلات» في الرئيسية · السداد النقدي المستقل مش موزّع على المناديب في الملفات' },
         { label: 'متبقي', value: money(kpiRem), cls: 'c-bad' },
         { label: 'مندوبين', value: String(named.length), sub: withInv + ' لهم فواتير · ' + zero + ' من غير فواتير' },
         { label: 'حسب الملاحظة', value: String((REP_NOTES ? REP_NOTES.matched : 0)), sub: 'فاتورة اتطابقت باسم مندوب · ' + (REP_NOTES ? REP_NOTES.unmatched : 0) + ' غير محدد' }

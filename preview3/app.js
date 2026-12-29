@@ -831,9 +831,9 @@
         '<div class="hero-label">إجمالي المبيعات بعد الخصم' + srcB('sales') + '</div>' +
         '<div class="hero-value">' + num(s.salesTotal) + '</div>' +
         '<div class="hero-row">' +
-          '<div class="hero-sub"><span>التحصيل' + srcB('pay') + '</span><b>' + num(s.receiptsTotal) + '</b>' + ((state.receiptsUnknown || 0) ? '<i style="font-style:normal;font-size:11px;color:#b45309">جزئي · ' + state.receiptsUnknown + ' دفعة مبلغها غير متاح</i>' : '') + '</div>' +
-          '<div class="hero-sub"><span>مديونيات العملاء' + srcB('debts') + '</span><b>' + ((s.custTotals && s.custTotals.known > 0) ? (money(s.custTotals.closing) + (s.custTotals.unknown > 0 ? ' · جزئي' : '')) : 'غير متاح') + '</b>' +
-            (s.custTotals && s.custTotals.net != null ? ('<i style="font-style:normal;font-size:11px;opacity:.75">الصافي · ' + money(s.custTotals.net) + '</i>') : '') + (s.custTotals ? ('<i style="font-style:normal;font-size:11px;opacity:.75">' + s.custTotals.debtors + ' عليه · ' + s.custTotals.negCount + ' ليه · ' + s.custTotals.zeroCount + ' بدون رصيد · ' + s.custTotals.count + ' عميل إجمالي · ' + s.custTotals.unknown + ' غير متاح</i>') : '') + '</div>' +
+          '<div class="hero-sub"><span>إجمالي التحصيلات' + srcB('pay') + '</span><b>' + num(s.receiptsTotal) + '</b>' + ((state.receiptsUnknown || 0) ? '<i style="font-style:normal;font-size:11px;color:#b45309">جزئي · ' + state.receiptsUnknown + ' دفعة مبلغها غير متاح</i>' : '') + '</div>' +
+          '<div class="hero-sub"><span>صافي المديونيات' + srcB('debts') + '</span><b>' + ((s.custTotals && s.custTotals.known > 0) ? (money(s.custTotals.closing) + (s.custTotals.unknown > 0 ? ' · جزئي' : '')) : 'غير متاح') + '</b>' +
+            (s.custTotals && s.custTotals.net != null ? ('<i style="font-style:normal;font-size:11px;opacity:.75">الصافي · ' + money(s.custTotals.net) + '</i>') : '') + (s.custTotals ? ('<i style="font-style:normal;font-size:11px;opacity:.75">' + s.custTotals.count + ' عميل عليهم رصيد (' + s.custTotals.debtors + ' مدين · ' + s.custTotals.negCount + ' دائن)' + ((s.custTotals.unknown || 0) ? (' · ' + s.custTotals.unknown + ' غير متاح') : '') + '</i>') : '') + '</div>' +
           '<div class="hero-sub"><span>صافي بعد المرتجعات</span><b>' + num(s.salesTotal != null && s.returnsTotal != null ? (s.salesTotal - s.returnsTotal) : null) + '</b></div>' +
           '<div class="hero-sub"><span>صافي مرتجعات البيع</span><b>' + num(s.returnsTotal) + '</b></div>' +
         '</div>' +
@@ -862,7 +862,7 @@
           if (value == null) return '';
           var __sfx = w.file || null;
           var __sfLine = __sfx ? ('الموجب ' + money(__sfx.positiveValue) + ' · سالب ' + (__sfx.negativeItems || 0) + ' صنف بقيمة ' + money(__sfx.negativeValue) + ' (بره القيمة) · ' + (__sfx.count || 0) + ' صنف في الجرد') : 'المصدر: ملف الجرد المرفوع فقط';
-          return '<div class="ledger-row"><span>قيمة المخزون حسب ملف جرد حساباتي</span><b class="c-info">' + money(value) + '</b></div>' +
+          return '<div class="ledger-row"><span>قيمة المخزون (بدون السالب) حسب ملف جرد حساباتي</span><b class="c-info">' + money(value) + '</b></div>' +
             '<div class="item-sub" style="white-space:normal;padding:0 2px 6px">' + __sfLine + '</div>' +
             ((w.bakOnlyCount || 0) ? '<div class="item-sub" style="white-space:normal;padding:0 2px 6px;color:#b45309">' + w.bakOnlyCount + ' صنف في الباك ومش في الجرد — معروضين منفصلين وبره القيمة</div>' : '');
         })() +
@@ -1380,7 +1380,7 @@
 
     el.innerHTML = stockReasonHtml +
       '<div class="strip">' +
-        '<div class="strip-item"><span>قيمة المخزون حسب ملف جرد حساباتي</span><b>' + (countValue != null ? money(countValue) : 'غير متاح') + '</b></div>' +
+        '<div class="strip-item"><span>قيمة المخزون (بدون السالب) حسب ملف جرد حساباتي</span><b>' + (countValue != null ? money(countValue) : 'غير متاح') + '</b></div>' +
       '</div>' +
       (countValue != null ? ('<div class="item-sub" style="white-space:normal;margin:0 0 8px">المصدر الوحيد لقيمة المخزون هو ملف الجرد المرفوع من حساباتي.' +
         (s.wh && s.wh.file ? (' · موجب ' + money(s.wh.file.positiveValue) + ' · سالب ' + (s.wh.file.negativeItems || 0) + ' صنف بقيمة ' + money(s.wh.file.negativeValue) + ' (بره القيمة)') : '') +
@@ -1807,8 +1807,8 @@
       '<div class="hero-label">إجمالي المبيعات بعد الخصم' + srcB('sales') + '</div>' +
       '<div class="hero-value">' + (t ? mny(t.salesTotal) : 'بيجهز…') + '</div>' +
       '<div class="hero-row">' +
-        '<div class="hero-sub"><span>التحصيل' + srcB('pay') + '</span><b>' + (t ? mny(t.receiptsTotal) : 'بيجهز…') + '</b></div>' +
-        '<div class="hero-sub"><span>مديونيات العملاء' + srcB('debts') + '</span><b>' + custT + '</b></div>' +
+        '<div class="hero-sub"><span>إجمالي التحصيلات' + srcB('pay') + '</span><b>' + (t ? mny(t.receiptsTotal) : 'بيجهز…') + '</b></div>' +
+        '<div class="hero-sub"><span>صافي المديونيات' + srcB('debts') + '</span><b>' + custT + '</b></div>' +
       '</div>' +
     '</div>' +
     '<div class="note" style="text-align:center" id="hsxBootLine">' +
@@ -1950,7 +1950,7 @@
     var t = (v && v.totals) || {};
     return {
       salesTotal: t.sales,
-      receiptsTotal: (t.paidInvoices != null ? t.paidInvoices : t.payments),
+      receiptsTotal: (t.collections != null ? t.collections : (t.paidInvoices != null ? t.paidInvoices : t.payments)),
       custTotals: { closing: (t.net != null ? t.net : t.balances) },
       suppliersDue: t.suppliersDue
     };

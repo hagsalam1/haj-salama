@@ -167,7 +167,7 @@
         '<div class="hero-value"><span class="num">' + esc(money(t.sales)) + '</span></div>' +
         '<div class="hero-row">' +
           '<div class="hero-sub"><span>التحصيل</span><b>' + esc(money(t.paidInvoices)) + '</b></div>' +
-          '<div class="hero-sub"><span>مديونيات العملاء</span><b>' + esc(money(ct.net)) + '</b>' + (ct.count ? '<i style="font-style:normal;font-size:11px;opacity:.75">' + esc(count(ct.debtors) + ' عليه · ' + count(ct.count) + ' عميل') + '</i>' : '') + '</div>' +
+          '<div class="hero-sub"><span>صافي المديونيات</span><b>' + esc(money(ct.net)) + '</b>' + (ct.count ? '<i style="font-style:normal;font-size:11px;opacity:.75">' + esc(count(ct.debtors) + ' عليه · ' + count(ct.count) + ' عميل') + '</i>' : '') + '</div>' +
           '<div class="hero-sub"><span>عدد الفواتير</span><b>' + esc(salesN) + '</b></div>' +
           '<div class="hero-sub"><span>المخزون</span><b>' + (CACHE.stockRows != null ? esc(count(CACHE.stockRows)) : NA) + '</b></div>' +
         '</div>' +

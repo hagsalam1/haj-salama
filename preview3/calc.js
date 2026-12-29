@@ -48,6 +48,10 @@
            قبل كده الكاش كان بيرسم payments/balances والشاشة paidInvoices/net،
            فكان يبان رقمين لنفس الحاجة. */
         paidInvoices: totals.paidInvoices != null ? r2(totals.paidInvoices) : (totals.payments != null ? r2(totals.payments) : null),
+        /* v491 (قرار المستخدم): «إجمالي التحصيلات» = ملف الدفعات − المرتجعات، مطابق لملفات
+           حساباتي بالقرش. المدفوع داخل الفواتير بيفضل متاح لوحده في paidInvoices. */
+        collections: totals.collections != null ? r2(totals.collections)
+          : ((totals.payments != null && totals.returns != null) ? r2(Number(totals.payments) - Number(totals.returns)) : null),
         net: totals.net != null ? r2(totals.net) : (totals.balances != null ? r2(totals.balances) : null),
         suppliersDue: totals.suppliersDue != null ? r2(totals.suppliersDue) : null,
         /* v490: قيمة المخزون محسوبة وقت الرفع (نفس قواعد شاشة المخزون) عشان
