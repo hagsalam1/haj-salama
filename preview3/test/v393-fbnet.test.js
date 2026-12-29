@@ -25,7 +25,9 @@ test('v393: إعادة محاولة للجزء 3 مرات', () => {
   assert.match(src, /snapGetDocRetry\(F, snapDocRef\(__cn\), 3\)/);
   /* v394: أجزاء متوازية، والتجميع بالترتيب — v450 رفعها لـ6 */
   assert.match(src, /__CONC = fbNetOn\(\) \? (4|6) : 1/);
-  assert.match(src, /parts\[idx\] = snapB64ToU8/);
+  /* v491: الجزء بقى بيتحفظ في متغير عشان نحسب منه البايتات الواصلة */
+  assert.match(src, /var __u8 = snapB64ToU8\(snap\.data\(\)\.d\);/);
+  assert.match(src, /parts\[idx\] = __u8;/);
 });
 
 test('v393: الflag مفعّل في القائمة', () => {
