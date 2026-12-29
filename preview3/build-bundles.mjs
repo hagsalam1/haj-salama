@@ -1,4 +1,16 @@
 import fs from 'node:fs/promises';
+import { statSync } from 'node:fs';
+
+/* v491 (مراجعة 29/12): حاجز البناء — البندل بيقرا core.min.js، فلو core.js اتعدّل
+   والملف المصغّر ما اتعملش، الحزمة بتطلع بمنطق قديم من غير ما حد ياخد باله.
+   ده اللي خلّى إصلاح الكشف ما يوصلش للحي. */
+for (const f of ['core.js', 'hsx7.js', 'app.js']) {
+  const min = f.replace(/\.js$/, '.min.js');
+  try {
+    const a = statSync(f).mtimeMs, b = statSync(min).mtimeMs;
+    if (a > b + 1000) { console.error('✖ ' + min + ' أقدم من ' + f + ' — شغّل: npm run min'); process.exit(1); }
+  } catch (e) { }
+}
 import path from 'node:path';
 import { minify } from 'terser';
 

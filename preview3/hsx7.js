@@ -780,7 +780,7 @@
       var sh = document.getElementById('moreSheet'), bd = document.getElementById('moreBackdrop');
       if (sh) sh.hidden = true; if (bd) bd.hidden = true;
     } catch (e2) { }
-    try { Array.prototype.forEach.call(document.querySelectorAll('[data-hsx-overlay="1"]'), function (x) { if (x && x.parentNode) x.parentNode.removeChild(x); }); } catch (e3) { }
+    try { Array.prototype.forEach.call(document.querySelectorAll('[data-hsx-overlay="1"], #hsxInvOv'), function (x) { if (x && x.parentNode) x.parentNode.removeChild(x); }); } catch (e3) { }
     try { document.body.style.overflow = ''; } catch (e4) { }
   }
   try {
@@ -5473,6 +5473,12 @@
   /* v491 (مراجعة 29/12): نداء Firestore قبل ما حالة الدخول تتأكد بيرجع 403 ويسيب
      خطأ أحمر في الكونسول مع كل زيارة. بنستنى التأكيد بمهلة قصيرة، ولو الحالة
      «زائر» منقراش أصلًا. لو المهلة عدّت (نت بطيء) بنكمل زي الأول. */
+  /* v491: مفيش أي قراءة على السحابة لما نكون عارفين إن مفيش مستخدم مسجّل —
+     الجلسة المنتهية كانت بتطلّع 403 أحمر في الكونسول. */
+  function fbNoRead() {
+    try { if (HSXA.authResolved && !HSXA.user) return true; } catch (e) { }
+    return false;
+  }
   function hsxWaitAuth(ms) {
     return new Promise(function (res) {
       var t0 = Date.now();
@@ -7166,6 +7172,8 @@
       /* v491 (مراجعة 29/12): «رجوع» كانت بتتبلع لو الشاشة الحالية اتفتحت خلال آخر
          ثانية ونص (قفل التفعيل المتأخر). الرجوع قرار مستخدم — بنفكّ القفل قبل التنقل. */
       try { root.__hsxNavLockUntil = 0; root.__hsxNavTarget = ''; } catch (eLk2) { }
+      /* v491: أقفل أي نافذة مفتوحة الأول — الرجوع مش هيضيع على نافذة فوق الشاشة */
+      try { closeAllOverlays(); } catch (eCO2) { }
       var state = readState(), hist = Array.isArray(state.hist) ? state.hist.slice() : [];
       var prev = hist.pop();
       prev = prev && prev !== 'back' ? prev : 'home';
@@ -12082,6 +12090,7 @@
   }
   function aiCfgLoad() {
     var fb = snapFb(); if (!fb) return Promise.resolve(null);
+    if (fbNoRead()) return Promise.resolve(null);
     return Promise.resolve(fb.F.getDoc(aiCfgRef())).then(function (sn) {
       var cfg = (sn && sn.exists && sn.exists()) ? (sn.data() || {}) : null;
       return aiCfgApply(cfg);
@@ -13304,6 +13313,9 @@ var REPORTS = [
     var old = document.getElementById('hsxInvOv'); if (old) old.remove();
     var ov = document.createElement('div');
     ov.id = 'hsxInvOv';
+    /* v491 (مراجعة 29/12): النافذة ما كانتش متعلّمة كـoverlay، فـ«رجوع» والتنقل
+       ما كانوش بيقفلوها — المستخدم كان شايف الفاتورة فوق الشاشة الجديدة. */
+    ov.setAttribute('data-hsx-overlay', '1');
     ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(2,6,23,.78);overflow:auto;display:flex;align-items:flex-start;justify-content:center;padding:0';
     ov.innerHTML = '<div style="background:#fff;width:100%;max-width:1000px;min-height:100%;margin:0 auto;padding:14px 16px 28px">' +
       '<div style="display:flex;gap:8px;justify-content:space-between;align-items:center;margin-bottom:10px;position:sticky;top:0;background:#fff;padding:6px 0;z-index:2;border-bottom:1px solid #e2e8f0">' +
@@ -15694,6 +15706,7 @@ var REPORTS = [
   /* تنزيل الملخص لوحده (قراءة مستند واحد) — أرخص بكتير من الحزمة الكاملة. */
   function snapPullSummary() {
     var fb = snapFb(); if (!fb) return Promise.resolve(null);
+    if (fbNoRead()) return Promise.resolve(null);
     var F = fb.F;
     return Promise.resolve(F.getDoc(F.doc(fb.db, SUMMARY_DOC[0], SUMMARY_DOC[1], SUMMARY_DOC[2], SUMMARY_DOC[3]))).then(function (snap) {
       if (!snap || !snap.exists || !snap.exists()) return null;
@@ -19740,6 +19753,7 @@ function bakIngestAndApply(file, onProg) {
       if (!fb) { resolve({ ok: false, reason: 'no-auth' }); return; }
       if (!exclCanRead()) { resolve({ ok: false, reason: 'forbidden' }); return; }
       try {
+        if (fbNoRead()) { resolve({ ok: true, version: 0, skipped: true }); return; }
         fb.F.getDoc(exclDocRef()).then(function (snap) {
           if (!snap || !snap.exists || !snap.exists()) { resolve({ ok: true, empty: true }); return; }
           var d = snap.data() || {};
