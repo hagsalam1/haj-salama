@@ -55,6 +55,15 @@ self.onmessage = function (ev) {
   if (m.type === 'boot') return boot(m.dataSig);
   if (m.type === 'rows') return saveRows(m.rows);
   if (m.type === 'calc') return compute(m.data);
+  /* v490: المانيفست بقى شايل الملخص المحسوب على جهاز المدير — بنحفظه هنا زي ما هو
+     (بعد التحقق من البصمة في hsx7) عشان الفتحة الجاية تلاقيه «طازة» من غير حساب. */
+  if (m.type === 'setview') {
+    var sv = m.view;
+    if (!sv || !Array.isArray(sv.customers) || !calc() || !calc().isFresh(sv, sv.dataSig)) { post({ type: 'viewskip', why: 'invalid' }); return; }
+    var st3 = store();
+    if (!st3) { post({ type: 'viewskip', why: 'nostore' }); return; }
+    return st3.set(VIEW_KEY, sv).then(function () { post({ type: 'view', view: sv, from: 'seed' }); });
+  }
   if (m.type === 'view') { var st = store(); if (st) st.get(VIEW_KEY).then(function (v) { post({ type: 'view', view: v, from: 'cache' }); }); return; }
   if (m.type === 'clear') { var s2 = store(); if (s2) s2.clear().then(function () { post({ type: 'cleared' }); }); return; }
 };

@@ -15502,7 +15502,30 @@ var REPORTS = [
         var __shaFail = null;
         return __shaP.then(function (sha) {
           if (sha) meta.sha256 = sha;
+
           else { __shaFail = new Error('بصمة الحزمة (sha256) مش اتولدت — الرفع اتوقف عشان المانيفست مايتكتبش من غير بصمة'); }
+          /* v490: الملخص الكامل يتحسب مرة واحدة هنا (على جهاز المدير) ويروح مع المانيفست. */
+          try {
+            if (sha && root.HSX_CALC && root.HSX_CALC.buildView) {
+              var __cs0 = ((D() || {}).customers) || [];
+              var __tv0 = null, __cv0 = null;
+              try { __tv0 = (root.HSX && root.HSX._totals) ? root.HSX._totals() : null; } catch (eTV) { }
+              try { __cv0 = (root.HSX && root.HSX._custTotals) ? root.HSX._custTotals() : null; } catch (eCV) { }
+              if (__cs0.length) {
+                meta.view = root.HSX_CALC.buildView({
+                  customers: __cs0.map(function (c) { return { code: c.code, name: c.name, balance: c.balance }; }),
+                  totals: {
+                    sales: __tv0 ? __tv0.sales : null,
+                    payments: __tv0 ? __tv0.payments : null,
+                    paidInvoices: __tv0 ? __tv0.paidInvoices : null,
+                    balances: __cv0 ? __cv0.closing : null,
+                    net: __cv0 ? __cv0.net : null,
+                    suppliersDue: __tv0 ? __tv0.suppliersDue : null
+                  }
+                }, { dataSig: sha });
+              }
+            }
+          } catch (eVw) { }
           /* v400: بصمة الحمولة — بتتحقق بعد فك الضغط قبل التطبيق. */
           try { if (__packPayloadSha) meta.payloadSha = __packPayloadSha; } catch (ePS) { }
         }).catch(function (eSh) { __shaFail = __shaFail || eSh; }).then(function () {
@@ -15620,6 +15643,21 @@ var REPORTS = [
     } catch (e) { return null; }
     return out;
   }
+  /* v490 (خطة صاحب المنصة — بند «الحساب مرة واحدة»): المدير بيحسب الملخص الكامل
+     (كل العملاء + أرقام أول شاشة) وقت الرفع ويحطه في المانيفست مع بصمة الحزمة.
+     أي جهاز بينزّل المانيفست بيلاقي الملخص جاهز — يتحقق من البصمة ويستخدمه من غير
+     أي حساب. بصمة مختلفة = يتجاهله ويحسب عادي (مفيش رقم من نسخة تانية). */
+  function hsxSeedView(m) {
+    try {
+      if (!m || !m.view || !m.view.dataSig) return false;
+      var __sig = String(m.sha256 || '');
+      if (!__sig || String(m.view.dataSig) !== __sig) return false;
+      if (Number(m.view.calcVersion) !== Number((root.HSX_CALC && root.HSX_CALC.CALC_VERSION) || 0)) return false;
+      if (!Array.isArray(m.view.customers) || !m.view.customers.length) return false;
+      if (typeof root.__hsxSeedView === 'function') { root.__hsxSeedView(m.view); return true; }
+      return false;
+    } catch (e) { return false; }
+  }
   function applyManifestSummary(m) {
     try {
       if (!m || !m.summary || Number(m.calcVersion) !== Number(SUM_FORMULA_V)) return false;
@@ -15664,6 +15702,7 @@ var REPORTS = [
       var m = snap.exists() ? snap.data() : null;
       try { root.localStorage.setItem(SNAP_META_KEY, JSON.stringify({ at: Date.now(), m: m })); } catch (eW) { }
       try { applyManifestSummary(m); } catch (eM2) { }
+      try { hsxSeedView(m); } catch (eSV) { }
       return m;
     }).catch(function (e) { __snapErr = e || new Error('snapMeta'); return null; });
   }
@@ -21031,7 +21070,7 @@ function bakIngestAndApply(file, onProg) {
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
-    _applyManifest: function (m) { try { return applyManifestSummary(m); } catch (e) { return false; } },
+    _seedView: function (m) { try { return hsxSeedView(m); } catch (e) { return false; } }, _applyManifest: function (m) { try { return applyManifestSummary(m); } catch (e) { return false; } },
     _missingSrc: function () { try { return missingSrcList(); } catch (e) { return []; } },
     _sumMirror: function () { try { return sumMirrorRead(true); } catch (e) { return null; } },
     _srcBadge: srcBadge, _srcBadgeText: srcBadgeText, _localExcl: function () { try { return { sig: localExclSig(), any: hasLocalExcl() }; } catch (e) { return null; } },

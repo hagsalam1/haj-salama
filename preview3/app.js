@@ -1954,6 +1954,15 @@
       return String((mm && (mm.sha256 || mm.uploadId)) || '');
     } catch (e) { return ''; }
   }
+  /* v490: بذر الملخص الجاهز اللي جه من المانيفست (اتحسب على جهاز المدير وقت الرفع). */
+  window.__hsxSeedView = function (view) {
+    try {
+      var w = window.__hsxDataWorker;
+      if (!w || !view) return false;
+      w.postMessage({ type: 'setview', view: view });
+      return true;
+    } catch (e) { return false; }
+  };
   function startDataWorker() {
     try {
       if (!window.Worker || !window.HSX_STORE) return null;
