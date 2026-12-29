@@ -233,9 +233,10 @@
         return {
           code: String(x.code || ''), name: x.name || String(x.code || ''),
           unit: x.unit1 || x.unit || 'غير متاح (الوحدة غير مسجلة)', unit2: x.unit2 || '',
-          buy: x.buy_piece != null ? Number(x.buy_piece) : (x.buy_carton != null ? Number(x.buy_carton) : null),
-          sale: x.sell_piece != null ? Number(x.sell_piece) : (x.sell_carton != null ? Number(x.sell_carton) : null),
-          qty: x.opening != null ? Number(x.opening) : null
+          /* v491: نص فاضي ≠ صفر — Number('') = 0 كان بيخلي سعر مش مسجّل يظهر 0.00 */
+          buy: __numOrNull(x.buy_piece != null && String(x.buy_piece).trim() !== '' ? x.buy_piece : x.buy_carton),
+          sale: __numOrNull(x.sell_piece != null && String(x.sell_piece).trim() !== '' ? x.sell_piece : x.sell_carton),
+          qty: __numOrNull(x.opening)
         };
       });
     }
@@ -540,7 +541,7 @@
       '</div>';
     /* كشف واحد موحّد: فواتير + مرتجعات + تحصيل، مرتب من الأحدث للأقدم،
        وكل سطر فاتورة بيفتح جوه الكشف. */
-    rows = rows.slice().sort(function (a, b) { return String(b.date || '') > String(a.date || '') ? 1 : (String(b.date || '') < String(a.date || '') ? -1 : 0); });
+    rows = rows.slice().sort(function (a, b) { var x = __dateKey(b.date), y = __dateKey(a.date); return x > y ? 1 : (x < y ? -1 : 0); });
     var __parityC = (function () {
       var cb = rows.cardBalance, sb = rows.statementBalance, un = rows.unexplained;
       if (cb == null || sb == null) return '';
@@ -611,7 +612,7 @@
       if (r.balance != null && isFinite(r.balance)) last = r.balance;
     });
     /* نفس شكل كشف العميل بالحرف: الأحدث فوق، والرصيد في الشريط الأول. */
-    rows = rows.slice().sort(function (a, b) { return String(b.date || '') > String(a.date || '') ? 1 : (String(b.date || '') < String(a.date || '') ? -1 : 0); });
+    rows = rows.slice().sort(function (a, b) { var x = __dateKey(b.date), y = __dateKey(a.date); return x > y ? 1 : (x < y ? -1 : 0); });
     var __parity = (function () {
       var cb = rows.cardBalance, sb = rows.statementBalance, un = rows.unexplained;
       if (cb == null || sb == null) return '';
@@ -1468,8 +1469,9 @@
                 return '<tr><td>' + esc(u.unit) + '</td><td class="n">' + num(u.count, 'count') + '</td><td class="n">' + money(u.value) + '</td></tr>';
               }).join('') + '</tbody></table></div>';
           }
-          var byNoCost = p.missingUnits.filter(function (u) { return u.why === 'noCost'; });
-          var byUnit = p.missingUnits.filter(function (u) { return u.why !== 'noCost'; });
+          var __mu = Array.isArray(p.missingUnits) ? p.missingUnits : [];
+          var byNoCost = __mu.filter(function (u) { return u.why === 'noCost'; });
+          var byUnit = __mu.filter(function (u) { return u.why !== 'noCost'; });
           return '<details style="margin:4px 0 8px"><summary style="cursor:pointer;font-size:12.5px;color:#b45309;font-weight:700">تفاصيل الناقص (' + num(p.noCost, 'count') + ' سطر · ' + money(p.noCostValue) + ')</summary>' +
             tbl(byNoCost, 'صنف مش في الكتالوج') + tbl(byUnit, 'وحدة مش في كارت الصنف') + '</details>';
         })() : '') +
@@ -1946,6 +1948,18 @@
   /* v490 (ملاحظة المراجعة): الكاش كان بيرسم التحصيل من payments والمديونية من
      balances، والشاشة بترسمهم من paidInvoices و net — رقمين لنفس الحاجة.
      المصدر بقى واحد: نفس اللي الشاشة بتستخدمه، والقديم بس لو الجديد مش موجود. */
+  /* v491: ترتيب تواريخ صريح — String() كان بيصح على ISO بس، وأي تاريخ بصيغة
+     يوم/شهر/سنة كان بيترتب غلط. */
+  function __dateKey(v) {
+    var s = String(v || '').trim();
+    if (!s) return '';
+    var m = s.match(/^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})/);
+    if (m) return m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2);
+    var m2 = s.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})/);
+    if (m2) return m2[3] + '-' + ('0' + m2[2]).slice(-2) + '-' + ('0' + m2[1]).slice(-2);
+    return s;
+  }
+  function __numOrNull(v) { if (v == null || String(v).trim() === '') return null; var n = Number(v); return isFinite(n) ? n : null; }
   function viewToTotals(v) {
     var t = (v && v.totals) || {};
     return {
@@ -1964,21 +1978,37 @@
     } catch (e) { return ''; }
   }
   /* v490: بذر الملخص الجاهز اللي جه من المانيفست (اتحسب على جهاز المدير وقت الرفع). */
+  /* v491 (بلاغ المراجع): البذر بقى بيبعت expectSig مع الرسالة (الـworker بقى يقارن
+     بيها)، وبيقيس النتيجة — لو الـworker رفض بيرجّع فشل وميطبعش السبب في الكونسول بس. */
+  window.__hsxSeedState = { ok: null, why: '', reqId: null };
   window.__hsxSeedView = function (view) {
     try {
       var w = window.__hsxDataWorker;
       if (!w || !view) return false;
-      w.postMessage({ type: 'setview', view: view });
+      var sig = String(view.dataSig || dataSigNow() || '');
+      if (!sig) { window.__hsxSeedState = { ok: false, why: 'no-sig', reqId: null }; return false; }
+      var reqId = 'sv' + Date.now().toString(36);
+      window.__hsxSeedState = { ok: null, why: '', reqId: reqId };
+      w.postMessage({ type: 'setview', view: view, expectSig: sig, reqId: reqId });
       return true;
     } catch (e) { return false; }
   };
   function startDataWorker() {
     try {
       if (!window.Worker || !window.HSX_STORE) return null;
-      var w = new Worker('./data-worker.js');
+      /* v491: رقم النسخة في رابط الـworker — عشان importScripts يجيب نفس calc.js */
+      var __v = '';
+      try { __v = String((window.HSX && window.HSX._version) || ''); } catch (eV) { }
+      var w = new Worker('./data-worker.js' + (__v ? ('?v=' + encodeURIComponent(__v)) : ''));
       w.onmessage = function (ev) {
         var m = (ev && ev.data) || {};
+        if (m.type === 'viewskip') {
+          try { window.__hsxSeedState = { ok: false, why: String(m.why || 'invalid'), reqId: m.reqId || null }; } catch (eSk) { }
+          try { console.warn('[HSX-SEED] الـworker رفض الملخص — ' + String(m.why || '')); } catch (eSw) { }
+          return;
+        }
         if (m.type === 'view' && m.view) {
+          try { window.__hsxSeedState = { ok: true, why: '', reqId: (window.__hsxSeedState || {}).reqId || null }; } catch (eOk) { }
           window.__hsxCachedView = m.view;
           try {
             var c = (window.HSX_SHELL && window.HSX_SHELL._cache) || null;

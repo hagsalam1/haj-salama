@@ -15754,7 +15754,15 @@ var REPORTS = [
       if (!__sig || String(m.view.dataSig) !== __sig) return false;
       if (Number(m.view.calcVersion) !== Number((root.HSX_CALC && root.HSX_CALC.CALC_VERSION) || 0)) return false;
       if (!Array.isArray(m.view.customers) || !m.view.customers.length) return false;
-      if (typeof root.__hsxSeedView === 'function') { root.__hsxSeedView(m.view); return true; }
+      /* v491: النتيجة بترجع من الـworker نفسه — قبل كده كانت بترجع true حتى لو
+         الـworker رفض الملخص (viewskip)، فالشاشة تفضل تحسب محليًا وهي فاكرة إنها بذرت. */
+      if (typeof root.__hsxSeedView === 'function') {
+        var __sent = root.__hsxSeedView(m.view);
+        if (!__sent) return false;
+        var __st = root.__hsxSeedState || null;
+        if (__st && __st.ok === false) { try { console.warn('[HSX-SEED] مرفوض: ' + String(__st.why || '')); } catch (eW) { } return false; }
+        return true;
+      }
       return false;
     } catch (e) { return false; }
   }

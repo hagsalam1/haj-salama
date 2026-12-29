@@ -3,7 +3,10 @@
    وبعدين بلّغ إن البيانات والصفوف جاهزة. rows: ادمج واحفظ في transaction واحدة.
    ممنوع نبعت view من بيانات ناقصة. */
 /* global HSX_STORE, HSX_CALC */
-try { importScripts('./store.js', './calc.js'); } catch (e) { /* في الاختبار بيتحمّلوا قبلنا */ }
+/* v491: نفس رقم النسخة في روابط الـworker — كان بيحمّل calc.js من الكاش القديم
+   فـCALC_VERSION يختلف والفحص يرفض الـview الجاهز. */
+var __Q = (function () { try { return String((self.location && self.location.search) || ''); } catch (e) { return ''; } })();
+try { importScripts('./store.js' + __Q, './calc.js' + __Q); } catch (e) { /* في الاختبار بيتحمّلوا قبلنا */ }
 
 var VIEW_KEY = 'view', META_KEY = 'meta', ROWS_KEY = 'rows';
 
@@ -62,7 +65,12 @@ self.onmessage = function (ev) {
     /* v491 (مراجعة): قبل كده كنا بنقارن الـview بالبصمة اللي جواه هو نفسه — أي view
        شايل dataSig كان بيعدّي. دلوقتي البصمة المتوقعة بتيجي مع الرسالة. */
     var expect = String(m.expectSig || '');
-    if (!expect || !sv || !Array.isArray(sv.customers) || !calc() || !calc().isFresh(sv, expect)) { post({ type: 'viewskip', why: 'invalid' }); return; }
+    if (!expect || !sv || !Array.isArray(sv.customers) || !calc() || !calc().isFresh(sv, expect)) {
+      var __why = !expect ? 'no-expectSig' : (!sv ? 'no-view' : (!Array.isArray(sv.customers) ? 'no-customers' : (!calc() ? 'no-calc' : ('stale:' + (calc().CALC_VERSION || '?') + ':' + (sv.calcVersion || '?')))));
+      try { console.warn('[HSX-WORKER] viewskip — ' + __why); } catch (eL) { }
+      post({ type: 'viewskip', why: __why, reqId: m.reqId || null });
+      return;
+    }
     var st3 = store();
     if (!st3) { post({ type: 'viewskip', why: 'nostore' }); return; }
     return st3.set(VIEW_KEY, sv).then(function () { post({ type: 'view', view: sv, from: 'seed' }); });

@@ -231,7 +231,12 @@
       '<div style="margin-top:10px;font-size:11px;color:#475569">' + INT.esc(rep.rows.length + ' صف · ' + (rep.note || '')) + '</div></div>');
   }
   function repCsv(rep) {
-    var lines = [rep.cols.join(',')];
+    /* v491: escaping لأي خلية فيها فاصلة أو علامة تنصيص أو سطر جديد */
+    var __cell = function (v) {
+      var t = String(v == null ? '' : v);
+      return /[",\n\r]/.test(t) ? ('"' + t.replace(/"/g, '""') + '"') : t;
+    };
+    var lines = [rep.cols.map(__cell).join(',')];
     var matrix = [rep.cols || []].concat(rep.rows || []);
     if (rep.total) matrix.push(rep.total);
     var papa = papaUnparse(matrix.map(function (r) { return r.map(function (c) { return csvText(c); }); }));

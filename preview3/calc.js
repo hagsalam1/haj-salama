@@ -9,7 +9,10 @@
   var CALC_VERSION = 3;
   try { root.HSX_FORMULA_V = CALC_VERSION; } catch (eV) { }
   /* تقريب الفلوس في مكان واحد كمان (R3): نفس الدالة للشاشة وللمحرك. */
+  /* v491 (مراجعة): r2 بتفضل ترجّع رقم دايمًا لأنها بتغذّي حساب المحرك — لو رجّعت null
+     أي مجموع بيبقى NaN. للعرض «غير متاح» فيه r2n اللي بترجّع null. */
   function r2(v) { var n = Number(v); return Math.round((isFinite(n) ? n : 0) * 100) / 100; }
+  function r2n(v) { if (v == null || v === '') return null; var n = Number(v); return isFinite(n) ? Math.round(n * 100) / 100 : null; }
   /* v471: num كانت مستخدمة هنا ومش معرّفة في الملف — أي totals.customers جاهزة
      كانت بترمي ReferenceError وتوقف buildView. */
   function num(v) { var n = Number(v); return isFinite(n) ? n : null; }
@@ -76,5 +79,5 @@
     return String(view.dataSig || '') === want;
   }
 
-  root.HSX_CALC = { CALC_VERSION: CALC_VERSION, buildView: buildView, isFresh: isFresh, round2: r2 };
+  root.HSX_CALC = { CALC_VERSION: CALC_VERSION, buildView: buildView, isFresh: isFresh, round2: r2, round2n: r2n };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
