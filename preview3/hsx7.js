@@ -10359,16 +10359,25 @@
   function hsxRepPack() {
     try {
       var agg = repFileAgg();
+      /* v491: تقريب للقرش وقت الكتابة — قبل كده كانت بتتخزن 35673953.269999996. */
+      var q2 = function (x) { var n = Number(x); return isFinite(n) ? Math.round(n * 100) / 100 : 0; };
       var strip = function (o) {
-        return { name: String(o.name || ''), invoices: Number(o.invoices) || 0, sales: Number(o.sales) || 0,
-          paid: Number(o.paid) || 0, remaining: Number(o.remaining) || 0, over: Number(o.over) || 0,
-          customersN: Number(o.customersN) || 0, avg: (o.avg == null ? null : Math.round(o.avg * 100) / 100),
-          rate: (o.rate == null ? null : Math.round(o.rate * 10) / 10) };
+        var inv = Number(o.invoices) || 0, sal = q2(o.sales), pd = q2(o.paid);
+        return { name: String(o.name || ''), invoices: inv, sales: sal,
+          paid: pd, remaining: q2(o.remaining), over: q2(o.over),
+          customersN: Number(o.customersN) || 0,
+          avg: (o.avg != null ? q2(o.avg) : (inv ? q2(sal / inv) : null)),
+          rate: (o.rate != null ? Math.round(Number(o.rate) * 10) / 10 : (sal > 0 ? Math.round((pd / sal) * 1000) / 10 : null)) };
       };
       return {
         calcVersion: SUM_FORMULA_V,
         period: { from: String(PERIOD.from || ''), to: String(PERIOD.to || ''), preset: String(PERIOD.preset || '') },
-        all: strip(agg.all || {}),
+        all: (function () {
+          var al = strip(agg.all || {});
+          var cn = 0; (agg.list || []).forEach(function (o) { cn += Number(o.customersN) || 0; });
+          if (!al.customersN) al.customersN = cn;
+          return al;
+        })(),
         list: (agg.list || []).map(strip)
       };
     } catch (e) { return null; }
@@ -15053,7 +15062,8 @@ var REPORTS = [
     return next();
   }
   function savedCopySave() {
-    if (!hsxIsOwner()) { toast('حفظ النسخة المحفوظة متاح للمالك فقط.', 'error'); return Promise.resolve(false); }
+    /* v491 (طلب المستخدم): الحفظ والحذف للمالك والمدير — المندوب يفتح بس. */
+    if (!hsxIsManager()) { toast('حفظ النسخة المحفوظة متاح للمالك أو المدير.', 'error'); return Promise.resolve(false); }
     if (__hsxSavedMode) { toast('ارجع للنسخة الحالية الأول.', 'warn'); return Promise.resolve(false); }
     var fb = snapFb();
     if (!fb) return Promise.reject(new Error('محتاج تسجيل دخول واتصال بالإنترنت.'));
@@ -15094,7 +15104,7 @@ var REPORTS = [
     });
   }
   function savedCopyDelete() {
-    if (!hsxIsOwner()) { toast('حذف النسخة المحفوظة متاح للمالك فقط.', 'error'); return Promise.resolve(false); }
+    if (!hsxIsManager()) { toast('حذف النسخة المحفوظة متاح للمالك أو المدير.', 'error'); return Promise.resolve(false); }
     if (__hsxSavedMode) { toast('ارجع للنسخة الحالية الأول.', 'warn'); return Promise.resolve(false); }
     var fb = snapFb();
     if (!fb) return Promise.reject(new Error('محتاج تسجيل دخول واتصال بالإنترنت.'));
@@ -15128,7 +15138,7 @@ var REPORTS = [
     return '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>النسخة المحفوظة الكاملة</h2></div>' +
       '<p class="hint">نسخة مستقلة تشمل ملخص الباك وملفات المبيعات والمديونات والجرد. رفع ملفات جديدة لا يستبدلها.</p>' +
       '<div class="item-sub" id="hsxSavedCopyStatus">بيتحقق من النسخة المحفوظة…</div>' +
-      (hsxIsOwner() ? '<div class="chips" style="margin-top:8px"><button type="button" class="chip" id="hsxSavedCopySave">احفظ / استبدل النسخة</button><button type="button" class="chip chip-quiet" id="hsxSavedCopyDelete">احذف النسخة المحفوظة</button></div>' : '<div class="hint">الحفظ والحذف للمالك فقط.</div>') +
+      (hsxIsManager() ? '<div class="chips" style="margin-top:8px"><button type="button" class="chip" id="hsxSavedCopySave">احفظ / استبدل النسخة</button><button type="button" class="chip chip-quiet" id="hsxSavedCopyDelete">احذف النسخة المحفوظة</button></div>' : '<div class="hint">الحفظ والحذف للمالك أو المدير · المندوب يفتح النسخة للقراءة فقط.</div>') +
       '</div>';
   }
   function ensureSavedCopyStyles() {
@@ -15753,6 +15763,11 @@ var REPORTS = [
                     sales: __tv0 ? __tv0.sales : null,
                     payments: __tv0 ? __tv0.payments : null,
                     paidInvoices: __tv0 ? __tv0.paidInvoices : null,
+                    /* v491: المرتجعات كانت ناقصة هنا، فـcollections في الـview كان بيطلع
+                       null (إجمالي التحصيلات = المدفوعات − المرتجعات). */
+                    returns: __tv0 ? __tv0.returns : null,
+                    collections: (__tv0 && __tv0.payments != null && __tv0.returns != null)
+                      ? Math.round((Number(__tv0.payments) - Number(__tv0.returns)) * 100) / 100 : null,
                     balances: __cv0 ? __cv0.closing : null,
                     net: __cv0 ? __cv0.net : null,
                     /* v490: «مستحق للموردين» = مجموع أرصدة الموردين الموجبة — نفس
