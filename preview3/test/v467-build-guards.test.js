@@ -44,6 +44,9 @@ test('v467: رقم الإصدار موحّد في كل مكان', () => {
 });
 
 test('v467: اسم الكاش مربوط بالإصدار', () => {
-  assert.match(sw, /const CACHE = PREFIX \+ 'shell-v' \+ SHELL_V;/, 'اسم الكاش = shell-v<SHELL_V>');
+  /* v490: اسم الكاش بقى shell-v<SHELL_V>-<BUILD_TAG> — الرقم + بصمة البناء،
+       عشان أكتر من حزمة بنفس الرقم ما تشاركش نفس الكاش. */
+  assert.match(sw, /const CACHE = PREFIX \+ 'shell-v' \+ SHELL_V \+ '-' \+ BUILD_TAG;/, 'اسم الكاش = shell-v<SHELL_V>-<BUILD_TAG>');
+  assert.match(sw, /const BUILD_TAG = '[0-9a-f]{6,}';/, 'بصمة البناء متولّدة مش dev');
   assert.doesNotMatch(sw, /'shell-v1'/, 'مفيش اسم كاش ثابت قديم');
 });

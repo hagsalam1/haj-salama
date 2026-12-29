@@ -159,7 +159,10 @@ test('إصدار المنصة مكتوب v266 في كل مكان', () => {
      ربطه بالإصدار كان بيخلي كل نشر يمسح الكاش. الشرط الجديد: الاسم ثابت
      ومفيهوش رقم إصدار، والكود الجديد بيوصل من ?v= في index.html. */
   /* v466: اسم الكاش بقى مربوط بإصدار الشل (shell-v<SHELL_V>) عشان التنظيف يبقى آلي. */
-  assert.match(sw, /const CACHE = PREFIX \+ 'shell-v' \+ SHELL_V;/, 'اسم الكاش = shell-v<SHELL_V>');
+  /* v490: اسم الكاش بقى shell-v<SHELL_V>-<BUILD_TAG> — الرقم + بصمة البناء،
+       عشان أكتر من حزمة بنفس الرقم ما تشاركش نفس الكاش. */
+  assert.match(sw, /const CACHE = PREFIX \+ 'shell-v' \+ SHELL_V \+ '-' \+ BUILD_TAG;/, 'اسم الكاش = shell-v<SHELL_V>-<BUILD_TAG>');
+  assert.match(sw, /const BUILD_TAG = '[0-9a-f]{6,}';/, 'بصمة البناء متولّدة مش dev');
   assert.doesNotMatch(sw, new RegExp('haj-salama-his-p2-v' + __v), 'اسم الكاش ممنوع يحتوي إصدار الكود');
 });
 
