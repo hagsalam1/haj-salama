@@ -833,10 +833,11 @@
      __dataVersion بيزيد مع أي تغيير (رفع/تنزيل/تعديل محلي)، والـmemo بيتفضّى
      بالكامل عند تغيّر النسخة — فمستحيل شاشة تقرأ رقم من نسخة قديمة. */
   var __dataVersion = 1;
+  var __screenCache = Object.create(null);   /* شاشة → {v, ref} */
   var __memo = new Map();
   function dataVersion() { return __dataVersion; }
   function bumpDataVersion(why) {
-    try { __dataVersion++; __memo.clear(); } catch (e) { }
+    try { __dataVersion++; __memo.clear(); __screenCache = Object.create(null); } catch (e) { }
     try { root.__hsxDataV = __dataVersion; } catch (e2) { }
     try { if (why) root.console && console.info('[HSX-CACHE] version', __dataVersion, why); } catch (e3) { }
   }
@@ -857,7 +858,60 @@
       return true;
     } catch (e) { return false; }
   }
-  function cacheStats() { try { return { version: __dataVersion, entries: __memo.size }; } catch (e) { return { version: 0, entries: 0 }; } }
+  /* v479: شاشة «ثابتة» — لو نسخة البيانات ما اتغيرتش، مفيش إعادة بناء خالص
+     (فالـhandlers بتفضل مربوطة). وقبل ما نستخدم الشاشة القديمة بنتحقق من رقم
+     مرجعي واحد؛ أي فرق ولو قرش = نرمي الكاش ونبني من جديد + CACHE MISMATCH. */
+  function cachedScreen(key, build, refFn) {
+    var v = __dataVersion;
+    var host = null;
+    try { host = document.getElementById(__VIEW_IDS[key] || ('view-' + key)); } catch (e0) { }
+    var rec = __screenCache[key] || null;
+    if (rec && rec.v === v && host && host.children && host.children.length) {
+      var now = NaN;
+      try { now = Number(refFn()); } catch (e1) { }
+      if (!isFinite(now) || !isFinite(rec.ref) || Math.abs(now - rec.ref) < 0.005) return true;
+      try { console.warn('CACHE MISMATCH ' + key + ' ' + rec.ref + ' ≠ ' + now); } catch (e2) { }
+      __screenCache = Object.create(null); __memo.clear();
+    }
+    try { build(); } catch (e3) { try { hsxLogErr('screen:' + key, e3); } catch (x) { } }
+    try { __screenCache[key] = { v: v, ref: Number(refFn()), seen: Date.now() }; } catch (e4) { }
+    return false;
+  }
+  /* v480: تحديث صفوف الجدول بمفاتيح data-key — إضافة/تحديث/شيل بدون innerHTML كامل.
+     مش مستخدم على أي شاشة لسه؛ جاهز للدفعة الجاية. */
+  function patchRows(box, rows, create, update) {
+    try {
+      if (!box) return false;
+      var keep = Object.create(null);
+      (rows || []).forEach(function (r, i) {
+        var key = String(r && r.key != null ? r.key : i);
+        keep[key] = 1;
+        var el = box.querySelector('[data-key="' + key.replace(/"/g, '\\"') + '"]');
+        if (!el) { var n = create ? create(r, key) : null; if (n) box.appendChild(n); }
+        else if (update) update(el, r);
+      });
+      var kids = Array.prototype.slice.call(box.children);
+      kids.forEach(function (el) {
+        var k = el.getAttribute && el.getAttribute('data-key');
+        if (k != null && !keep[k]) { try { box.removeChild(el); } catch (e) { } }
+      });
+      return true;
+    } catch (e) { return false; }
+  }
+  function refSales() { try { var t = root.HSX && root.HSX._totals ? root.HSX._totals() : null; return t && isFinite(Number(t.sales)) ? Number(t.sales) : NaN; } catch (e) { return NaN; } }
+  /* v479: أي إشارة إن البيانات اتغيرت = نسخة جديدة = كاش جديد. */
+  try {
+    ['hsbi-refresh', 'hsbi-local-data', 'hsbi-core-ready'].forEach(function (ev) {
+      root.addEventListener(ev, function () { try { bumpDataVersion(ev); } catch (e) { } });
+    });
+  } catch (eEvC) { }
+  function cacheStats() {
+    try {
+      var sc = {};
+      Object.keys(__screenCache).forEach(function (k) { sc[k] = { v: __screenCache[k].v, ref: __screenCache[k].ref }; });
+      return { version: __dataVersion, entries: __memo.size, screens: sc };
+    } catch (e) { return { version: 0, entries: 0, screens: {} }; }
+  }
   var __navMarks = [];
   function noteNav(id, ms) {
     try {
@@ -7116,9 +7170,9 @@
       var map = {
         home: function () { try { hsxMountHome(ensureView('view-home-x')); } catch (e) { try { hsxLogErr('mountHome', e); } catch (x) { } } reapply(); },
         customers: showCustomers,
-        suppliers: showSuppliers,
-        prices: showPrices, match: renderMatch, stock: function () { try { renderStockFile(); } catch (e) { reapply(); } },
-        reports: function () { try { showReports(); } catch (e) { reapply(); } },
+        suppliers: function () { try { cachedScreen('suppliers', showSuppliers, refSales); } catch (e) { try { showSuppliers(); } catch (e2) { } } },
+        prices: function () { try { cachedScreen('prices', showPrices, refSales); } catch (e) { try { showPrices(); } catch (e2) { } } }, match: renderMatch, stock: function () { try { cachedScreen('stock', renderStockFile, refSales); } catch (e) { reapply(); } },
+        reports: function () { try { cachedScreen('reports', showReports, refSales); } catch (e) { reapply(); } },
         followup: function () { try { root.HSX_FOLLOWUP && root.HSX_FOLLOWUP.render(); } catch (e) {} reapply(); },
         late: function () { try { renderLate(); } catch (e) { reapply(); } },
         debts: function () { try { renderDebts(); } catch (e) { reapply(); } },
@@ -7126,7 +7180,7 @@
         aging: function () { try { showAging(); } catch (e) { reapply(); } },
         check: function () { try { showCheck(); } catch (e) { reapply(); } },
         anomaly: function () { try { showAnomaly(); } catch (e) { reapply(); } },
-        sales: function () { try { renderLedger('sales'); } catch (e) { reapply(); } },
+        sales: function () { try { cachedScreen('sales', function () { renderLedger('sales'); }, refSales); } catch (e) { reapply(); } },
         purch: function () { try { renderLedger('purch'); } catch (e) { reapply(); } },
         pay: function () { try { renderLedger('pay'); } catch (e) { reapply(); } },
         best: function () { try { renderBest(); } catch (e) { reapply(); } },
@@ -8685,7 +8739,7 @@
     activate('view-customers-x', 'العملاء', (PERIOD.to ? ('رصيد حتى ' + PERIOD.to) : 'الرصيد الحالي') + ' وكشف الحساب');
     reapply();
   }
-  function showCustomers() { renderCustomers(); }
+  function showCustomers() { cachedScreen('customers', renderCustomers, refSales); }
   /* خريطة المفتاح → الشاشة: مصدر واحد يضمن إن كل زرار يفتح شاشته هو. */
   var __VIEW_IDS = { home: 'view-home-x', match: 'view-match-x', stock: 'view-stock-x', inventory: 'view-stock-x', recon: 'view-recon-x', sheet: 'view-sheet-x', returns: 'view-returns-x', visits: 'view-visits-x', login: 'view-login-x', customers: 'view-customers-x', late: 'view-late-x', debts: 'view-debts-x', suppliers: 'view-suppliers', prices: 'view-prices-x', schema: 'view-schema-x', reps: 'view-reps-x', aging: 'view-aging-x', diag: 'view-diag-x', upload: 'view-upload-x', backup: 'view-backup-x', vault: 'view-vault-x', users: 'view-users-x', messages: 'view-messages-x', reports: 'view-reports-x', sales: 'view-sales-x', purch: 'view-purch-x', pay: 'view-pay-x', best: 'view-best-x', followup: 'view-followup-x', check: 'view-check-x', audit: 'view-audit-x', selfcheck: 'view-selfcheck-x', anomaly: 'view-anom-x' };
   /* تفعيل شاشة بمفتاحها مهما كانت الحالة اللي قبلها. */
@@ -9070,14 +9124,28 @@
     try { return (root.matchMedia && root.matchMedia('(display-mode: standalone)').matches) || root.navigator.standalone === true; } catch (e) { return false; }
   }
   function hsxInstall() {
+    var say = function (t) { try { root.HSX.say(t); } catch (e) { } };
+    /* v479: كل ضغطة لازم تطلع رسالة — نجاح أو تعليمات أو نص الخطأ. */
     if (__bip && __bip.prompt) {
-      try { __bip.prompt(); } catch (e) { }
-      try { __bip.userChoice && __bip.userChoice.then(function () { __bip = null; try { moreExtras(document.getElementById('moreGrid')); } catch (e) { } }); } catch (e2) { }
+      try {
+        __bip.prompt();
+        var ch = __bip.userChoice;
+        if (ch && ch.then) {
+          ch.then(function (r) {
+            var oc = String((r && r.outcome) || '');
+            say(oc === 'accepted' ? 'اتثبتت — هتلاقيها على شاشتك' : 'التثبيت ماتمّش. من قائمة المتصفح اختَر «إضافة إلى الشاشة الرئيسية».');
+            __bip = null;
+            try { moreExtras(document.getElementById('moreGrid')); } catch (e) { }
+          }, function (e) { say('التثبيت فشل: ' + String((e && e.message) || e)); });
+        } else {
+          say('اتثبتت — هتلاقيها على شاشتك');
+        }
+      } catch (eP) {
+        say('التثبيت مش متاح هنا (' + String((eP && eP.message) || eP) + '). من قائمة المتصفح اختَر «إضافة إلى الشاشة الرئيسية».');
+      }
       return;
     }
-    try {
-      root.HSX.say('من قائمة المتصفح اختَر «إضافة إلى الشاشة الرئيسية» — التطبيق مجاني وبيشتغل من غير نت بعد أول فتح.');
-    } catch (e3) { }
+    say('من قائمة المتصفح اختَر «إضافة إلى الشاشة الرئيسية» — التطبيق مجاني وبيشتغل من غير نت بعد أول فتح.');
   }
   function moreExtras(g) {
     try {
@@ -20523,7 +20591,7 @@ function bakIngestAndApply(file, onProg) {
   /* v313: البذرة مطفية لحد ما المالك يأكد التاريخ/المستندات — تشغيلها بيغيّر أرقام
      الموردين (إجمالي المشتريات والافتتاحي)، ومش هشغّلها من غير تحقق كامل. */
   try { if (root.localStorage.getItem('hsx.excl.seed.enable') !== '0') exclDocsSeed(); } catch (eSeed) { }
-  root.HSX = { _version: 'v478', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v481', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
@@ -20701,7 +20769,7 @@ function bakIngestAndApply(file, onProg) {
     var seen = {}, divUniq = [];
     divided.forEach(function (d) { if (!seen[d.code]) { seen[d.code] = 1; divUniq.push(d); } });
     return { dividedCodes: divUniq.length, dividedSample: divUniq.slice(0, 6), multiUnitCodes: multi.length, multiUnitSample: multi.slice(0, 6).map(function (c) { return { code: c, units: Object.keys(unitsByCode[c]), name: raw[c] ? raw[c].name : '' }; }) };
-  }, _custExcl: { list: custExclList, set: custExclSet, has: custExclHas, report: custExclReport }, _paidAudit: invoicePaidAudit, _balCompare: balSourceCompare, _orphanPays: orphanPays, _deadWindow: deadWindowReport, _periodBar: function (extra) { return periodBar(extra); }, _wirePeriod: function (host, cb) { return wirePeriod(host, cb); }, _period: function () { return { from: PERIOD.from, to: PERIOD.to, preset: PERIOD.preset }; }, _presetRange: function (id) { return presetRange(id); }, _adminUid: function () { return ADMIN_UID; }, _role: function () { try { return authRole(); } catch (e) { return ''; } }, _ledger: renderLedger, _best: renderBest, _salePrices: function () { return salePrices(); }, _normDate: normDate, _salesFileMap: function () { return salesFileMap(); }, _docNoKey: docNoKey, _buyPrices: function () { return buyPrices(); }, _saleRawMax: function () { var m = {}; invoices().forEach(function (v) { if (!v || (v.kind && v.kind !== 'sale')) return; (v.lines || []).forEach(function (l) { var c = normCode(l.item_code), p = num(l.price); if (!c || p == null || p <= 0) return; if (!m[c] || p > m[c].p) m[c] = { p: p, unit: String(l.unit || ''), no: String(v.number || '') }; }); }); return m; }, _srcNorm: srcNormalize, _missing: srcMissingCols, _blockingMissing: srcBlockingMissingCols, _headerRow: srcHeaderRowIndex, _srcApplyRows: srcApplyRows, _srcStatus: srcStatus, _salesNet: salesNetVerified, _bakStockTotal: bakStockTotal, _stockFileTotals: stockFileTotals, _priceUnavail: priceUnavailableStats, _stockNormalize: stockNormalize, _stockRows: stockRowsAll, _salesItemLines: salesItemLines, _repFileAgg: repFileAgg, _plSrcInfo: function () { return __plSrc; }, _srcSet: function (id, rows, lines) { if (rows) __srcRows[id] = rows; if (lines) __srcLines[id] = lines; }, _srcGet: function () { return { rows: __srcRows, lines: __srcLines }; }, _homeMissing: function () { try { return homeMissingSources(); } catch (e) { return []; } }, _num: function (v) { try { return num(v); } catch (e) { return null; } }, _themePref: function () { try { return themePref(); } catch (e) { return 'auto'; } }, _themeNow: function () { try { return themeNow(); } catch (e) { return ''; } }, _themeAuto: themeAuto, _srcDiffLog: srcDiffLog, _logSourceDiff: logSourceDiff, _num2: num2, _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _purchSplit: purchLineSplit, _bakIngest: bakIngestAndApply, _autoPush: snapAutoPush, _pushState: snapPushState, _prePeriod: prePeriodScan, _snapUp: snapUpload, _snapDown: snapDownload, _snapLocalSave: snapLocalSave, _snapLocalLoad: snapLocalLoad, _snapAudit: snapPathAudit, _snapDropRaw: snapDropRaw, _snapRepair: snapRepair, _netDiag: netDiag, _showNetDiag: showNetDiag, _install: hsxInstall, _standalone: hsxStandalone, _navTimes: navTimes, _dataVersion: dataVersion, _bumpData: bumpDataVersion, _select: select, _setText: setText, _cacheStats: cacheStats, _derivedInfo: derivedBalInfo, _supDiff: supDiffReport, _supDocs: supDocs, _supBalDebug: function (code) {
+  }, _custExcl: { list: custExclList, set: custExclSet, has: custExclHas, report: custExclReport }, _paidAudit: invoicePaidAudit, _balCompare: balSourceCompare, _orphanPays: orphanPays, _deadWindow: deadWindowReport, _periodBar: function (extra) { return periodBar(extra); }, _wirePeriod: function (host, cb) { return wirePeriod(host, cb); }, _period: function () { return { from: PERIOD.from, to: PERIOD.to, preset: PERIOD.preset }; }, _presetRange: function (id) { return presetRange(id); }, _adminUid: function () { return ADMIN_UID; }, _role: function () { try { return authRole(); } catch (e) { return ''; } }, _ledger: renderLedger, _best: renderBest, _salePrices: function () { return salePrices(); }, _normDate: normDate, _salesFileMap: function () { return salesFileMap(); }, _docNoKey: docNoKey, _buyPrices: function () { return buyPrices(); }, _saleRawMax: function () { var m = {}; invoices().forEach(function (v) { if (!v || (v.kind && v.kind !== 'sale')) return; (v.lines || []).forEach(function (l) { var c = normCode(l.item_code), p = num(l.price); if (!c || p == null || p <= 0) return; if (!m[c] || p > m[c].p) m[c] = { p: p, unit: String(l.unit || ''), no: String(v.number || '') }; }); }); return m; }, _srcNorm: srcNormalize, _missing: srcMissingCols, _blockingMissing: srcBlockingMissingCols, _headerRow: srcHeaderRowIndex, _srcApplyRows: srcApplyRows, _srcStatus: srcStatus, _salesNet: salesNetVerified, _bakStockTotal: bakStockTotal, _stockFileTotals: stockFileTotals, _priceUnavail: priceUnavailableStats, _stockNormalize: stockNormalize, _stockRows: stockRowsAll, _salesItemLines: salesItemLines, _repFileAgg: repFileAgg, _plSrcInfo: function () { return __plSrc; }, _srcSet: function (id, rows, lines) { if (rows) __srcRows[id] = rows; if (lines) __srcLines[id] = lines; }, _srcGet: function () { return { rows: __srcRows, lines: __srcLines }; }, _homeMissing: function () { try { return homeMissingSources(); } catch (e) { return []; } }, _num: function (v) { try { return num(v); } catch (e) { return null; } }, _themePref: function () { try { return themePref(); } catch (e) { return 'auto'; } }, _themeNow: function () { try { return themeNow(); } catch (e) { return ''; } }, _themeAuto: themeAuto, _srcDiffLog: srcDiffLog, _logSourceDiff: logSourceDiff, _num2: num2, _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _purchSplit: purchLineSplit, _bakIngest: bakIngestAndApply, _autoPush: snapAutoPush, _pushState: snapPushState, _prePeriod: prePeriodScan, _snapUp: snapUpload, _snapDown: snapDownload, _snapLocalSave: snapLocalSave, _snapLocalLoad: snapLocalLoad, _snapAudit: snapPathAudit, _snapDropRaw: snapDropRaw, _snapRepair: snapRepair, _netDiag: netDiag, _showNetDiag: showNetDiag, _install: hsxInstall, _standalone: hsxStandalone, _navTimes: navTimes, _dataVersion: dataVersion, _bumpData: bumpDataVersion, _select: select, _setText: setText, _cacheStats: cacheStats, _cachedScreen: cachedScreen, _patchRows: patchRows, _screenCache: function () { return Object.keys(__screenCache); }, _derivedInfo: derivedBalInfo, _supDiff: supDiffReport, _supDocs: supDocs, _supBalDebug: function (code) {
       try {
         var k = normCode(code);
         var rows = supplierRows() || [];
@@ -20727,7 +20795,7 @@ function bakIngestAndApply(file, onProg) {
     _openParty: function (kind, code) { try { openParty(kind, code); return true; } catch (e) { return false; } },
     _reads: function () { try { return fbReadsInfo(); } catch (e) { return null; } }, _readsReset: function () { try { fbReadsReset(); return true; } catch (e) { return false; } },
     _priorBalance: function (v) { try { return priorBalance(v); } catch (e) { return 0; } },
-    _supHeaderCheck: function () { try { var rows = supplierRows() || []; var cards = rows.map(function (s) { var b = supBalView(s); return (b === null ? null : Math.round(Number(b) * 100) / 100); }); var cardsSum = Math.round(cards.reduce(function (a, b) { return a + (b === null ? 0 : b); }, 0) * 100) / 100; var t = supKpiTotals(rows, cards); return { header: t.after, cardsSum: cardsSum, diff: Math.round((t.after - cardsSum) * 100) / 100, pre: t.pre, excl: t.excl, hits: t.hits, positives: cards.filter(function (b) { return b != null && b > 0; }).length, rows: rows.length, mismatch: root.__hsxSupMismatch || null }; } catch (e) { return { error: String(e && e.message || e) }; } }, _mark: function (n) { try { openMark(String(n)); return true; } catch (e) { return false; } }, _snapSilentSync: snapSilentSync, _snapNotifyState: function () { return { allowed: __notifyAllowed, afterMs: __notifyAfterMs, applied: __snapApplied && __snapApplied.sig || '' }; }, _snapMigrate: snapMigrate, _maybeMigrate: maybeMigrateLocal, _migResult: function () { return __migResult; }, _localStamp: localStamp, _localClear: localStoresClear, _archInfo: function () { return archGet().then(function (r) { return r ? { name: r.name, size: r.size, hasBlob: !!r.blob, blobSize: r.blob ? r.blob.size : 0, at: r.at, rawDroppedAt: r.rawDroppedAt || 0 } : null; }); }, _store: function () { return (root.navigator && root.navigator.storage && root.navigator.storage.estimate) ? root.navigator.storage.estimate() : Promise.resolve(null); }, _snapMetaRef: function () { try { var r = snapMetaDoc(); return { path: r.path, segs: String(r.path || '').split('/').filter(Boolean).length }; } catch (e) { return { err: String(e && e.message || e) }; } }, _snapChunkRef: function (n) { try { var r = snapDocRef(n); return { path: r.path, segs: String(r.path || '').split('/').filter(Boolean).length }; } catch (e) { return { err: String(e && e.message || e) }; } }, _fileKind: fileKind, _stmtAsk: askStatement, _pack: packSources, _unpack: unpackSources, _compare: askCompare, _alerts: askAlerts, _ask: askData, _askPeriod: askPeriod, _findEntity: findEntity, _invMath: invMath, _stmtMath: stmtMath, _stockMath: stockMath, _sql: sqlQuery, _sqlInit: sqlInit, _sqlDispose: sqlDispose, _pdf: pdfFromNode, _fuse: fuseSuggest, _readXlsx: readXlsxFast, match: renderMatch, _reconcile: reconcileNow, _waShort: waShortText, _pdfName: pdfName, _pdfBlob: pdfMakeBlob, _printHtml: screenPrintHtml, _pdfFrom: pdfFromHtml, _srcIngest: srcIngest, _matchKey: matchKey, _srcState: srcState, _stRows: stRows, _stDoc: stDoc, _bigCss: function(){return BIGDOC_CSS;}, _stResolve: stResolve, _invoiceDocBig: invoiceDocBig, _openInvoiceBig: openInvoiceBig, _statement: renderStatement, _stOpenFor: stOpenFor, _stShare: shareStatement, _pdfPages: pdfPagesFromNode, _stPeriod: function () { return stPeriodAll(); }, _icons: { paint: paintIcons, ensure: ensureLucide }, _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _loadMod: hsxLoadMod, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { hsxLoadMod('reports').then(function (m) { if (m) m.open(id); }); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: renderReps, late: renderLate, debts: renderDebts, aging: showAging, customers: showCustomers, _focus: function () { applyFocus(); }, _go: focusGo, _refreshCurrent: function () { var id = root.__hsxActiveView || ((document.querySelector('.view.active') || {}).id || ''); var key = Object.keys(__VIEW_IDS).filter(function (k) { return __VIEW_IDS[k] === id; })[0] || 'home'; return focusGo(key); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice, check: showCheck, _checkCounts: checkCounts, _asOf: balancesAsOf, _supBal: supBal, _normSearch: normSearch, _matchQ: matchQ, _plSheet: plSheetHtml, _plRowsRaw: priceListRows, _stNoteClean: stNoteClean, _srcStatusFn: srcStatus, _srcStateLive: srcStateLive, _srcStatusBlock: srcStatusBlock, _srcUploadPanel: srcUploadPanel, _supTotals: function () { return supKpiTotals(supplierRows()); }, _custBalAsOf2: custBalAsOf, _asOfSig: asOfSig, _realInvoices: realInvoiceStats, _topSoldItem: topSoldItem, _profit: profitNumbers, _paySplit: paySplit, anomaly: showAnomaly, _anomalyScan: anomalyScan, _vdiff: vdiffCompare, selfcheck: runSelfCheck };
+    _supHeaderCheck: function () { try { var rows = supplierRows() || []; var cards = rows.map(function (s) { var b = supBalView(s); return (b === null ? null : Math.round(Number(b) * 100) / 100); }); var cardsSum = Math.round(cards.reduce(function (a, b) { return a + (b === null ? 0 : b); }, 0) * 100) / 100; var t = supKpiTotals(rows, cards); return { header: t.after, cardsSum: cardsSum, diff: Math.round((t.after - cardsSum) * 100) / 100, pre: t.pre, excl: t.excl, hits: t.hits, positives: cards.filter(function (b) { return b != null && b > 0; }).length, rows: rows.length, mismatch: root.__hsxSupMismatch || null }; } catch (e) { return { error: String(e && e.message || e) }; } }, _mark: function (n) { try { openMark(String(n)); return true; } catch (e) { return false; } }, _snapSilentSync: snapSilentSync, _snapNotifyState: function () { return { allowed: __notifyAllowed, afterMs: __notifyAfterMs, applied: __snapApplied && __snapApplied.sig || '' }; }, _snapMigrate: snapMigrate, _maybeMigrate: maybeMigrateLocal, _migResult: function () { return __migResult; }, _localStamp: localStamp, _localClear: localStoresClear, _archInfo: function () { return archGet().then(function (r) { return r ? { name: r.name, size: r.size, hasBlob: !!r.blob, blobSize: r.blob ? r.blob.size : 0, at: r.at, rawDroppedAt: r.rawDroppedAt || 0 } : null; }); }, _store: function () { return (root.navigator && root.navigator.storage && root.navigator.storage.estimate) ? root.navigator.storage.estimate() : Promise.resolve(null); }, _snapMetaRef: function () { try { var r = snapMetaDoc(); return { path: r.path, segs: String(r.path || '').split('/').filter(Boolean).length }; } catch (e) { return { err: String(e && e.message || e) }; } }, _snapChunkRef: function (n) { try { var r = snapDocRef(n); return { path: r.path, segs: String(r.path || '').split('/').filter(Boolean).length }; } catch (e) { return { err: String(e && e.message || e) }; } }, _fileKind: fileKind, _stmtAsk: askStatement, _pack: packSources, _unpack: unpackSources, _compare: askCompare, _alerts: askAlerts, _ask: askData, _askPeriod: askPeriod, _findEntity: findEntity, _invMath: invMath, _stmtMath: stmtMath, _stockMath: stockMath, _sql: sqlQuery, _sqlInit: sqlInit, _sqlDispose: sqlDispose, _pdf: pdfFromNode, _fuse: fuseSuggest, _readXlsx: readXlsxFast, match: renderMatch, _reconcile: reconcileNow, _waShort: waShortText, _pdfName: pdfName, _pdfBlob: pdfMakeBlob, _printHtml: screenPrintHtml, _pdfFrom: pdfFromHtml, _srcIngest: srcIngest, _matchKey: matchKey, _srcState: srcState, _stRows: stRows, _stDoc: stDoc, _bigCss: function(){return BIGDOC_CSS;}, _stResolve: stResolve, _invoiceDocBig: invoiceDocBig, _openInvoiceBig: openInvoiceBig, _statement: renderStatement, _stOpenFor: stOpenFor, _stShare: shareStatement, _pdfPages: pdfPagesFromNode, _stPeriod: function () { return stPeriodAll(); }, _icons: { paint: paintIcons, ensure: ensureLucide }, _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _loadMod: hsxLoadMod, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { hsxLoadMod('reports').then(function (m) { if (m) m.open(id); }); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: function () { try { cachedScreen('reps', renderReps, refSales); } catch (e) { try { renderReps(); } catch (e2) { } } }, late: function () { try { cachedScreen('late', renderLate, refSales); } catch (e) { try { renderLate(); } catch (e2) { } } }, debts: function () { try { cachedScreen('debts', renderDebts, refSales); } catch (e) { try { renderDebts(); } catch (e2) { } } }, aging: function () { try { cachedScreen('aging', showAging, refSales); } catch (e) { try { showAging(); } catch (e2) { } } }, customers: showCustomers, _focus: function () { applyFocus(); }, _go: focusGo, _refreshCurrent: function () { var id = root.__hsxActiveView || ((document.querySelector('.view.active') || {}).id || ''); var key = Object.keys(__VIEW_IDS).filter(function (k) { return __VIEW_IDS[k] === id; })[0] || 'home'; return focusGo(key); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice, check: showCheck, _checkCounts: checkCounts, _asOf: balancesAsOf, _supBal: supBal, _normSearch: normSearch, _matchQ: matchQ, _plSheet: plSheetHtml, _plRowsRaw: priceListRows, _stNoteClean: stNoteClean, _srcStatusFn: srcStatus, _srcStateLive: srcStateLive, _srcStatusBlock: srcStatusBlock, _srcUploadPanel: srcUploadPanel, _supTotals: function () { return supKpiTotals(supplierRows()); }, _custBalAsOf2: custBalAsOf, _asOfSig: asOfSig, _realInvoices: realInvoiceStats, _topSoldItem: topSoldItem, _profit: profitNumbers, _paySplit: paySplit, anomaly: showAnomaly, _anomalyScan: anomalyScan, _vdiff: vdiffCompare, selfcheck: runSelfCheck };
   /* v299 (تحضير التقسيم المعماري): جسر صريح للدوال الداخلية اللي أي وحدة مؤجلة
      (mod-reports · mod-stock · mod-prices …) هتحتاجها. تعريفه هنا مابيغيّرش أي سلوك —
      بيخلي استخراج الوحدات ممكن من غير ما نفتح النطاق المغلق. */

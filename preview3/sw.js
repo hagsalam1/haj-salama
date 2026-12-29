@@ -8,7 +8,7 @@ const PREFIX = 'hsbi-shell:' + BASE.pathname + ':';
 /* v466: رقم نسخة الشل — **لازم يساوي** `?v=` في index.html (فيه اختبار آلي بيتأكد).
    الملفات اللي عليها ?v= متخزنة بالرابط الكامل، فأي نشر جديد بيسيب نسخة قديمة
    جنب الجديدة، والتنظيف هنا بيعتمد على الرقم ده. */
-const SHELL_V = '478';
+const SHELL_V = '481';
 const V_RE = /[?&]v=(\d+)/;
 const CACHE = PREFIX + 'shell-v' + SHELL_V;
 const INDEX = new URL('index.html', BASE).href;
@@ -138,6 +138,25 @@ self.addEventListener('activate', event => {
   })());
 });
 
+/* v479 — رؤوس حماية على مستند الصفحة (GitHub Pages مش بيسمح برؤوس مخصصة،
+   فالـSW هو المكان الوحيد اللي يقدر يضيفها). frame-ancestors مش بيتفعّل من
+   <meta>، فأي محاولة تأطير للمنصة بتترفض. */
+const HARDEN_HEADERS = {
+  'Content-Security-Policy': "frame-ancestors 'none'",
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'geolocation=(), microphone=(), camera=(), payment=(), usb=()'
+};
+async function fa(res) {
+  try {
+    if (!res || res.type === 'opaque') return res;
+    const body = await res.arrayBuffer();
+    const h = new Headers(res.headers);
+    for (const k in HARDEN_HEADERS) h.set(k, HARDEN_HEADERS[k]);
+    return new Response(body, { status: res.status, statusText: res.statusText, headers: h });
+  } catch (e) { return res; }
+}
+
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
@@ -159,13 +178,13 @@ self.addEventListener('fetch', event => {
       const cachedOk = await cachedIndexComplete(c);
       if (cachedOk) {
         try { event.waitUntil(netP.then(function () { })); } catch (eBG) { }   /* تحديث في الخلفية من غير ما المتصفح يقفل الـSW */
-        return cachedOk;
+        return fa(cachedOk);
       }
       /* مش كاملة (أو مفيش) = نستنى الشبكة زي ما هي، من غير سباق 2000 مللي. */
       const net = await netP;
-      if (net && net !== '__fail' && net.ok) return net;
+      if (net && net !== '__fail' && net.ok) return fa(net);
       const anyOld = (await c.match(INDEX, { ignoreSearch: true })) || (await c.match(INDEX_V, { ignoreSearch: false }));
-      if (anyOld) return anyOld;   /* آخر حل: نسخة قديمة أحسن من شاشة بيضا */
+      if (anyOld) return fa(anyOld);   /* آخر حل: نسخة قديمة أحسن من شاشة بيضا */
       return new Response('المنصة مش متاحة من غير اتصال لأن النسخة المحلية لسه ما اتحفظتش.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
     })());
     return;

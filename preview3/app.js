@@ -1990,7 +1990,18 @@
     }
     renderNav();
     render();
-    var off = function () { if ($('offlineBar')) $('offlineBar').hidden = navigator.onLine; };
+    /* v479: الشريط بيقول تاريخ البيانات الفعلي (مش تاريخ اليوم) — طلب المالك. */
+    var off = function () {
+      try {
+        var b = $('offlineBar'); if (!b) return;
+        var day = '';
+        try { var ln = (window.HSX_SUMMARY && HSX_SUMMARY.line) ? String(HSX_SUMMARY.line() || '') : ''; var mm = /(\d{4}-\d{2}-\d{2})/.exec(ln); if (mm) day = mm[1]; } catch (e1) { }
+        if (!day) { try { var dd = (window.HSX && HSX._dataset) ? HSX._dataset() : null; day = String((dd && dd.meta && (dd.meta.day || dd.meta.filename)) || ''); } catch (e2) { } }
+        var sp = document.getElementById('offlineDay');
+        if (sp) sp.textContent = day || 'تاريخ البيانات غير معروف';
+        b.hidden = navigator.onLine;
+      } catch (e) { }
+    };
     off(); window.addEventListener('online', off); window.addEventListener('offline', off);
     var refreshAll = function () {
       invalidateViews();

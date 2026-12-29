@@ -42,6 +42,6 @@
  {
   "name": "sw.js",
   "path": "sw.js",
-  "limit": "14 kB"
+  "limit": "16 kB"
  }
 ]
