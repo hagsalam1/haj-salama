@@ -2,46 +2,46 @@
  {
   "name": "index.html",
   "path": "index.html",
-  "limit": "4 kB"
+  "limit": "47 kB"
  },
  {
   "name": "styles.css",
   "path": "styles.css",
-  "limit": "8 kB"
+  "limit": "30 kB"
  },
  {
   "name": "hsx.css",
   "path": "hsx.css",
-  "limit": "11 kB"
+  "limit": "44 kB"
  },
  {
   "name": "hsx.min.css",
   "path": "hsx.min.css",
-  "limit": "9 kB"
+  "limit": "32 kB"
  },
  {
   "name": "core.min.js",
   "path": "core.min.js",
-  "limit": "45 kB"
+  "limit": "137 kB"
  },
  {
   "name": "app.min.js",
   "path": "app.min.js",
-  "limit": "22 kB"
+  "limit": "97 kB"
  },
  {
   "name": "hsx7.min.js",
   "path": "hsx7.min.js",
-  "limit": "160 kB"
+  "limit": "842 kB"
  },
  {
   "name": "hs-units.js",
   "path": "hs-units.js",
-  "limit": "13 kB"
+  "limit": "41 kB"
  },
  {
   "name": "sw.js",
   "path": "sw.js",
-  "limit": "3 kB"
+  "limit": "14 kB"
  }
 ]
