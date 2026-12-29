@@ -20,6 +20,21 @@
   }
   'use strict';
   var NA = 'غير متاح';
+  /* v490 (ملاحظة المراجعة — الاستماع المكرر): بعض المسارات بتسجّل مستمع على كل
+     رسم/تركيب، فبيتراكم مستمعين على نفس الحدث. الدالة دي بتسجّل مرة واحدة بمفتاح،
+     وأي تسجيل تاني بنفس المفتاح بيتبدّل بدل ما يتراكم. */
+  function hsxOnce(target, ev, key, fn) {
+    try {
+      if (!target || !ev || typeof fn !== 'function') return false;
+      var reg = target.__hsxOnceReg || (target.__hsxOnceReg = {});
+      var k = ev + '|' + key;
+      if (reg[k]) { try { target.removeEventListener(ev, reg[k]); } catch (eR) { } }
+      reg[k] = fn;
+      target.addEventListener(ev, fn);
+      return true;
+    } catch (e) { return false; }
+  }
+  try { root.HSX_ONCE = hsxOnce; } catch (eOnce) { }
 
   function $(id) { return document.getElementById(id); }
   /* toast — رسالة قصيرة. النسخة اللي وصلت كانت بتنادي toast بدون تعريف،
@@ -5713,7 +5728,7 @@
     /* البحث السريع لازم يبقى موجود أول ما البيانات تحل — بنعيد المحاولة كام مرة
        بدل ما نستنى أي رسم جديد. */
     try { [250, 700, 1500, 2600, 4200].forEach(function (ms) { setTimeout(function () { try { renderQuickSearch(); } catch (e) { } }, ms); }); } catch (eQs2) {}
-    try { root.addEventListener('hsbi-refresh', function () { try { renderQuickSearch(); } catch (e) { } }); } catch (eQs3) {}
+    try { hsxOnce(root, 'hsbi-refresh', 'quickSearch', function () { try { renderQuickSearch(); } catch (e) { } }); } catch (eQs3) {}
   }
   root.HSX_AUTH = {
     state: function () { return { ready: HSXA.ready, role: authRole(), email: HSXA.user && HSXA.user.email, me: HSXA.me }; },
@@ -7334,8 +7349,8 @@
         return out;
       };
     }
-    document.addEventListener('hsbi-local-data', function () { if (current) setTimeout(reapply, 0); });
-    document.addEventListener('hsbi-refresh', function () { if (current) setTimeout(reapply, 0); });
+    hsxOnce(document, 'hsbi-local-data', 'reapply', function () { if (current) setTimeout(reapply, 0); });
+    hsxOnce(document, 'hsbi-refresh', 'reapply', function () { if (current) setTimeout(reapply, 0); });
     return true;
   }
 

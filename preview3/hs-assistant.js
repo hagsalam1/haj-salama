@@ -1102,8 +1102,9 @@
         if (__keyNow()) { if (__note && __note.parentNode) __note.parentNode.removeChild(__note); __note = null; }
       };
       if (__keyNow()) { __refreshNote(); }
-      root.addEventListener('hsx-aikey', __refreshNote);
-      root.addEventListener('hsbi-refresh', __refreshNote);
+      /* v490: كانوا بيتسجلوا مع كل تركيب للرئيسية → مستمعين بيتراكموا. */
+      if (root.HSX_ONCE) { root.HSX_ONCE(root, 'hsx-aikey', 'aikeyNote', __refreshNote); root.HSX_ONCE(root, 'hsbi-refresh', 'aikeyNote', __refreshNote); }
+      else { root.addEventListener('hsx-aikey', __refreshNote); root.addEventListener('hsbi-refresh', __refreshNote); }
       setTimeout(__refreshNote, 1500);
       setTimeout(__refreshNote, 4000);
     } catch (eNK) { }
