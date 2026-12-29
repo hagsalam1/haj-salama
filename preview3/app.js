@@ -49,11 +49,8 @@
   };
 
   function $(id) { return document.getElementById(id); }
-  function esc(v) {
-    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    });
-  }
+  /* v491 (sonarjs): نفس نسخة الهروب الموحّدة — مفيش نسخة تانية في الملف. */
+  function esc(v) { return (root.__hsxEsc || (root.__hsxEsc = function (v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }))(v); }
   function money(v) {
     if (v == null || !isFinite(Number(v))) return 'غير متاح';
     if (window.HSBI_FMT_MONEY) { try { return window.HSBI_FMT_MONEY(v); } catch (e) {} }

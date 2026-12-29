@@ -49,9 +49,23 @@
     return String(c.v == null ? '' : c.v);
   }
   function inRange(dt) { var x = INT.normDate(dt); if (!x) return true; if (repFrom && x < repFrom) return false; if (repTo && x > repTo) return false; return true; }
-  function moneySum(rows, i) { return Math.round(rows.reduce(function (a, r) { var v = r[i] && r[i].v; return a + (isFinite(v) ? Number(v) : 0); }, 0) * 100) / 100; }
+  /* v491 (مراجعة): بنعدّ الصفوف اللي قيمتها مش رقم — الإجمالي نفسه مايتغيّرش (نفس
+     السلوك بالحرف)، بس أي إجمالي فيه صف ناقص بيتقال عليه في الملاحظة. */
+  var __moneySumUnknown = 0;
+  function moneySum(rows, i) {
+    var unk = 0;
+    var tot = rows.reduce(function (a, r) {
+      var v = r[i] && r[i].v;
+      if (v == null || !isFinite(Number(v))) { unk++; return a; }
+      return a + Number(v);
+    }, 0);
+    if (unk) __moneySumUnknown += unk;
+    return Math.round(tot * 100) / 100;
+  }
+  function moneySumUnknown() { return __moneySumUnknown; }
 
   function reportData(id) {
+    try { __moneySumUnknown = 0; } catch (eR0) { }
     var d = INT.D() || {}, rows = [], cols = [], total = null, note = '', filter = 'bal', title = '', wordsAmount = null;
     if (id === 'cust-debts') {
       title = 'تقرير مديونيات العملاء';
@@ -206,6 +220,10 @@
         ? 'المصدر: ملف المبيعات — عمود «اسم البائع» (نفس مصدر شاشة المناديب). «سداد نقدي» مش محسوب فاتورة.'
         : '«سداد نقدي» مش محسوب فاتورة. المبيعات والتحصيل داخلين فيه. (النسخة مفيهاش أسماء مناديب — ارفع ملف المبيعات.)';
     }
+    try {
+      var __unk = moneySumUnknown();
+      if (__unk > 0) note = String(note || '') + ' · الإجمالي ناقص: ' + __unk + ' صف قيمته غير متاحة.';
+    } catch (eU) { }
     return { id: id, title: title, cols: cols, rows: rows, total: total, note: note, filter: filter, wordsAmount: wordsAmount };
   }
 

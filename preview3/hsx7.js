@@ -96,7 +96,8 @@
     } catch (e) { toast(String(err && err.message || e), 'error'); }
   }
   try { root.__hsxSrcConfirm = showSrcConfirm; } catch (eSC) { }
-  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
+  /* v491 (sonarjs): نسخة واحدة في التطبيق كله — نفس الحروف المهروبة بالحرف. */
+  function esc(s) { return (root.__hsxEsc || (root.__hsxEsc = function (v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }))(s); }
   function D() { var d = (root.HSBI_GET_DATA && root.HSBI_GET_DATA()) || null; if (d) deadApply(d); return d; }
   function hasBakLedgerData() { return hasDataInMemory(); }
   function sourceUnavailableReason(scope) {
@@ -10559,8 +10560,10 @@
           '<div><span>متوسط الفاتورة</span><b>' + (noSales ? 'مفيش مبيعات' : (o.avg == null ? NA : money(o.avg))) + '</b></div>' +
           '<div><span>محصّل (داخل الفواتير)</span><b class="c-ok">' + money(o.paid) + '</b><i style="font-style:normal;font-size:10.5px;opacity:.7;display:block">جزء من إجمالي التحصيلات · السداد النقدي مش موزّع على المناديب في الملفات</i></div>' +
           (o.remaining < 0
-            ? '<div><span>دفع زيادة</span><b class="c-ok">' + money(Math.abs(o.remaining)) + '</b></div>'
-            : '<div><span>متبقي</span><b class="c-bad">' + money(o.remaining) + '</b></div>') +
+            /* v491: «متبقي» و«دفع زيادة» اسمين مختلفين لرقمين مختلفين — متبقي على الفواتير
+               مقابل زيادة سداد، عشان مفيش رقمين بنفس الاسم. */
+            ? '<div><span>زيادة سداد</span><b class="c-ok">' + money(Math.abs(o.remaining)) + '</b></div>'
+            : '<div><span>متبقي على الفواتير</span><b class="c-bad">' + money(o.remaining) + '</b></div>') +
           '<div><span>نسبة التحصيل</span><b>' + (noSales ? 'مفيش مبيعات' : (o.rate == null ? NA : Math.round(o.rate * 10) / 10 + '%')) + '</b></div>' +
         '</div></div>';
     }).join('');
@@ -10587,7 +10590,7 @@
         /* v491: الرقم ده المدفوع داخل الفواتير — «إجمالي التحصيلات» (مع السداد النقدي
            المستقل) بيتعرض في الرئيسية من نفس مصدر ملف الدفعات. */
         { label: 'محصّل (داخل الفواتير)', value: money(kpiPaid), cls: 'c-ok', sub: (kpiSales ? (Math.round((kpiPaid / kpiSales) * 1000) / 10 + '% نسبة التحصيل') : 'مفيش مبيعات') + ' · ده جزء من «إجمالي التحصيلات» في الرئيسية · السداد النقدي المستقل مش موزّع على المناديب في الملفات' },
-        { label: 'متبقي', value: money(kpiRem), cls: 'c-bad' },
+        { label: 'متبقي على الفواتير', value: money(kpiRem), cls: 'c-bad', sub: 'مجموع باقي الفواتير — زيادة السداد بتتعرض لوحدها' },
         { label: 'مندوبين', value: String(named.length), sub: withInv + ' لهم فواتير · ' + zero + ' من غير فواتير' },
         { label: 'حسب الملاحظة', value: String((REP_NOTES ? REP_NOTES.matched : 0)), sub: 'فاتورة اتطابقت باسم مندوب · ' + (REP_NOTES ? REP_NOTES.unmatched : 0) + ' غير محدد' }
       ]) +
