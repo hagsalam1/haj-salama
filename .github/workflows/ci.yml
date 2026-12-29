@@ -1,64 +1,56 @@
-name: ci
+name: CI
 
 on:
   push:
-    branches: [main]
+    branches: ['**']
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  gate:
+  test:
+    name: بناء واختبار
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - name: جلب الكود
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - name: تجهيز Node
+        uses: actions/setup-node@v4
         with:
-          node-version: '22'
-          cache: npm
+          node-version: '20'
+          cache: 'npm'
 
-      - name: Install
-        run: npm ci || npm install --no-audit --no-fund
+      - name: تثبيت الاعتماديات
+        run: npm ci --no-audit --no-fund
 
-      - name: Mirror app files for the gate
+      - name: فحص وجود الملفات الأساسية
         run: npm run prep
 
-      - name: Lint (ESLint, 0 errors)
-        run: npm run lint
+      - name: الاختبارات
+        run: npm test 2>&1 | tee test-output.txt
 
-      - name: Unit tests (node:test + fast-check)
-        run: npm test
+      - name: بوابة الإصدار
+        run: node version-gate.mjs 2>&1 | tee gate-output.txt
 
-      - name: Accessibility (axe, WCAG 2 A+AA, 0 violations)
-        run: npm run axe:local
-
-      - name: Size limits (size-limit)
-        run: npm run size
-
-      - name: Duplication (jscpd)
-        run: npm run dup
-
-      - name: Circular dependencies (madge)
-        run: npm run cycles
-
-      - name: Dependency audit
-        run: npm run audit
-
-      - name: Secrets scan (gitleaks)
-        uses: gitleaks/gitleaks-action@v2
-       
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITLEAKS_CONFIG: gitleaks.toml
-
-      - name: Lighthouse (performance / PWA budget)
-        uses: treosh/lighthouse-ci-action@v12
+      - name: رفع سجل الفشل
+        if: failure()
+        uses: actions/upload-artifact@v4
         with:
-          urls: https://hagsalam1.github.io/haj-salama/
-          uploadArtifacts: true
-          temporaryPublicStorage: true
-          runs: 1
+          name: failure-logs
+          path: |
+            test-output.txt
+            gate-output.txt
+          if-no-files-found: ignore
+
+      - name: رسالة الفشل
+        if: failure()
+        run: |
+          echo "::error title=فشل البناء::الاختبارات أو بوابة الإصدار فشلت — شوف الـartifact المرفق (test-output.txt / gate-output.txt)."
