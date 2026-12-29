@@ -690,6 +690,7 @@
           try { __cq = (window.HSX && window.HSX._custTotals) ? window.HSX._custTotals() : null; } catch (eCQ) { }
           if (__tq && __tq.sales != null) {
             firstPaintBusy(el, { salesTotal: __tq.sales, receiptsTotal: __tq.payments, custTotals: { closing: (__cq ? __cq.closing : null) } });
+            window.__hsEarlyHero = true;
             try { if (window.HSX && window.HSX._mark) window.HSX._mark('numbers-early'); } catch (eMK) { }
           }
         }
@@ -709,7 +710,9 @@
         if (window.__hsDashHtml && el.innerHTML !== window.__hsDashHtml) el.innerHTML = window.__hsDashHtml;
         return;
       }
-      el.innerHTML = '<div class="ai-hero"><div class="ai-hero-top"><div class="ai-avatar" aria-hidden="true">AI</div>' +
+      /* v458: لو الأرقام ظهرت خلاص، مانمسحهاش بسطر «جاري التجهيز» — الأرقام
+         تفضل على الشاشة واللوحة ترسم فوقها لما تخلص. */
+      if (!window.__hsEarlyHero) el.innerHTML = '<div class="ai-hero"><div class="ai-hero-top"><div class="ai-avatar" aria-hidden="true">AI</div>' +
         '<div class="ai-hero-txt"><div class="ai-brand">HAJ SALAMA AI</div>' +
         '<p>جاري تجهيز لوحة المدير الذكي…</p></div></div></div>';
       /* الهيكل بيترسم فورًا، وحساب اللوحة بعد أول رسم فعلي (double rAF) —

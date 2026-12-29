@@ -12933,6 +12933,29 @@ var REPORTS = [
       });
     }).catch(function () { return false; });
   }
+  /* v459: قراءة مفاتيح محددة — الفتح العادي مش محتاج يقرا __snap (30 ميجا). */
+  function srcDbGetMany(ids) {
+    if (!PERSIST_LOCAL) return Promise.resolve({});
+    return srcDbOpen().then(function (db) {
+      return new Promise(function (ok) {
+        var out = {};
+        try {
+          var t = db.transaction(SRC_STORE, 'readonly');
+          var st = t.objectStore(SRC_STORE);
+          var list = (ids || []).slice();
+          list.forEach(function (id) {
+            try {
+              var g = st.get(String(id));
+              g.onsuccess = function () { if (g.result !== undefined) out[String(id)] = g.result; };
+            } catch (e) { }
+          });
+          t.oncomplete = function () { try { db.close(); } catch (e) { } ok(out); };
+          t.onerror = function () { try { db.close(); } catch (e) { } ok(out); };
+          t.onabort = function () { try { db.close(); } catch (e) { } ok(out); };
+        } catch (e) { ok(out); }
+      });
+    }).catch(function () { return {}; });
+  }
   function srcDbAll() {
     return srcDbOpen().then(function (db) {
       return new Promise(function (ok) {
@@ -12954,7 +12977,18 @@ var REPORTS = [
     /* v297: كل النداءات بتستنى نفس الوعد. قبل كده أي نداء تاني كان بيرجع false فورًا
        وهو لسه بيقرا، فـbootApp وsnapUpload كانوا يكمّلوا و__srcRows فاضي. */
     if (__srcHydrateP) return __srcHydrateP;
-    __srcHydrateP = srcDbAll().then(function (all) {
+    /* v459: كان بيعيد قراءة كل التخزين (ومعاه __snap — 30 ميجا عند صاحب المنصة)
+       بعد ما snapLocalLoad قراه خلاص. بنستخدم القراءة اللي في الإيد، وإلا بنقرا
+       مفاتيح الصفوف بس، والقراءة الكاملة آخر حل. */
+    var __src = null;
+    try { __src = (typeof __snapAllRec !== 'undefined' && __snapAllRec) ? Promise.resolve(__snapAllRec) : null; } catch (eAll) { __src = null; }
+    if (!__src) {
+      __src = srcDbGetMany(['sales', 'pay', 'debts', 'stock', 'bak', 'items', '__derived_bal', '__summary']).then(function (some) {
+        var hasRows = Object.keys(some || {}).some(function (k) { return Array.isArray(some[k] && some[k].rows) && some[k].rows.length; });
+        return hasRows ? some : srcDbAll();
+      });
+    }
+    __srcHydrateP = __src.then(function (all) {
       var any = false;
       Object.keys(all || {}).forEach(function (k) {
         var v = all[k];
@@ -20006,11 +20040,12 @@ function bakIngestAndApply(file, onProg) {
   /* v313: البذرة مطفية لحد ما المالك يأكد التاريخ/المستندات — تشغيلها بيغيّر أرقام
      الموردين (إجمالي المشتريات والافتتاحي)، ومش هشغّلها من غير تحقق كامل. */
   try { if (root.localStorage.getItem('hsx.excl.seed.enable') !== '0') exclDocsSeed(); } catch (eSeed) { }
-  root.HSX = { _version: 'v458', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v459', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
     _applyManifest: function (m) { try { return applyManifestSummary(m); } catch (e) { return false; } },
+    _sumMirror: function () { try { return sumMirrorRead(true); } catch (e) { return null; } },
     _srcBadge: srcBadge, _srcBadgeText: srcBadgeText, _localExcl: function () { try { return { sig: localExclSig(), any: hasLocalExcl() }; } catch (e) { return null; } },
     _firstTotals: function () {
       try {
@@ -20359,6 +20394,8 @@ function bakIngestAndApply(file, onProg) {
     try {
       var raw = root.localStorage.getItem(SUM_MIRROR_KEY);
       if (!raw) return null;
+      /* v459: مرآة أكبر من السقف = نسخة قديمة بالصفوف → تتشال وما تتقراش. */
+      if (raw.length > SUM_MIRROR_MAX) { try { root.localStorage.removeItem(SUM_MIRROR_KEY); } catch (eBig) { } return null; }
       var r = JSON.parse(raw);
       if (!r || !r.totals) return null;
       if (r.fv !== SUM_FORMULA_V) return null;
@@ -20374,8 +20411,20 @@ function bakIngestAndApply(file, onProg) {
       return r;
     } catch (e) { return null; }
   }
+  /* v459: المرآة في localStorage كانت بتحمل نسخة قديمة بالصفوف (653,770 حرف عند
+     صاحب المنصة). المرآة أرقام بس، وبسقف حجم صريح: أي مرآة أكبر من السقف بتتمسح
+     وما تتقراش. */
+  var SUM_MIRROR_MAX = 5000;
   function sumMirrorWrite(rec) {
-    try { root.localStorage.setItem(SUM_MIRROR_KEY, JSON.stringify(rec)); } catch (e) { }
+    try {
+      var out = Object.assign({}, rec || {});
+      out.totals = sumScalars(out.totals);
+      out.custTotals = sumScalars(out.custTotals);
+      out.first = sumScalars(out.first);
+      var txt = JSON.stringify(out);
+      if (txt.length > SUM_MIRROR_MAX) { try { root.localStorage.removeItem(SUM_MIRROR_KEY); } catch (eD) { } return; }
+      root.localStorage.setItem(SUM_MIRROR_KEY, txt);
+    } catch (e) { }
   }
   function sumCacheLoad() {
     var fast = sumMirrorRead(true);
