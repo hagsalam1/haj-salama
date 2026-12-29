@@ -62,7 +62,8 @@ test('v469: التنقل مابيسلّمش index من الكاش غير لما 
 });
 
 test('v466: preload لـhsx7.min.js بـfetchpriority=low', () => {
-  assert.match(html, /<link rel="preload" as="script" href="hsx7\.min\.js\?v=\d+" fetchpriority="low">/);
+  /* v491: الرابط بقى عليه بصمة بناء (&b=tag) عشان كاش المتصفح مايسلّمش نسخة قديمة */
+  assert.match(html, /<link rel="preload" as="script" href="hsx7\.min\.js\?v=\d+(?:&b=[0-9a-f]{10})?" fetchpriority="low">/);
 });
 
 test('v466: تنظيف نسخ ?v= القديمة بعد التأكد من النسخة الحالية', () => {
