@@ -1477,7 +1477,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
         var amt = r2(v.total);
         if (!amt) return;
         var no = docNoKey(v.number || '');
-        var want = (no && __inPaidByNo[no]) ? Math.min(__inPaidByNo[no], amt) : 0;
+        /* v491 (قرار المستخدم 29/12): الربط بين الدفعة والفاتورة موجود في ملف المبيعات
+           نفسه (عمود «paid») — مش باستنتاج من تطابق المبلغ. الدفعة ممكن تكون أقل أو
+           أكتر من الفاتورة، وبتفضل في سطرها. مطابقة صف الدفعة بعد كده مجرد محاسبة
+           عشان الصف مايتحسبش مرتين. */
+        var __filePaid = r2(v.paid);
+        var want = __filePaid > 0.004 ? __filePaid : ((no && __inPaidByNo[no]) ? Math.min(__inPaidByNo[no], amt) : 0);
         var folded = want > 0.004 ? __takeExact(String(v.date || ''), want) : 0;
         var note = String(v.note || '');
         if (folded > 0.004) note = (note ? note + ' · ' : '') + 'دفع منها ' + folded.toFixed(2);
