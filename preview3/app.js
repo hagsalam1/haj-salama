@@ -1695,7 +1695,8 @@
       '<b>البيانات ناقصة — الأرقام متوقفة.</b><br>' +
       'مصادر معلن عنها وما وصلتش على الجهاز: <b>' + esc(names) + '</b>.<br>' +
       'الأرقام المجمّعة مش هتتعرض لحد ما النسخة تكتمل.' +
-      (withButton ? '<div style="margin-top:8px"><button type="button" class="chip" id="hsxRepairBtn">إعادة تنزيل النسخة</button></div>' : '') +
+      (withButton ? '<div style="margin-top:8px"><button type="button" class="chip" id="hsxRepairBtn">إعادة تنزيل النسخة</button></div>' +
+        '<div id="hsxRepairMsg" role="status" aria-live="polite" style="margin-top:8px;font-size:12.5px;white-space:normal" hidden></div>' : '') +
       '</div>';
   }
   function renderHomeIncomplete(el, list) {
@@ -1704,17 +1705,72 @@
     wireRepair();
   }
   try { window.__hsxHomeIncomplete = renderHomeIncomplete; } catch (eX) { }
+  /* v472: الإصلاح بقى بينتظر التنزيل فعلاً (وعد من _snapRepair) — قبل كده كان
+     فيه reload بعد 1500 مللي بيقطع التنزيل ويسيب الجهاز فاضي للأبد.
+     ولو فشل، المستخدم بيشوف السبب والزرار يرجع شغال. */
   function wireRepair() {
     try {
       var b = document.getElementById('hsxRepairBtn');
       if (!b) return;
       b.onclick = function () {
+        if (b.getAttribute('data-busy') === '1') return;
         var ok = true;
         try { ok = window.confirm('هنمسح النسخة المحلية الناقصة وننزّل نسخة جديدة من السحابة. نكمل؟'); } catch (e) { ok = true; }
         if (!ok) return;
-        b.disabled = true; b.textContent = 'بينزّل…';
-        try { if (window.HSX && window.HSX._snapRepair) window.HSX._snapRepair(); } catch (e2) { }
-        setTimeout(function () { try { location.reload(); } catch (e3) { } }, 1500);
+        var msg = document.getElementById('hsxRepairMsg');
+        var say = function (t, bad) {
+          try { if (!msg) return; msg.textContent = t; msg.hidden = false; msg.style.color = bad ? '#f87171' : ''; } catch (eM) { }
+        };
+        b.setAttribute('data-busy', '1'); b.disabled = true; b.textContent = 'بينزّل…';
+        say('بينزّل النسخة من السحابة… استنى لحد ما تخلص (مش هتعيد التحميل قبل كده).', false);
+        var done = false, timer = null;
+        var onProg = function (e) {
+          try {
+            if (done) return;
+            var d = e && e.detail;
+            if (d && d.pct != null) say('بينزّل النسخة… ' + Math.round(d.pct) + '%' + (d.label ? ' — ' + d.label : ''), false);
+          } catch (eP) { }
+        };
+        var cleanup = function () {
+          done = true;
+          try { if (timer) clearTimeout(timer); } catch (eT) { }
+          try { window.removeEventListener('hsx-boot-progress', onProg); } catch (eR2) { }
+        };
+        var reason = function (eX) {
+          var t = String((eX && (eX.code || eX.message)) || eX || '');
+          if (/permission|unauthenticated|\bauth\b|دخول|تسجيل/i.test(t)) return 'الجلسة انتهت أو مش مسموح — سجّل خروج ودخول تاني وجرّب.';
+          if (/quota|resource-exhausted|429/i.test(t)) return 'كوتة Firebase خلصت — استنى لحد ما تتجدد.';
+          if (/network|offline|fetch|timeout|unavailable|فشل الاتصال/i.test(t)) return 'الشبكة مش مستقرة — جرّب على نت تاني.';
+          return t ? ('السبب: ' + t) : 'السبب مش معروف.';
+        };
+        var fail = function (eX) {
+          if (done) return;
+          cleanup();
+          say('التنزيل مافشلش — ' + reason(eX) + ' اضغط «إعادة تنزيل النسخة» تاني.', true);
+          b.removeAttribute('data-busy'); b.disabled = false; b.textContent = 'إعادة تنزيل النسخة';
+        };
+        try { window.addEventListener('hsx-boot-progress', onProg); } catch (eL) { }
+        /* مهلة قصوى: لو عدّت، رسالة فشل — مش تعليق. */
+        timer = setTimeout(function () {
+          if (done) return;
+          cleanup();
+          say('التنزيل خد وقت أطول من المتوقع (دقيقتين) — اتأكد من النت واضغط «إعادة تنزيل النسخة» تاني.', true);
+          b.removeAttribute('data-busy'); b.disabled = false; b.textContent = 'إعادة تنزيل النسخة';
+        }, 120000);
+        var p = null;
+        try { p = (window.HSX && window.HSX._snapRepair) ? window.HSX._snapRepair() : null; } catch (e2) { p = null; }
+        if (!p || typeof p.then !== 'function') {
+          cleanup();
+          say('مش قادر أبدأ التنزيل — اضغط تحديث الصفحة وجرّب.', true);
+          b.removeAttribute('data-busy'); b.disabled = false; b.textContent = 'إعادة تنزيل النسخة';
+          return;
+        }
+        p.then(function () {
+          if (done) return;
+          cleanup();
+          say('خلص التنزيل — بنعيد تحميل الصفحة.', false);
+          setTimeout(function () { try { location.reload(); } catch (e3) { } }, 800);
+        }, fail);
       };
     } catch (e) { }
   }

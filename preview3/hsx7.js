@@ -796,7 +796,27 @@
       }
     } catch (e) { }
   }
-  try { root.addEventListener('hsx-unlock', function () { setTimeout(mountSignOut, 300); }); } catch (eMS) { }
+  /* v472: «خروج من الحساب» لازم يبان لكل مستخدم مسجّل — مدير أو مندوب — وفي أي شاشة.
+     المراجع مالقاش في شاشة، والناشر لاقاه في «المزيد»: التركيب كان بيحصل مرة واحدة
+     بعد الفتح بـ300 مللي، ولو الشبكة اتأخرت أو «المزيد» اتبنى بعدها ماكانش بيظهر.
+     بقى: تركيب عند الفتح + عند أي دوسة على «المزيد» + إعادة محاولة قصيرة. */
+  function ensureExtras() {
+    try { mountSignOut(); } catch (e1) { }
+    try { watchMoreGrid(); } catch (e2) { }
+    try { moreExtras(document.getElementById('moreGrid')); } catch (e3) { }
+  }
+  try { root.addEventListener('hsx-unlock', function () {
+    setTimeout(ensureExtras, 300);
+    setTimeout(ensureExtras, 1500);
+    var n = 0;
+    var iv = setInterval(function () { n++; ensureExtras(); if (n >= 8) clearInterval(iv); }, 800);
+  }); } catch (eMS) { }
+  try {
+    document.addEventListener('click', function (e) {
+      var t = e.target && e.target.closest ? e.target.closest('#shellMoreBtn,#moreBtn,#moreGrid,#bottomNav,#sideNav') : null;
+      if (t) setTimeout(ensureExtras, 60);
+    }, true);
+  } catch (eCK) { }
   function activate(id) {
     try { closeAllOverlays(); } catch (eCO) { }
     /* v280: قفل ضد التفعيل المتأخر — شاشة قديمة (زي العملاء) بتسيب مؤقّتات بتعيد
@@ -8877,13 +8897,41 @@
     if (!v) { try { v = 'v' + (root.HSX_SHELL && root.HSX_SHELL.version); } catch (e2) { } }
     return String(v || 'v?');
   }
+  /* v472: ممنوع reload بمؤقت قبل ما التنزيل يخلص — كان بيقطع التنزيل
+     والجهاز يفضل فاضي. بنستنى الوعد، وبنقول سبب الفشل لو فشل. */
   function hsxRepairNow() {
     var ok = true;
     try { ok = root.confirm('هنمسح النسخة المحلية اللي على الجهاز وننزّل نسخة جديدة من السحابة. نكمل؟'); } catch (eC) { ok = true; }
     if (!ok) return;
-    try { var b = document.getElementById('hsxRepairMore'); if (b) { b.disabled = true; b.textContent = 'بينزّل…'; } } catch (eB) { }
-    try { if (root.HSX && root.HSX._snapRepair) root.HSX._snapRepair(); } catch (eR) { }
-    setTimeout(function () { try { root.location.reload(); } catch (eL) { } }, 1500);
+    var b = document.getElementById('hsxRepairMore');
+    var say = function (t, bad) {
+      try { if (root.HSX && root.HSX.say) root.HSX.say(t); } catch (eS) { }
+      try { if (b) { b.textContent = bad ? 'إعادة تنزيل النسخة' : 'بينزّل…'; b.disabled = !bad; } } catch (eB2) { }
+    };
+    say('بينزّل النسخة من السحابة… استنى لحد ما تخلص.', false);
+    var done = false, timer = null;
+    var reason = function (eX) {
+      var t = String((eX && (eX.code || eX.message)) || eX || '');
+      if (/permission|unauthenticated|\bauth\b|دخول|تسجيل/i.test(t)) return 'الجلسة انتهت أو مش مسموح — سجّل خروج ودخول تاني.';
+      if (/quota|resource-exhausted|429/i.test(t)) return 'كوتة Firebase خلصت — استنى لحد ما تتجدد.';
+      if (/network|offline|fetch|timeout|unavailable/i.test(t)) return 'الشبكة مش مستقرة — جرّب على نت تاني.';
+      return t ? ('السبب: ' + t) : 'السبب مش معروف.';
+    };
+    timer = setTimeout(function () {
+      if (done) return; done = true;
+      say('التنزيل خد وقت أطول من المتوقع — اضغط «إعادة تنزيل النسخة» تاني.', true);
+    }, 120000);
+    var p = null;
+    try { p = (root.HSX && root.HSX._snapRepair) ? root.HSX._snapRepair() : null; } catch (eR) { p = null; }
+    if (!p || typeof p.then !== 'function') { done = true; try { clearTimeout(timer); } catch (eT) { } say('مش قادر أبدأ التنزيل — اضغط تحديث الصفحة وجرّب.', true); return; }
+    p.then(function () {
+      if (done) return; done = true; try { clearTimeout(timer); } catch (eT2) { }
+      say('خلص التنزيل — بنعيد تحميل الصفحة.', false);
+      setTimeout(function () { try { root.location.reload(); } catch (eL) { } }, 800);
+    }, function (eX) {
+      if (done) return; done = true; try { clearTimeout(timer); } catch (eT3) { }
+      say('التنزيل مافشلش — ' + reason(eX) + ' جرّب تاني.', true);
+    });
   }
   function moreExtras(g) {
     try {
@@ -13490,12 +13538,21 @@ var REPORTS = [
      جزء من البيانات. الدالة دي بترجّع أي مصدر **معلن عنه وما وصلش**.
      - bak: مفيش نسخة أصلًا.
      - sales/pay/debts/stock: معلن في حالة المصادر (فيه صفوف مسجلة) والصفوف مش موجودة. */
+  var __snapAttempted = false;   /* v472: جرّبنا تنزيل فعلاً على الجهاز ده؟ */
   function missingSrcList() {
     var out = [];
     try {
+      /* v472: جهاز فاضي لسه بينزّل مش «بيانات ناقصة» — كانت البوابة بتطلع
+         والمصادر الخمسة كلها «ناقصة» أول ما المستخدم يمسح بيانات الموقع. */
+      if (snapBusy()) return [];
       var d = D() || {};
       var hasBak = !!(d.meta && d.meta.ok === true && (((d.invoices || []).length) || (((d.ext || {}).sale_invoices || []).length)));
-      if (!hasBak) out.push('bak');
+      var st0 = srcState() || {};
+      var declaredAny = ['sales', 'pay', 'debts', 'stock'].some(function (id) {
+        var r0 = st0[id] || {}; return (Number(r0.rows) > 0) || !!r0.at;
+      });
+      /* «bak» ناقص يعني: الجهاز كان فيه/بيقول إن فيه نسخة، أو جرّبنا ننزّل وفشلنا. */
+      if (!hasBak && (declaredAny || __snapAttempted)) out.push('bak');
       var st = srcState() || {};
       ['sales', 'pay', 'debts', 'stock'].forEach(function (id) {
         var rec = st[id] || {};
@@ -15112,6 +15169,7 @@ var REPORTS = [
     } catch (e) { }
   }
   function dlFail(msg, retry) {
+    try { __snapAttempted = true; } catch (eAt) { }
     try { clearTimeout(root.__hsxBusyT); } catch (eTc) { }
     try { root.__hsxBootBusy = false; } catch (eBF) { }
     try { root.__hsxSnapBusy = false; } catch (eB2) {}
@@ -15124,6 +15182,7 @@ var REPORTS = [
     } catch (e) { }
   }
   function dlDone() {
+    try { __snapAttempted = true; } catch (eAt) { }
     try { clearTimeout(root.__hsxBusyT); } catch (eTc) { }
     try { root.__hsxSnapBusy = false; root.__hsxBootBusy = false; } catch (eB) {}
     try { __dlT0 = 0; var b = $('hsxDlBox'); if (b && b.parentNode) b.parentNode.removeChild(b); } catch (e) { }
@@ -19613,7 +19672,10 @@ function bakIngestAndApply(file, onProg) {
         if (kind === 'sales') return [r.number, r.date, r.party, r.who, r.total, r.paid, r.rest];
         return [r.number, r.date, r.party, r.total, r.paid == null ? '' : r.paid, r.rest == null ? '' : r.rest];
       });
-      xlsxDownload({ title: title, file: title + '.xlsx', headers: hdr, rows: data }).then(function (ok) { if (!ok) toast('التصدير مش متاح دلوقتي', 'error'); });
+      /* v472: الاسم صريح حسب الشاشة — قبل كده كان معتمد على `title` المشترك،
+         وأي خلط كان بيطلّع ملف مبيعات اسمه «الدفعات.xlsx». */
+      var __fname = (kind === 'sales' ? 'المبيعات' : (kind === 'purch' ? 'المشتريات' : 'الدفعات')) + '.xlsx';
+      xlsxDownload({ title: title, file: __fname, headers: hdr, rows: data }).then(function (ok) { if (!ok) toast('التصدير مش متاح دلوقتي', 'error'); });
     };
     Array.prototype.forEach.call(v.querySelectorAll('tr[data-inv]'), function (tr) {
       tr.onclick = function () { var no = tr.getAttribute('data-inv'); if (no) { try { openInvoice(no); } catch (e) { toast('الفاتورة مش متاحة في النسخة دي'); } } };
@@ -20228,7 +20290,7 @@ function bakIngestAndApply(file, onProg) {
   /* v313: البذرة مطفية لحد ما المالك يأكد التاريخ/المستندات — تشغيلها بيغيّر أرقام
      الموردين (إجمالي المشتريات والافتتاحي)، ومش هشغّلها من غير تحقق كامل. */
   try { if (root.localStorage.getItem('hsx.excl.seed.enable') !== '0') exclDocsSeed(); } catch (eSeed) { }
-  root.HSX = { _version: 'v471', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v472', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
