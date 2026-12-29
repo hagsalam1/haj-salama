@@ -5,7 +5,7 @@ const PREFIX = 'hsbi-shell:' + BASE.pathname + ':';
 /* v371 (طلب صاحب المنصة): اسم الكاش مش مرتبط بإصدار الكود. تحديث المنصة
    ما يمسحش كاش البيانات — البيانات في IndexedDB بمفاتيح ثابتة أصلاً،
    والكاش ده للكود بس. الملفات بتتغير من ?v= في index.html. */
-const CACHE = PREFIX + 'shell-v71';
+const CACHE = PREFIX + 'shell-v72';
 const INDEX = new URL('index.html', BASE).href;
 /* v302 (طلب المالك 28/12): الشل بس اللي بيتكاش مقدمًا — كود المنصة والتصميم والخطوط.
    المكتبات (exceljs · xlsx · pdf-lib · jspdf · chart · sql-wasm · zod · fflate …)

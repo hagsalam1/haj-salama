@@ -14737,15 +14737,20 @@ var REPORTS = [
                  لحظة وبعدين يتغيّر لما البيانات تنزل. */
               /* v462: أرقام الهيرو بالحرف من نفس دالة الشاشة (app.js snap()).
                  الترتيب: الهيرو ← وإلا حقول المحرك. */
+              /* v465 (تحقق على preview3 v464): الهيرو الظاهر بيقرا
+                 salesTotal ← _totals().sales            = 36,054,772.27
+                 التحصيل   ← _totals().paidInvoices     = 28,589,393.95  (مش payments)
+                 مديونيات  ← _custTotals().net          = 3,196,771.30   (مش closing)
+                 الحقول دي اتطابقت بالقرش مع اللي على الشاشة قبل ما تتبعت. */
               first: {
-                salesTotal: (__heroT && __heroT.salesTotal != null) ? __heroT.salesTotal : (__sumT ? __sumT.sales : null),
-                receiptsTotal: (__heroT && __heroT.receiptsTotal != null) ? __heroT.receiptsTotal : (__sumT ? __sumT.payments : null),
-                custClosing: (__heroT && __heroT.custClosing != null) ? __heroT.custClosing : (__sumC ? __sumC.closing : null)
+                salesTotal: (__sumT && __sumT.sales != null) ? __sumT.sales : (__heroT ? __heroT.salesTotal : null),
+                receiptsTotal: (__sumT && __sumT.paidInvoices != null) ? __sumT.paidInvoices : (__heroT ? __heroT.receiptsTotal : null),
+                custClosing: (__sumC && __sumC.net != null) ? __sumC.net : (__heroT ? __heroT.custClosing : null)
               },
               /* v455 (R2): بصمة استبعادات الرافع — الجهاز التاني ما يعرضش الملخص
                  غير لو استبعاداته هي هي بالحرف. */
               exclSig: localExclSig(),
-              firstSrc: (__heroT ? 'hero' : 'engine')
+              firstSrc: 'engine-paidInvoices-net'
             };
             meta.calcVersion = SUM_FORMULA_V;
           }
@@ -20040,7 +20045,7 @@ function bakIngestAndApply(file, onProg) {
   /* v313: البذرة مطفية لحد ما المالك يأكد التاريخ/المستندات — تشغيلها بيغيّر أرقام
      الموردين (إجمالي المشتريات والافتتاحي)، ومش هشغّلها من غير تحقق كامل. */
   try { if (root.localStorage.getItem('hsx.excl.seed.enable') !== '0') exclDocsSeed(); } catch (eSeed) { }
-  root.HSX = { _version: 'v464', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v465', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
