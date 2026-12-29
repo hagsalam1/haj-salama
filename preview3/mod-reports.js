@@ -58,11 +58,10 @@
       cols = ['كود', 'العميل', 'المندوب', 'الرصيد'];
       /* v266 (بلوكر المدير 28/12): التقرير ده لقطة حالية — مش رصيد فترة. فلتر الفترة
          في الشاشة مش بيغيّر الرقم، فالسطر ممنوع يعلن تاريخ فترة؛ بيعلن تاريخ اللقطة. */
-      var __asOf = '';
       rows = (d.customers || []).map(function (c) {
         var b = INT.custBal(c);
         return [C(String(c.code == null ? '' : c.code)), C(String(c.name || '').trim() || ('كود ' + c.code)), C(INT.repLabel(c.delegate)), C(b, 'INT.money')];
-      }).filter(function (r) { return r[3].v !== null; });
+      }).filter(function (r) { return r[3].v != null && isFinite(Number(r[3].v)); });
       rows.sort(function (a, b) { return (b[3].v || 0) - (a[3].v || 0); });
       /* v266 (قرار المدير 28/12): سطر تعريف ديناميكي — المصدر · عدد العملاء · الفترة.
          الرقم ده صافي كل العملاء، والرئيسية 421 عميل من ملف المديونات — السطر بيوضح الفرق. */
@@ -71,15 +70,14 @@
     } else if (id === 'late') {
       title = 'تقرير العملاء المتأخرين';
       cols = ['العميل', 'الكود', 'الرصيد', 'آخر دفعة', 'أيام'];
-      /* نفس تعريف تبويب «التقارير» بالحرف: آخر دفعة فعلية ومضى عليها 30 يوم. */
+      /* v491: العتبة من lateMinNow() (60 يوم افتراضيًا) — التعليق كان بيقول 30. */
       /* مصدر واحد للرقم: نفس حساب تبويب «التقارير» — عشان ميبقاش عندنا
          رقمين لنفس السؤال (كان 416 هنا و213 هناك). */
-      var fu = root.HSX_FOLLOWUP && root.HSX_FOLLOWUP._build ? root.HSX_FOLLOWUP._build() : null;
       /* v266 (بلوكر المراجع 28/12): الرقم كان 213 هنا و174 في الشاشة لأن التقرير
          كان مثبّت على 30 يوم والشاشة على 60. بقى مصدر واحد: نفس عتبة الشاشة. */
       /* v266 (بلوكر المراجع 28/12): مصدر واحد للرقم — نفس دالة الشاشة بالحرف.
          قبل كده التقرير كان بياخد من HSX_FOLLOWUP وكان بيفرق 4 عملاء عن الشاشة. */
-      var lateMin = lateMinNow();
+      /* v491: lateMin مبقاش متعرّف هنا — فيه واحد على مستوى الموديول بنفس القيمة */
       var lateSrc = INT.lateRows(lateMin);
       rows = lateSrc.map(function (r) {
         return [C(r.name), C(r.code), C(r.balance, 'INT.money'), C(r.last || 'مفيش'), C(r.days == null ? 'غير متاح (لا يوجد تاريخ حركة صالح)' : r.days, 'INT.num')];
@@ -158,7 +156,8 @@
       title = 'تقرير توقفوا عن الشراء';
       cols = ['العميل', 'الكود', 'آخر فاتورة', 'أيام من غير شراء', 'الرصيد'];
       var __stopDays = 60;
-      var __today = INT.normDate(INT.refDay ? INT.refDay() : '') || new Date().toISOString().slice(0, 10);
+      /* v491: fallback بتاريخ محلي مش UTC — toISOString كانت بترجّع يوم مختلف قرب منتصف الليل */
+      var __today = INT.normDate(INT.refDay ? INT.refDay() : '') || (function () { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); })();
       var __lastByCust = {};
       INT.invoices().forEach(function (v) {
         if (!v || String(v.kind || 'sale') !== 'sale') return;

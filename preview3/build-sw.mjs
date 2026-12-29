@@ -2,7 +2,9 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 
-export const SW_BUILD_FILES = ['index.html', 'app-bundle.js', 'app-lazy.js', 'assistant-bundle.js', 'bundle.css', 'core.min.js', 'hsx7.min.js', 'app.min.js'];
+/* v491: mod-reports.js وملفات الشل اللي بتتحمّل لوحدها لازم تدخل البصمة — وإلا
+   تعديل فيها مابيغيّرش اسم الكاش والجهاز يفضل على نسخة قديمة. */
+export const SW_BUILD_FILES = ['index.html', 'app-bundle.js', 'app-lazy.js', 'assistant-bundle.js', 'bundle.css', 'core.min.js', 'hsx7.min.js', 'app.min.js', 'mod-reports.js', 'flags.js', 'store.js', 'calc.js', 'migrate.js', 'store-cache.js', 'data-worker.js'];
 
 export function buildTag(root) {
   const dir = root || '.';
