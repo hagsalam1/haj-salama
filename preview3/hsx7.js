@@ -13776,9 +13776,11 @@ var REPORTS = [
         '<div class="nm">' + esc(party || '—') + '</div>' +
         '<div class="cd">' + (isSup ? 'مورد' : 'عميل') + (code ? (' · كود ' + esc(code)) : '') + '</div>' +
       '</div>' +
-      '<div class="bd-per">' + esc(per) + ' · عليه ' + __int(__sales) + ' · دفع ' + __int(__paid) + ' · ' + esc(balDir(isSup, __rest).text) + ' ' + __int(rest.abs) + '</div>' +
+      '<div class="bd-per">' + esc(per) + ' · ' + (isSup ? 'علينا ' : 'عليه ') + __int(__sales) + ' · ' + (isSup ? 'دفعنا ' : 'دفع ') + __int(__paid) + ' · ' + esc(balDir(isSup, __rest).text) + ' ' + __int(rest.abs) + '</div>' +
       openLine +
-      '<table class="bd-tbl"><thead><tr><th class="d">التاريخ</th><th class="b">البيان</th><th class="a">عليه</th><th class="p">دفع</th><th class="r">الباقي</th></tr></thead>' +
+      '<table class="bd-tbl"><thead><tr><th class="d">التاريخ</th><th class="b">البيان</th>' +
+        (isSup ? '<th class="a">علينا</th><th class="p">دفعنا</th><th class="r">الباقي</th>'
+               : '<th class="a">عليه</th><th class="p">دفع</th><th class="r">الباقي</th>') + '</tr></thead>' +
       '<tbody>' + rowsHtml +
       '<tr class="bd-total"><td colspan="2">الإجمالي</td>' +
         '<td class="n a" style="border-right:1px solid #dbe3ee">' + __int(__sales) + '</td>' +
@@ -16175,8 +16177,18 @@ var REPORTS = [
       return false;
     } catch (e) { return false; }
   }
+  var __manifestAt = 0;
   function applyManifestSummary(m) {
     try {
+      /* v491 (حادثة 29/12): المانيفست الأحدث لازم يكسب. لو المانيفست أحدث من
+         الملخص المحلي، بنمسح الملخص القديم الأول — عشان مفيش مسار يرجّع أرقام
+         قديمة بعد ما الجديدة اتقرأت. */
+      try {
+        var __mAt = Number((m && (m.at || m.uploadedAt || m.day_at)) || 0);
+        var __cAt = Number((__sumCache && __sumCache.sourceAt) || 0);
+        if (__mAt && __cAt && __mAt > __cAt) { __sumCache = null; try { root.localStorage.removeItem(SUM_MIRROR_KEY); } catch (eRM) { } }
+        if (__mAt) __manifestAt = __mAt;
+      } catch (eMA) { }
       if (!m || !m.summary || Number(m.calcVersion) !== Number(SUM_FORMULA_V)) return false;
       if (!m.summary.totals && !m.summary.custTotals) return false;
       /* v455 (R2): الملخص اتحسب باستبعادات الرافع. لو استبعادات الجهاز مختلفة (أو
@@ -16192,6 +16204,7 @@ var REPORTS = [
         first: m.summary.first || null,
         at: Date.now(), fromManifest: true
       };
+      try { rec.sourceAt = Number(__manifestAt || 0); } catch (eSA) { }
       __sumCache = rec;
       try { sumMirrorWrite(rec); } catch (eW) { }
       try { if (typeof rerenderCurrent === 'function') rerenderCurrent(); } catch (eR) { }
@@ -16788,6 +16801,13 @@ var REPORTS = [
 
   /* تطبيق حزمة محفوظة على الجهاز — نفس ترتيب التنزيل بالظبط، من غير شبكة. */
   function snapLocalApply(rec) {
+    /* v491: النسخة المحلية الأقدم من المانيفست ماتتطبقش — الأحدث دايمًا يكسب */
+    try {
+      if (rec && __manifestAt && Number(rec.at || 0) && Number(rec.at) < __manifestAt) {
+        try { console.info('[HSX-SNAP] نسخة محلية أقدم من المانيفست — اتخطّت'); } catch (eL) { }
+        return Promise.resolve(false);
+      }
+    } catch (eG) { }
     if (!rec || !rec.bak) return Promise.resolve(false);
     var bak = null;
     /* بنقرا الأرصدة المشتقة بالتوازي مع فك النسخة — عشان تبقى جاهزة قبل الحساب. */

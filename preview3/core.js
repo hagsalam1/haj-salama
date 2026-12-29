@@ -1434,7 +1434,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
         } catch (eOp) { __hasBakOpen = false; }
       }
       var __openShown = __outside && __hasBakOpen ? __bakOpen : opening;
-      out.push({ label: 'رصيد أول المدة (قبل أول فاتورة في ملف المبيعات)', opening: true, derived: false, type: 'opening', date: '', number: '', debit: __openShown > 0 ? __openShown : 0, credit: __openShown < 0 ? -__openShown : 0, balance: __openShown, note: __outside ? (__hasBakOpen ? 'رصيد أول المدة من الباك + مبيعات الملف − دفعات الملف' : (__openShown < 0 ? 'مفيش رصيد افتتاحي مسجّل في الباك — الرصيد ليه عندنا في الباك (دفع أكتر مما اشترى)' : 'مفيش رصيد افتتاحي مسجّل في الباك — الرصيد من حركة الملفين')) : 'رصيد المديونات − (مبيعات الملف − دفعات الملف − المرتجعات)' });
+      /* v491 (طلب المستخدم 29/12): كلام بسيط — «الرصيد اللي قبله» بس، ومفيش ملاحظة تقنية */
+      out.push({ label: 'الرصيد اللي قبله', opening: true, derived: false, type: 'opening', date: '', number: '', debit: __openShown > 0 ? __openShown : 0, credit: __openShown < 0 ? -__openShown : 0, balance: __openShown, note: '' });
       /* v308 (طلب المستخدم 28/12): «الدفعة اللي جوه الفاتورة تبقى مع الفاتورة».
          الباك بيسجّل الدفع الداخلي في رأس الفاتورة (حقل «دائن»). بنعرضه في سطر
          الفاتورة نفسها، وبنشيل سطر الدفعة المنفصل المقابل له من ملف الدفعات —
