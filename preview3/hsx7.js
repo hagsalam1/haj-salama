@@ -13754,6 +13754,9 @@ var REPORTS = [
          مش بفهرسة الأصل (الفهرسة كانت بتعمل فجوة لو فيه سطر افتتاحي في النص). */
       var __run = __open;
       if (!__isOpen && __M.rows[__k] != null) { __run = __M.rows[__k].bal; __k++; }
+      /* v491 (عيب جولة 22:00): صف ملهوش مبلغ خالص (فاتورة إجماليها صفر) مايتعرضش —
+         مكانش بيضيف حاجة، وكان بيبان كصف فاضي ببيان وتاريخ بس. */
+      if (!__isOpen && !(Number(isSup ? r.credit : r.debit) || 0) && !(Number(isSup ? r.debit : r.credit) || 0)) return '';
       return '<tr><td class="n d">' + (__isOpen ? '' : esc(isoToDmy(r.date) || 'بدون تاريخ')) + '</td>' +
         '<td class="b"><span class="bd-ty bd-ty-' + esc(tcls(__isOpen ? 'opening' : r.type).replace('bd-t-', '')) + '">' + esc(__isOpen ? 'الرصيد اللي قبله' : String(r.label || '')) + '</span>' +
           /* v419: «سداد نقدي» كانت بتتكتب مرتين (نوع الحركة + رقم المستند). */

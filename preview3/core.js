@@ -1425,15 +1425,25 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       try {
         if (!__outside) {
           var __allRb = (d.invoices || []).filter(function (v) { return v && String(v.kind) === 'saleback'; });
-          var __orph = __allRb.filter(function (v) {
-            var __cc = String(v.customer_code == null ? '' : v.customer_code);
-            var __nm2 = String(v.customer_name || v.customer || '').trim();
-            if (!__cc && !__nm2) return true;
-            var __ok = false;
-            try { __ok = __resolve({ customer: __nm2 }); } catch (eO) { __ok = false; }
-            return !__ok && __cc !== String(c.code);
+          /* v491 (عيب جولة 22:00): الشرط القديم كان بيسأل __resolve اللي بيقارن
+             بالعميل الحالي بس — فأي مرتجع لعميل تاني كان بيتحسب «مش مربوط»، والتحذير
+             كان بيطلع على كل كشف. الصح: مفتاح مربوط = فيه كود عميل، أو اسمه مطابق
+             لاسم عميل معروف في القايمة. التحذير بيطلع بس للمستند اللي مفيش له كود
+             ومفيش له اسم مطابق. ولو القايمة نفسها مش متاحة، منحذّرش خالص. */
+          var __codes = Object.create(null), __names = Object.create(null), __idxN = 0;
+          (d.customers || []).forEach(function (x) {
+            if (!x) return;
+            var cc2 = String(x.code == null ? '' : x.code).trim(); if (cc2) { __codes[cc2] = 1; __idxN++; }
+            var nn2 = nm(x.name); if (nn2) { __names[nn2] = 1; __idxN++; }
           });
-          out_orphans = __orph.length;
+          out_orphans = __idxN ? __allRb.filter(function (v) {
+            var cc3 = String(v.customer_code == null ? '' : v.customer_code).trim();
+            if (cc3 && __codes[cc3]) return false;
+            var nm3 = nm(v.customer_name || v.customer || '');
+            if (nm3 && __names[nm3]) return false;
+            if (!cc3 && !nm3) return true;
+            return !cc3;
+          }).length : 0;
         }
       } catch (eOr) { }
       var opening = r2(target - totS + totP + totR);
