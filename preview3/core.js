@@ -1610,7 +1610,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
            المحسوب من الحركات (balance_current). رقم واحد في كل الشاشات. */
         var ref = null;
         try { if (root.HSX && root.HSX._custBal) ref = Number(root.HSX._custBal(c0)); } catch (eRef) { ref = null; }
-        if (ref == null || !isFinite(ref)) ref = Number(c0.balance_current != null ? c0.balance_current : c0.balance);
+        /* v491: `balance` أولًا (الصح) */
+        if (ref == null || !isFinite(ref)) ref = Number(c0.balance != null ? c0.balance : c0.balance_current);
         var last = out.length ? out[out.length - 1] : null;
         if (last && last.balance != null && isFinite(ref) && isFinite(Number(last.balance))) {
           var d2 = Math.round((ref - Number(last.balance)) * 100) / 100;

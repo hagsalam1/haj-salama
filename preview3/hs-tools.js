@@ -120,6 +120,8 @@
     }
     /* v266: الرقم المعتمد أولًا (نفس اللي القايمة بتعرضه)، وبعده الحقل المحسوب. */
     try { if (root.HSX && root.HSX._custBal) { var __b = root.HSX._custBal(c); if (__b != null && isFinite(Number(__b))) return r2(Number(__b)); } } catch (eB) { }
+    /* v491: `balance` (الصح) قبل `balance_current` — ده كان مصدر أرقام المساعد الغلط */
+    if (c.balance != null && isFinite(Number(c.balance))) return r2(Number(c.balance));
     if (c.balance_current != null && isFinite(Number(c.balance_current))) return r2(Number(c.balance_current));
     return null;
   }

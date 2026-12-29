@@ -8379,7 +8379,8 @@
       /* v266 (عطل 491): رقم واحد معتمد في كل الشاشات. */
       var b = null;
       try { b = custBal(c); } catch (eB) { b = null; }
-      if (b == null) b = Number(c.balance_current != null ? c.balance_current : c.balance);
+      /* v491: `balance` أولًا (الصح) — `balance_current` بيسيب السدادات المستقلة بره */
+      if (b == null) b = Number(c.balance != null ? c.balance : c.balance_current);
       if (isFinite(b)) o.balance += b; else o.unknown++;
     });
     /* فواتير لعميل مش موجود في جدول العملاء → «بدون مندوب»، مش بتتسقط */
@@ -11081,7 +11082,10 @@
         }
         if (!__end) __end = String(refDay() || '');
       } catch (eEnd) { __end = ''; }
-      var __atEnd = !!to && (!__end || String(to) >= __end);
+      /* v491: `to` فاضي معناها «الرصيد الحالي» — يعني آخر يوم في البيانات.
+         قبل كده `!!to` كانت بتخلي الحالة دي تتخطى رقم ملف المديونات وتروح
+         لمحرك الكشف، فرصيد العميل في المساعد يطلع مختلف عن كارت الشاشة. */
+      var __atEnd = !to || (!__end || String(to) >= __end);
       if (__dl && __dl.length && __atEnd) {
         var __cc = (D() || {}).customers || [];
         var __k = normCode(c && c.code);

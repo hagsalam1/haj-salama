@@ -185,7 +185,9 @@
     }
     if (has && Array.isArray(D.customers)) {
       return D.customers.map(function (c) {
-        return { code: String(c.code || ''), name: c.name || '', balance: (c.balance_current != null ? Number(c.balance_current) : (c.balance != null ? Number(c.balance) : null)), balance_opening: c.balance_opening != null ? Number(c.balance_opening) : null, sales: null, count: null, last: '' };
+        /* v491: `balance` (ملف المديونات) هو الصح — بيخصم السدادات المستقلة.
+           `balance_current` بيسيبها بره الحساب (فرق 5,439,933.02 على كل العملاء). */
+        return { code: String(c.code || ''), name: c.name || '', balance: (c.balance != null ? Number(c.balance) : (c.balance_current != null ? Number(c.balance_current) : null)), balance_opening: c.balance_opening != null ? Number(c.balance_opening) : null, sales: null, count: null, last: '' };
       });
     }
     return customers;
@@ -515,7 +517,7 @@
       var __shown = null;
       try { if (window.HSX && window.HSX._custBal) __shown = window.HSX._custBal(c); } catch (eB) { __shown = null; }
       if (__shown != null && isFinite(Number(__shown))) c.balance = Number(__shown);
-      else if (c.balance_current != null) c.balance = Number(c.balance_current);
+      else if (c.balance == null && c.balance_current != null) c.balance = Number(c.balance_current);
     }
     var rows = [];
     if (window.HSBI_CUSTOMERS && typeof window.HSBI_CUSTOMERS.statement === 'function') {
@@ -929,7 +931,7 @@
         o.customers++;
         var b = null;
         try { if (window.HSX && window.HSX._custBal) b = window.HSX._custBal(c); } catch (eB) { b = null; }
-        if (b == null) b = Number(c.balance_current != null ? c.balance_current : c.balance);
+        if (b == null) b = Number(c.balance != null ? c.balance : c.balance_current);
         if (isFinite(b)) o.balance += b; else o.unknown++;
       });
       var arr = Object.keys(by).map(function (k) {
