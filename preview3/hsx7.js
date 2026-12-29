@@ -12593,7 +12593,27 @@ var REPORTS = [
         '<div class="hint" style="white-space:normal;margin-top:6px">السطور دي مش داخلة في تكلفة البضاعة — التكلفة تطلع أقل من الحقيقة بقيمتهم. المجهول مش بيتحول لصفر.</div>' +
       '</div>';
     })() : '';
+    var exclBlock = (function () {
+      var r = exclStaleReport();
+      if (!r.total) return '';
+      if (!r.stale.length) {
+        return '<div class="hsx-card" style="padding:12px;margin-bottom:10px">' +
+          '<div style="font-weight:800;margin-bottom:6px">قايمة الاستبعاد</div>' +
+          '<span class="tag tag-ok">' + r.total + ' رقم · كلهم موجودين في ملف المبيعات</span></div>';
+      }
+      var sample = r.stale.slice(0, 12).join(' · ') + (r.stale.length > 12 ? ' …' : '');
+      return '<div class="hsx-card" style="padding:12px;margin-bottom:10px">' +
+        '<div style="font-weight:800;margin-bottom:6px">قايمة الاستبعاد</div>' +
+        '<div style="padding:8px;border-radius:8px;background:var(--bad-bg,#fee2e2);color:var(--bad,#991b1b);font-weight:800;white-space:normal">' +
+          r.stale.length + ' رقم في قايمة الاستبعاد مش موجود في ملف المبيعات — يعني مفيش أي فاتورة بتتستبعد دلوقتي.</div>' +
+        (r.inFile ? ('<div class="hint" style="margin-top:4px">منهم ' + r.inFile + ' رقم موجود وشغال.</div>') : '') +
+        (r.buyCollide.length ? ('<div class="hint" style="margin-top:4px;color:#b45309;white-space:normal">' + r.buyCollide.length + ' رقم من دول بيصادف رقم فاتورة شراء — الاستبعاد بالرقم لوحده ممكن يطابق مستند غلط، فخد بالك.</div>') : '') +
+        '<div class="hint" style="margin-top:6px;direction:ltr;text-align:left">' + esc(sample) + '</div>' +
+        '<div class="chips" style="margin-top:8px"><button type="button" class="chip" id="exclStaleDrop">شيل الـ' + r.stale.length + ' رقم اللي مش موجودين</button></div>' +
+      '</div>';
+    })();
     v.innerHTML = toolbar('فحص النسخة', 'أي مسار اشتغل · عدد صفوف كل جدول · تحذير لأي جدول فاضي') +
+      exclBlock +
       '<div class="chips" style="margin-bottom:8px"><button type="button" class="chip" id="goAudit">تدقيق الاكتمال</button></div>' +
       costBlock +
       '<div class="hsx-card" style="padding:12px;margin-bottom:10px">' +
@@ -12639,6 +12659,13 @@ var REPORTS = [
         return head + t1 + t2;
       })();
         var ga = $('goAudit'); if (ga) ga.onclick = function () { showAudit(); };
+        /* v491: المستخدم هو اللي بيشيل الأرقام القديمة — إحنا بنعرض بس */
+        var exd = v.querySelector('#exclStaleDrop');
+        if (exd) exd.onclick = function () {
+          var n = exclDropStale();
+          try { toast(n ? ('اتشال ' + n + ' رقم من قايمة الاستبعاد') : 'مفيش حاجة اتشالت'); } catch (eT) { }
+          try { showCheck(); } catch (eR) { }
+        };
     current = 'check';
     reapply();
     activate('view-check-x', 'فحص النسخة', 'المسار · الجداول · التحذيرات');
@@ -20343,6 +20370,49 @@ function bakIngestAndApply(file, onProg) {
       return __exclMemo;
     } catch (e) { return __exclMemo; }
   }
+  /* v491 (ملاحظة الجولة 23:24): قايمة الاستبعاد بتتبني وقت الرفع بمقارنة فواتير
+     الباك بملف المبيعات. لو الملف اتغيّر بعدها، أرقام القايمة القديمة مابتلاقيش
+     مستند في الملف — يعني مفيش حاجة بتتستبعد فعلًا، والمستخدم بيفتكرها شغالة.
+     الدالة دي بتعدّهم وبتقول كام منهم بيصادف رقم فاتورة شراء (خطر استبعاد غلط). */
+  function exclStaleReport() {
+    var out = { total: 0, inFile: 0, stale: [], buyCollide: [], at: '' };
+    try {
+      var e = exclLoad() || {};
+      var list = (e.sales || []).map(function (x) { return String(x).trim(); }).filter(Boolean);
+      out.total = list.length; out.at = String(e.at || '');
+      var fset = Object.create(null);
+      ((__srcRows && __srcRows.sales) || []).forEach(function (r) {
+        var k = String(r && r.number == null ? '' : r.number).trim(); if (k) fset[k] = 1;
+      });
+      var bset = Object.create(null);
+      try {
+        (invoices() || []).forEach(function (v) {
+          if (!v || String(v.kind || 'sale') !== 'purchase') return;
+          var k = String(v.number == null ? '' : v.number).trim(); if (k) bset[k] = 1;
+        });
+      } catch (eB) { }
+      list.forEach(function (n) {
+        if (fset[n]) { out.inFile++; return; }
+        out.stale.push(n);
+        if (bset[n]) out.buyCollide.push(n);
+      });
+    } catch (err) { }
+    return out;
+  }
+  function exclDropStale() {
+    try {
+      var e = exclLoad() || {};
+      var rep2 = exclStaleReport();
+      if (!rep2.stale.length) return 0;
+      var drop = Object.create(null);
+      rep2.stale.forEach(function (n) { drop[n] = 1; });
+      e.sales = (e.sales || []).filter(function (n) { return !drop[String(n).trim()]; });
+      e.staleDroppedAt = new Date().toISOString();
+      e.staleDroppedN = rep2.stale.length;
+      exclSave(e);
+      return rep2.stale.length;
+    } catch (err) { return 0; }
+  }
   function exclSave(x) {
     try { localStorage.setItem(EXCL_KEY, JSON.stringify(x)); } catch (e) { hsxLogErr('exclSave', e); }
     __exclMemo = null; __exclMemoRaw = null;
@@ -22213,7 +22283,7 @@ function bakIngestAndApply(file, onProg) {
     var seen = {}, divUniq = [];
     divided.forEach(function (d) { if (!seen[d.code]) { seen[d.code] = 1; divUniq.push(d); } });
     return { dividedCodes: divUniq.length, dividedSample: divUniq.slice(0, 6), multiUnitCodes: multi.length, multiUnitSample: multi.slice(0, 6).map(function (c) { return { code: c, units: Object.keys(unitsByCode[c]), name: raw[c] ? raw[c].name : '' }; }) };
-  }, _custExcl: { list: custExclList, set: custExclSet, has: custExclHas, report: custExclReport }, _paidAudit: invoicePaidAudit, _balCompare: balSourceCompare, _orphanPays: orphanPays, _mergeFileSales: remergeFileSales, _deadWindow: deadWindowReport, _periodBar: function (extra) { return periodBar(extra); }, _wirePeriod: function (host, cb) { return wirePeriod(host, cb); }, _period: function () { return { from: PERIOD.from, to: PERIOD.to, preset: PERIOD.preset }; }, _presetRange: function (id) { return presetRange(id); }, _adminUid: function () { return ADMIN_UID; }, _role: function () { try { return authRole(); } catch (e) { return ''; } }, _ledger: renderLedger, _best: renderBest, _salePrices: function () { return salePrices(); }, _normDate: normDate, _salesFileMap: function () { return salesFileMap(); }, _docNoKey: docNoKey, _buyPrices: function () { return buyPrices(); }, _saleRawMax: function () { var m = {}; invoices().forEach(function (v) { if (!v || (v.kind && v.kind !== 'sale')) return; (v.lines || []).forEach(function (l) { var c = normCode(l.item_code), p = num(l.price); if (!c || p == null || p <= 0) return; if (!m[c] || p > m[c].p) m[c] = { p: p, unit: String(l.unit || ''), no: String(v.number || '') }; }); }); return m; }, _srcNorm: srcNormalize, _missing: srcMissingCols, _blockingMissing: srcBlockingMissingCols, _headerRow: srcHeaderRowIndex, _srcApplyRows: srcApplyRows, _srcStatus: srcStatus, _salesNet: salesNetVerified, _bakStockTotal: bakStockTotal, _stockFileTotals: stockFileTotals, _priceUnavail: priceUnavailableStats, _stockNormalize: stockNormalize, _stockRows: stockRowsAll, _salesItemLines: salesItemLines, _repFileAgg: repFileAgg, _plSrcInfo: function () { return __plSrc; }, _srcSet: function (id, rows, lines) { if (rows) __srcRows[id] = rows; if (lines) __srcLines[id] = lines; }, _srcGet: function () { return { rows: __srcRows, lines: __srcLines }; }, _homeMissing: function () { try { return homeMissingSources(); } catch (e) { return []; } }, _num: function (v) { try { return num(v); } catch (e) { return null; } }, _themePref: function () { try { return themePref(); } catch (e) { return 'auto'; } }, _themeNow: function () { try { return themeNow(); } catch (e) { return ''; } }, _themeAuto: themeAuto, _srcDiffLog: srcDiffLog, _logSourceDiff: logSourceDiff, _num2: num2, _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _purchSplit: purchLineSplit, _bakIngest: bakIngestAndApply, _autoPush: snapAutoPush, _pushState: snapPushState, _prePeriod: prePeriodScan, _snapUp: snapUpload, _computeMirror: { save: computeMirrorSave, read: computeMirrorRead, drop: computeMirrorDrop, key: COMPUTE_MIRROR_KEY }, _packPath: function () { try { return root.__packPath || null; } catch (e) { return null; } }, _upMarks: function () { try { return root.__upMarks || []; } catch (e) { return []; } }, _snapWErr: function () { try { return String(root.__snapWErr || '') + ' || ' + String(root.__snapWErr2 || ''); } catch (e) { return ''; } }, _packWorker: function () { var t0 = performance.now(); var tH = 0, tB = 0, tS = 0, tE = 0; return srcHydrate().catch(function () { return false; }).then(function () { tH = Math.round(performance.now() - t0); var t1 = performance.now(); var pl = buildPackPayload(); tB = Math.round(performance.now() - t1); var t2 = performance.now(); var js = JSON.stringify(pl); tS = Math.round(performance.now() - t2); var t3 = performance.now(); var buf = new TextEncoder().encode(js).buffer; tE = Math.round(performance.now() - t3); var t4 = performance.now(); return snapWorkerPack(buf).then(function (r) { r.tHyd = tH; r.tBuild = tB; r.tStr = tS; r.tEnc = tE; r.tWorker = Math.round(performance.now() - t4); r.ok = true; r.nchunks = (r.chunks || []).length; delete r.chunks; r.sha = String(r.sha || '').slice(0, 10); r.psha = String(r.payloadSha || '').slice(0, 10); return r; }); }, function (e) { return { ok: false, err: String((e && e.message) || e).slice(0, 160) }; }); }, _snapDown: snapDownload, _snapLocalSave: snapLocalSave, _snapLocalLoad: snapLocalLoad, _snapAudit: snapPathAudit, _snapDropRaw: snapDropRaw, _snapRepair: snapRepair, _netDiag: netDiag, _showNetDiag: showNetDiag, _install: hsxInstall, _standalone: hsxStandalone, _navTimes: navTimes, _dataDay: dataDayText, _dataVersion: dataVersion, _bumpData: bumpDataVersion, _select: select, _setText: setText, _cacheStats: cacheStats, _cachedScreen: cachedScreen, _patchRows: patchRows, _screenCache: function () { return Object.keys(__screenCache); }, _derivedInfo: derivedBalInfo, _supDiff: supDiffReport, _supDocs: supDocs, _supBalDebug: function (code) {
+  }, _custExcl: { list: custExclList, set: custExclSet, has: custExclHas, report: custExclReport }, _paidAudit: invoicePaidAudit, _balCompare: balSourceCompare, _orphanPays: orphanPays, _mergeFileSales: remergeFileSales, _exclStale: exclStaleReport, _deadWindow: deadWindowReport, _periodBar: function (extra) { return periodBar(extra); }, _wirePeriod: function (host, cb) { return wirePeriod(host, cb); }, _period: function () { return { from: PERIOD.from, to: PERIOD.to, preset: PERIOD.preset }; }, _presetRange: function (id) { return presetRange(id); }, _adminUid: function () { return ADMIN_UID; }, _role: function () { try { return authRole(); } catch (e) { return ''; } }, _ledger: renderLedger, _best: renderBest, _salePrices: function () { return salePrices(); }, _normDate: normDate, _salesFileMap: function () { return salesFileMap(); }, _docNoKey: docNoKey, _buyPrices: function () { return buyPrices(); }, _saleRawMax: function () { var m = {}; invoices().forEach(function (v) { if (!v || (v.kind && v.kind !== 'sale')) return; (v.lines || []).forEach(function (l) { var c = normCode(l.item_code), p = num(l.price); if (!c || p == null || p <= 0) return; if (!m[c] || p > m[c].p) m[c] = { p: p, unit: String(l.unit || ''), no: String(v.number || '') }; }); }); return m; }, _srcNorm: srcNormalize, _missing: srcMissingCols, _blockingMissing: srcBlockingMissingCols, _headerRow: srcHeaderRowIndex, _srcApplyRows: srcApplyRows, _srcStatus: srcStatus, _salesNet: salesNetVerified, _bakStockTotal: bakStockTotal, _stockFileTotals: stockFileTotals, _priceUnavail: priceUnavailableStats, _stockNormalize: stockNormalize, _stockRows: stockRowsAll, _salesItemLines: salesItemLines, _repFileAgg: repFileAgg, _plSrcInfo: function () { return __plSrc; }, _srcSet: function (id, rows, lines) { if (rows) __srcRows[id] = rows; if (lines) __srcLines[id] = lines; }, _srcGet: function () { return { rows: __srcRows, lines: __srcLines }; }, _homeMissing: function () { try { return homeMissingSources(); } catch (e) { return []; } }, _num: function (v) { try { return num(v); } catch (e) { return null; } }, _themePref: function () { try { return themePref(); } catch (e) { return 'auto'; } }, _themeNow: function () { try { return themeNow(); } catch (e) { return ''; } }, _themeAuto: themeAuto, _srcDiffLog: srcDiffLog, _logSourceDiff: logSourceDiff, _num2: num2, _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _purchSplit: purchLineSplit, _bakIngest: bakIngestAndApply, _autoPush: snapAutoPush, _pushState: snapPushState, _prePeriod: prePeriodScan, _snapUp: snapUpload, _computeMirror: { save: computeMirrorSave, read: computeMirrorRead, drop: computeMirrorDrop, key: COMPUTE_MIRROR_KEY }, _packPath: function () { try { return root.__packPath || null; } catch (e) { return null; } }, _upMarks: function () { try { return root.__upMarks || []; } catch (e) { return []; } }, _snapWErr: function () { try { return String(root.__snapWErr || '') + ' || ' + String(root.__snapWErr2 || ''); } catch (e) { return ''; } }, _packWorker: function () { var t0 = performance.now(); var tH = 0, tB = 0, tS = 0, tE = 0; return srcHydrate().catch(function () { return false; }).then(function () { tH = Math.round(performance.now() - t0); var t1 = performance.now(); var pl = buildPackPayload(); tB = Math.round(performance.now() - t1); var t2 = performance.now(); var js = JSON.stringify(pl); tS = Math.round(performance.now() - t2); var t3 = performance.now(); var buf = new TextEncoder().encode(js).buffer; tE = Math.round(performance.now() - t3); var t4 = performance.now(); return snapWorkerPack(buf).then(function (r) { r.tHyd = tH; r.tBuild = tB; r.tStr = tS; r.tEnc = tE; r.tWorker = Math.round(performance.now() - t4); r.ok = true; r.nchunks = (r.chunks || []).length; delete r.chunks; r.sha = String(r.sha || '').slice(0, 10); r.psha = String(r.payloadSha || '').slice(0, 10); return r; }); }, function (e) { return { ok: false, err: String((e && e.message) || e).slice(0, 160) }; }); }, _snapDown: snapDownload, _snapLocalSave: snapLocalSave, _snapLocalLoad: snapLocalLoad, _snapAudit: snapPathAudit, _snapDropRaw: snapDropRaw, _snapRepair: snapRepair, _netDiag: netDiag, _showNetDiag: showNetDiag, _install: hsxInstall, _standalone: hsxStandalone, _navTimes: navTimes, _dataDay: dataDayText, _dataVersion: dataVersion, _bumpData: bumpDataVersion, _select: select, _setText: setText, _cacheStats: cacheStats, _cachedScreen: cachedScreen, _patchRows: patchRows, _screenCache: function () { return Object.keys(__screenCache); }, _derivedInfo: derivedBalInfo, _supDiff: supDiffReport, _supDocs: supDocs, _supBalDebug: function (code) {
       try {
         var k = normCode(code);
         var rows = supplierRows() || [];
