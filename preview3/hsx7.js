@@ -297,6 +297,13 @@
   function custExclApply(d) {
     if (!d || !Array.isArray(d.customers)) return d;
     var list = custExclList();
+    /* v455 (R1): الاستبعاد حاجة خاصة بالجهاز — بنحتفظ بالأصل عشان الحزمة المرفوعة
+       تتبني من الأصل مش من المصفوفة بعد الاستبعاد. وبنرجّع للأصل قبل كل تطبيق،
+       عشان إلغاء استبعاد يرجّع العميل بدل ما يفضل مختفي لحد إعادة التحميل. */
+    try {
+      if (!Array.isArray(d.__custOrig) || !d.__custOrig.length) d.__custOrig = d.customers.slice();
+      else d.customers = d.__custOrig.slice();
+    } catch (eCO) { }
     if (!list.length) return d;
     var m = Object.create(null);
     list.forEach(function (c) { m[normCode(c)] = 1; });
@@ -419,7 +426,7 @@
       o = d.__deadOrig = { sourceInvoices: d.sourceInvoices, invoices: d.invoices, allInvoices: d.allInvoices, futureInvoices: d.futureInvoices, payments: d.payments, f: null };
       d.__deadSig = '';
     }
-    var sig = __deadNosSig + '#' + __payMsSig + '#' + String((d.meta && d.meta.filename) || '') + '#' + ((o.sourceInvoices || []).length) + '#' + ((o.invoices || []).length) + '#' + ((o.payments || []).length);
+    var sig = __deadNosSig + '#' + __payMsSig + '#' + String((d.meta && d.meta.filename) || '') + '#' + custExclList().join(',') + '#' + ((o.sourceInvoices || []).length) + '#' + ((o.invoices || []).length) + '#' + ((o.payments || []).length);
     if (d.__deadSig === sig) return d;
     d.sourceInvoices = o.sourceInvoices; d.invoices = o.invoices; d.allInvoices = o.allInvoices;
     d.futureInvoices = o.futureInvoices; d.payments = o.payments;
@@ -1176,7 +1183,7 @@
         var __lt = null;
         try { __lt = (root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last() || {}).totals || null; } catch (eS) {}
         if (__lt && __lt.purchases) tot = __lt.purchases;
-        return tot > 0 ? ('<div class="hero-sub"><span>إجمالي المشتريات (كل الموردين)</span><b>' + money(tot) + '</b></div>') : '';
+        return tot > 0 ? ('<div class="hero-sub"><span>إجمالي المشتريات (كل الموردين)' + srcBadge('purch') + '</span><b>' + money(tot) + '</b></div>') : '';
       })() +
       '</div>' +
       '<div class="search"><input type="search" id="hsxSupQ" value="' + esc(supQ) + '" placeholder="ابحث باسم المورد أو الكود..." autocomplete="off"><\/div>' +
@@ -8456,7 +8463,7 @@
            (3,227,711.30) — الموجب والسالب في نفس الرقم، مش الموجب لوحده. */
         { label: (srcFileRows('debts').length ? 'إجمالي مديونات العملاء' : 'إجمالي المديونية'), value: __custPending ? '—' : (__balanceUnavailable ? 'غير متاح' : (money(tot) + (unknown ? ' · جزئي' : ''))), cls: 'kpi-v-big', sub: __balanceUnavailable ? 'محتاج ملف .bak أو المديونات' : (srcFileRows('debts').length ? ('صافي ' + __debtSummary.count + ' كارت · عليهم ' + money(sumPos) + ' · لهم ' + money(Math.abs(sumNeg)) + ' · ' + debtScopeLabel(null)) : ('الصافي = عليهم − لهم · ' + debtScopeLabel(rows.length))) },
         { label: __fileOnlyBalances ? 'لهم عندنا (من الملف)' : 'لهم عندنا', value: __custPending ? '—' : (__balanceUnavailable ? 'غير متاح' : money(sumNeg)), cls: 'c-ok', sub: __balanceUnavailable ? 'محتاج ملف .bak أو المديونات' : (__fileOnlyBalances ? 'من ملف المديونات' : (negCount + ' عميل ليهم عندنا')) },
-        { label: __fileOnlyBalances ? 'صافي ملف المديونات' : 'الصافي بعد خصم اللي ليهم', value: __custPending ? '—' : (__balanceUnavailable ? 'غير متاح' : money(tot)), cls: 'kpi-v-big', sub: __balanceUnavailable ? 'محتاج ملف .bak أو المديونات' : ((__fileOnlyBalances ? 'من ملف المديونات، ليس حركة الحساب' : 'الصافي = عليهم − لهم') + ' · ' + debtScopeLabel(rows.length)) },
+        { label: (__fileOnlyBalances ? 'صافي ملف المديونات' : ('الصافي بعد خصم اللي ليهم' + srcBadgeText('debts'))), value: __custPending ? '—' : (__balanceUnavailable ? 'غير متاح' : money(tot)), cls: 'kpi-v-big', sub: __balanceUnavailable ? 'محتاج ملف .bak أو المديونات' : ((__fileOnlyBalances ? 'من ملف المديونات، ليس حركة الحساب' : 'الصافي = عليهم − لهم') + ' · ' + debtScopeLabel(rows.length)) },
         { label: 'عملاء', value: (function () {
           /* v188: عدد العملاء من ملف المديونات (420) — مش عدد الموجبين بس. */
           try { if (srcFileRows('debts').length) return String(rows.length); } catch (eC) {}
@@ -9976,7 +9983,7 @@
         return '<div class="hint" style="white-space:normal;margin:4px 0">«إجمالي المبيعات بعد الخصم» = إجمالي الفاتورة − الخصم. «صافي بعد المرتجعات» = إجمالي المبيعات بعد الخصم − مرتجعات البيع بعد الخصم: ' + money(Math.round((kpiSales - retSum) * 100) / 100) + '.</div>';
       })() +
       kpiRow([
-        { label: 'إجمالي المبيعات بعد الخصم', value: money(kpiSales), cls: 'kpi-v-big', sub: 'إجمالي الفاتورة − الخصم · كل الفواتير' },
+        { label: 'إجمالي المبيعات بعد الخصم' + srcBadgeText('sales'), value: money(kpiSales), cls: 'kpi-v-big', sub: 'إجمالي الفاتورة − الخصم · كل الفواتير' },
         { label: 'صافي بعد المرتجعات', value: money(Math.round((kpiSales - repRetSum()) * 100) / 100), sub: 'إجمالي المبيعات − مرتجعات البيع' },
         { label: 'محصّل', value: money(kpiPaid), cls: 'c-ok', sub: (kpiSales ? (Math.round((kpiPaid / kpiSales) * 1000) / 10 + '% نسبة التحصيل') : 'مفيش مبيعات') + ' · سداد على فواتير البيع (مش المرتجعات)' },
         { label: 'متبقي', value: money(kpiRem), cls: 'c-bad' },
@@ -13321,6 +13328,18 @@ var REPORTS = [
     return m;
   }
   function srcFileRows(id) { var r = __srcRows[id]; return Array.isArray(r) ? r : []; }
+  /* v455 (R4 — ملاحظة المراجع): أي رقم جاي من النسخة (الباك) مش من ملف حساباتي
+     لازم يبان جنبه. من غير الملف، الرقم من الباك — والعلامة دي بتقولها صريح
+     بدل ما الرقم يبان كأنه مقروء من ملف. */
+  function srcBadgeText(kind) {
+    var hasFile = false;
+    try { hasFile = (srcFileRows(String(kind || '')) || []).length > 0; } catch (e) { hasFile = false; }
+    return hasFile ? '' : ' · من الباك';
+  }
+  function srcBadge(kind) {
+    var t = srcBadgeText(kind);
+    return t ? '<span class="src-bak" title="الرقم من النسخة (الباك) — ملف حساباتي مش مرفوع">من الباك</span>' : '';
+  }
   function srcFileLines(id) { var r = __srcLines[id]; return Array.isArray(r) ? r : []; }
   /* تاريخ من خلية إكسل: رقم سيريال أو نص dd/mm/yyyy أو yyyy-mm-dd — كله لـ ISO. */
   function dateOf(v) {
@@ -14667,6 +14686,31 @@ var REPORTS = [
           files: SRC_SLOTS.filter(function (sl) { var r = st[sl.id], rows = __srcRows[sl.id]; return (r && r.at) || (rows && rows.length); }).map(function (sl) { var rows = __srcRows[sl.id]; return sl.id + ':' + ((rows && rows.length) || ((st[sl.id] || {}).rows) || 0); }).join(','),
           bytes: u8.length, chunks: total, uploadId: __uploadId, by: (HSXA.user && HSXA.user.email) || ''
         };
+        /* v451 (خطة صاحب المنصة): الملخص بيتحسب وقت الرفع ويتكتب جوّه الـmanifest —
+           فالفتح على جهاز جديد بيقرا مستند واحد صغير ويعرض أرقام أول شاشة فورًا،
+           والأجزاء تنزل بعده. نفس دوال الحساب (HSX._totals/_custTotals) وبنفس
+           إصدار الصيغة (SUM_FORMULA_V) عشان أي تغيير في الحساب يبطل الملخص. */
+        try {
+          var __sumT = null, __sumC = null;
+          try { __sumT = (root.HSX && root.HSX._totals) ? root.HSX._totals() : null; } catch (eST) { }
+          try { __sumC = (root.HSX && root.HSX._custTotals) ? root.HSX._custTotals() : null; } catch (eSC) { }
+          if (__sumT || __sumC) {
+            meta.summary = {
+              totals: __sumT || null, custTotals: __sumC || null,
+              dataDate: (dd.meta && (dd.meta.day || dd.meta.period_to)) || '',
+              /* v454: أرقام أول شاشة جاهزة للعرض (نفس أسماء اللي أول رسم بيقراها). */
+              first: {
+                salesTotal: __sumT ? __sumT.sales : null,
+                receiptsTotal: __sumT ? __sumT.paidInvoices : null,
+                custClosing: __sumC ? __sumC.net : null
+              },
+              /* v455 (R2): بصمة استبعادات الرافع — الجهاز التاني ما يعرضش الملخص
+                 غير لو استبعاداته هي هي بالحرف. */
+              exclSig: localExclSig()
+            };
+            meta.calcVersion = SUM_FORMULA_V;
+          }
+        } catch (eSum) { }
         /* v266: المستند الخفيف اللي كل الأجهزة بتقراه في الخلفية: نسخة + تاريخ البيانات. */
         meta.version = Number(meta.at) || Date.now();
         meta.dataDate = meta.day || '';
@@ -14755,6 +14799,32 @@ var REPORTS = [
   function fbNetOn() { try { return !!(root.HSX_FLAGS && root.HSX_FLAGS.flag && root.HSX_FLAGS.flag('fbnet')); } catch (e) { return false; } }
   var __appliedSig = '';
   try { __appliedSig = String(root.localStorage.getItem('hsx.snap.sig.v1') || ''); } catch (eSig) { }
+  /* v451: الملخص اللي جاي جوّه الـmanifest — بنعرضه فورًا (قراءة واحدة صغيرة)
+     من غير ما نستنى الأجزاء. شرط الأمان: نفس إصدار صيغة الحساب (calcVersion). */
+  function applyManifestSummary(m) {
+    try {
+      if (!m || !m.summary || Number(m.calcVersion) !== Number(SUM_FORMULA_V)) return false;
+      if (!m.summary.totals && !m.summary.custTotals) return false;
+      /* v455 (R2): الملخص اتحسب باستبعادات الرافع. لو استبعادات الجهاز مختلفة (أو
+         الرافع مكانش بلا استبعادات) الأرقام مش أرقامه — بنرفضه ونحسب محليًا. */
+      var __msig = String(m.summary.exclSig == null ? '' : m.summary.exclSig);
+      var __lsig = localExclSig();
+      if (__msig !== __lsig) return false;
+      var rec = {
+        fv: SUM_FORMULA_V, version: '', exclVersion: localExclSig(),
+        totals: m.summary.totals || null,
+        custTotals: m.summary.custTotals || null,
+        dataDate: m.summary.dataDate || m.dataDate || '',
+        first: m.summary.first || null,
+        at: Date.now(), fromManifest: true
+      };
+      __sumCache = rec;
+      try { sumMirrorWrite(rec); } catch (eW) { }
+      try { if (typeof rerenderCurrent === 'function') rerenderCurrent(); } catch (eR) { }
+      try { sumBadge(); } catch (eB) { }
+      return true;
+    } catch (e) { return false; }
+  }
   function snapMeta(force) {
     try { fbCountRead(1); } catch (eCR) { }
     var fb = snapFb();
@@ -14765,13 +14835,14 @@ var REPORTS = [
       try {
         var c = JSON.parse(root.localStorage.getItem(SNAP_META_KEY) || 'null');
         var __ttl = __fast ? SNAP_META_TTL_FAST : SNAP_META_TTL;
-        if (c && (Date.now() - (Number(c.at) || 0)) < __ttl) { __snapMeta = c.m || null; return Promise.resolve(c.m || null); }
+        if (c && (Date.now() - (Number(c.at) || 0)) < __ttl) { __snapMeta = c.m || null; try { applyManifestSummary(c.m); } catch (eM) { } return Promise.resolve(c.m || null); }
       } catch (eC) { }
     }
     return fb.F.getDoc(snapMetaDoc()).then(function (snap) {
       __snapErr = null;
       var m = snap.exists() ? snap.data() : null;
       try { root.localStorage.setItem(SNAP_META_KEY, JSON.stringify({ at: Date.now(), m: m })); } catch (eW) { }
+      try { applyManifestSummary(m); } catch (eM2) { }
       return m;
     }).catch(function (e) { __snapErr = e || new Error('snapMeta'); return null; });
   }
@@ -17072,12 +17143,22 @@ function bakIngestAndApply(file, onProg) {
        القائمة البيضاء كانت بتسقط حقول بصمت: `notes` (الملاحظات) و`slots` (الأعمدة الخام
        اللي الملاحظات بتتشتق منها)، فالحساب التاني كان بيشوف صفر ملاحظات. */
     var full = function (o) { var r = {}; if (!o) return r; for (var k in o) { if (Object.prototype.hasOwnProperty.call(o, k)) r[k] = o[k]; } return r; };
+    /* v455 (R1 — خطر المراجع العالي): الاستبعادات (مستندات مستبعدة · عملاء مستبعدون ·
+       تاريخ قطع · مبيعات ميتة) بتتطبق على المصفوفات في الذاكرة، وكانت الحزمة بتترفع
+       من المصفوفات دي. يعني جهاز عليه استبعادات يرفع نسخة الأصل فيها ناقص → جهاز تاني
+       ينزّل يلاقي ناقص → خصم مزدوج أو أرقام أقل. الحزمة بقت تتبني من الأصل
+       (__exclOrig / __deadOrig / __custOrig) وكل جهاز يطبق استبعاداته هو. */
+    var __origInv = (d.__exclOrig && Array.isArray(d.__exclOrig.invoices) && d.__exclOrig.invoices.length) ? d.__exclOrig.invoices
+      : ((d.__deadOrig && Array.isArray(d.__deadOrig.invoices) && d.__deadOrig.invoices.length) ? d.__deadOrig.invoices : (d.invoices || []));
+    var __origCust = (Array.isArray(d.__custOrig) && d.__custOrig.length) ? d.__custOrig : (d.customers || []);
+    var __origSale = (d.__exclOrig && Array.isArray(d.__exclOrig.sale) && d.__exclOrig.sale.length) ? d.__exclOrig.sale : (ex.sale_invoices || []);
+    var __origBuy = (d.__exclOrig && Array.isArray(d.__exclOrig.buy) && d.__exclOrig.buy.length) ? d.__exclOrig.buy : (ex.buy_invoices || []);
     var packed = {
       v: 1,
       meta: Object.assign({}, d.meta, { shared: true }),
       ext: {
-        sale_invoices: (ex.sale_invoices || []).map(function (s) { return Object.assign({}, s); }),
-        buy_invoices: (ex.buy_invoices || []).map(function (b) { return Object.assign({}, b); }),
+        sale_invoices: __origSale.map(function (s) { return Object.assign({}, s); }),
+        buy_invoices: __origBuy.map(function (b) { return Object.assign({}, b); }),
         invoice_lines: { buy: (((ex.invoice_lines || {}).buy) || []).map(function (l) { return full(l); }) },
         suppliers: (ex.suppliers || []).map(function (s) {
           return [s && s.code, s && s.name, s && s.balance, s && s.opening, s && s.purchases,
@@ -17089,9 +17170,9 @@ function bakIngestAndApply(file, onProg) {
           return [p && p.code, p && p.unit1, p && p.unit2, p && p.pack_factor];
         })
       },
-      customers: (d.customers || []).map(function (c) { return full(c); }),
+      customers: __origCust.map(function (c) { return full(c); }),
       items: (d.items || []).map(function (it) { return full(it); }),
-      invoices: (d.invoices || []).map(function (v) {
+      invoices: __origInv.map(function (v) {
         if (!v) return null;
         var o = full(v);
         o.lines = (v.lines || []).map(function (l) { return full(l); });
@@ -17139,9 +17220,25 @@ function bakIngestAndApply(file, onProg) {
     return bak;
   }
   var __packPayloadSha = null;
+  /* v452 (خطة صاحب المنصة — تصغير الحمولة): المفاتيح اللي بتبدأ بـ«__» هي نسخ
+     احتياطية داخلية بتتبني وقت التشغيل (__deadOrig · __exclOrig …) ومش جزء من
+     عقد البيانات — الجهاز المستقبِل بيعيد بناءها من نفس الفواتير. كانت بتشكّل
+     16.7 ميجا من 27.3 ميجا باك في اللقطة الحقيقية. */
+  function packStripInternal(bak) {
+    /* v455 (R1): كان بيمسح **كل** المفاتيح اللي بتبدأ بـ«__» — ومنها __exclOrig
+       و__deadOrig، وهما الأصل الوحيد قبل الاستبعاد. مسحهم كان بيخلي الرفعة نفسها
+       ناقصة. دلوقتي عدّادات مشتقة بس (بتتبني من جديد على كل جهاز). */
+    var DERIVED = { '__keptByWindow': 1, '__keptByWindowValue': 1, '__deadSig': 1, '__pruneSig': 1, '__balDone': 1, '__deadCount': 1, '__deadPaid': 1, '__deadValue': 1, '__custExclRemoved': 1 };
+    try {
+      if (!bak || typeof bak !== 'object') return bak;
+      Object.keys(bak).forEach(function (k) { if (DERIVED[k]) { try { delete bak[k]; } catch (e) { } } });
+    } catch (e) { }
+    return bak;
+  }
   function packSources() {
     var st = srcState();
-    var payload = { v: 1, files: {}, rows: {}, lines: {}, bak: packBak(), cfg: null };
+    /* v455 (R1): v2 — الباك جوّه الحمولة بقى الأصل مش نسخة بعد الاستبعاد. */
+    var payload = { v: 2, files: {}, rows: {}, lines: {}, bak: packStripInternal(packBak()), cfg: null };
     SRC_SLOTS.forEach(function (sl) {
       /* v295 (عطل 28/12): اللقطة كانت بتتبني من `srcState().at` بس، فملف مرفوع من
          مسار الاستيراد (صفوف موجودة بدون بصمة وقت) كان بيتسقط. المعيار بقى: فيه صفوف. */
@@ -17168,6 +17265,13 @@ function bakIngestAndApply(file, onProg) {
       var un = root.fflate.unzipSync(new Uint8Array(buf));
       var txt = root.fflate.strFromU8(un['sources.json']);
       var payload = JSON.parse(txt);
+      /* v455 (R1): الحمولة v1 اترفعت قبل ما الباك يتبني من الأصل (الاستبعادات كانت
+         مطبقة عليها) — بنقبلها عشان الأجهزة القديمة ما تقفش، بس بنقولها صريح في
+         التشخيص. أي إصدار أحدث من اللي الكود ده يعرفه بيترفض بدل ما يتفك غلط. */
+      var __pv = Number(payload && payload.v) || 1;
+      if (__pv > 2) throw new Error('النسخة المرفوعة أحدث من إصدار المنصة ده (' + __pv + ') — حدّث الصفحة.');
+      try { root.__hsxPayloadV = __pv; } catch (ePV) { }
+      if (__pv < 2) { try { console.warn('[HSX-SNAP] حمولة v1: الباك اترفع من إصدار أقدم — الاستبعادات كانت مطبقة على المرفوع.'); } catch (ePv) { } }
       var st = srcState();
       Object.keys(payload.files || {}).forEach(function (k) { st[k] = payload.files[k]; });
       srcSave(st);
@@ -18512,7 +18616,7 @@ function bakIngestAndApply(file, onProg) {
       var inv = (d.sourceInvoices && d.sourceInvoices.length) ? d.sourceInvoices : (d.invoices || []);
       var day = refDay();
       function n(x) { var v = Number(x); return isFinite(v) ? v : 0; }
-      function r2(x) { return Math.round(x * 100) / 100; }
+      function r2(x) { return (root.HSX_ROUND2 ? root.HSX_ROUND2(x) : (Math.round((Number(x) || 0) * 100) / 100)); }
       function isFuture(doc) { var dd = normDate(doc && doc.date); return !!(day && dd && dd > day); }
       /* سطور الشراء من الباك الخام (هي مرجع تقرير حساباتي) لو موجودة. */
       var rawPurchLines = null, rawPurchDiff = 0, rawPurchDocs = 0;
@@ -19877,7 +19981,22 @@ function bakIngestAndApply(file, onProg) {
   /* v313: البذرة مطفية لحد ما المالك يأكد التاريخ/المستندات — تشغيلها بيغيّر أرقام
      الموردين (إجمالي المشتريات والافتتاحي)، ومش هشغّلها من غير تحقق كامل. */
   try { if (root.localStorage.getItem('hsx.excl.seed.enable') !== '0') exclDocsSeed(); } catch (eSeed) { }
-  root.HSX = { _version: 'v450', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { /* v343: مفيش حساب في الجلسة — لو فيه ملخص محفوظ بنفس إصدار البيانات نرجّعه فورًا ونحسب في الخلفية، بدل ما أول فتح يستنى الحساب الكامل. */ var v0 = null; try { v0 = sumVersion(); } catch (eV) { } if (__sumCache && __sumCache.totals && v0 && __sumCache.version === v0.version && __sumCache.exclVersion === v0.exclVersion) { try { if (root.requestIdleCallback) root.requestIdleCallback(function () { try { var rr = computeOnce(true); if (rr && rr.totals) sumCacheSave({ totals: rr.totals }); } catch (eBG) { } }, { timeout: 2500 }); else setTimeout(function () { try { var rr2 = computeOnce(true); if (rr2 && rr2.totals) sumCacheSave({ totals: rr2.totals }); } catch (eBG2) { } }, 800); } catch (eSch) { } return __sumCache.totals; } try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { if (root.__dMemoClear) root.__dMemoClear(); } catch (eDM2) {} try { if (root.__arNormClear) root.__arNormClear(); } catch (eAN2) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
+  root.HSX = { _version: 'v455', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+     ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
+    /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
+    _packBak: function () { try { return packBak(); } catch (e) { return null; } },
+    _applyManifest: function (m) { try { return applyManifestSummary(m); } catch (e) { return false; } },
+    _srcBadge: srcBadge, _srcBadgeText: srcBadgeText, _localExcl: function () { try { return { sig: localExclSig(), any: hasLocalExcl() }; } catch (e) { return null; } },
+    _firstTotals: function () {
+      try {
+        if (!__sumCache || !__sumCache.first) return null;
+        /* v455 (R2): مفيش أرقام أول شاشة من ملخص استبعاداته مختلفة عن استبعاداتنا. */
+        try { if (String(__sumCache.exclVersion || '') !== String(localExclSig())) return null; } catch (eS) { return null; }
+        if (root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last()) return null;
+        return { salesTotal: __sumCache.first.salesTotal, receiptsTotal: __sumCache.first.receiptsTotal, custTotals: { closing: __sumCache.first.custClosing }, fromManifest: true };
+      } catch (e) { return null; }
+    },
+    _totals: function () { try { var c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); if (!c || !c.totals) { /* v343: مفيش حساب في الجلسة — لو فيه ملخص محفوظ بنفس إصدار البيانات نرجّعه فورًا ونحسب في الخلفية، بدل ما أول فتح يستنى الحساب الكامل. */ var v0 = null; try { v0 = sumVersion(); } catch (eV) { } if (__sumCache && __sumCache.totals && (v0 && __sumCache.exclVersion === v0.exclVersion && (__sumCache.fromManifest || __sumCache.version === v0.version))) { try { if (root.requestIdleCallback) root.requestIdleCallback(function () { try { var rr = computeOnce(true); if (rr && rr.totals) sumCacheSave({ totals: rr.totals }); } catch (eBG) { } }, { timeout: 2500 }); else setTimeout(function () { try { var rr2 = computeOnce(true); if (rr2 && rr2.totals) sumCacheSave({ totals: rr2.totals }); } catch (eBG2) { } }, 800); } catch (eSch) { } return __sumCache.totals; } try { computeOnce(true); } catch (e1) {} c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } if (c && c.totals) { try { openMark('numbers'); } catch (e2) {} try { sumCacheSave({ totals: c.totals }); } catch (eS3) { } return c.totals; } return (__sumCache && __sumCache.totals) || null; } catch (e) { return null; } }, _force: function () { try { __ctMemo = null; } catch (eC0) {} try { if (root.__dMemoClear) root.__dMemoClear(); } catch (eDM2) {} try { if (root.__arNormClear) root.__arNormClear(); } catch (eAN2) {} try { var r = computeOnce(true); try { applyDebtsBalances(); } catch (eD) {} try { if (r && r.totals) sumCacheSave({ totals: r.totals }); } catch (eS1) {} return r; } catch (e) { return null; } },
     /* v193: قائمة العملاء اللي مش في ملف المديونات — بتترسم في شاشة العملاء (app.js). */
     _custNotInFile: function () {
       try {
@@ -20166,7 +20285,34 @@ function bakIngestAndApply(file, onProg) {
   /* v290 (خطة التسريع المعتمدة): summary_cache في IndexedDB — الأرقام المحسوبة جاهزة
      للعرض قبل أي حساب، ومعاها بصمة النسخة (version + exclVersion) وتاريخ البيانات. */
   var __sumCache = null, __SUM_ID = '__summary';
-  var SUM_FORMULA_V = 3;
+  /* v455 (R3): مصدر واحد لرقم الصيغة — calc.js بيحطه على HSX_FORMULA_V قبل تحميل الملف ده. */
+  var SUM_FORMULA_V = Number(root.HSX_FORMULA_V) || 3;
+  /* v455 (R2 — خطر المراجع العالي): بصمة كل حاجة بتغيّر الأرقام وهي **مش** جزء من
+     البيانات المرفوعة (استبعاد مستندات · استبعاد عملاء · تاريخ قطع · مستبعدات الشراء ·
+     مبيعات ميتة). كان exclVersion بياخد مستبعدات الشراء بس، فجهازين بنفس النسخة
+     واستبعادات مختلفة كانوا يعدّوا التحقق وأول شاشة تطلع بأرقام الرافع. */
+  function localExclSig() {
+    var parts = [];
+    try { parts.push('p:' + String(root.localStorage.getItem(PURCH_EXCL_KEY) || '')); } catch (e1) { }
+    try {
+      var dl = exclDocsGet() || [];
+      parts.push('d:' + dl.map(function (x) { return [String(x && x.kind || ''), String(x && x.code == null ? '' : x.code), String(x && x.number == null ? '' : x.number)].join('/'); }).sort().join(','));
+    } catch (e2) { }
+    try { parts.push('c:' + (custExclList() || []).map(String).sort().join(',')); } catch (e3) { }
+    try { parts.push('t:' + String(cutoffGet() || '')); } catch (e4) { }
+    try { parts.push('x:' + String(root.__deadNosSig || '')); } catch (e5) { }
+    return parts.join('|');
+  }
+  /* v455 (R2): هل الجهاز ده عنده أي استبعاد محلي؟ (بيتقال في التشخيص وفي اختباراتنا) */
+  function hasLocalExcl() {
+    try {
+      if (String(root.localStorage.getItem(PURCH_EXCL_KEY) || '').trim()) return true;
+      if ((exclDocsGet() || []).length) return true;
+      if ((custExclList() || []).length) return true;
+      if (cutoffGet()) return true;
+    } catch (e) { return true; }
+    return false;
+  }
   function sumVersion() {
     try {
       var ex = '';
@@ -20175,7 +20321,9 @@ function bakIngestAndApply(file, onProg) {
       Object.keys(st).forEach(function (k) { var r = st[k] || {}; at = Math.max(at, Number(r.at) || 0); rows += Number(r.rows) || 0; });
       var dd = '';
       try { var d = D() || {}; dd = String((d.meta && (d.meta.day || d.meta.period_to)) || ''); } catch (e1) { }
-      return { version: String(at) + ':' + rows, exclVersion: String(ex.length) + ':' + String(ex.slice(-40)), dataDate: dd };
+      /* v455 (R2): exclVersion = بصمة كاملة لكل استبعادات الجهاز (مش مستبعدات الشراء بس). */
+      var __sig = localExclSig();
+      return { version: String(at) + ':' + rows, exclVersion: __sig.length + ':' + __sig, dataDate: dd };
     } catch (e) { return { version: '', exclVersion: '', dataDate: '' }; }
   }
   /* v447: الفتح التاني كان بيقف ~2.3 ثانية على قراءة ملخص الأرقام من IndexedDB

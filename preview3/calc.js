@@ -3,10 +3,15 @@
    CALC_VERSION بيزيد مع أي تغيير في المعادلة أو شكل الملخص — وأي عرض محفوظ بإصدار
    قديم بيتبني من جديد بدل ما يترسم غلط. */
 (function (root) {
-  var CALC_VERSION = 2;
+  /* v455 (R3 — ملاحظة المراجع): رقم صيغة الحساب في مكان واحد. calc.js هو المصدر
+     وبيحطه على root.HSX_FORMULA_V، وhsx7.js بيقراه — عشان CALC_VERSION
+     وSUM_FORMULA_V ما يختلفوش تاني. */
+  var CALC_VERSION = 3;
+  try { root.HSX_FORMULA_V = CALC_VERSION; } catch (eV) { }
+  /* تقريب الفلوس في مكان واحد كمان (R3): نفس الدالة للشاشة وللمحرك. */
+  function r2(v) { var n = Number(v); return Math.round((isFinite(n) ? n : 0) * 100) / 100; }
+  try { root.HSX_ROUND2 = r2; } catch (eR) { }
 
-  function num(v) { var n = Number(v); return isFinite(n) ? n : 0; }
-  function r2(v) { return Math.round(num(v) * 100) / 100; }
 
   /* المدخل: نفس اللي الشاشة بتستخدمه (D() أو أي كائن فيه customers + totals). */
   function buildView(src, opts) {

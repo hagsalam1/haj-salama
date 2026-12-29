@@ -1382,3 +1382,9 @@ html[data-theme=light] .pc-head .pc-name span {
   color: #c7d2e0 !important;
 }
 html[data-theme=light] .pc-head .pc-name { color: #f1f5f9 !important; }
+
+/* v455 (R4): علامة «من الباك» — رقم من النسخة مش من ملف حساباتي */
+.src-bak{display:inline-block;margin-inline-start:6px;padding:1px 6px;border-radius:8px;
+  font-size:10px;font-weight:600;line-height:1.5;vertical-align:middle;
+  background:rgba(148,163,184,.28);color:inherit;opacity:.9}
+html[data-theme=light] .src-bak{background:rgba(100,116,139,.18)}

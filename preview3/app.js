@@ -655,6 +655,9 @@
       if (!s.has && el) {
         var __ct2 = null;
         try { __ct2 = (window.HSX_SHELL && window.HSX_SHELL._cache && window.HSX_SHELL._cache.totals) || null; } catch (eCT2) { }
+        /* v454: من غير كاش محلي، أرقام أول شاشة تيجي من ملخص الـmanifest (قراءة واحدة
+           صغيرة من السحابة) — بدل «بيجهز…» لحد ما الأجزاء تنزل. */
+        if (!__ct2) { try { __ct2 = (window.HSX && window.HSX._firstTotals) ? window.HSX._firstTotals() : null; } catch (eFT) { } }
         firstPaintBusy(el, __ct2);
         return;
       }
@@ -725,11 +728,11 @@
 
     el.innerHTML =
       '<div class="hero-stat">' +
-        '<div class="hero-label">إجمالي المبيعات بعد الخصم</div>' +
+        '<div class="hero-label">إجمالي المبيعات بعد الخصم' + srcB('sales') + '</div>' +
         '<div class="hero-value">' + num(s.salesTotal) + '</div>' +
         '<div class="hero-row">' +
-          '<div class="hero-sub"><span>التحصيل</span><b>' + num(s.receiptsTotal) + '</b>' + ((state.receiptsUnknown || 0) ? '<i style="font-style:normal;font-size:11px;color:#b45309">جزئي · ' + state.receiptsUnknown + ' دفعة مبلغها غير متاح</i>' : '') + '</div>' +
-          '<div class="hero-sub"><span>مديونيات العملاء</span><b>' + ((s.custTotals && s.custTotals.known > 0) ? (money(s.custTotals.closing) + (s.custTotals.unknown > 0 ? ' · جزئي' : '')) : 'غير متاح') + '</b>' +
+          '<div class="hero-sub"><span>التحصيل' + srcB('pay') + '</span><b>' + num(s.receiptsTotal) + '</b>' + ((state.receiptsUnknown || 0) ? '<i style="font-style:normal;font-size:11px;color:#b45309">جزئي · ' + state.receiptsUnknown + ' دفعة مبلغها غير متاح</i>' : '') + '</div>' +
+          '<div class="hero-sub"><span>مديونيات العملاء' + srcB('debts') + '</span><b>' + ((s.custTotals && s.custTotals.known > 0) ? (money(s.custTotals.closing) + (s.custTotals.unknown > 0 ? ' · جزئي' : '')) : 'غير متاح') + '</b>' +
             (s.custTotals && s.custTotals.net != null ? ('<i style="font-style:normal;font-size:11px;opacity:.75">الصافي · ' + money(s.custTotals.net) + '</i>') : '') + (s.custTotals ? ('<i style="font-style:normal;font-size:11px;opacity:.75">' + s.custTotals.debtors + ' عليه · ' + s.custTotals.negCount + ' ليه · ' + s.custTotals.zeroCount + ' بدون رصيد · ' + s.custTotals.count + ' عميل إجمالي · ' + s.custTotals.unknown + ' غير متاح</i>') : '') + '</div>' +
           '<div class="hero-sub"><span>صافي بعد المرتجعات</span><b>' + num(s.salesTotal != null && s.returnsTotal != null ? (s.salesTotal - s.returnsTotal) : null) + '</b></div>' +
           '<div class="hero-sub"><span>صافي مرتجعات البيع</span><b>' + num(s.returnsTotal) + '</b></div>' +
@@ -883,11 +886,11 @@
         var net = s.salesTotal != null && s.returnsTotal != null ? (s.salesTotal - s.returnsTotal) : null;
         var afterExp = net != null && hasExp ? net - exp : null;
         return '<div class="strip">' +
-          '<div class="strip-item"><span>إجمالي المبيعات بعد الخصم</span><b class="c-info">' + num(s.salesTotal) + '</b></div>' +
+          '<div class="strip-item"><span>إجمالي المبيعات بعد الخصم' + srcB('sales') + '</span><b class="c-info">' + num(s.salesTotal) + '</b></div>' +
 
-          '<div class="strip-item"><span>صافي مرتجعات البيع</span><b class="c-ret">' + num(s.returnsTotal) + '</b></div>' +
+          '<div class="strip-item"><span>صافي مرتجعات البيع' + srcB('sales') + '</span><b class="c-ret">' + num(s.returnsTotal) + '</b></div>' +
           '<div class="strip-item"><span>المصروفات</span><b>' + num(hasExp ? exp : null) + '</b></div>' +
-          '<div class="strip-item"><span>التحصيل</span><b class="c-ok">' + num(s.receiptsTotal) + '</b></div>' +
+          '<div class="strip-item"><span>التحصيل' + srcB('pay') + '</span><b class="c-ok">' + num(s.receiptsTotal) + '</b></div>' +
           '</div>' +
           '<div class="card" style="margin-bottom:10px"><div class="item-title" style="justify-content:space-between">' +
             '<span>بعد المرتجعات والمصروفات</span><b>' + num(hasExp ? afterExp : null) + '</b></div>' +
@@ -997,9 +1000,9 @@
     });
     el.innerHTML =
       '<div class="strip">' +
-        '<div class="strip-item"><span>المشتريات</span><b class="c-info">' + num(s.suppliers.length ? totBuy : null) + '</b></div>' +
-        '<div class="strip-item"><span>المدفوع</span><b class="c-ok">' + num(s.suppliers.length ? totPaid : null) + '</b></div>' +
-        '<div class="strip-item"><span>علينا (الصافي)</span><b class="c-bad">' + num(s.suppliers.length ? totNet : null) + '</b></div>' +
+        '<div class="strip-item"><span>المشتريات' + srcB('purch') + '</span><b class="c-info">' + num(s.suppliers.length ? totBuy : null) + '</b></div>' +
+        '<div class="strip-item"><span>المدفوع' + srcB('purch') + '</span><b class="c-ok">' + num(s.suppliers.length ? totPaid : null) + '</b></div>' +
+        '<div class="strip-item"><span>علينا (الصافي)' + srcB('purch') + '</span><b class="c-bad">' + num(s.suppliers.length ? totNet : null) + '</b></div>' +
       '</div>' +
       (totForUs ? '<div class="item-sub" style="white-space:normal;margin:-4px 2px 8px">منهم ' + money(totForUs) + ' لصالحنا عند موردين</div>' : '') +
       /* v197: سطور الشراء اليتيمة في قسم منفصل — مش داخلة في أي حساب. */
@@ -1579,13 +1582,17 @@
   /* v341: أول حساب في الصفحة كان بيوقف الشاشة كلها لحد ما يخلص. بنرسم فورًا
      من آخر نسخة محفوظة (أرقام معروفة آخر مرة)، ولو مفيش نسخة بنكتب «بيجهز…»،
      والحساب الكامل بيتنفذ بعد أول رسم. التصميم زي ما هو — نفس الكروت. */
+  /* v455 (R4): علامة «من الباك» — الرقم من النسخة مش من ملف حساباتي. */
+  function srcB(kind) {
+    try { return (window.HSX && window.HSX._srcBadge) ? window.HSX._srcBadge(kind) : ''; } catch (e) { return ''; }
+  }
   function firstPaintBusy(el, totals) {
     if (!el) return;
     var mny = function (v) { return (v == null || !isFinite(Number(v))) ? 'بيجهز…' : Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
     var t = totals || null;
     var custT = (t && t.custTotals) ? mny(t.custTotals.closing) : 'بيجهز…';
     el.innerHTML = '<div class="hero-stat">' +
-      '<div class="hero-label">إجمالي المبيعات بعد الخصم</div>' +
+      '<div class="hero-label">إجمالي المبيعات بعد الخصم' + srcB('sales') + '</div>' +
       '<div class="hero-value">' + (t ? mny(t.salesTotal) : 'بيجهز…') + '</div>' +
       '<div class="hero-row">' +
         '<div class="hero-sub"><span>التحصيل</span><b>' + (t ? mny(t.receiptsTotal) : 'بيجهز…') + '</b></div>' +
