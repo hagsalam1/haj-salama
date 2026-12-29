@@ -10353,9 +10353,42 @@
       renderReps();
     };
   }
+  /* v491 (مراجعة sonarjs): تحليل المناديب كان بيتحسب على جهاز المندوب كل فتح
+     (حلقة على 7,253 فاتورة). بقى بيتحسب وقت الرفع ويتخزن في المانييفست — أرقام
+     بس (بدون خرائط أيام/شهور/عملاء) عشان حجم الميتا يفضل صغير. */
+  function hsxRepPack() {
+    try {
+      var agg = repFileAgg();
+      var strip = function (o) {
+        return { name: String(o.name || ''), invoices: Number(o.invoices) || 0, sales: Number(o.sales) || 0,
+          paid: Number(o.paid) || 0, remaining: Number(o.remaining) || 0, over: Number(o.over) || 0,
+          customersN: Number(o.customersN) || 0, avg: (o.avg == null ? null : Math.round(o.avg * 100) / 100),
+          rate: (o.rate == null ? null : Math.round(o.rate * 10) / 10) };
+      };
+      return {
+        calcVersion: SUM_FORMULA_V,
+        period: { from: String(PERIOD.from || ''), to: String(PERIOD.to || ''), preset: String(PERIOD.preset || '') },
+        all: strip(agg.all || {}),
+        list: (agg.list || []).map(strip)
+      };
+    } catch (e) { return null; }
+  }
   function renderRepsFromFile() {
     var v = ensureView('view-reps-x');
-    var agg = repFileAgg(), A = agg.all;
+    var agg = null, __fromMeta = false;
+    /* v491: لو المانييفست جاي بتحليل المناديب المحسوب وقت الرفع، وبنفس الفترة،
+       بنقراه بدل ما نحسب 7 آلاف فاتورة على الجهاز. */
+    try {
+      var __rp = (__snapMeta && __snapMeta.reps) ? __snapMeta.reps : null;
+      if (__rp && Number(__rp.calcVersion) === Number(SUM_FORMULA_V) && __rp.list && __rp.list.length &&
+          String((__rp.period || {}).from || '') === String(PERIOD.from || '') &&
+          String((__rp.period || {}).to || '') === String(PERIOD.to || '')) {
+        agg = { all: __rp.all || {}, list: __rp.list.map(function (o) { return Object.assign({}, o, { customers: {}, days: {}, months: {}, last: '', dayList: [], monthList: [] }); }) };
+        __fromMeta = true;
+      }
+    } catch (eRp2) { }
+    if (!agg) agg = repFileAgg();
+    var A = agg.all;
 
     var emps = (function () { var d = D() || {}; return (Array.isArray(d.employees) && d.employees.length) ? d.employees : ((d.ext && d.ext.employees) || []); })();
     var haveRep = {};
@@ -15687,6 +15720,8 @@ var REPORTS = [
               firstSrc: 'engine-paidInvoices-net'
             };
             meta.calcVersion = SUM_FORMULA_V;
+            /* v491: تحليل المناديب جاهز في الميتا — الشاشة مابتحسبهوش على جهاز المندوب. */
+            try { var __rp = hsxRepPack(); if (__rp) meta.reps = __rp; } catch (eRp) { }
           }
         } catch (eSum) { }
         try { (root.__upMarks = root.__upMarks || []).push({ n: 'summary-done', t: Math.round(performance.now()) }); } catch (eUM) { }
@@ -21438,7 +21473,7 @@ function bakIngestAndApply(file, onProg) {
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
-    _dlStep: dlStep, _dlDone: hsxDlDone, _heroSave: function (t) { try { return hsxHeroSave(t); } catch (e) { return false; } }, _seedView: function (m) { try { return hsxSeedView(m); } catch (e) { return false; } }, _applyManifest: function (m) { try { return applyManifestSummary(m); } catch (e) { return false; } },
+    _dlStep: dlStep, _dlDone: hsxDlDone, _heroSave: function (t) { try { return hsxHeroSave(t); } catch (e) { return false; } }, _repPack: function () { try { return hsxRepPack(); } catch (e) { return null; } }, _repsRender: function () { try { var t0 = performance.now(); renderRepsFromFile(); return Math.round(performance.now() - t0); } catch (e) { return -1; } }, _seedView: function (m) { try { return hsxSeedView(m); } catch (e) { return false; } }, _applyManifest: function (m) { try { return applyManifestSummary(m); } catch (e) { return false; } },
     _missingSrc: function () { try { return missingSrcList(); } catch (e) { return []; } },
     _sumMirror: function () { try { return sumMirrorRead(true); } catch (e) { return null; } },
     _srcBadge: srcBadge, _srcBadgeText: srcBadgeText, _localExcl: function () { try { return { sig: localExclSig(), any: hasLocalExcl() }; } catch (e) { return null; } },
