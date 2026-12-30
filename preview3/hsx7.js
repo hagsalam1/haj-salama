@@ -14472,21 +14472,18 @@ var REPORTS = [
           (__rest < 0 ? (' <span style="font-size:14px;font-weight:600">(' + esc(balDir(isSup, __rest).text) + ')</span>') : '') +
         '</div>' +
         (function () {
-          /* v506 (طلب المالك 30/12): تحت «الباقي» سطر «الباقي كتابة».
-             وسطر تاني «إجمالي الحركة كتابة» = عليه + دفع (طلب أسبق ومتحقق منه) —
-             الاتنين بلافتة صريحة عشان مفيش رقمين بنفس الاسم. */
+          /* v507 (قرار المالك 30/12): تحت السطر الكبير «الباقي كتابة» بس —
+             الرقم المهم في الكشف هو الباقي، وأي سطر زيادة بيرجّع الزحمة. */
           var clean = function (v) {
             var t = wordsLine(v);
             if (!t) return '';
             t = t.replace(/^<div[^>]*>/, '').replace(/<\/div>$/, '');
             return t.replace(/^\s*(<b>)?\s*المبلغ كتابة\s*:?\s*(<\/b>)?\s*/, '');
           };
+          /* v507 (قرار المالك 30/12): «الباقي كتابة» بس — سطر إجمالي الحركة اتشال
+             عشان الكشف يبقى سهل، والرقم المهم هو الباقي. */
           var __wRest = clean(Math.abs(rest.abs));
-          var __wTot = clean(Math.round((Math.abs(__sales) + Math.abs(__paid)) * 100) / 100);
-          var __out = '';
-          if (__wRest) __out += '<div class="bd-words"><b>الباقي كتابة:</b> ' + __wRest + '</div>';
-          if (__wTot) __out += '<div class="bd-words" style="font-size:12.5px;color:#475569"><b>إجمالي الحركة كتابة:</b> ' + __wTot + '</div>';
-          return __out;
+          return __wRest ? ('<div class="bd-words"><b>الباقي كتابة:</b> ' + __wRest + '</div>') : '';
         })()) : '') +
         '<div class="bd-foot"><span>' + esc(companyName()) + '</span><span>صفحة ' + (__pg + 1) + ' من ' + __n + ' · الحركات من ' + (__fromNo + 1) + ' إلى ' + __toNo + ' من ' + __rowsAll.length + ' · طُبع من منصة الحاج سلامة</span></div>' +
         '</div>';
