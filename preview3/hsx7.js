@@ -21153,8 +21153,10 @@ function bakIngestAndApply(file, onProg) {
     /* v552 (عيب 30/12): الكود رقم مقبول — «مديونية العميل 26 كام؟» كان بيتعامل مع
        26 كأنه اسم عميل ومايلاقيهوش. الكود بيتطابق الأول (تطابق تام، وبعدين من غير
        الأصفار اللي في الأول) قبل أي بحث بالاسم. */
-    var qk = String(q == null ? '' : q).replace(/[^0-9A-Za-z\u0600-\u06FF]/g, '').trim();
-    if (qk) {
+    /* الكود بيتطابق بس لما السؤال يبقى رقم صريح — أي نص تاني بيفضل على مسار الاسم
+       زي الأول بالحرف (التغيير هنا كان بيغيّر توجيه أسئلة الأسماء). */
+    var qk = String(q == null ? '' : q).replace(/[^0-9]/g, '').trim();
+    if (qk && /^[\s0-9]+$/.test(String(q == null ? '' : q))) {
       var codeOf = function (x) { return String(x && x.code == null ? '' : x.code).trim(); };
       var exact = rows.filter(function (x) { return codeOf(x) === qk; })[0];
       if (exact) return exact;
