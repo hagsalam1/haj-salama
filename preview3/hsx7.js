@@ -14895,6 +14895,11 @@ var REPORTS = [
         });
       });
     } catch (eMV) { }
+    var __salesSum = Object.create(null), __paySum = Object.create(null);
+    try {
+      salesRows.forEach(function (r) { var k = matchKey(r && r.customer); __salesSum[k] = (__salesSum[k] || 0) + (Number(r.total) || 0); });
+      paymentRows.forEach(function (r) { var k = matchKey(r && r.customer); __paySum[k] = (__paySum[k] || 0) + (Number(r.amount) || 0); });
+    } catch (eSum) { }
     try {
       (d.customers || []).forEach(function (c) {
         if (!c || !c.balance_source || c.balance_source === 'debts' || c.balance_source === 'files') return;
@@ -14921,9 +14926,9 @@ var REPORTS = [
         /* v316: عميل مش في ملف المديونات وليه حركة في ملفات حساباتي → رصيده من
            الملفات بس: مدين = مجموع فواتير ملف المبيعات، دائن = مجموع ملف الدفعات.
            لو الدفعات غطّت الفواتير يبقى صفر (زي كشف حساباتي). */
-        var __st = 0, __pa = 0;
-        salesRows.forEach(function (r) { if (matchKey(r && r.customer) === __kName) __st += Number(r.total) || 0; });
-        paymentRows.forEach(function (r) { if (matchKey(r && r.customer) === __kName) __pa += Number(r.amount) || 0; });
+        /* v502 (سرعة): كان بيلف على 7,327 صف مبيعات و6,977 دفعة لكل عميل.
+           دلوقتي مجموع مسبق بالاسم مرة واحدة، والقراءة O(1) — نفس النتيجة بالقرش. */
+        var __st = __salesSum[__kName] || 0, __pa = __paySum[__kName] || 0;
         var __balFiles = (__pa >= __st) ? 0 : Math.round((__st - __pa) * 100) / 100;
         c.balance = __balFiles;
         c.balance_ledger = c.balance; c.balance_source = 'files';
@@ -15413,7 +15418,21 @@ var REPORTS = [
   }
   /* مفتاح مطابقة الاسم العربي: تشكيل/همزات/مسافات/«ال»/ألقاب — بدون تقريب. */
   var NAME_TITLES = ['الحاج', 'الحج', 'شركة', 'شركه', 'مؤسسة', 'مؤسسه', 'محل', 'مخازن', 'مصنع', 'توريدات', 'التوريدات'];
+  /* v502 (سرعة، طلب المالك 30/12): matchKey كانت بتتنادى ملايين المرات على نفس الأسماء
+     (421 عميل × 7,327 صف مبيعات) — وكل نداء بيعمل تطبيع وregex من الأول.
+     كاش بالاسم، وبيتفضّى لو قائمة العملاء اللي عليها حساب الالتباس اتغيّرت. */
+  var __mkCache = Object.create(null), __mkN = 0, __mkAmbFor = null;
   function matchKey(name, keepAl) {
+    try { if (__ambFor !== __mkAmbFor) { __mkCache = Object.create(null); __mkN = 0; __mkAmbFor = __ambFor; } } catch (eMK0) { }
+    var __mkK = (keepAl ? '1|' : '0|') + (name == null ? '' : String(name));
+    var __mkHit = __mkCache[__mkK];
+    if (__mkHit !== undefined) return __mkHit;
+    var __mkOut = matchKeyRaw(name, keepAl);
+    if (__mkN >= 20000) { __mkCache = Object.create(null); __mkN = 0; }
+    __mkCache[__mkK] = __mkOut; __mkN++;
+    return __mkOut;
+  }
+  function matchKeyRaw(name, keepAl) {
     var t = arNorm(name);
     t = t.replace(/[^\u0621-\u064A0-9 ]/g, ' ');
     var words = t.split(/\s+/).filter(function (w) {
