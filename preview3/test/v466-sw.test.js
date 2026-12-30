@@ -61,9 +61,13 @@ test('v469: التنقل مابيسلّمش index من الكاش غير لما 
   assert.match(sw, /c\.put\(INDEX_V, res\.clone\(\)\)/);
 });
 
-test('v466: preload لـhsx7.min.js بـfetchpriority=low', () => {
-  /* v491: الرابط بقى عليه بصمة بناء (&b=tag) عشان كاش المتصفح مايسلّمش نسخة قديمة */
-  assert.match(html, /<link rel="preload" as="script" href="hsx7\.min\.js\?v=\d+(?:&b=[0-9a-f]{10})?" fetchpriority="low">/);
+test('v553: مفيش preload للمحرك ومفيش شرط على تحميله', () => {
+  /* v552 شالت preload الـ888KB (LCP)، وv553 شالت تأجيل التحميل لبعد الدخول لأنه كسر
+     الدخول (خدمة HSX_AUTH جوه المحرك نفسه). القاعدة الحالية: مفيش preload، والمحرك
+     بيتحمّل دايمًا وبشكل غير مشروط. */
+  assert.ok(!/<link rel="preload" as="script" href="hsx7\.min\.js/.test(html), 'مفيش preload للمحرك');
+  assert.ok(!/bootEngine|gateOpen/.test(html), 'مفيش تأجيل مشروط لتحميل المحرك');
+  assert.match(html, /if \(window\.HSX_SHELL && window\.HSX_SHELL\._ok\(\)\) \{ loadEngine\(\); return; \}/);
 });
 
 test('v466: تنظيف نسخ ?v= القديمة بعد التأكد من النسخة الحالية', () => {
