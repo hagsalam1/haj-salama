@@ -3297,6 +3297,9 @@
         (mineN ? (' · <b>' + mineN + '</b> صنف بسعر مندوب') : '') +
         '</div>';
     }
+    /* v496: الأصناف المضافة تظهر في أول القائمة مهما كان الترتيب أو الصفحة. */
+    var __addedRows = shown.filter(function (r) { return r.__added; });
+    if (__addedRows.length) shown = __addedRows.concat(shown.filter(function (r) { return !r.__added; }));
     var pageShown = shown.slice(0, plRepLimit);
     /* v441 (قرار صاحب المنصة): «رقم مفيد أو مفيش حاجة» — الخانة اللي قيمتها مش
        موجودة بتختفي بدل «غير متاح» على كل كارت، والملخص بيقولها مرة واحدة. */
@@ -3348,7 +3351,7 @@
           '<div class="plr-right"><b class="plr-price">' + (plTab === 'buy' ? (r.buy != null ? plMoney(r.buy) : '—') : plMoney(r.unitPrice)) + '</b>' +
             '<small>' + esc((plTab === 'buy' ? (r.buyUnit || r.unit) : r.unit) || 'الوحدة') + '</small></div>' +
           '<button type="button" class="plr-pen" data-pl-edit="' + esc(r.code) + '" aria-label="تعديل السعر" title="تعديل السعر">✎</button>' +
-          '' +
+          '<button type="button" class="plr-pen" data-pl-editx="' + esc(r.code) + '" aria-label="تعديل الصنف كامل" title="تعديل الاسم والوحدات والأسعار">✎✎</button>' +
         '</div>' + edit + '</div>';
     }).join('') : (all.length
       ? '<div class="empty">مفيش صنف مطابق' + (plRepQ ? (' لـ «' + esc(plRepQ) + '»') : '') + '.</div>'
@@ -3374,7 +3377,7 @@
         '<button type="button" class="plr-btn ghost" id="plrMine">قوايمي' + (plLists().length ? ' (' + plLists().length + ')' : '') + '</button>' +
         (me.manager ? '<button type="button" class="plr-btn ghost" id="plrAudit">سجل التعديلات</button>' : '') +
         '<button type="button" class="plr-btn ghost" id="plrDetailed">تفصيلي</button>' +
-        '' +
+        '<button type="button" class="plr-btn on" id="plAddItem2">+ صنف جديد</button>' +
       '</div>' +
       '<div class="plr-hint">الربح وهامش الربح (ربح ÷ سعر البيع) يظهران فقط عندما تتطابق وحدة سعر البيع مع وحدة سعر الشراء.</div>' +
       (plSort === 'pct' && shown.filter(function (r) { return r.pctReview; }).length
@@ -3862,7 +3865,7 @@
     /* v169: عمود سعر الكرتونة يظهر مع أي نسبة معتبرة (المالك طلب سعر الوحدة
        وسعر الكرتونة في عمودين منفصلين)، ومش بيتشال غير لو مفيش أصناف ليها كرتونة. */
     var showCarton = !isBuy && rows.length && (withCarton / rows.length) > 0.3;
-    var nCols = isBuy ? 6 : ((showCarton ? 8 : 6) + 2);
+    var nCols = (isBuy ? 6 : ((showCarton ? 8 : 6) + 2)) + 1;
     var groups = {};
     rows.forEach(function (r) { (groups[r.section.id] || (groups[r.section.id] = [])).push(r); });
     var body = '';
@@ -3879,7 +3882,7 @@
             '<td class="pl-unit">' + (r.buyDate ? esc(r.buyDate) : '<span class="pl-none">مفيش شراء</span>') + '</td>' +
             '<td class="pl-unit">' + (r.buyNumber ? esc(r.buyNumber) : '<span class="pl-none">مفيش فاتورة</span>') + '</td>' +
             '<td class="pl-unit">' + (r.buySupplier ? esc(r.buySupplier) : '<span class="pl-none">بدون بائع</span>') + '</td>' +
-            '' +
+            '<td class="pl-unit"><button type="button" class="chip" data-pl-editx="' + esc(String(r.code || '')) + '">تعديل</button></td>' +
             '</tr>';
         } else {
           /* v169: كل سعر تحت وحدته — وأي سعر أقل من نص آخر بيع فعلي لنفس الوحدة
@@ -3907,7 +3910,7 @@
             (showCarton ? '<td class="pl-price">' + cartonCell + '</td>' : '') +
             (showCarton ? '<td class="pl-price">' + (r.lastCarton != null ? plMoney(r.lastCarton) : (plHasSaleHistory() ? '<span class="pl-none">مفيش بيع</span>' : '<span class="pl-none">غير متاح</span>')) + '</td>' : '') +
             '<td class="pl-unit">' + (plHasSaleHistory() ? (r.sold ? String(r.saleCount) : '0') : 'غير متاح') + '</td>' +
-            '' +
+            '<td class="pl-unit"><button type="button" class="chip" data-pl-editx="' + esc(String(r.code || '')) + '">تعديل</button></td>' +
             '</tr>';
         }
       });
@@ -3943,15 +3946,15 @@
               '<span style="font-weight:800">' + __sell + '</span>' + __profitLine +
             '</div>' +
             (__sub.length ? ('<div style="font-size:12px;opacity:.6;margin-top:8px;line-height:1.7">' + esc(__sub.join(' · ')) + '</div>') : '') +
-            '' +
+            '<div class="chips" style="margin-top:8px"><button type="button" class="chip" data-pl-editx="' + esc(String(r.code || '')) + '">تعديل</button></div>' +
             '</div>';
         });
       });
       if (!cards) cards = '<div class="empty">مفيش أصناف بأسعار في النسخة الحالية.</div>';
     }
     var head = isBuy
-      ? '<th>الصنف</th><th>الوحدة</th><th>سعر آخر شراء</th><th>تاريخ آخر شراء</th><th>رقم الفاتورة</th><th>المورد</th>'
-      : '<th>الصنف</th><th>الوحدة</th><th>سعر البيع</th><th>الربح</th><th>النسبة</th><th>آخر بيع فعلي (نفس الوحدة)</th><th>تاريخ آخر بيع</th>' + (showCarton ? '<th>سعر الكرتونة</th><th>آخر بيع كرتونة</th>' : '') + '<th>عدد المرات</th>';
+      ? '<th>الصنف</th><th>الوحدة</th><th>سعر آخر شراء</th><th>تاريخ آخر شراء</th><th>رقم الفاتورة</th><th>المورد</th><th>تعديل</th>'
+      : '<th>الصنف</th><th>الوحدة</th><th>سعر البيع</th><th>الربح</th><th>النسبة</th><th>آخر بيع فعلي (نفس الوحدة)</th><th>تاريخ آخر بيع</th>' + (showCarton ? '<th>سعر الكرتونة</th><th>آخر بيع كرتونة</th>' : '') + '<th>عدد المرات</th>' + '<th>تعديل</th>';
     return '<div class="pl-sheet">' +
       '<div class="pl-head">' +
         '<div class="pl-brand"><span class="pl-logo"><img src="' + logoUrl() + '" alt=""></span>' +
@@ -4011,6 +4014,8 @@
     });
     /* v327 (السرعة أولوية عند المالك): بنرسم أول 80 صنف بس + زرار «اعرض المزيد»،
        بدل ما نبني 344 صف/كارت في كل فتحة. */
+    var __addedD = __plAll.filter(function (r) { return r.__added; });
+    if (__addedD.length) __plAll = __addedD.concat(__plAll.filter(function (r) { return !r.__added; }));
     var shown = __plAll.slice(0, plLimit);
     var counts = {};
     rows.forEach(function (r) { counts[r.section.id] = (counts[r.section.id] || 0) + 1; });
@@ -4055,7 +4060,7 @@
       })() +
       '<div class="chips" style="margin-bottom:8px">' +
         '<button type="button" class="chip" id="plSimpleMode">العرض البسيط</button>' +
-        '' +
+        '<button type="button" class="chip" id="plAddItem" style="background:#10b981;color:#04140d;font-weight:800">أضف صنف</button>' +
         '<button type="button" class="chip" id="plPrint">' + ico('printer') + 'طباعة / PDF</button>' +
         '<button type="button" class="chip" id="plCsv">تصدير ملف بيانات</button>' +
         '<button type="button" class="chip chip-quiet" id="plAudit">مراجعة الأسعار (سطور الفواتير)</button>' +
