@@ -3449,7 +3449,15 @@
         if (r.buySupplier) meta.push({ k: 'المورد', v: String(r.buySupplier), why: '' });
         if (r.buy == null) __missCount.buy++;
       } else {
-      meta.push({ k: r.cartonUnit || 'كرتونة', v: r.cartonPrice != null ? plMoney(r.cartonPrice) : 'غير متاح', why: r.cartonPrice == null ? 'لا يوجد سعر كرتونة صالح في البطاقة أو الفواتير.' : '' });
+      /* v555 (ملاحظة المراجع 30/12): لو المندوب كتب سعره، سعر الملف لازم يبان جنبه
+         عشان يفرّق بينهم — مش رقم واحد بلا مرجع. */
+      var __fileCarton = (r.masterCarton != null) ? r.masterCarton : (r.cartonPrice);
+      meta.push({
+        k: (r.cartonUnit || 'كرتونة') + (r.mine ? ' (سعرك)' : ''),
+        v: r.cartonPrice != null ? plMoney(r.cartonPrice) : 'غير متاح',
+        why: r.cartonPrice == null ? 'لا يوجد سعر كرتونة صالح في البطاقة أو الفواتير.' : '',
+        sub: (r.mine && __fileCarton != null && Number(__fileCarton) !== Number(r.cartonPrice)) ? ('سعر الملف ' + plMoney(__fileCarton)) : ''
+      });
       if (r.cartonPrice == null) __missCount.carton++;
       meta.push({ k: r.buyUnit ? ('شراء · ' + r.buyUnit) : 'شراء', v: r.buy != null ? plMoney(r.buy) : 'غير متاح', why: r.buyUnitMismatch ? calcUnavailableWhy : (r.buy == null ? 'لا توجد فاتورة شراء صالحة للصنف.' : '') });
       meta.push({ k: 'ربح', v: r.profit != null ? plMoney(r.profit) : 'غير متاح', bad: (r.profit != null && r.profit < -0.009), why: r.profit == null ? calcUnavailableWhy : '' });
@@ -3474,7 +3482,8 @@
         '<div class="plr-row" data-pl-open="' + esc(r.code) + '">' +
           '<div class="plr-main"><div class="plr-name">' + esc(r.name) + (badges ? (' ' + badges) : '') + '</div>' +
             '<div class="plr-meta">' + meta.filter(function (m) { return !m.why; }).map(function (m) {
-              return '<span class="plr-cell' + (m.k === 'ربح' ? ' profit' : '') + (m.why ? ' unavailable' : '') + '"><i>' + esc(m.k) + '</i><b' + (m.bad ? ' class="bad"' : '') + (m.why ? ' title="' + esc(m.why) + '"' : '') + '>' + (m.raw ? m.v : esc(m.v)) + '</b>' + (m.why ? '<small class="plr-cell-why">' + esc(m.why) + '</small>' : '') + '</span>';
+              /* v555: m.sub سطر صغير تحت الرقم — بيوضّح «سعر الملف» جنب سعر المندوب. */
+              return '<span class="plr-cell' + (m.k === 'ربح' ? ' profit' : '') + (m.why ? ' unavailable' : '') + '"><i>' + esc(m.k) + '</i><b' + (m.bad ? ' class="bad"' : '') + (m.why ? ' title="' + esc(m.why) + '"' : '') + '>' + (m.raw ? m.v : esc(m.v)) + '</b>' + (m.sub ? '<small class="plr-cell-why" style="color:#64748b">' + esc(m.sub) + '</small>' : '') + (m.why ? '<small class="plr-cell-why">' + esc(m.why) + '</small>' : '') + '</span>';
             }).join('') + '</div></div>' +
           '<div class="plr-right"><b class="plr-price">' + (plTab === 'buy' ? (r.buy != null ? plMoney(r.buy) : '—') : plMoney(r.unitPrice)) + '</b>' +
             '<small>' + esc((plTab === 'buy' ? (r.buyUnit || r.unit) : r.unit) || 'الوحدة') + '</small></div>' +
@@ -11312,7 +11321,9 @@
        وربط كل فاتورة بالمندوب؛ الباك يستخدم للمراجعة المقارنة فقط. */
     var _salesRows = srcFileRows('sales') || [];
     var _salesState = (srcState() || {}).sales || {};
-    if (_salesRows.length && _salesState.file) {
+    /* v555: الشرط مايبقاش معلّق على اسم الملف — أي جهاز استلم الملف من اللقطة
+       المشتركة عنده صفوف وبصمة وقت، وده كفاية. */
+    if (_salesRows.length && (_salesState.file || _salesState.at || _salesState.shared)) {
       renderRepsFromFile();
       return;
     }
@@ -20666,7 +20677,9 @@ function bakIngestAndApply(file, onProg) {
       /* v295 (عطل 28/12): اللقطة كانت بتتبني من `srcState().at` بس، فملف مرفوع من
          مسار الاستيراد (صفوف موجودة بدون بصمة وقت) كان بيتسقط. المعيار بقى: فيه صفوف. */
       var hasRows = !!(__srcRows[sl.id] && __srcRows[sl.id].length);
-      if (st[sl.id] || hasRows) payload.files[sl.id] = { shared: true, at: (st[sl.id] && st[sl.id].at) || Date.now(), rows: hasRows ? __srcRows[sl.id].length : ((st[sl.id] && st[sl.id].rows) || 0) };
+      /* v555 (ملاحظة المراجع 30/12): اسم الملف كان بيتحفظ على جهاز الرفع بس، واللقطة
+         المشتركة كانت بتنقل عدّادات — فالأجهزة التانية ماكانتش تعرف اسم الملف. */
+      if (st[sl.id] || hasRows) payload.files[sl.id] = { shared: true, at: (st[sl.id] && st[sl.id].at) || Date.now(), rows: hasRows ? __srcRows[sl.id].length : ((st[sl.id] && st[sl.id].rows) || 0), file: String((st[sl.id] && st[sl.id].file) || '') };
       if (__srcRows[sl.id]) payload.rows[sl.id] = __srcRows[sl.id];
       if (__srcLines[sl.id]) payload.lines[sl.id] = __srcLines[sl.id];
     });
