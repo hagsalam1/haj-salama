@@ -49,7 +49,9 @@
         document.body.appendChild(host);
       }
       var d = document.createElement('div');
-      d.textContent = String(msg == null ? '' : msg);
+      var __isOk = (kind !== 'error' && kind !== 'warn');
+      if (__isOk) { try { mvCss(); d.innerHTML = '<span class="mv-ok" role="status">' + MV_OK + '<span></span></span>'; d.querySelector('span.mv-ok > span').textContent = String(msg == null ? '' : msg); } catch (eOk) { d.textContent = String(msg == null ? '' : msg); } }
+      else d.textContent = String(msg == null ? '' : msg);
       d.setAttribute('style', 'background:' + (kind === 'error' ? '#b91c1c' : (kind === 'warn' ? '#b45309' : '#16324f')) + ';color:#fff;padding:9px 16px;border-radius:10px;font-size:13px;font-family:Cairo,Arial,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.3);max-width:80vw;text-align:center');
       host.appendChild(d);
       setTimeout(function () { try { if (d.parentNode) d.parentNode.removeChild(d); } catch (e) { } }, kind === 'error' ? 5000 : 2800);
@@ -958,10 +960,96 @@
       return { last: last, avg: avg };
     } catch (e) { return { last: [], avg: null }; }
   }
+  /* ===== v508: حركة الواجهة (خطة open-ui — 3 أنماط بس) =====
+     1) صعود الورقة عند فتح شاشة/تفاصيل · 2) دحرجة الرقم · 3) علامة النجاح.
+     مفيش لون ولا خط ولا ترتيب جديد، وكل حاجة بتتحول لتبديل فوري مع prefers-reduced-motion. */
+  var __mvMQ = null;
+  function mvOn() {
+    try { if (!__mvMQ && root.matchMedia) __mvMQ = root.matchMedia('(prefers-reduced-motion: reduce)'); return !(__mvMQ && __mvMQ.matches); } catch (e) { return true; }
+  }
+  var __mvCssDone = false;
+  function mvCss() {
+    if (__mvCssDone) return;
+    __mvCssDone = true;
+    try {
+      var st = document.createElement('style');
+      st.id = 'hsx-mv-css';
+      st.textContent = [
+        ':root{--mv-fast:160ms;--mv-base:240ms;--mv-slow:340ms;--mv-ease:cubic-bezier(.22,1,.36,1);--mv-ease-draw:cubic-bezier(.65,0,.35,1)}',
+        '@keyframes mv-rise{from{opacity:0;transform:translate3d(0,28px,0)}to{opacity:1;transform:none}}',
+        '@keyframes mv-fade{from{opacity:0}to{opacity:1}}',
+        '@keyframes mv-in{from{opacity:0;transform:translate3d(0,6px,0)}to{opacity:1;transform:none}}',
+        '.view.active.mv-in{animation:mv-in 180ms var(--mv-ease) both}',
+        '#drawer:not([hidden]){animation:mv-rise 200ms var(--mv-ease) both}',
+        '#drawerBackdrop:not([hidden]){animation:mv-fade var(--mv-base) linear both}',
+        '.mv-num{display:inline-block}',
+        '@keyframes mv-pop{0%{transform:scale(.86);opacity:0}60%{transform:scale(1.06);opacity:1}100%{transform:scale(1)}}',
+        '@keyframes mv-draw{to{stroke-dashoffset:0}}',
+        '@keyframes mv-up{from{opacity:0;transform:translate3d(0,4px,0)}to{opacity:1;transform:none}}',
+        '.mv-ok{display:inline-flex;align-items:center;gap:6px}',
+        '.mv-ok svg{width:18px;height:18px;flex:none;animation:mv-pop 240ms var(--mv-ease) both}',
+        '.mv-ok svg path{fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:24;stroke-dashoffset:24;animation:mv-draw 260ms 90ms var(--mv-ease-draw) forwards}',
+        '.mv-ok>span{animation:mv-up 200ms 140ms var(--mv-ease) both}',
+        '@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-delay:0ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}}',
+        '@media print{*,*::before,*::after{animation:none!important;transition:none!important}}'
+      ].join('');
+      (document.head || document.documentElement).appendChild(st);
+    } catch (eCss) { }
+  }
+  function mvIn(el) {
+    if (!el) return;
+    try { mvCss(); el.classList.remove('mv-in'); if (!mvOn()) return; void el.offsetWidth; el.classList.add('mv-in'); } catch (e) { }
+  }
+  var __mvVals = Object.create(null);
+  function mvCount(el, to, key, dur) {
+    if (!el) return;
+    try {
+      var end = Number(to);
+      if (!isFinite(end)) return;
+      var k = key || (el.id || (el.className || '') + '|' + (el.textContent || '').slice(0, 12));
+      var from = (__mvVals[k] == null) ? null : Number(__mvVals[k]);
+      __mvVals[k] = end;
+      var fmt = function (v) { return Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 }); };
+      if (from == null || !mvOn() || Math.abs(end - from) < 0.01 || (root.document && document.hidden)) { el.textContent = fmt(end); return; }
+      var t0 = performance.now(), D = dur || 650;
+      el.classList.add('mv-num');
+      var step = function (now) {
+        var pp = Math.min(1, (now - t0) / D);
+        var ee = 1 - Math.pow(1 - pp, 3);
+        el.textContent = fmt(from + (end - from) * ee);
+        if (pp < 1) requestAnimationFrame(step); else el.textContent = fmt(end);
+      };
+      requestAnimationFrame(step);
+    } catch (e2) { }
+  }
+  var MV_OK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5 9.5 18 20 6.5"/></svg>';
+  function okHtml(cls, text) { return '<span class="mv-ok ' + (cls || '') + '" role="status">' + MV_OK + '<span>' + esc(text) + '</span></span>'; }
+
   function activate(id) {
     /* v490 («الرسمة الكاملة»): كل رسم بينتهي بـactivate — فبنختم هنا إن الشاشة
        دي مبنية بنسخة البيانات والفترة الحاليتين، والتنقل بعد كده بيعيد استخدامها. */
     try { if (id) hsxStampView(id); } catch (eSt0) { }
+    /* v508: حركة الدخول (صعود خفيف) + دحرجة أول 3 أرقام كبيرة — بعد ما الشاشة تتفعّل.
+       مفيش حركة على الجداول ولا القوايم الطويلة. */
+    try {
+      setTimeout(function () {
+        try {
+          var av = document.querySelector('.view.active');
+          if (!av) return;
+          mvIn(av);
+          var bigs = av.querySelectorAll('.kpi-v-big, .kpi-big-c .kpi-v, .bd-bigrest b');
+          for (var i = 0; i < bigs.length && i < 3; i++) {
+            var el = bigs[i];
+            /* الأرقام اللي جنبها كلام (زي «· جزئي») ما بتتحركش — العدّاد بيكتب الرقم لوحده. */
+            var raw = String(el.textContent || '').trim();
+            if (!/^-?[\d,]+\.?\d*$/.test(raw)) continue;
+            var val = Number(raw.replace(/,/g, ''));
+            if (!isFinite(val)) continue;
+            mvCount(el, val, (av.id || '') + '#' + i);
+          }
+        } catch (eMv) { }
+      }, 0);
+    } catch (eMv0) { }
     try {
       var __t0 = (root.performance && root.performance.now) ? root.performance.now() : Date.now();
       setTimeout(function () {
