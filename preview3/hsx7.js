@@ -21140,6 +21140,7 @@ function bakIngestAndApply(file, onProg) {
     return { from: '', to: '', label: 'كل الفترة' };
   }
   function findEntity(q, table, nameCol) {
+    nameCol = nameCol || 'name';
     var t = arNorm(q);
     var rows = (table === 'suppliers') ? supplierRows() : (table === 'customers' ? ((D() || {}).customers || []) : ((D() || {}).items || []));
     var best = null;
@@ -21149,6 +21150,17 @@ function bakIngestAndApply(file, onProg) {
       if (t.indexOf(nm) !== -1) { if (!best || nm.length > best.len) best = { row: x, len: nm.length, exact: true }; }
     });
     if (best) return best.row;
+    /* v552 (عيب 30/12): الكود رقم مقبول — «مديونية العميل 26 كام؟» كان بيتعامل مع
+       26 كأنه اسم عميل ومايلاقيهوش. الكود بيتطابق الأول (تطابق تام، وبعدين من غير
+       الأصفار اللي في الأول) قبل أي بحث بالاسم. */
+    var qk = String(q == null ? '' : q).replace(/[^0-9A-Za-z\u0600-\u06FF]/g, '').trim();
+    if (qk) {
+      var codeOf = function (x) { return String(x && x.code == null ? '' : x.code).trim(); };
+      var exact = rows.filter(function (x) { return codeOf(x) === qk; })[0];
+      if (exact) return exact;
+      var loose = rows.filter(function (x) { return codeOf(x).replace(/^0+/, '') === qk.replace(/^0+/, ''); })[0];
+      if (loose) return loose;
+    }
     /* مفيش تطابق كامل: أقرب اسم بـFuse (اقتراح واضح في الرد) */
     try {
       if (root.Fuse) {

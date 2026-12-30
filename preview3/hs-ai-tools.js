@@ -133,6 +133,16 @@
   function supplierInText(txt) {
     var t = String(txt || '');
     var list = supSourceList(), best = null;
+    /* v552 (عيب 30/12): «مديونية المورد 44 كام؟» كان بيرد بإجمالي الموردين لأن
+       مطابقة الاسم مابتلاقيش «44». الكود الرقم بيتطابق الأول (صريح بعد «كود»،
+       أو رقم واقف لوحده في سؤال عن مورد). */
+    var cm = t.match(/(?:كود|code)\s*[:#]?\s*(\d{1,8})/i);
+    if (!cm) cm = /مورد|المورد/.test(t) ? t.match(/(?:^|\s)(\d{1,8})(?=\s|$|[؟?،,.])/) : null;
+    if (cm) {
+      var k = String(cm[1]).replace(/^0+/, '');
+      var byCode = list.filter(function (x) { return String((x && x.code) == null ? '' : x.code).trim().replace(/^0+/, '') === k; })[0];
+      if (byCode) return byCode;
+    }
     for (var i = 0; i < list.length; i++) {
       var nm = String((list[i] && list[i].name) || '').trim();
       if (nm.length < 3) continue;
