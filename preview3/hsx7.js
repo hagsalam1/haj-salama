@@ -11038,7 +11038,7 @@
     if (mon) mon.onchange = function () {
       var m = String(mon.value || '').trim();
       if (!m) { PERIOD.from = ''; PERIOD.to = ''; }
-      else { PERIOD.from = m + '-01'; PERIOD.to = m + '-31'; }
+      else { PERIOD.from = m + '-01'; PERIOD.to = monthEndDay(m.slice(0, 4), m.slice(5, 7)); }
       renderReps();
     };
   }
@@ -11291,7 +11291,9 @@
         /* v554 (ملاحظة sonarjs 30/12): الكارت كان بيقول «ملف المبيعات» من غير اسم
            الملف، والشرط (window.__sfName ? '' : '') فاضي في الحالتين. دلوقتي بنقرا
            اسم الملف من حالة المصدر نفسها. */
-        { label: 'مصدر الأرقام', value: (__sfName ? __sfName : 'ملف المبيعات'), sub: (__sfName ? 'اسم الملف المحمّل · ' : 'اسم الملف غير مسجّل · ') + (A.invoices + ' فاتورة') }
+        /* v562 (ملاحظة المراجع 31/12): القيمة الكبيرة والسطر التحتي لازم يقولوا نفس
+           الحقيقة — الاتنين اسم الملف، أو الاتنين «غير مسجّل». */
+        { label: 'مصدر الأرقام', value: (__sfName ? __sfName : 'اسم الملف غير مسجّل'), sub: (__sfName ? 'اسم الملف المحمّل · ' : '') + (A.invoices + ' فاتورة') }
       ]) +
       (function () {
         var __noInvoice = agg.list.filter(function (o) { return o.fromBak && o.name !== 'بدون مندوب'; }).map(function (o) { return o.name; });
@@ -21221,16 +21223,37 @@ function bakIngestAndApply(file, onProg) {
     invoices().forEach(function (v) { var d = normDate(v.date); if (d && d > mx) mx = d; });
     return mx || refDay();
   }
+  /* v561 (جولة OSS 31/12): آخر يوم في الشهر بيتحسب فعليًا — كان متثبت على 31
+     فبيطلع «2026-11-31» و«2026-02-31» (تواريخ مش موجودة). */
+  function monthEndDay(yy, mm) {
+    try { return new Date(Date.UTC(Number(yy), Number(mm), 0)).toISOString().slice(0, 10); }
+    catch (e) { return yy + '-' + String(mm).padStart(2, '0') + '-31'; }
+  }
   function askPeriod(q) {
-    var t = arNorm(q), ref = dataMaxDay(), y = Number(ref.slice(0, 4)), m = Number(ref.slice(5, 7));
-    function ymd(yy, mm) { return yy + '-' + String(mm).padStart(2, '0'); }
-    if (/الشهر ده|الشهر الحالي|هذا الشهر/.test(t)) return { from: ymd(y, m) + '-01', to: ymd(y, m) + '-31', label: 'شهر ' + m + '/' + y };
-    if (/الشهر اللي فات|الشهر الماضي|الشهر اللى فات/.test(t)) { var pm = m === 1 ? 12 : m - 1, py = m === 1 ? y - 1 : y; return { from: ymd(py, pm) + '-01', to: ymd(py, pm) + '-31', label: 'شهر ' + pm + '/' + py }; }
-    if (/السنه|السنة|هذا العام/.test(t)) return { from: y + '-01-01', to: y + '-12-31', label: 'سنة ' + y };
+    /* أرقام عربية/هندية (١٢/٢٠٢٦) بتتحول لأرقام لاتينية قبل أي تحليل. */
+    var raw = String(q == null ? '' : q)
+      .replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+      .replace(/[\u06F0-\u06F9]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); });
+    var t = arNorm(raw), ref = dataMaxDay(), y = Number(ref.slice(0, 4)), m = Number(ref.slice(5, 7));
+    function mk(yy, mm) {
+      return { from: yy + '-' + String(mm).padStart(2, '0') + '-01', to: monthEndDay(yy, mm), label: 'شهر ' + mm + '/' + yy, y: yy, m: mm };
+    }
+    if (/الشهر ده|الشهر الحالي|هذا الشهر/.test(t)) return mk(y, m);
+    if (/الشهر اللي فات|الشهر الماضي|الشهر اللى فات/.test(t)) { var pm = m === 1 ? 12 : m - 1, py = m === 1 ? y - 1 : y; return mk(py, pm); }
+    if (/السنه|السنة|هذا العام/.test(t)) return { from: y + '-01-01', to: y + '-12-31', label: 'سنة ' + y, y: y };
     if (/الاسبوع|الأسبوع/.test(t)) { var d0 = new Date(ref); d0.setDate(d0.getDate() - 6); return { from: d0.toISOString().slice(0, 10), to: ref, label: 'آخر 7 أيام' }; }
-    var mm = t.match(/(\d{4})-(\d{2})/);
-    if (mm) return { from: mm[1] + '-' + mm[2] + '-01', to: mm[1] + '-' + mm[2] + '-31', label: 'شهر ' + mm[2] + '/' + mm[1] };
-    for (var name in AR_MONTH_NAMES) { if (t.indexOf(arNorm(name)) !== -1) { var mo = AR_MONTH_NAMES[name]; return { from: ymd(y, mo) + '-01', to: ymd(y, mo) + '-31', label: 'شهر ' + mo + '/' + y }; } }
+    /* 2026-02 أو 2026-2 */
+    var iso = t.match(/(\d{4})\s*-\s*(\d{1,2})(?!\d)/);
+    if (iso) { var im = Number(iso[2]); if (im >= 1 && im <= 12) return mk(Number(iso[1]), im); }
+    /* شهر 12/2026 أو 12/2026 */
+    var my = t.match(/(\d{1,2})\s*\/\s*(\d{4})/);
+    if (my) { var mm2 = Number(my[1]); if (mm2 >= 1 && mm2 <= 12) return mk(Number(my[2]), mm2); }
+    /* شهر 2 من غير سنة → سنة البيانات، والاسم بيقول السنة صريح */
+    var onlyM = t.match(/شهر\s*(\d{1,2})(?!\s*\/)/);
+    if (onlyM) { var mo1 = Number(onlyM[1]); if (mo1 >= 1 && mo1 <= 12) return mk(y, mo1); }
+    for (var name in AR_MONTH_NAMES) { if (t.indexOf(arNorm(name)) !== -1) return mk(y, AR_MONTH_NAMES[name]); }
+    /* v561: صيغة فترة مش مفهومة ممنوع تتحول «كل الفترة» — بنقولها صريح. */
+    if (/شهر|سنة|سنه|عام|فترة|من\s|إلى|الى/.test(t)) return { from: '', to: '', label: '', unknown: true };
     return { from: '', to: '', label: 'كل الفترة' };
   }
   function findEntity(q, table, nameCol) {
@@ -21299,6 +21322,12 @@ function bakIngestAndApply(file, onProg) {
     if (/قارن|مقارنه|مقارنة|الفرق بين/.test(tq)) return askCompare(q);
     if (/تنبيه|تنبيهات|فيه ايه|ايه الجديد|ملاحظات|مشاكل/.test(tq)) return askAlerts();
     var per = askPeriod(q), t = arNorm(q);
+    /* v561: فترة مش مفهومة = رد صريح، مش «كل الفترة» كأنه إجابة. */
+    if (per && per.unknown) return Promise.resolve({
+      ok: true, kind: 'data',
+      answer: 'مش فاهم الفترة المطلوبة — اكتبها كده: «شهر 12/2026» أو «2026-02» أو «الشهر اللي فات» أو «سنة 2026». مفيش أرقام اتحسبت على فترة غلط.',
+      rows: [], sources: []
+    });
     var wantPurchase = /اشتريت|مشتريات|شراء|وارد|بشتري/.test(t);
     var wantSales = /مبيعات|بعت|بيع |مبيعتش|ايراد/.test(t);
     var wantTop = /اكبر|أكبر|اعلي|أعلى|top/.test(t);
@@ -21431,7 +21460,7 @@ function bakIngestAndApply(file, onProg) {
     var mm = m + offset, yy = y;
     while (mm < 1) { mm += 12; yy -= 1; }
     while (mm > 12) { mm -= 12; yy += 1; }
-    return { from: yy + '-' + String(mm).padStart(2, '0') + '-01', to: yy + '-' + String(mm).padStart(2, '0') + '-31', label: 'شهر ' + mm + '/' + yy, y: yy, m: mm };
+    return { from: yy + '-' + String(mm).padStart(2, '0') + '-01', to: monthEndDay(yy, mm), label: 'شهر ' + mm + '/' + yy, y: yy, m: mm };
   }
   function askCompare(question) {
     var t = arNorm(question);
@@ -21478,8 +21507,8 @@ function bakIngestAndApply(file, onProg) {
         Object.keys(AR_MONTH_NAMES).forEach(function (nm) { if (t.indexOf(arNorm(nm)) !== -1) months.push(nm); });
         if (months.length >= 2) {
           var ref = dataMaxDay(), y = Number(ref.slice(0, 4));
-          a = { from: y + '-' + String(AR_MONTH_NAMES[months[0]]).padStart(2, '0') + '-01', to: y + '-' + String(AR_MONTH_NAMES[months[0]]).padStart(2, '0') + '-31', label: 'شهر ' + AR_MONTH_NAMES[months[0]] + '/' + y };
-          b = { from: y + '-' + String(AR_MONTH_NAMES[months[1]]).padStart(2, '0') + '-01', to: y + '-' + String(AR_MONTH_NAMES[months[1]]).padStart(2, '0') + '-31', label: 'شهر ' + AR_MONTH_NAMES[months[1]] + '/' + y };
+          a = { from: y + '-' + String(AR_MONTH_NAMES[months[0]]).padStart(2, '0') + '-01', to: monthEndDay(y, AR_MONTH_NAMES[months[0]]), label: 'شهر ' + AR_MONTH_NAMES[months[0]] + '/' + y };
+          b = { from: y + '-' + String(AR_MONTH_NAMES[months[1]]).padStart(2, '0') + '-01', to: monthEndDay(y, AR_MONTH_NAMES[months[1]]), label: 'شهر ' + AR_MONTH_NAMES[months[1]] + '/' + y };
         }
         var ra = sumIn(a.from, a.to), rb = sumIn(b.from, b.to);
         /* v559 (قاعدة المستخدم: قيمة ناقصة مش صفر): الفترة اللي مفيهاش فواتير
