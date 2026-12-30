@@ -12768,6 +12768,10 @@
       /* v510 (طلب المالك 30/12): تشخيص فعلي — بيبعت طلب حقيقي ويوري كود الرد ونصه. */
       '<button type="button" class="chip chip-quiet" id="hsxAiDiag">تشخيص</button></div>' +
       '<div id="hsxAiDiagBox" class="note" style="display:none;white-space:pre-wrap;font-size:12px;line-height:1.7;margin-top:8px"></div>' +
+      /* v511 (طلب المالك 30/12): قايمة مفاتيح متعددة — إضافة/حذف/اختيار النشط، والمفتاح مقنّع. */
+      '<div class="hsx-bar-s" style="margin:14px 0 6px;font-weight:800">مفاتيح محفوظة</div>' +
+      '<div id="hsxAiKeys"></div>' +
+      '<div style="display:flex;gap:8px;margin:8px 0"><button type="button" class="chip" id="hsxAiKeyAdd">أضف المفتاح اللي فوق للقايمة</button></div>' +
       '<label for="hsxAiModel" style="display:block;font-size:12px;margin:8px 0 4px">الموديل</label>' +
       '<select id="hsxAiModel" style="width:100%;padding:10px;border-radius:10px;border:1px solid #2b3b55;background:#0b1220;color:inherit"><option value="' + esc2(cur.model || '') + '">' + esc2(cur.model || '— اختر —') + '</option></select>' +
       '<div id="hsxAiMsg" class="note" role="status" aria-live="polite" style="margin-top:10px;display:none"></div>';
@@ -12807,6 +12811,60 @@
         }).join('');
       });
     };
+    /* ===== v511: إدارة قايمة المفاتيح ===== */
+    var KEYRING = 'hsx.ai.keys.v1';
+    var ringLoad = function () { try { var a = JSON.parse(root.localStorage.getItem(KEYRING) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+    var ringSave = function (a) { try { root.localStorage.setItem(KEYRING, JSON.stringify(a)); } catch (e) { } };
+    var maskKey = function (k) { k = String(k || ''); return k.length > 8 ? (k.slice(0, 4) + '…' + k.slice(-4)) : (k ? '••••' : '—'); };
+    var ringPaint = function () {
+      var host = $('hsxAiKeys');
+      if (!host) return;
+      var list = ringLoad();
+      if (!list.length) { host.innerHTML = '<div class="hint">مفيش مفاتيح محفوظة. اكتب المفتاح فوق واضغط «أضف».</div>'; return; }
+      host.innerHTML = list.map(function (e, i) {
+        return '<div class="hsx-card" style="padding:8px 10px;margin-bottom:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
+          '<b style="font-size:13px">' + esc(e.label || ('مفتاح ' + (i + 1))) + '</b>' +
+          '<span class="tag tag-mute">' + esc(e.provider || '—') + '</span>' +
+          '<span style="font-size:11.5px;opacity:.8" dir="ltr">' + esc(e.model || '') + '</span>' +
+          '<span style="font-size:11.5px;opacity:.7" dir="ltr">' + esc(maskKey(e.key)) + '</span>' +
+          (e.active ? '<span class="tag tag-ok">النشط</span>' : '<button type="button" class="chip" data-ai-key-use="' + i + '">نشّطه</button>') +
+          '<button type="button" class="chip chip-quiet" data-ai-key-del="' + i + '">حذف</button>' +
+        '</div>';
+      }).join('');
+      Array.prototype.forEach.call(host.querySelectorAll('[data-ai-key-use]'), function (b2) {
+        b2.onclick = function () {
+          var list2 = ringLoad(); var idx = Number(b2.getAttribute('data-ai-key-use')); var e = list2[idx];
+          if (!e) return;
+          aiCfgSave({ provider: e.provider, endpoint: e.endpoint, model: e.model, key: e.key }).then(function () {
+            list2.forEach(function (x, j) { x.active = (j === idx); });
+            ringSave(list2);
+            try { root.localStorage.setItem('hsx.ai.cfg.v1', JSON.stringify({ provider: e.provider, endpoint: e.endpoint, model: e.model, hasKey: 1 })); } catch (e2) { }
+            msg('المفتاح النشط بقى: ' + (e.label || e.model || '—'));
+            ringPaint();
+          }).catch(function (er) { msg('مش قادر أنشّط: ' + String((er && er.message) || er), true); });
+        };
+      });
+      Array.prototype.forEach.call(host.querySelectorAll('[data-ai-key-del]'), function (b2) {
+        b2.onclick = function () {
+          var list2 = ringLoad(); var idx = Number(b2.getAttribute('data-ai-key-del'));
+          var was = list2[idx] && list2[idx].active;
+          list2.splice(idx, 1);
+          if (was && list2.length) list2[0].active = true;
+          ringSave(list2); ringPaint();
+          msg('اتشال من القايمة.' + (was ? ' نشّط مفتاح تاني عشان المساعد يشتغل.' : ''));
+        };
+      });
+    };
+    var addBtn = $('hsxAiKeyAdd');
+    if (addBtn) addBtn.onclick = function () {
+      var cfg = read();
+      if (!cfg.key) { msg('اكتب المفتاح في الخانة الأول.', true); return; }
+      var list = ringLoad();
+      list.push({ label: (cfg.provider || 'مزود') + ' · ' + (cfg.model || 'افتراضي'), provider: cfg.provider, endpoint: cfg.endpoint, model: cfg.model, key: cfg.key, active: !list.some(function (x) { return x.active; }) });
+      ringSave(list); ringPaint();
+      msg('اتضاف للقايمة.' + (list[list.length - 1].active ? ' وهو النشط دلوقتي — اضغط «حفظ» عشان يتحفظ في مستند المنصة.' : ''));
+    };
+    ringPaint();
     try { activate('view-ai-x', 'إعدادات المساعد', 'المزوّد والعنوان والموديل'); } catch (eA) { }
   }
   /* v510: تشخيص المساعد — طلب حقيقي صغير، وبيوري: المزوّد · الموديل · كود الرد ·
