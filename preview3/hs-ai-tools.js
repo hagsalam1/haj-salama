@@ -584,6 +584,24 @@
       var ls = lowStock(); steps.push('lowStock()');
       return { text: 'عدد الأصناف اللي رصيدها صفر أو أقل: **' + ls.count + '** صنف' + (ls.items.length ? ' — منهم: ' + ls.items.slice(0, 6).map(function (x) { return x.name + ' (' + x.qty + ')'; }).join(' · ') : '') + '.', steps: steps, data: ls };
     }
+    /* v565 (جولة 11 — 31/12): محلل الفترة الموحد هو المرجع. أي سؤال فيه تعبير زمني
+       بيمر عليه الأول: صيغة مش مفهومة = رد صريح، وفترة مفيهاش فواتير = «غير متاح».
+       ممنوع أي default صامت (كل الفترة / شهر 1 / الشهر ده) لما السؤال بيحدد فترة. */
+    try {
+      var __pAna = (root.HSX && root.HSX._askPeriod) ? root.HSX._askPeriod(question) : null;
+      var __isCmp = /مقابل|مقارن|قارن|اللي فات|الشهر الماضي/.test(t);
+      if (__pAna && !__isCmp) {
+        if (__pAna.unknown) {
+          return { text: 'مش فاهم الفترة المطلوبة' + (__pAna.msg ? (' — ' + __pAna.msg) : '') + ' — اكتبها كده: «شهر 12/2026» أو «من 2025-12-01 إلى 2025-12-31» أو «الربع الأول 2025». مفيش أرقام اتحسبت على فترة غلط.', steps: steps };
+        }
+        if (__pAna.from && __pAna.to && /مبيعات|بيع|ايراد|إيراد|فاتور/.test(t)) {
+          var __ps = salesByPeriod(__pAna.from, __pAna.to);
+          steps.push('salesByPeriod(' + __pAna.from + ',' + __pAna.to + ')');
+          if (!__ps || !(Number(__ps.count) > 0)) return { text: 'مبيعات ' + __pAna.label + ': **غير متاح** — مفيش فواتير بيع مسجّلة في الفترة ' + __pAna.from + ' → ' + __pAna.to + '.', steps: steps, data: { from: __pAna.from, to: __pAna.to, count: 0, total: null } };
+          return { text: 'مبيعات ' + __pAna.label + ' (' + __pAna.from + ' → ' + __pAna.to + '): **' + m2(__ps.total) + '** (' + __ps.count + ' فاتورة).', steps: steps, data: { from: __pAna.from, to: __pAna.to, count: __ps.count, total: __ps.total } };
+        }
+      }
+    } catch (ePA) { }
     /* مبيعات الشهر ده مقابل اللي فات */
     if (/مبيعات|بيع/.test(t) && /شهر/.test(t)) {
       /* v560 (عيب 31/12): السؤال عن شهر/سنة محددة كان بياخد «الشهر ده والشهر اللي

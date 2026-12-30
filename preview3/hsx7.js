@@ -21230,63 +21230,132 @@ function bakIngestAndApply(file, onProg) {
     catch (e) { return yy + '-' + String(mm).padStart(2, '0') + '-31'; }
   }
   var AR_Q_NAMES = { 'الاول': 1, 'الأول': 1, 'التاني': 2, 'الثاني': 2, 'التالت': 3, 'الثالث': 3, 'الرابع': 4, 'الاخير': 4, 'الأخير': 4 };
+  /* v565 (جولة 11 — 31/12): محلل الفترة اتكتب من جديد بقاعدة واحدة:
+     أي جزء شكله تاريخ ومش مفهوم بالكامل = «مش فاهم الفترة»، ممنوع أي default صامت.
+     وكل تاريخ بيتحقق قبل ما يدخل الاستعلام: شهر 1-12 · يوم موجود في الشهر ·
+     السنة 4 أرقام أو 2 بتتحول · from <= to. */
+  function p2n(x) { return String(x).padStart(2, '0'); }
   function askPeriod(q) {
-    /* أرقام عربية/هندية (١٢/٢٠٢٦) بتتحول لأرقام لاتينية قبل أي تحليل. */
     var raw = String(q == null ? '' : q)
       .replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
       .replace(/[\u06F0-\u06F9]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); });
     var t = arNorm(raw), ref = dataMaxDay(), y = Number(ref.slice(0, 4)), m = Number(ref.slice(5, 7));
-    /* v563: السنة المكتوبة في السؤال بتغلب سنة البيانات دايمًا — «ديسمبر 2025»
-       لازم يبقى 2025 مش 2026. */
+    function unk(reason, msg) { return { from: '', to: '', label: '', unknown: true, reason: reason || 'format', msg: msg || '' }; }
+    function ok(yy, mm, dd) {
+      yy = Number(yy); mm = Number(mm); dd = (dd == null ? 1 : Number(dd));
+      if (!(yy >= 1900 && yy <= 2100) || !(mm >= 1 && mm <= 12)) return null;
+      var last = Number(monthEndDay(yy, mm).slice(8, 10));
+      if (!(dd >= 1 && dd <= last)) return null;
+      return yy + '-' + p2n(mm) + '-' + p2n(dd);
+    }
+    function fullYear(v) {
+      var n = Number(v);
+      if (String(v).length === 4) return (n >= 1900 && n <= 2100) ? n : null;
+      if (String(v).length === 2) return n < 70 ? 2000 + n : 1900 + n;
+      return null;
+    }
+    function mk(yy, mm) { return { from: ok(yy, mm, 1), to: monthEndDay(yy, mm), label: 'شهر ' + mm + '/' + yy, y: Number(yy), m: Number(mm) }; }
+    function range(f, tt, label) {
+      if (!f || !tt) return unk('invalid', 'فيه تاريخ مش موجود (زي شهر 13 أو يوم 31 في شهر ناقص)');
+      if (f > tt) return unk('reversed', 'الفترة مقلوبة — البداية بعد النهاية');
+      return { from: f, to: tt, label: label || ('من ' + f + ' إلى ' + tt) };
+    }
+
+    /* 0) سنة مكتوبة في السؤال بتغلب سنة البيانات */
     var yq = null;
-    var ym = raw.match(/(?:^|[^\d])(20\d{2})(?!\d)/);
-    if (ym) yq = Number(ym[1]);
-    var useY = yq || y;
-    function mk(yy, mm) {
-      return { from: yy + '-' + String(mm).padStart(2, '0') + '-01', to: monthEndDay(yy, mm), label: 'شهر ' + mm + '/' + yy, y: yy, m: mm };
+    var ymq = raw.match(/(?:^|[^\d])((?:19|20)\d{2})(?!\d)/);
+    if (ymq) yq = Number(ymq[1]);
+
+    /* 1) نطاق أو تاريخ كامل: YYYY-MM-DD أو D/M/YYYY أو D/M أو YYYY-MM */
+    var tok = [];
+    var reFull1 = /(\d{4})[-/](\d{1,2})[-/](\d{1,2})/g, mt1;
+    while ((mt1 = reFull1.exec(raw))) tok.push({ i: mt1.index, f: ok(mt1[1], mt1[2], mt1[3]), raw: mt1[0], kind: 'ymd' });
+    var reFull2 = /(\d{1,2})[-/](\d{1,2})[-/](\d{4})/g, mt2;
+    while ((mt2 = reFull2.exec(raw))) { if (tok.some(function (x) { return x.i === mt2.index; })) continue; tok.push({ i: mt2.index, f: ok(mt2[3], mt2[2], mt2[1]), raw: mt2[0], kind: 'dmy' }); }
+    /* يوم/شهر من غير سنة (15/12) — بتتجمع كتوكن زي الباقي عشان النطاقات تشتغل */
+    var reDM = /(?:^|[^\d])(\d{1,2})\s*\/\s*(\d{1,2})(?!\s*\/?\s*\d)/g, mtD;
+    while ((mtD = reDM.exec(raw))) {
+      var __ix = mtD.index + (mtD[0].length - mtD[0].replace(/^[^\d]/, '').length);
+      if (tok.some(function (x) { return Math.abs(x.i - __ix) < 2; })) continue;
+      /* «شهر 12/26» = شهر/سنة مش يوم/شهر — بنسيبها لفرع الشهر/السنة */
+      var __before = raw.slice(Math.max(0, __ix - 8), __ix);
+      if (/شهر\s*$/.test(__before)) continue;
+      tok.push({ i: __ix, f: ok(yq || y, mtD[2], mtD[1]), raw: mtD[0], kind: 'dm' });
     }
-    if (/الشهر ده|الشهر الحالي|هذا الشهر/.test(t)) return mk(useY, yq ? 1 : m);
-    if (/الشهر اللي فات|الشهر الماضي|الشهر اللى فات/.test(t)) { var pm = m === 1 ? 12 : m - 1, py = m === 1 ? y - 1 : y; return mk(py, pm); }
-    /* نطاق تواريخ صريح: من 2026-11-01 لـ 2026-12-15 أو من 1/12 إلى 31/12 */
-    var dIso = raw.match(/(\d{4})-(\d{1,2})-(\d{1,2})/g) || [];
-    if (dIso.length >= 2) {
-      var __d1 = dIso[0], __d2 = dIso[1];
-      return { from: __d1, to: __d2, label: 'من ' + __d1 + ' إلى ' + __d2 };
+    tok.sort(function (a, b) { return a.i - b.i; });
+    if (tok.length >= 2) {
+      if (tok.some(function (x) { return !x.f; })) return unk('invalid', 'فيه تاريخ مش موجود في السؤال');
+      return range(tok[0].f, tok[tok.length - 1].f);
     }
-    var dDM = raw.match(/(\d{1,2})\s*\/\s*(\d{1,2})(?!\s*\/\s*\d)/g) || [];
-    if (dDM.length >= 2 && /من|الى|إلى|لـ|ل /.test(t)) {
-      var __p = function (tok) { var a = tok.split('/'); return useY + '-' + String(Number(a[1])).padStart(2, '0') + '-' + String(Number(a[0])).padStart(2, '0'); };
-      var f1 = __p(dDM[0]), t1 = __p(dDM[1]);
-      return { from: f1, to: t1, label: 'من ' + f1 + ' إلى ' + t1 };
+    if (tok.length === 1) {
+      if (!tok[0].f) return unk('invalid', 'فيه تاريخ مش موجود في السؤال');
+      return { from: tok[0].f, to: tok[0].f, label: 'يوم ' + tok[0].f };
     }
-    /* سنة كاملة: «سنة 2025» أو «عام 2025» */
-    if (/(?:سنه|سنة|عام|سنة)\s*20\d{2}/.test(t) || (yq && /(?:سنه|سنة|عام)/.test(t))) return { from: useY + '-01-01', to: useY + '-12-31', label: 'سنة ' + useY, y: useY };
-    if (/السنه|السنة|هذا العام/.test(t)) return { from: useY + '-01-01', to: useY + '-12-31', label: 'سنة ' + useY, y: useY };
-    /* الأرباع: الربع الأول = 1-3 … الرابع = 10-12 */
+    /* شهر/سنة برقمين: «شهر 12/26» */
+    var myShort = t.match(/شهر\s*(\d{1,2})\s*\/\s*(\d{2})(?!\d)/);
+    if (myShort) {
+      var yyS = fullYear(myShort[2]), mmS = Number(myShort[1]);
+      if (yyS == null || !(mmS >= 1 && mmS <= 12)) return unk('invalid', 'الشهر أو السنة مش مفهومين');
+      return mk(yyS, mmS);
+    }
+    /* شهر/سنة بأربع أرقام: «شهر 12/2026» أو «12/2026» — بتحقق من الشهر */
+    var my4 = t.match(/(?:^|[^\d])(\d{1,2})\s*\/\s*(\d{4})(?!\d)/);
+    if (my4) {
+      var mm4 = Number(my4[1]), yy4 = Number(my4[2]);
+      if (!(mm4 >= 1 && mm4 <= 12)) return unk('invalid', 'رقم الشهر لازم يكون من 1 لـ12');
+      return mk(yy4, mm4);
+    }
+    /* 2) نطاق بأسماء الشهور: «من يناير إلى مارس» */
+    var names = [];
+    for (var nm in AR_MONTH_NAMES) { var ix = t.indexOf(arNorm(nm)); if (ix !== -1) names.push({ ix: ix, m: AR_MONTH_NAMES[nm] }); }
+    names.sort(function (a, b) { return a.ix - b.ix; });
+    if (names.length >= 2) {
+      var fM = names[0].m, tM = names[names.length - 1].m;
+      return range(ok(yq || y, fM, 1), monthEndDay(yq || y, tM), 'من شهر ' + fM + ' إلى شهر ' + tM + ' من ' + (yq || y));
+    }
+    if (names.length === 1) return mk(yq || y, names[0].m);
+    /* 3) أرباع */
     if (/ربع|الربع/.test(t)) {
-      var __q = null;
-      for (var qn in AR_Q_NAMES) { if (t.indexOf(arNorm(qn)) !== -1) { __q = AR_Q_NAMES[qn]; break; } }
-      var __qnum = t.match(/الربع\s*(\d)/);
-      if (!__q && __qnum) __q = Number(__qnum[1]);
-      if (__q && __q >= 1 && __q <= 4) {
-        var qf = (__q - 1) * 3 + 1, qt = qf + 2;
-        return { from: useY + '-' + String(qf).padStart(2, '0') + '-01', to: monthEndDay(useY, qt), label: 'الربع ' + __q + ' من ' + useY + ' (شهور ' + qf + '-' + qt + ')', y: useY };
+      var qn = null;
+      for (var qk in AR_Q_NAMES) { if (t.indexOf(arNorm(qk)) !== -1) { qn = AR_Q_NAMES[qk]; break; } }
+      if (!qn) { var qd = t.match(/الربع\s*(\d)/); if (qd) qn = Number(qd[1]); }
+      if (qn && qn >= 1 && qn <= 4) {
+        var qf = (qn - 1) * 3 + 1, qt = qf + 2;
+        return range(ok(yq || y, qf, 1), monthEndDay(yq || y, qt), 'الربع ' + qn + ' من ' + (yq || y) + ' (شهور ' + qf + '-' + qt + ')');
       }
-      return { from: '', to: '', label: '', unknown: true };
+      return unk('format', 'الربع مش واضح — اكتب «الربع الأول» لحد «الربع الرابع»');
     }
-    if (/الاسبوع|الأسبوع/.test(t)) { var d0 = new Date(ref); d0.setDate(d0.getDate() - 6); return { from: d0.toISOString().slice(0, 10), to: ref, label: 'آخر 7 أيام' }; }
-    /* 2026-02 أو 2026-2 */
+    /* 4) أنصاف السنة */
+    if (/نص|نصف/.test(t)) {
+      var firstHalf = /الاول|الأول|اول|أول/.test(t);
+      var yyH = yq || y;
+      return firstHalf ? range(ok(yyH, 1, 1), monthEndDay(yyH, 6), 'النصف الأول من ' + yyH)
+        : range(ok(yyH, 7, 1), monthEndDay(yyH, 12), 'النصف التاني من ' + yyH);
+    }
+    /* 5) نسبي: آخر N يوم/أسبوع/شهر */
+    var rel = t.match(/اخر\s*(\d{1,3})\s*(يوم|يومين|اسبوع|شهر)/) || t.match(/اخر\s*(يوم|اسبوع|شهر)/);
+    if (rel) {
+      var n2 = rel[1] && /\d/.test(rel[1]) ? Number(rel[1]) : 1;
+      var unit = rel[2] || 'يوم';
+      var days = /شهر/.test(unit) ? n2 * 30 : (/اسبوع/.test(unit) ? n2 * 7 : n2);
+      var d0 = new Date(ref); d0.setDate(d0.getDate() - days + 1);
+      return { from: d0.toISOString().slice(0, 10), to: ref, label: 'آخر ' + days + ' يوم (لحد ' + ref + ')' };
+    }
+    if (/الاسبوع|الأسبوع/.test(t)) { var dW = new Date(ref); dW.setDate(dW.getDate() - 6); return { from: dW.toISOString().slice(0, 10), to: ref, label: 'آخر 7 أيام (لحد ' + ref + ')' }; }
+    /* 6) الشهر ده / الشهر اللي فات (بسنة لو مكتوبة) */
+    if (/الشهر ده|الشهر الحالي|هذا الشهر/.test(t)) return mk(yq || y, yq ? m : m);
+    if (/الشهر اللي فات|الشهر الماضي|الشهر اللى فات/.test(t)) { var pm = m === 1 ? 12 : m - 1, py = m === 1 ? y - 1 : y; return mk(py, pm); }
+    /* 7) سنة كاملة */
+    if (/(?:سنه|سنة|عام)/.test(t) && yq) return { from: yq + '-01-01', to: yq + '-12-31', label: 'سنة ' + yq, y: yq };
+    if (/السنه|السنة|هذا العام/.test(t)) return { from: (yq || y) + '-01-01', to: (yq || y) + '-12-31', label: 'سنة ' + (yq || y), y: (yq || y) };
+    /* 8) YYYY-MM لوحده */
     var iso = t.match(/(\d{4})\s*-\s*(\d{1,2})(?!\d)/);
-    if (iso) { var im = Number(iso[2]); if (im >= 1 && im <= 12) return mk(Number(iso[1]), im); }
-    /* شهر 12/2026 أو 12/2026 */
-    var my = t.match(/(\d{1,2})\s*\/\s*(\d{4})/);
-    if (my) { var mm2 = Number(my[1]); if (mm2 >= 1 && mm2 <= 12) return mk(Number(my[2]), mm2); }
-    /* شهر 2 من غير سنة → سنة السؤال أو سنة البيانات، والاسم بيقول السنة صريح */
+    if (iso) { var im = Number(iso[2]); if (im >= 1 && im <= 12) return mk(Number(iso[1]), im); return unk('invalid', 'الشهر في التاريخ مش موجود'); }
+    /* 9) شهر برقم من غير سنة */
     var onlyM = t.match(/شهر\s*(\d{1,2})(?!\s*\/)/);
-    if (onlyM) { var mo1 = Number(onlyM[1]); if (mo1 >= 1 && mo1 <= 12) return mk(useY, mo1); }
-    for (var name in AR_MONTH_NAMES) { if (t.indexOf(arNorm(name)) !== -1) return mk(useY, AR_MONTH_NAMES[name]); }
-    /* v563: أي إشارة زمنية مش مفهومة = تصريح، مش «كل الفترة» بصمت. */
-    if (/شهر|سنة|سنه|عام|فترة|ربع|من\s|إلى|الى|لـ|خلال|بين/.test(t)) return { from: '', to: '', label: '', unknown: true };
+    if (onlyM) { var mo1 = Number(onlyM[1]); if (mo1 >= 1 && mo1 <= 12) return mk(yq || y, mo1); return unk('invalid', 'رقم الشهر لازم يكون من 1 لـ12'); }
+    /* 10) أي إشارة زمنية مش مفهومة = تصريح، مش «كل الفترة» */
+    if (/شهر|سنة|سنه|عام|فترة|ربع|نص|نصف|يوم|اسبوع|أسبوع|من\s|إلى|الى|لـ|خلال|بين|اخر|آخر/.test(t)) return unk('format', 'الصيغة مش مفهومة');
     return { from: '', to: '', label: 'كل الفترة' };
   }
   function findEntity(q, table, nameCol) {
@@ -21358,7 +21427,7 @@ function bakIngestAndApply(file, onProg) {
     /* v561: فترة مش مفهومة = رد صريح، مش «كل الفترة» كأنه إجابة. */
     if (per && per.unknown) return Promise.resolve({
       ok: true, kind: 'data',
-      answer: 'مش فاهم الفترة المطلوبة — اكتبها كده: «شهر 12/2026» أو «2026-02» أو «الشهر اللي فات» أو «سنة 2026». مفيش أرقام اتحسبت على فترة غلط.',
+      answer: 'مش فاهم الفترة المطلوبة' + (per.msg ? (' — ' + per.msg) : '') + ' — اكتبها كده: «شهر 12/2026» أو «2026-02» أو «من 2025-12-01 إلى 2025-12-31» أو «الربع الأول 2025». مفيش أرقام اتحسبت على فترة غلط.',
       rows: [], sources: []
     });
     var wantPurchase = /اشتريت|مشتريات|شراء|وارد|بشتري/.test(t);
