@@ -609,7 +609,16 @@
     if (r.tool === 'getSupplierItems') {
       var __si;
       try { __si = supplierItemsCompute(r.args[0], r.args[1] || {}); } catch (eSI) { return { ok: false, kind: 'error', text: 'مش قادر أقرا فواتير الشراء: ' + String((eSI && eSI.message) || eSI) }; }
-      if (__si && __si.ok) { CTX.lastResult = __si; CTX.lastTool = 'getSupplierItems'; if (__si.period) CTX.activePeriod = __si.period; }
+      if (__si && __si.ok) {
+        CTX.lastResult = __si; CTX.lastTool = 'getSupplierItems'; if (__si.period) CTX.activePeriod = __si.period;
+        /* v531 (لايف 30/12): لو السؤال فيه «اعملها صورة» بنرفق الصورة على طول — من غير تعليق. */
+        if (/(?:صورة|صوره)/.test(String(q || ''))) {
+          try {
+            var __im2 = root.HSTOOLS && root.HSTOOLS.quickTableImage ? root.HSTOOLS.quickTableImage(__si) : '';
+            if (__im2 && root.HSTOOLS.attachToChat) root.HSTOOLS.attachToChat(__im2, 'أصناف-المورد.png');
+          } catch (eIm3) { }
+        }
+      }
       return __si;
     }
     var t = T();
@@ -938,6 +947,20 @@
       var __followOnly = /(?:اعملها|اعمله|اعمل|طلع|حوّل|حول)\s*(?:لي|لى)?\s*(?:صورة|صوره)/.test(q)
         && !/(مورد|المورد|عميل|العميل|صنف|الصنف|كشف|مديون|مخزون|فاتور|مبيعات|مشتريات|رصيد|عندي|عاوز|عايز)/.test(q);
       if (__followOnly) {
+        /* v530 (لايف 30/12): ممنوع التعليق — بنرد بالأرقام فورًا، والصورة تتحقن
+           في الشات لما تجهز (رسم سريع على canvas، مش html2canvas). */
+        var __prev = CTX.lastResult;
+        if (__prev && __prev.ok && root.HSTOOLS && root.HSTOOLS.quickTableImage) {
+          var __img = '';
+          try { __img = root.HSTOOLS.quickTableImage(__prev); } catch (eQI2) { __img = ''; }
+          if (__img) {
+            try { root.HSTOOLS.attachToChat(__img, 'تقرير.png'); } catch (eAT2) { }
+            var __copy = Object.assign({}, __prev);
+            __copy.text = 'الصورة جاهزة — مرفقة تحت.';
+            __copy.note = '';
+            return Promise.resolve(__copy);
+          }
+        }
         return Promise.resolve(run(q));
       }
     } catch (eImg) { }
