@@ -3322,6 +3322,18 @@
     return out.join('\n');
   }
 
+  /* v554: نفس جدول «ناقص من التكلفة» كان متكرر حرفيًا في مكانين — دالة واحدة. */
+  function missingUnitsTbl(rows, title) {
+    if (!rows || !rows.length) return '';
+    var sum = rows.reduce(function (a, u) { return a + (Number(u.value) || 0); }, 0);
+    var cnt = rows.reduce(function (a, u) { return a + (Number(u.count) || 0); }, 0);
+    return '<div style="margin-top:8px;font-weight:800;color:#b45309">' + title + ' — ' + cnt.toLocaleString('en-US') + ' سطر · ' + money(sum) + '</div>' +
+      '<div class="hsx-tbl-wrap" style="margin-top:4px"><table class="hsx-tbl"><thead><tr><th>الوحدة</th><th>عدد السطور</th><th>المبلغ</th></tr></thead><tbody>' +
+      rows.map(function (u) {
+        return '<tr><td>' + esc(u.unit) + '</td><td class="n">' + (Number(u.count) || 0).toLocaleString('en-US') + '</td><td class="n">' + money(u.value) + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+
   /* ---------- شاشة العرض البسيط ---------- */
   /* v440 (قرار صاحب المنصة): «ناقص من التكلفة» جوه شاشة الأسعار تحت الجدول.
      ممنوع أي رقم تكلفة إجمالي أو ربح إجمالي — بس الناقص بالوحدة والعدد والمبلغ،
@@ -3331,22 +3343,12 @@
     try { pf = profitNumbers(); } catch (e) { pf = null; }
     if (!pf || !pf.missingLines) return '';
     var list = pf.missingUnits || [];
-    function tbl(rows, title) {
-      if (!rows.length) return '';
-      var sum = rows.reduce(function (a, u) { return a + (Number(u.value) || 0); }, 0);
-      var cnt = rows.reduce(function (a, u) { return a + (Number(u.count) || 0); }, 0);
-      return '<div style="margin-top:8px;font-weight:800;color:#b45309">' + title + ' — ' + cnt.toLocaleString('en-US') + ' سطر · ' + money(sum) + '</div>' +
-        '<div class="hsx-tbl-wrap" style="margin-top:4px"><table class="hsx-tbl"><thead><tr><th>الوحدة</th><th>عدد السطور</th><th>المبلغ</th></tr></thead><tbody>' +
-        rows.map(function (u) {
-          return '<tr><td>' + esc(u.unit) + '</td><td class="n">' + (Number(u.count) || 0).toLocaleString('en-US') + '</td><td class="n">' + money(u.value) + '</td></tr>';
-        }).join('') + '</tbody></table></div>';
-    }
     return '<div class="hsx-card" style="padding:12px;margin-top:10px">' +
       '<div style="font-weight:800;margin-bottom:4px">ناقص من التكلفة</div>' +
       '<div class="item-sub" style="white-space:normal">' + (pf.missingLines || 0).toLocaleString('en-US') + ' سطر · ' + money(pf.missingValue) + ' — مش داخلين في حساب تكلفة الأصناف</div>' +
       '<details style="margin-top:6px"><summary style="cursor:pointer;font-size:12.5px;color:#b45309;font-weight:700">تفاصيل الناقص</summary>' +
-      tbl(list.filter(function (u) { return u.why === 'noCost'; }), 'صنف مش في الكتالوج') +
-      tbl(list.filter(function (u) { return u.why !== 'noCost'; }), 'وحدة مش في كارت الصنف') +
+      missingUnitsTbl(list.filter(function (u) { return u.why === 'noCost'; }), 'صنف مش في الكتالوج') +
+      missingUnitsTbl(list.filter(function (u) { return u.why !== 'noCost'; }), 'وحدة مش في كارت الصنف') +
       '</details>' +
       '<div class="hint" style="white-space:normal;margin-top:6px">المجهول مش بيتحول لصفر. ظبط الأصناف/الوحدات دي في ملف الأصناف ويروح لوحده.</div>' +
     '</div>';
@@ -3457,8 +3459,11 @@
       meta.push({ k: 'نسبة', v: r.pct != null ? ('<bdi dir="ltr">' + r.pct + '%</bdi>') : 'غير متاح', raw: true, why: r.pct == null ? calcUnavailableWhy : '' });
       var edit = isEd ? (
         '<div class="plr-edit" data-code="' + esc(r.code) + '">' +
-          '<label>سعر الوحدة<input type="text" inputmode="decimal" class="plr-in" id="plU" value="' + (r.mine ? r.unitPrice : (r.unitPrice == null ? '' : r.unitPrice)) + '"></label>' +
-          '<label>سعر الكرتونة<input type="text" inputmode="decimal" class="plr-in" id="plC" value="' + (r.mine ? (r.cartonPrice == null ? '' : r.cartonPrice) : (r.cartonPrice == null ? '' : r.cartonPrice)) + '"></label>' +
+          /* v554 (ملاحظة sonarjs 30/12): الفرعين كانوا بيرجّعوا نفس القيمة، فالتمييز بين
+             «سعري» و«سعر الملف» كان ضايع. اللي عنده سعر شخصي بيفتح على سعره، وغيره
+             بيفتح على سعر الملف (master) — والاتنين بيرجعوا لسعر الصف لو master ناقص. */
+          '<label>سعر الوحدة<input type="text" inputmode="decimal" class="plr-in" id="plU" value="' + (r.mine ? (r.unitPrice == null ? '' : r.unitPrice) : (r.master != null ? r.master : (r.unitPrice == null ? '' : r.unitPrice))) + '"></label>' +
+          '<label>سعر الكرتونة<input type="text" inputmode="decimal" class="plr-in" id="plC" value="' + (r.mine ? (r.cartonPrice == null ? '' : r.cartonPrice) : (r.masterCarton != null ? r.masterCarton : (r.cartonPrice == null ? '' : r.cartonPrice))) + '"></label>' +
           '<div class="plr-edit-a">' +
             '<button type="button" class="plr-btn on" data-pl-save="' + esc(r.code) + '">حفظ</button>' +
             '<button type="button" class="plr-btn" data-pl-cancel="1">إلغاء</button>' +
@@ -11249,6 +11254,12 @@
 
         (months || '<tr><td colspan="4" class="empty">مفيش شهور في الفترة.</td></tr>') + '</tbody></table></div>';
     }
+    /* v554: اسم ملف المبيعات المحمّل — بيظهر في كارت «مصدر الأرقام». */
+    var __sfName = '';
+    try {
+      var __ssf = (srcState() || {}).sales || {};
+      __sfName = String(__ssf.file || __ssf.name || '').trim();
+    } catch (eSFN) { __sfName = ''; }
     v.innerHTML = toolbar('تحليل المناديب', 'من ملف المبيعات — عمود «اسم البائع» · ' + periodTitle()) +
       '' +
       repPeriodBar() +
@@ -11261,7 +11272,10 @@
         { label: 'صافي المبيعات بعد المرتجعات', value: netFromFile == null ? NA : money(netFromFile), sub: netFromFile == null ? 'مرتجعات الفترة غير متاحة من الفواتير' : 'إجمالي المبيعات − مرتجعات البيع بعد الخصم: ' + money(A.sales) + ' − ' + money(periodReturns) },
         { label: 'قبض', value: money(A.paid), cls: 'c-ok' },
         { label: 'باع آجل', value: money(A.remaining), cls: 'c-bad', sub: A.over > 0 ? ('دفع زيادة ' + money(A.over) + ' خارج الحساب') : '' },
-        { label: 'مصدر الأرقام', value: 'ملف المبيعات', sub: (window.__sfName ? '' : '') + (A.invoices + ' فاتورة') }
+        /* v554 (ملاحظة sonarjs 30/12): الكارت كان بيقول «ملف المبيعات» من غير اسم
+           الملف، والشرط (window.__sfName ? '' : '') فاضي في الحالتين. دلوقتي بنقرا
+           اسم الملف من حالة المصدر نفسها. */
+        { label: 'مصدر الأرقام', value: (__sfName ? __sfName : 'ملف المبيعات'), sub: (__sfName ? 'اسم الملف المحمّل · ' : '') + (A.invoices + ' فاتورة') }
       ]) +
       (function () {
         var __noInvoice = agg.list.filter(function (o) { return o.fromBak && o.name !== 'بدون مندوب'; }).map(function (o) { return o.name; });
@@ -13579,16 +13593,6 @@ var REPORTS = [
       var list = (pf.missingUnits || []);
       var noCost = list.filter(function (u) { return u.why === 'noCost'; });
       var unitDiff = list.filter(function (u) { return u.why !== 'noCost'; });
-      function tbl(rows, title) {
-        if (!rows.length) return '';
-        var sum = rows.reduce(function (a, u) { return a + (Number(u.value) || 0); }, 0);
-        var cnt = rows.reduce(function (a, u) { return a + (Number(u.count) || 0); }, 0);
-        return '<div style="margin-top:8px;font-weight:800;color:#b45309">' + title + ' — ' + cnt.toLocaleString('en-US') + ' سطر · ' + money(sum) + '</div>' +
-          '<div class="hsx-tbl-wrap" style="margin-top:4px"><table class="hsx-tbl"><thead><tr><th>الوحدة</th><th>عدد السطور</th><th>المبلغ</th></tr></thead><tbody>' +
-          rows.map(function (u) {
-            return '<tr><td>' + esc(u.unit) + '</td><td class="n">' + (Number(u.count) || 0).toLocaleString('en-US') + '</td><td class="n">' + money(u.value) + '</td></tr>';
-          }).join('') + '</tbody></table></div>';
-      }
       return '<div class="hsx-card" style="padding:12px;margin-bottom:10px">' +
         '<div style="font-weight:800;margin-bottom:6px">ناقص من التكلفة</div>' +
         '<div style="display:flex;flex-wrap:wrap;gap:8px">' +
@@ -13596,7 +13600,7 @@ var REPORTS = [
           '<span class="tag tag-mute">' + money(pf.missingValue) + '</span>' +
           (pf.packUsed ? ('<span class="tag tag-ok">اتحوّل بمعامل التعبئة: ' + pf.packUsed.toLocaleString('en-US') + ' سطر</span>') : '') +
         '</div>' +
-        tbl(noCost, 'صنف مش في الكتالوج') + tbl(unitDiff, 'وحدة مش في كارت الصنف') +
+        missingUnitsTbl(noCost, 'صنف مش في الكتالوج') + missingUnitsTbl(unitDiff, 'وحدة مش في كارت الصنف') +
         '<div class="hint" style="white-space:normal;margin-top:6px">السطور دي مش داخلة في تكلفة البضاعة — التكلفة تطلع أقل من الحقيقة بقيمتهم. المجهول مش بيتحول لصفر.</div>' +
       '</div>';
     })() : '';
