@@ -194,7 +194,10 @@
     } else if (id === 'reps') {
       title = 'تقرير مبيعات المناديب';
       filter = 'date';
-      cols = ['المندوب', 'فواتير', 'عملاء', 'المبيعات', 'متوسط الفاتورة', 'محصّل', 'متبقي', 'نسبة التحصيل'];
+      /* v551 (أمر صاحب المنصة 30/12): ممنوع رقم من غير تسمية تشرحه. «متبقي» مش رقم
+         واحد: بواقي موجبة على الفواتير، وفواتير مدفوعة زيادة. العمودين مسمّيين
+         والاتنين معروضين، والصافي (مبيعات − محصّل) جنبهم. */
+      cols = ['المندوب', 'فواتير', 'عملاء', 'المبيعات', 'متوسط الفاتورة', 'محصّل', 'متبقي موجب', 'زيادة سداد', 'الصافي (مبيعات − محصّل)', 'نسبة التحصيل'];
       /* v244: تقرير مبيعات المناديب يقرا من ملف المبيعات (عمود اسم البائع) — نفس
          مصدر شاشة المناديب — بدل كود المندوب الفاضي في الباك اللي كان بيطلّع
          «بدون بائع» لكل الفواتير. */
@@ -204,21 +207,30 @@
       if (__sfR.length) {
         var __faR = INT.repFileAgg();
         __repSrc = (__faR.list || []).map(function (o) {
-          return { name: o.name, invoices: o.invoices, customers: o.customersN, sales: o.sales, avg: o.avg, paid: o.paid, remaining: o.remaining, rate: o.rate };
+          /* v551: «over» (زيادة السداد) كان مش منقول في الخريطة، فالعمود الجديد كان
+             بيطلع صفر والرقم الكبير كله كان بيتحسب باقي موجب. */
+          return { name: o.name, invoices: o.invoices, customers: o.customersN, sales: o.sales, avg: o.avg, paid: o.paid, remaining: o.remaining, over: o.over, rate: o.rate };
         });
       } else {
         __repSrc = INT.repTable(repFrom, repTo);
       }
       rows = __repSrc.map(function (o) {
         var noS = o.invoices === 0;
+        var __rm = Number(o.remaining) || 0;
+        var __ov = Number(o.over) || 0;
+        var __pos = __rm > 0 ? Math.round(__rm * 100) / 100 : 0;
+        var __neg = Math.round(((__ov > 0 ? __ov : 0) + (__rm < 0 ? Math.abs(__rm) : 0)) * 100) / 100;
+        var __net = Math.round(((Number(o.sales) || 0) - (Number(o.paid) || 0)) * 100) / 100;
         return [C(o.name), C(o.invoices, 'INT.num'), C(o.customers, 'INT.num'), C(o.sales, 'INT.money'),
-          C(noS ? 'مفيش مبيعات' : o.avg, noS ? 'text' : 'INT.money'), C(o.paid, 'INT.money'), C(o.remaining, 'INT.money'),
+          C(noS ? 'مفيش مبيعات' : o.avg, noS ? 'text' : 'INT.money'), C(o.paid, 'INT.money'),
+          C(__pos, 'INT.money'), C(__neg, 'INT.money'), C(__net, 'INT.money'),
           C(noS ? 'مفيش مبيعات' : o.rate, noS ? 'text' : 'pct')];
       });
-      total = [C('الإجمالي'), C(rows.reduce(function (a, r) { return a + (r[1].v || 0); }, 0), 'INT.num'), C(''), C(moneySum(rows, 3), 'INT.money'), C(''), C(moneySum(rows, 5), 'INT.money'), C(moneySum(rows, 6), 'INT.money'), C('')];
-      note = __sfR.length
+      total = [C('الإجمالي'), C(rows.reduce(function (a, r) { return a + (r[1].v || 0); }, 0), 'INT.num'), C(''), C(moneySum(rows, 3), 'INT.money'), C(''), C(moneySum(rows, 5), 'INT.money'), C(moneySum(rows, 6), 'INT.money'), C(moneySum(rows, 7), 'INT.money'), C(moneySum(rows, 8), 'INT.money'), C('')];
+      note = (__sfR.length
         ? 'المصدر: ملف المبيعات — عمود «اسم البائع» (نفس مصدر شاشة المناديب). «سداد نقدي» مش محسوب فاتورة.'
-        : '«سداد نقدي» مش محسوب فاتورة. المبيعات والتحصيل داخلين فيه. (النسخة مفيهاش أسماء مناديب — ارفع ملف المبيعات.)';
+        : '«سداد نقدي» مش محسوب فاتورة. المبيعات والتحصيل داخلين فيه. (النسخة مفيهاش أسماء مناديب — ارفع ملف المبيعات.)')
+        + ' «متبقي موجب» = مجموع بواقي الفواتير اللي لسه عليها باقي · «زيادة سداد» = فواتير مدفوعة أكتر من قيمتها · «الصافي» = مبيعات − محصّل = متبقي موجب − زيادة سداد.';
     }
     try {
       var __unk = moneySumUnknown();

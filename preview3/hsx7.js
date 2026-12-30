@@ -11317,8 +11317,13 @@
        والصافي (مبيعات − محصّل) جنبهم بسطر يوضح إنه = موجب − زيادة. مفيش تعريف مخفي. */
     var kpiRemPos = 0, kpiRemNeg = 0;
     rows.forEach(function (o) {
+      /* الملف بيخزّن «الباقي» موجب بس و«دفع زيادة» في حقل لوحده (over) — بناخد
+         الاتنين، وأي رصيد سالب (لو المصدر رجّعه بإشارته) بيتحسب زيادة سداد كمان. */
       var __rm = (o.remaining != null && isFinite(Number(o.remaining))) ? Number(o.remaining) : (Math.round((Number(o.sales) || 0) - (Number(o.paid) || 0)) * 100) / 100;
-      if (__rm > 0) kpiRemPos += __rm; else if (__rm < 0) kpiRemNeg += Math.abs(__rm);
+      var __ov = (o.over != null && isFinite(Number(o.over))) ? Number(o.over) : 0;
+      if (__rm > 0) kpiRemPos += __rm;
+      if (__ov > 0) kpiRemNeg += __ov;
+      if (__rm < 0) kpiRemNeg += Math.abs(__rm);
     });
     kpiRemPos = Math.round(kpiRemPos * 100) / 100;
     kpiRemNeg = Math.round(kpiRemNeg * 100) / 100;
@@ -11367,11 +11372,11 @@
           '<div><span>صافي المبيعات</span><b>' + money(__net) + '</b></div>' +
           '<div><span>متوسط الفاتورة</span><b>' + (noSales ? 'مفيش مبيعات' : (o.avg == null ? NA : money(o.avg))) + '</b></div>' +
           '<div><span>محصّل (داخل الفواتير)</span><b class="c-ok">' + money(o.paid) + '</b><i style="font-style:normal;font-size:10.5px;opacity:.7;display:block">جزء من إجمالي التحصيلات · السداد النقدي مش موزّع على المناديب في الملفات</i></div>' +
-          (o.remaining < 0
-            /* v491/v550: «متبقي موجب على الفواتير» و«زيادة سداد» رقمين مختلفين باسمين
-               مختلفين — كل رقم على الكارت مكتوب جنبه معناه. */
-            ? '<div><span>زيادة سداد</span><b class="c-ok">' + money(Math.abs(o.remaining)) + '</b></div>'
-            : '<div><span>متبقي موجب على الفواتير</span><b class="c-bad">' + money(o.remaining) + '</b></div>') +
+          /* v551: الرقمين معروضين باسميهم — الباقي الموجب دايماً، وزيادة السداد لو موجودة. */
+          '<div><span>متبقي موجب على الفواتير</span><b class="c-bad">' + money(Math.max(0, Number(o.remaining) || 0)) + '</b></div>' +
+          (((Number(o.over) || 0) > 0 || (Number(o.remaining) || 0) < 0)
+            ? '<div><span>زيادة سداد</span><b class="c-ok">' + money((Number(o.over) || 0) + Math.abs(Math.min(0, Number(o.remaining) || 0))) + '</b></div>'
+            : '') +
           '<div><span>نسبة التحصيل</span><b>' + (noSales ? 'مفيش مبيعات' : (o.rate == null ? NA : Math.round(o.rate * 10) / 10 + '%')) + '</b></div>' +
         '</div></div>';
     }).join('');
@@ -22705,6 +22710,45 @@ function bakIngestAndApply(file, onProg) {
     var v = __memoQ.store[key];
     return Array.isArray(v) ? v.slice() : v;
   }
+  /* v551 (عيب 30/12): خانة البحث في دفتر المبيعات كانت بتتبني من جديد مع كل إعادة
+     رسم، فالكتابة الحقيقية كانت بتفقد الفوكس بعد أول حرف («14114» تبقى «1»).
+     الخانة بقت عنصر واحد ثابت بيتنقل مكانه مش بيتشال، والقيمة والفوكس بيفضلوا. */
+  function ledMountSearch(v, kind, ph) {
+    var slot = v.querySelector('#ledQSlot');
+    if (!slot) return null;
+    var el = root.__ledQEl;
+    if (!el || el.getAttribute('data-led') !== String(kind)) {
+      el = document.createElement('input');
+      el.type = 'search';
+      el.id = 'ledQ';
+      el.setAttribute('data-led', String(kind));
+      el.setAttribute('autocomplete', 'off');
+    }
+    el.placeholder = ph;
+    var want = String(LED_Q[kind] || '');
+    if (el.value !== want) el.value = want;
+    /* الفوكس بيتم تتبعه بعلم على العنصر نفسه: وقت الرسم العنصر بيكون اتفصل خلاص،
+       فمقارنة document.activeElement كانت بترجع false والفوكس كان بيضيع لو المستخدم
+       وقف وسط الكلمة. العلم ده بيرجّع الفوكس والكيرسور لمكانه بعد الرسم. */
+    var wantFocus = (root.__ledQWant === String(kind));
+    var caret = (el.selectionStart != null) ? el.selectionStart : el.value.length;
+    slot.appendChild(el);
+    root.__ledQEl = el;
+    el.oninput = deb(function () {
+      LED_Q[kind] = el.value;
+      root.__ledQWant = String(kind);
+      renderLedger(kind);
+    }, 120);
+    /* البلور بيتنفّذ كمان لما العنصر بيتشال من الصفحة وقت الرسم — فمابنمسحش العلم
+       غير لما المستخدم نفسه يسيب الخانة (العنصر لسه في الصفحة بعد الرسم). */
+    el.onblur = function () {
+      var k = String(kind);
+      setTimeout(function () { if (el.isConnected && root.__ledQWant === k) root.__ledQWant = null; }, 0);
+    };
+    if (wantFocus) { try { el.focus(); el.setSelectionRange(caret, caret); } catch (e) { } }
+    return el;
+  }
+
   function ledRows(kind) {
     var src = __srcRows || {}, out = [];
     var txt = function (v) { var t = String(v == null ? '' : v).trim(); return /^(nan|undefined|null|NaN)$/i.test(t) ? '' : t; };
@@ -22949,7 +22993,7 @@ function bakIngestAndApply(file, onProg) {
             '<span class="kpi-s">السطور المربوطة بفواتير: ' + ps.linkedN + ' سطر · ' + money(ps.linkedTotal) + '</span>' +
             '</div></div>';
         })() +
-        '<div class="search"><input type="search" id="ledQ" value="' + esc(LED_Q[kind] || '') + '" placeholder="ابحث برقم المستند أو اسم المورد أو التاريخ..."></div>' +
+        '<div class="search" id="ledQSlot"></div>' +
         '<div class="chips" style="margin:0 0 8px"><button type="button" class="chip" id="ledXls">تصدير Excel</button></div>' +
         '<div class="hsx-tbl-wrap"><table class="hsx-tbl"><thead><tr><th>المستند</th><th>التاريخ</th><th>المورد</th><th>الإجمالي</th></tr></thead><tbody>' +
         (shown.slice(0, ledLimit('purch')).map(function (r) {
@@ -22959,8 +23003,7 @@ function bakIngestAndApply(file, onProg) {
         ledMore('purch', shown.length);
       wireToolbar(v, 'المشتريات', 'من النسخة · ' + shown.length + ' مستند');
       try { wirePeriod(v, function () { renderLedger('purch'); }); } catch (ePW) { }
-      var pq = v.querySelector('#ledQ');
-      if (pq) pq.oninput = deb(function () { LED_Q[kind] = pq.value; renderLedger('purch'); }, 150);
+      ledMountSearch(v, 'purch', 'ابحث برقم المستند أو اسم المورد أو التاريخ...');
       var pm = v.querySelector('#ledMore');
       if (pm) pm.onclick = function () { LED_LIMIT[kind] = ledLimit(kind) + 50; renderLedger(kind); };
       var px = v.querySelector('#ledXls');
@@ -23052,7 +23095,7 @@ function bakIngestAndApply(file, onProg) {
     v.innerHTML = toolbar(title, sub) + __salesNote + kpi +
       (note ? '<div class="note" style="white-space:normal">' + esc(note) + '</div>' : '') +
       perBar +
-      '<div class="search"><input type="search" id="ledQ" value="' + esc(LED_Q[kind] || '') + '" placeholder="ابحث بالاسم أو رقم الفاتورة أو التاريخ..."></div>' +
+      '<div class="search" id="ledQSlot"></div>' +
       '<div class="chips" style="margin:0 0 8px"><button type="button" class="chip" id="ledXls">تصدير Excel</button></div>' +
       '<div class="hsx-tbl-wrap"><table class="hsx-tbl">' + head + '<tbody>' + (body || '<tr><td colspan="7" class="empty">' + (rows.length ? 'مفيش صف مطابق للبحث.' : (((invoices() || []).length) ? 'مفيش صف مطابق للبحث أو الفلتر — المصدر مرفوع وفيه صفوف.' : 'مفيش صفوف في المصدر — ارفع الملف من «رفع نسخة».')) + '</td></tr>') + '</tbody></table></div>' +
       ledMore(kind, shown.length);
@@ -23060,8 +23103,7 @@ function bakIngestAndApply(file, onProg) {
     var lm = v.querySelector('#ledMore');
     if (lm) lm.onclick = function () { LED_LIMIT[kind] = ledLimit(kind) + 50; renderLedger(kind); };
     try { wirePeriod(v, function () { renderLedger(kind); }); } catch (e) { }
-    var qi = v.querySelector('#ledQ');
-    if (qi) qi.oninput = deb(function () { LED_Q[kind] = qi.value; renderLedger(kind); }, 150);
+    ledMountSearch(v, kind, 'ابحث بالاسم أو رقم الفاتورة أو التاريخ...');
     var ex = v.querySelector('#ledXls');
     if (ex) ex.onclick = function () {
       var hdr = kind === 'pay' ? ['التاريخ', 'العميل', 'المبلغ'] : (kind === 'sales' ? ['رقم الفاتورة', 'التاريخ', 'العميل', 'المندوب', 'الإجمالي', 'دفع', 'الباقي'] : ['رقم المستند', 'التاريخ', 'المورد', 'الإجمالي', 'دفع', 'الباقي']);
