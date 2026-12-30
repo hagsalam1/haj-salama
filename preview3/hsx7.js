@@ -7971,8 +7971,27 @@
       '</div>';
     return { html: html, title: 'كشف حساب · ' + pp.name, body: pp.name + ' — ' + rows.length + ' حركة' };
   }
+  /* v566 (عيب 31/12): عنوان الطباعة كان بيتقرا من `pageTitle` المحفوظ، فشاشة
+     مش بتحدّث العنوان (المخزون · أكبر المديونيات) كانت بتطبع عنوان الشاشة اللي
+     قبلها («المرتجعات»). العنوان بيتولّد من الشاشة المفعّلة وقت الطباعة نفسها. */
+  function activeViewLabel() {
+    try {
+      var av = document.querySelector('.view.active');
+      if (!av || !av.id) return '';
+      var key = '';
+      var keys = Object.keys(__VIEW_IDS);
+      for (var i = 0; i < keys.length; i++) if (__VIEW_IDS[keys[i]] === av.id) { key = keys[i]; break; }
+      var LBL = { sales: 'المبيعات', purch: 'المشتريات', pay: 'الدفعات', customers: 'العملاء', suppliers: 'الموردين', stock: 'المخزون', inventory: 'المخزون', prices: 'قائمة الأسعار', reports: 'التقارير', debts: 'المديونيات', late: 'المتأخرين', reps: 'المناديب', aging: 'الأعمار', returns: 'المرتجعات', home: 'الرئيسية' };
+      if (key && LBL[key]) return LBL[key];
+      var h = av.querySelector('h1,h2,.view-title,.hsx-view-title');
+      if (h && h.textContent) return String(h.textContent).trim();
+    } catch (e) { }
+    return '';
+  }
+
   function screenPrintHtml() {
-    var title = String(($('pageTitle') && $('pageTitle').textContent) || document.title || 'تقرير');
+    /* v566: الشاشة المفعّلة الأول، وبعدها عنوان الصفحة كاحتياط. */
+    var title = String(activeViewLabel() || ($('pageTitle') && $('pageTitle').textContent) || document.title || 'تقرير');
     /* v410 — لو فيه كشف طرف مفتوح، الورقة تبقى الكشف (كانت بتطبع قايمة العملاء). */
     var __pp = null;
     try { __pp = root.__hsxPartyPrint || null; } catch (ePP0) { __pp = null; }
