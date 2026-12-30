@@ -10096,11 +10096,24 @@
      بالكود والكمية والقيمة، عرض بس: ممنوع تتقدّر أو تتصفّر، والإجمالي بيفضل من الورقة. */
   function bakOnlyStockCard() {
     try {
-      var wh = (root.HSBI_WAREHOUSE && root.HSBI_WAREHOUSE.buckets) ? root.HSBI_WAREHOUSE.buckets() : null;
-      var sf = null; try { sf = stockFileTotals(); } catch (eS) { sf = null; }
-      if (!wh || !wh.ok || !sf || !sf.codes) return '';
-      var codes = sf.codes;
-      var list = (wh.rest || []).filter(function (r) { return !codes[String((r && r.code) || '').trim()]; });
+      /* v493 (طلب المستخدم 30/12): أصناف الباك اللي مش في ورقة المخزون — من بطاقة الصنف نفسها
+         (D().items) ناقص أكواد الملف. عرض بس: مش بتضاف لصفوف المخزون ولا لقيمته. */
+      var __bd = (function () { try { return D() || {}; } catch (eD) { return {}; } })();
+      var __fileRows = (function () {
+        try { var g = root.HSX && root.HSX._srcGet && root.HSX._srcGet(); if (g && g.rows && g.rows.stock && g.rows.stock.length) return g.rows.stock; } catch (eG) { }
+        try { return srcFileRows('stock') || []; } catch (eF) { return []; }
+      })();
+      var __seen = Object.create(null);
+      (__fileRows || []).forEach(function (r) { var k = normCode(r && r.code); if (k) __seen[k] = 1; });
+      var list = (__bd.items || []).filter(function (it) {
+        var k = normCode(it && it.code);
+        return k && !__seen[k];
+      }).map(function (it) {
+        var q = (it.qty != null && it.qty !== '') ? Number(it.qty) : null;
+        var pr = (it.price != null && it.price !== '') ? Number(it.price) : null;
+        var val = (q != null && pr != null && isFinite(q) && isFinite(pr)) ? Math.round(q * pr * 100) / 100 : null;
+        return { code: it.code, name: it.name, qty: q, value: val };
+      });
       if (!list.length) return '';
       var rows = list.slice(0, 15).map(function (r) {
         var v = (r.value != null && isFinite(Number(r.value))) ? money(Number(r.value)) : 'غير معروفة';
