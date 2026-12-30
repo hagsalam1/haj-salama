@@ -13,7 +13,8 @@ test('v484 تاريخ البيانات من بيانات الباك نفسها (
   assert.match(seg, /__snapMeta/, 'بديل: ميتا النسخة');
   assert.ok(seg.indexOf('refDay()') < 0, 'ممنوع refDay (بيرجع تاريخ اليوم كبديل)');
   const a = R('app.js');
-  assert.match(a, /if \(window\.HSX && HSX\._dataDay\) day = String\(HSX\._dataDay\(\) \|\| ''\)/);
+  /* v540: HSX بقى بيتقرا من window بس (eslint no-undef) — نفس السلوك بالحرف. */
+  assert.match(a, /var __H = window\.HSX; if \(__H && __H\._dataDay\) day = String\(__H\._dataDay\(\) \|\| ''\)/);
   assert.match(a, /تاريخ البيانات غير معروف/);
 });
 
