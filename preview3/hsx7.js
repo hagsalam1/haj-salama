@@ -14382,10 +14382,14 @@ var REPORTS = [
         '<div class="bd-openline" style="margin-top:8px">الرصيد اللي قبله: <b>' + money(Math.abs(__open || 0)) + '</b> ' + esc(balDir(isSup, __open || 0).text) + '</div>' +
         '<div class="bd-plain" style="font-size:16px;font-weight:800;color:#16324f;background:#eef4fb;border-radius:10px;padding:10px 12px;margin-top:10px">' + __plain + '</div>' +
         (function () {
-          var __wAmt = Math.abs(rest.abs) > 0.005 ? Math.abs(rest.abs) : Math.abs(__sales);
+          /* v501 (طلب المالك 30/12): السطر لازم يكتب **إجمالي الحركة** = عليه + دفع،
+             مش الباقي ومش المبيعات لوحدهم — واللافتة ثابتة «إجمالي الحركة كتابة:». */
+          var __wAmt = Math.round((Math.abs(__sales) + Math.abs(__paid)) * 100) / 100;
           var __wTxt = wordsLine(__wAmt);
           if (!__wTxt) return '';
-          return '<div class="bd-words">' + (Math.abs(rest.abs) > 0.005 ? '' : '<b>إجمالي الحركة كتابة:</b> ') + __wTxt.replace(/^<div[^>]*>/, '').replace(/<\/div>$/, '') + '</div>';
+          var __inner = __wTxt.replace(/^<div[^>]*>/, '').replace(/<\/div>$/, '');
+          __inner = __inner.replace(/^\s*(<b>)?\s*المبلغ كتابة\s*:?\s*(<\/b>)?\s*/, '');
+          return '<div class="bd-words"><b>إجمالي الحركة كتابة:</b> ' + __inner + '</div>';
         })()) : '') +
         '<div class="bd-foot"><span>' + esc(companyName()) + '</span><span>صفحة ' + (__pg + 1) + ' من ' + __n + ' · الحركات من ' + (__fromNo + 1) + ' إلى ' + __toNo + ' من ' + __rowsAll.length + ' · طُبع من منصة الحاج سلامة</span></div>' +
         '</div>';
