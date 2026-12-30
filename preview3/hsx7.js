@@ -11534,8 +11534,19 @@
         out.invCount = Number(t2.salesN || t2.invoicesCount) || 0;
         out.salesSource = 'bak';
       } else {
-        out.salesTotal = null;
-        out.invCount = 0;
+        /* v491 (هدف «أول رقم أقل من ثانية»): الملخص الصغير بيوصل قبل الحزمة، وفيه
+           الإجماليات المحسوبة على جهاز المالك — بنعرضها فورًا بدل «بيتحسب…». */
+        var __sm = root.__HSX_SUMMARY;
+        var __st2 = (__sm && __sm.totals) || null;
+        if (__st2 && __st2.sales != null && isFinite(Number(__st2.sales))) {
+          out.salesTotal = Number(__st2.sales);
+          out.invCount = Number(__st2.salesN || 0);
+          out.salesSource = 'summary';
+          out.fromSummary = true;
+        } else {
+          out.salesTotal = null;
+          out.invCount = 0;
+        }
       }
       if (!out.invCount) {
         var n = 0; (D().invoices || []).forEach(function (v) { if (v && String(v.kind || 'sale') === 'sale') n++; });
@@ -11689,6 +11700,11 @@
       for (var i = 0; i < cardDefs.length; i++) { if (cardDefs[i].id === id) { def = cardDefs[i]; break; } }
       if (!def) return;
       var miss = __needMissing(def.need);
+      /* v491 (هدف «أول رقم أقل من ثانية»): لو الملخص السحابي وصل، الأرقام دي متاحة
+         منه — ممنوع نقول «البيانات ناقصة» والحزمة لسه بتتنزّل. */
+      if (miss && root.__HSX_SUMMARY && root.__HSX_SUMMARY.totals) {
+        if (def.id === 'sales' || def.id === 'net' || def.id === 'custNet') miss = '';
+      }
       var v;
       if (miss && __snapLoading) v = { n: 'بيتم التحميل', s: 'بنجيب بيانات النسخة من السحابة…', cls: 'mute', go: '' };
       else if (miss) {
@@ -15623,6 +15639,7 @@ var REPORTS = [
   function applySummary(sum) {
     if (!sum || !sum.customers) return false;
     root.__HSX_SUMMARY = sum;
+    try { root.__HSX_SUMMARY_AT = Number(sum.at ? Date.parse(sum.at) : 0) || Date.now(); } catch (eSA) { root.__HSX_SUMMARY_AT = Date.now(); }
     try {
       var cur = D();
       var hasBak = !!(cur && cur.meta && cur.meta.ok === true && ((cur.invoices || []).length));
@@ -15905,6 +15922,19 @@ var REPORTS = [
       return !!(dd && String(dd.sig || '') === String(snapSignature(meta)));
     }, function () { return false; });
   }
+  var SUM_PUSH_KEY = 'hsx.sum.push.v1';
+  function sumPushStateSave(st) { try { localStorage.setItem(SUM_PUSH_KEY, JSON.stringify(st)); } catch (e) { } }
+  function sumPushStateLoad() { try { var r = localStorage.getItem(SUM_PUSH_KEY); return r ? JSON.parse(r) : null; } catch (e) { return null; } }
+  /* معلومات الملخص اللي على السحابة فعلًا (تاريخه وحجمه) — عشان الشاشة تقول الحقيقة */
+  function snapSummaryInfo() {
+    var fb = snapFb(); if (!fb) return Promise.resolve(null);
+    var F = fb.F; if (!F || !F.getDoc || !F.doc) return Promise.resolve(null);
+    return Promise.resolve(F.getDoc(F.doc(fb.db, SUMMARY_DOC[0], SUMMARY_DOC[1], SUMMARY_DOC[2], SUMMARY_DOC[3]))).then(function (snap) {
+      var dd = (snap && typeof snap.data === 'function') ? snap.data() : null;
+      if (!dd) return null;
+      return { at: Number(dd.at) || 0, day: String(dd.day || ''), bytes: Number(dd.bytes) || 0, sig: String(dd.sig || '') };
+    }, function () { return null; });
+  }
   function pushSummarySafe(meta) {
     var __m = meta || __snapMeta || {};
     __lastPush.summary = { at: Date.now(), ok: null, err: '', bytes: 0, verified: false };
@@ -15927,6 +15957,7 @@ var REPORTS = [
       }
       return snapVerifySummary(__m).then(function (ok2) {
         __lastPush.summary = { at: Date.now(), ok: true, err: ok2 ? '' : 'الملخص اترفع بس مش مقروء — راجع صلاحيات القراءة', bytes: (r && r.bytes) || 0, verified: !!ok2 };
+        sumPushStateSave(__lastPush.summary);
         try { renderUpload(); } catch (e2) { }
         return r;
       }, function () {
@@ -15937,6 +15968,7 @@ var REPORTS = [
     }, function (e) {
       var msg = String((e && (e.message || e.code)) || e || 'فشل غير معروف');
       __lastPush.summary = { at: Date.now(), ok: false, err: msg, bytes: 0, verified: false };
+      sumPushStateSave(__lastPush.summary);
       try { console.warn('[HSX-SNAP] الملخص ما اترفعش', e); } catch (e4) { }
       try { renderUpload(); } catch (e5) { }
       return null;
@@ -18213,8 +18245,16 @@ function bakIngestAndApply(file, onProg) {
     } catch (e) { hsxLogErr('salesTotalsVerified', e); return null; }
   }
 
+  var __lastCloudSum = null, __cloudSumChecked = false;
   function snapUploadCard() {
     var m = __snapMeta;
+    /* معلومات الملخص من السحابة — مرة واحدة كل فتحة، وبترسم الشاشة تاني لما توصل */
+    if (!__cloudSumChecked) {
+      __cloudSumChecked = true;
+      try {
+        snapSummaryInfo().then(function (inf) { __lastCloudSum = inf; try { renderUpload(); } catch (e) { } }, function () { });
+      } catch (eSI) { }
+    }
     var line = m
       ? ('آخر حزمة على السحابة: نسخة ' + esc(m.day || '—') + ' · ' + esc(new Date(Number(m.at) || 0).toISOString().slice(0, 16).replace('T', ' ')) + ' · ' + (m.invoices || 0) + ' فاتورة · ' + ((m.bytes || 0) / 1048576).toFixed(1) + ' ميجا في ' + (m.chunks || 0) + ' جزء')
       : 'لسه مفيش حزمة مرفوعة على السحابة.';
@@ -18232,7 +18272,15 @@ function bakIngestAndApply(file, onProg) {
        المالك لازم يشوفها بالسبب وزرار محاولة تانية، بدل ما الأجهزة الجديدة تحسب 55 ثانية. */
     var sumLine = '';
     try {
-      var sp = __lastPush.summary;
+      var sp = __lastPush.summary || sumPushStateLoad();
+      var __cl = __lastCloudSum;
+      var __cloudTxt = '';
+      if (__cl) {
+        __cloudTxt = 'آخر ملخص على السحابة: ' + (__cl.day ? ('نسخة ' + esc(__cl.day) + ' · ') : '') + esc(new Date(__cl.at).toISOString().slice(0, 16).replace('T', ' ')) + ' · ' + Math.max(1, Math.round((__cl.bytes || 0) / 1024)) + ' كيلو';
+      } else if (__cloudSumChecked) {
+        __cloudTxt = 'مفيش ملخص محسوب على السحابة لسه — الأجهزة الجديدة بتحسب من الأول (أبطأ).';
+      }
+      if (__cloudTxt) sumLine += '<div class="hint" style="margin-top:6px;white-space:normal">' + __cloudTxt + '</div>';
       if (sp && sp.at) {
         if (sp.ok === true) {
           sumLine = '<div class="note" style="margin-top:6px;white-space:normal">✅ الملخص المحسوب اترفع للسحابة' + (sp.verified ? ' (متأكد بالقراءة)' : '') + ' · ' + Math.max(1, Math.round((sp.bytes || 0) / 1024)) + ' كيلو</div>';
@@ -18242,6 +18290,7 @@ function bakIngestAndApply(file, onProg) {
         }
       }
     } catch (eSum2) { }
+    var buildLine = '<div class="hint" style="margin-top:6px;white-space:normal;direction:ltr;text-align:right">البناء: ' + esc(String(root.__HSX_BUILD || '—')) + '</div>';
     /* v207: لو مسار أي مستند غلط، السطر ده بيقول المسار بالاسم قبل أي محاولة رفع. */
     var auditLine = '';
     try {
@@ -18250,7 +18299,7 @@ function bakIngestAndApply(file, onProg) {
     } catch (eA) { }
     return '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>مشاركة البيانات مع باقي الحسابات</h2></div>' +
       '<div class="hint" style="white-space:normal;margin-bottom:8px">المالك يرفع الملفات مرة واحدة → بتتجهّز حزمة مضغوطة وتترفع على Firestore، وكل حساب معتمد بيشوف نفس الأرقام من غير ما يرفع حاجة. القواعد ما بتتغيّرش.</div>' +
-      '<div class="item-sub" id="hsxSnapLine" style="white-space:normal">' + line + '</div>' + pushLine + sumLine + auditLine +
+      '<div class="item-sub" id="hsxSnapLine" style="white-space:normal">' + line + '</div>' + pushLine + sumLine + buildLine + auditLine +
       '<button type="button" class="chip" id="hsxSnapUp" style="margin-top:8px;font-weight:800">ارفع البيانات للسحابة</button>' +
       '<button type="button" class="chip" id="hsxSnapDown" style="margin-top:8px">نزّل بيانات المنصة</button>' +
       '<div class="hint" id="hsxSnapMsg" style="margin-top:6px"></div></div>' + savedCopyCardHtml();
@@ -22390,7 +22439,7 @@ function bakIngestAndApply(file, onProg) {
     var seen = {}, divUniq = [];
     divided.forEach(function (d) { if (!seen[d.code]) { seen[d.code] = 1; divUniq.push(d); } });
     return { dividedCodes: divUniq.length, dividedSample: divUniq.slice(0, 6), multiUnitCodes: multi.length, multiUnitSample: multi.slice(0, 6).map(function (c) { return { code: c, units: Object.keys(unitsByCode[c]), name: raw[c] ? raw[c].name : '' }; }) };
-  }, _custExcl: { list: custExclList, set: custExclSet, has: custExclHas, report: custExclReport }, _paidAudit: invoicePaidAudit, _balCompare: balSourceCompare, _orphanPays: orphanPays, _mergeFileSales: remergeFileSales, _exclStale: exclStaleReport, _sumPushSafe: pushSummarySafe, _sumVerify: snapVerifySummary, _deadWindow: deadWindowReport, _periodBar: function (extra) { return periodBar(extra); }, _wirePeriod: function (host, cb) { return wirePeriod(host, cb); }, _period: function () { return { from: PERIOD.from, to: PERIOD.to, preset: PERIOD.preset }; }, _presetRange: function (id) { return presetRange(id); }, _adminUid: function () { return ADMIN_UID; }, _role: function () { try { return authRole(); } catch (e) { return ''; } }, _ledger: renderLedger, _best: renderBest, _salePrices: function () { return salePrices(); }, _normDate: normDate, _salesFileMap: function () { return salesFileMap(); }, _docNoKey: docNoKey, _buyPrices: function () { return buyPrices(); }, _saleRawMax: function () { var m = {}; invoices().forEach(function (v) { if (!v || (v.kind && v.kind !== 'sale')) return; (v.lines || []).forEach(function (l) { var c = normCode(l.item_code), p = num(l.price); if (!c || p == null || p <= 0) return; if (!m[c] || p > m[c].p) m[c] = { p: p, unit: String(l.unit || ''), no: String(v.number || '') }; }); }); return m; }, _srcNorm: srcNormalize, _missing: srcMissingCols, _blockingMissing: srcBlockingMissingCols, _headerRow: srcHeaderRowIndex, _srcApplyRows: srcApplyRows, _srcStatus: srcStatus, _salesNet: salesNetVerified, _bakStockTotal: bakStockTotal, _stockFileTotals: stockFileTotals, _priceUnavail: priceUnavailableStats, _stockNormalize: stockNormalize, _stockRows: stockRowsAll, _salesItemLines: salesItemLines, _repFileAgg: repFileAgg, _plSrcInfo: function () { return __plSrc; }, _srcSet: function (id, rows, lines) { if (rows) __srcRows[id] = rows; if (lines) __srcLines[id] = lines; }, _srcGet: function () { return { rows: __srcRows, lines: __srcLines }; }, _homeMissing: function () { try { return homeMissingSources(); } catch (e) { return []; } }, _num: function (v) { try { return num(v); } catch (e) { return null; } }, _themePref: function () { try { return themePref(); } catch (e) { return 'auto'; } }, _themeNow: function () { try { return themeNow(); } catch (e) { return ''; } }, _themeAuto: themeAuto, _srcDiffLog: srcDiffLog, _logSourceDiff: logSourceDiff, _num2: num2, _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _purchSplit: purchLineSplit, _bakIngest: bakIngestAndApply, _autoPush: snapAutoPush, _pushState: snapPushState, _prePeriod: prePeriodScan, _snapUp: snapUpload, _computeMirror: { save: computeMirrorSave, read: computeMirrorRead, drop: computeMirrorDrop, key: COMPUTE_MIRROR_KEY }, _packPath: function () { try { return root.__packPath || null; } catch (e) { return null; } }, _upMarks: function () { try { return root.__upMarks || []; } catch (e) { return []; } }, _snapWErr: function () { try { return String(root.__snapWErr || '') + ' || ' + String(root.__snapWErr2 || ''); } catch (e) { return ''; } }, _packWorker: function () { var t0 = performance.now(); var tH = 0, tB = 0, tS = 0, tE = 0; return srcHydrate().catch(function () { return false; }).then(function () { tH = Math.round(performance.now() - t0); var t1 = performance.now(); var pl = buildPackPayload(); tB = Math.round(performance.now() - t1); var t2 = performance.now(); var js = JSON.stringify(pl); tS = Math.round(performance.now() - t2); var t3 = performance.now(); var buf = new TextEncoder().encode(js).buffer; tE = Math.round(performance.now() - t3); var t4 = performance.now(); return snapWorkerPack(buf).then(function (r) { r.tHyd = tH; r.tBuild = tB; r.tStr = tS; r.tEnc = tE; r.tWorker = Math.round(performance.now() - t4); r.ok = true; r.nchunks = (r.chunks || []).length; delete r.chunks; r.sha = String(r.sha || '').slice(0, 10); r.psha = String(r.payloadSha || '').slice(0, 10); return r; }); }, function (e) { return { ok: false, err: String((e && e.message) || e).slice(0, 160) }; }); }, _snapDown: snapDownload, _snapLocalSave: snapLocalSave, _snapLocalLoad: snapLocalLoad, _snapAudit: snapPathAudit, _snapDropRaw: snapDropRaw, _snapRepair: snapRepair, _netDiag: netDiag, _showNetDiag: showNetDiag, _install: hsxInstall, _standalone: hsxStandalone, _navTimes: navTimes, _dataDay: dataDayText, _dataVersion: dataVersion, _bumpData: bumpDataVersion, _select: select, _setText: setText, _cacheStats: cacheStats, _cachedScreen: cachedScreen, _patchRows: patchRows, _screenCache: function () { return Object.keys(__screenCache); }, _derivedInfo: derivedBalInfo, _supDiff: supDiffReport, _supDocs: supDocs, _supBalDebug: function (code) {
+  }, _custExcl: { list: custExclList, set: custExclSet, has: custExclHas, report: custExclReport }, _paidAudit: invoicePaidAudit, _balCompare: balSourceCompare, _orphanPays: orphanPays, _mergeFileSales: remergeFileSales, _exclStale: exclStaleReport, _sumPushSafe: pushSummarySafe, _applySummary: applySummary, _buildSummary: buildSummary, _sumVerify: snapVerifySummary, _deadWindow: deadWindowReport, _periodBar: function (extra) { return periodBar(extra); }, _wirePeriod: function (host, cb) { return wirePeriod(host, cb); }, _period: function () { return { from: PERIOD.from, to: PERIOD.to, preset: PERIOD.preset }; }, _presetRange: function (id) { return presetRange(id); }, _adminUid: function () { return ADMIN_UID; }, _role: function () { try { return authRole(); } catch (e) { return ''; } }, _ledger: renderLedger, _best: renderBest, _salePrices: function () { return salePrices(); }, _normDate: normDate, _salesFileMap: function () { return salesFileMap(); }, _docNoKey: docNoKey, _buyPrices: function () { return buyPrices(); }, _saleRawMax: function () { var m = {}; invoices().forEach(function (v) { if (!v || (v.kind && v.kind !== 'sale')) return; (v.lines || []).forEach(function (l) { var c = normCode(l.item_code), p = num(l.price); if (!c || p == null || p <= 0) return; if (!m[c] || p > m[c].p) m[c] = { p: p, unit: String(l.unit || ''), no: String(v.number || '') }; }); }); return m; }, _srcNorm: srcNormalize, _missing: srcMissingCols, _blockingMissing: srcBlockingMissingCols, _headerRow: srcHeaderRowIndex, _srcApplyRows: srcApplyRows, _srcStatus: srcStatus, _salesNet: salesNetVerified, _bakStockTotal: bakStockTotal, _stockFileTotals: stockFileTotals, _priceUnavail: priceUnavailableStats, _stockNormalize: stockNormalize, _stockRows: stockRowsAll, _salesItemLines: salesItemLines, _repFileAgg: repFileAgg, _plSrcInfo: function () { return __plSrc; }, _srcSet: function (id, rows, lines) { if (rows) __srcRows[id] = rows; if (lines) __srcLines[id] = lines; }, _srcGet: function () { return { rows: __srcRows, lines: __srcLines }; }, _homeMissing: function () { try { return homeMissingSources(); } catch (e) { return []; } }, _num: function (v) { try { return num(v); } catch (e) { return null; } }, _themePref: function () { try { return themePref(); } catch (e) { return 'auto'; } }, _themeNow: function () { try { return themeNow(); } catch (e) { return ''; } }, _themeAuto: themeAuto, _srcDiffLog: srcDiffLog, _logSourceDiff: logSourceDiff, _num2: num2, _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _priceListRows: priceListRows, _purchSplit: purchLineSplit, _bakIngest: bakIngestAndApply, _autoPush: snapAutoPush, _pushState: snapPushState, _prePeriod: prePeriodScan, _snapUp: snapUpload, _computeMirror: { save: computeMirrorSave, read: computeMirrorRead, drop: computeMirrorDrop, key: COMPUTE_MIRROR_KEY }, _packPath: function () { try { return root.__packPath || null; } catch (e) { return null; } }, _upMarks: function () { try { return root.__upMarks || []; } catch (e) { return []; } }, _snapWErr: function () { try { return String(root.__snapWErr || '') + ' || ' + String(root.__snapWErr2 || ''); } catch (e) { return ''; } }, _packWorker: function () { var t0 = performance.now(); var tH = 0, tB = 0, tS = 0, tE = 0; return srcHydrate().catch(function () { return false; }).then(function () { tH = Math.round(performance.now() - t0); var t1 = performance.now(); var pl = buildPackPayload(); tB = Math.round(performance.now() - t1); var t2 = performance.now(); var js = JSON.stringify(pl); tS = Math.round(performance.now() - t2); var t3 = performance.now(); var buf = new TextEncoder().encode(js).buffer; tE = Math.round(performance.now() - t3); var t4 = performance.now(); return snapWorkerPack(buf).then(function (r) { r.tHyd = tH; r.tBuild = tB; r.tStr = tS; r.tEnc = tE; r.tWorker = Math.round(performance.now() - t4); r.ok = true; r.nchunks = (r.chunks || []).length; delete r.chunks; r.sha = String(r.sha || '').slice(0, 10); r.psha = String(r.payloadSha || '').slice(0, 10); return r; }); }, function (e) { return { ok: false, err: String((e && e.message) || e).slice(0, 160) }; }); }, _snapDown: snapDownload, _snapLocalSave: snapLocalSave, _snapLocalLoad: snapLocalLoad, _snapAudit: snapPathAudit, _snapDropRaw: snapDropRaw, _snapRepair: snapRepair, _netDiag: netDiag, _showNetDiag: showNetDiag, _install: hsxInstall, _standalone: hsxStandalone, _navTimes: navTimes, _dataDay: dataDayText, _dataVersion: dataVersion, _bumpData: bumpDataVersion, _select: select, _setText: setText, _cacheStats: cacheStats, _cachedScreen: cachedScreen, _patchRows: patchRows, _screenCache: function () { return Object.keys(__screenCache); }, _derivedInfo: derivedBalInfo, _supDiff: supDiffReport, _supDocs: supDocs, _supBalDebug: function (code) {
       try {
         var k = normCode(code);
         var rows = supplierRows() || [];
