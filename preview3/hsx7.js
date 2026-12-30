@@ -5087,7 +5087,16 @@
      كل حاجة من مشروعنا. مفاتيح الدخول والمفتاح/الثيم بتفضل (مش بيانات شركة). */
   var HSX_PROJECT_ID = String((FBCFG && FBCFG.projectId) || 'local');
   var HSX_NS_MARK = 'hsx.meta.projectId';
-  var HSX_KEEP_KEYS = ['hsx.auth.last.v1', 'hsx_gemini_key', 'hsx_gemini_model', 'hsx.theme', 'hsx_theme_log', HSX_NS_MARK, 'hsx.purge.log.v1', 'hsx.purge.seen.v1'];
+  /* v534 (أمان 30/12): المفاتيح القديمة (hsx_gemini_key · hsbi_ai_fb_key) ممنوع تفضل
+     في المتصفح — بنمسحها بدل ما نستثنيها. */
+  var HSX_KEEP_KEYS = ['hsx.auth.last.v1', 'hsx.theme', 'hsx_theme_log', HSX_NS_MARK, 'hsx.purge.log.v1', 'hsx.purge.seen.v1'];
+  (function () {
+    try {
+      ['hsx_gemini_key', 'hsx_gemini_model', 'hsbi_ai_fb_key', 'hsbi_gemini_key', 'hsbi_ai_endpoint'].forEach(function (k) {
+        try { root.localStorage.removeItem(k); } catch (e1) { }
+      });
+    } catch (e0) { }
+  })();
   function hsxLocalIsolate() {
     var purged = 0;
     try {
@@ -10174,9 +10183,51 @@
     return '';
   }
   function tbPrint(host, title) {
+    /* v533 (لايف 30/12): المحتوى كان بيفضل من الشاشة اللي قبلها بعد التنقل.
+       الطباعة بقت تاخد عنصر الشاشة المفعّلة دلوقتي — مش العنصر الممرّر. */
+    try {
+      var __avP = document.querySelector('.view.active');
+      if (__avP && __avP !== host) host = __avP;
+    } catch (eAvP) { }
     /* السجلات الكبيرة بتتطبع كاملة من مصدرها — مش من الجدول المعروض. */
     var __ak = activeViewKey();
     try { if (__ak === 'sales' || __ak === 'purch' || __ak === 'pay') return ledPrintAll(__ak); } catch (eLP) { }
+    /* v533 (لايف 30/12): طباعة المديونيات والمخزون كانت ملخص/صفوف ناقصة — بقى جدول كامل. */
+    try {
+      if (__ak === 'debts') {
+        var __cs = ((D() || {}).customers || []).slice();
+        var __dl = [];
+        __cs.forEach(function (c) { var b0 = Number(c.balance) || 0; if (b0 > 0.004) __dl.push({ name: String(c.name || ''), code: String(c.code == null ? '' : c.code), bal: Math.round(b0 * 100) / 100 }); });
+        __dl.sort(function (x, y) { return y.bal - x.bal; });
+        var __sumD = Math.round(__dl.reduce(function (t2, x) { return t2 + x.bal; }, 0) * 100) / 100;
+        var __neg = __cs.filter(function (c) { return (Number(c.balance) || 0) < -0.004; });
+        var __wD = ''; try { if (root.HSX_TFQ && root.HSX_TFQ.line) { root.HSX_TFQ.load && root.HSX_TFQ.load(); __wD = String(root.HSX_TFQ.line(__sumD) || '').replace(/<[^>]+>/g, ' ').replace(/^\s*المبلغ كتابة\s*:?\s*/, '').trim(); } } catch (eWD) { }
+        var __hD = '<style>' + (typeof BIGDOC_CSS !== 'undefined' ? BIGDOC_CSS : '') + '</style>' +
+          (typeof bigDocHead === 'function' ? bigDocHead('مديونيات العملاء', 'كل الفترة') : ('<h2>' + esc(companyName()) + '</h2><h3>مديونيات العملاء</h3>')) +
+          '<div style="margin:6px 0;font-size:13px">عدد العملاء اللي عليهم رصيد: <b>' + __dl.length + '</b> · الإجمالي: <b>' + money(__sumD) + '</b> · سالب: <b>' + __neg.length + '</b></div>' +
+          '<table class="bd-tbl" style="width:100%;border-collapse:collapse"><thead><tr><th>#</th><th>العميل</th><th>الكود</th><th>الرصيد</th></tr></thead><tbody>' +
+          __dl.map(function (x, i) { return '<tr><td>' + (i + 1) + '</td><td>' + esc(x.name) + '</td><td>' + esc(x.code) + '</td><td>' + money(x.bal) + '</td></tr>'; }).join('') +
+          '</tbody></table>' + (__wD ? ('<div style="margin-top:10px;font-size:13px"><b>الإجمالي كتابة:</b> ' + esc(__wD) + '</div>') : '') +
+          '<div style="margin-top:12px;font-size:11px">' + esc(companyName()) + ' · طُبع من منصة الحاج سلامة</div>';
+        return printVia(__hD);
+      }
+      if (__ak === 'stock' || __ak === 'inventory') {
+        var __st = (typeof stockRowsAll === 'function') ? (stockRowsAll() || []) : [];
+        var __tv = 0, __pos = 0, __ng = 0, __ngN = 0;
+        __st.forEach(function (r0) { var v0 = Number(r0.value) || 0; __tv += v0; if (v0 >= 0) __pos += v0; else { __ng += v0; __ngN++; } });
+        __tv = Math.round(__tv * 100) / 100; __pos = Math.round(__pos * 100) / 100; __ng = Math.round(__ng * 100) / 100;
+        var __wS = ''; try { if (root.HSX_TFQ && root.HSX_TFQ.line) { root.HSX_TFQ.load && root.HSX_TFQ.load(); __wS = String(root.HSX_TFQ.line(__tv) || '').replace(/<[^>]+>/g, ' ').replace(/^\s*المبلغ كتابة\s*:?\s*/, '').trim(); } } catch (eWS) { }
+        var __hS = '<style>' + (typeof BIGDOC_CSS !== 'undefined' ? BIGDOC_CSS : '') + '</style>' +
+          (typeof bigDocHead === 'function' ? bigDocHead('قيمة المخزون', '') : ('<h2>' + esc(companyName()) + '</h2><h3>قيمة المخزون</h3>')) +
+          '<div style="margin:6px 0;font-size:15px;font-weight:800">قيمة المخزون: ' + money(__tv) + '</div>' +
+          '<div style="margin:4px 0;font-size:12.5px">عدد الأصناف: <b>' + __st.length + '</b> · موجب: <b>' + money(__pos) + '</b> · سالب: <b>' + money(__ng) + '</b> (' + __ngN + ' صنف)</div>' +
+          '<table class="bd-tbl" style="width:100%;border-collapse:collapse"><thead><tr><th>#</th><th>الصنف</th><th>الكود</th><th>الكمية</th><th>القيمة</th></tr></thead><tbody>' +
+          __st.map(function (r0, i) { return '<tr><td>' + (i + 1) + '</td><td>' + esc(String(r0.item || r0.name || '')) + '</td><td>' + esc(String(r0.code || '')) + '</td><td>' + money(Number(r0.bal != null ? r0.bal : r0.qty) || 0) + '</td><td>' + money(Number(r0.value) || 0) + '</td></tr>'; }).join('') +
+          '</tbody></table>' + (__wS ? ('<div style="margin-top:10px;font-size:13px"><b>القيمة كتابة:</b> ' + esc(__wS) + '</div>') : '') +
+          '<div style="margin-top:12px;font-size:11px">' + esc(companyName()) + ' · طُبع من منصة الحاج سلامة</div>';
+        return printVia(__hS);
+      }
+    } catch (eSp) { }
     try { if (current === 'sales' || current === 'purch' || current === 'pay') return ledPrintAll(current); } catch (eLP2) { }
     var t = String(title || tbTitle(host) || '');
     var body = host.cloneNode(true);

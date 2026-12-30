@@ -80,13 +80,6 @@
   function fallback() {
     return { endpoint: String(lsGet(K_FB_ENDPOINT) || '').trim(), key: String(lsGet(K_FB_KEY) || '').trim(), model: String(lsGet(K_FB_MODEL) || FB_DEFAULT_MODEL).trim() || FB_DEFAULT_MODEL };
   }
-  function saveFallback(cfg) {
-    cfg = cfg || {};
-    if (cfg.endpoint != null) lsSet(K_FB_ENDPOINT, String(cfg.endpoint || '').trim());
-    if (cfg.key != null) lsSet(K_FB_KEY, String(cfg.key || '').trim());
-    if (cfg.model != null) lsSet(K_FB_MODEL, String(cfg.model || '').trim());
-    return fallback();
-  }
   function send(req) {
     req = req || {};
     var pid = PROVIDERS[String(req.provider || '')] ? String(req.provider) : providerId();
@@ -109,5 +102,5 @@
       });
     }, function () { return { ok: false, kind: 'network', error: 'مفيش اتصال بالمزوّد — المساعد بيشتغل محليًا لحد ما الشبكة ترجع.' }; });
   }
-  root.HSX_PROVIDER = { PROVIDERS: PROVIDERS, list: list, settings: settings, save: save, send: send, providerId: providerId, fallback: fallback, saveFallback: saveFallback, FB_DEFAULT_MODEL: FB_DEFAULT_MODEL, _errText: errText, applyRemote: applyRemote, fetchModels: fetchModels, remote: remoteCfg };
+  root.HSX_PROVIDER = { PROVIDERS: PROVIDERS, list: list, settings: settings, save: save, send: send, providerId: providerId, fallback: fallback, FB_DEFAULT_MODEL: FB_DEFAULT_MODEL, _errText: errText, applyRemote: applyRemote, fetchModels: fetchModels, remote: remoteCfg };
 })(typeof window !== 'undefined' ? window : this);
