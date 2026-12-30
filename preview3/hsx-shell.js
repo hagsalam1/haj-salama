@@ -200,7 +200,7 @@
     d.setAttribute('role', 'dialog');
     d.setAttribute('aria-modal', 'true');
     d.setAttribute('aria-label', 'الدخول إلى المنصة');
-    d.innerHTML = '<main style="width:100%;max-width:420px;background:#111c2e;border:1px solid #24344d;border-radius:16px;padding:22px;box-shadow:0 18px 50px rgba(0,0,0,.45)">' +
+    d.innerHTML = '<section aria-label="تسجيل الدخول" style="width:100%;max-width:420px;background:#111c2e;border:1px solid #24344d;border-radius:16px;padding:22px;box-shadow:0 18px 50px rgba(0,0,0,.45)">' +
       '<div style="text-align:center;margin-bottom:14px"><div style="width:46px;height:46px;line-height:46px;margin:0 auto 6px;border-radius:14px;background:#10b981;color:#04140d;font-weight:900;font-size:17px">ح س</div>' +
       '<h1 style="margin:6px 0 2px;font-size:19px">الحاج سلامة للمجمدات</h1>' +
       '<div style="color:#94a3b8;font-size:12.5px">ادخل بحسابك في المنصة</div></div>' +
@@ -211,7 +211,7 @@
       '<input id="shellAuthPw" aria-label="كلمة السر" type="password" autocomplete="current-password" style="width:100%;padding:12px;border-radius:10px;border:1px solid #2b3b55;background:#0b1220;color:#e2e8f0;margin-bottom:10px;font-size:15px">' +
       '<button type="button" id="shellAuthGo" style="width:100%;padding:13px;border-radius:10px;border:0;background:#10b981;color:#04140d;font-weight:800;font-size:15px">دخول</button>' +
       '<div style="margin-top:10px;font-size:11.5px;color:#64748b;text-align:center" role="status" aria-live="polite" id="shellAuthHint">جاري تجهيز خدمة الدخول…</div>' +
-      '</main>';
+      '</section>';
     document.body.appendChild(d);
     var go = $('shellAuthGo');
     /* v467 (عيب الدخول): البوابة بتتبني قبل ما موديول الدخول يوصل (hsx7 بيتحمّل

@@ -1918,7 +1918,9 @@
       if (m.paid !== 0) eqParts.push(m.type === 'invoice' ? ('مدفوع من الفاتورة: ' + money(m.paid)) : ('مدفوعات اليوم: ' + money(m.paid)));
       return '<div class="pc-card pc-' + m.type + '">' +
         '<div class="pc-top"><span class="pc-date">' + (isOpen ? 'قبل أول فاتورة' : esc(fmtD(m.date))) + '</span>' +
-        '<span class="pc-before">رصيده قبل اليوم: ' + esc(balDir(isSup, m.before).text) + ' ' + money(Math.abs(Number(m.before) || 0)) + '</span></div>' +
+        '<span class="pc-before">رصيده قبل اليوم: ' + esc(balDir(isSup, m.before).text) + ' ' + money(Math.abs(Number(m.before) || 0)) + '</span>' +
+        /* v525 (طلب المستخدم 30/12): «رصيده آخر اليوم» يرجع جنب «قبل» — قبل وبعد مع الحركة نفسها. */
+        '<span class="pc-after">رصيده آخر اليوم: ' + esc(balDir(isSup, m.after).text) + ' ' + money(Math.abs(Number(m.after) || 0)) + '</span></div>' +
         '<div class="pc-mid"><b>' + esc(title) + (numTxt ? ' ' + esc(numTxt) : '') + '</b>' +
         (m.who ? '<span class="pc-who">' + esc(m.who) + '</span>' : '') + '</div>' +
         (stNoteClean(m.notes) ? '<div class="pc-note" style="display:block;margin-top:3px">ملاحظة: ' + esc(stNoteClean(m.notes)) + '</div>' : '') +
@@ -5780,7 +5782,8 @@
     d.setAttribute('role', 'dialog');
     d.setAttribute('aria-modal', 'true');
     d.setAttribute('aria-label', 'الدخول إلى المنصة');
-    d.innerHTML = '<main style="width:100%;max-width:420px;background:#111c2e;border:1px solid #24344d;border-radius:16px;padding:22px;box-shadow:0 18px 50px rgba(0,0,0,.45)">' + inner + '</main>';
+    /* v524 (تقرير axe 30/12): <main> واحد بس في الصفحة — كارت الدخول بقى section معلّم. */
+    d.innerHTML = '<section aria-label="تسجيل الدخول" style="width:100%;max-width:420px;background:#111c2e;border:1px solid #24344d;border-radius:16px;padding:22px;box-shadow:0 18px 50px rgba(0,0,0,.45)">' + inner + '</section>';
     document.body.appendChild(d);
     try { hsxGateA11y(); } catch (eA11y) { }
     return d;
@@ -10058,6 +10061,29 @@
   function ledPrintAll(kind) {
     var t = kind === 'sales' ? 'سجل المبيعات' : (kind === 'purch' ? 'سجل المشتريات' : 'سجل الدفعات');
     var rows = ledRows(kind);
+    /* v522 (مراجعة اللايف 30/12): الطباعة كانت بتاخد الصفوف المحمّلة في الجدول بس
+       (693 بدل 7,357). بقت تبني من قائمة الفواتير الكاملة في إجماليات الشاشة
+       (totals.salesRows) لو الجدول ناقص. */
+    try {
+      if (kind === 'sales') {
+        var __cc0 = (root.HSX_COMPUTE && root.HSX_COMPUTE.last) ? root.HSX_COMPUTE.last() : null;
+        var __sr0 = (__cc0 && __cc0.totals && __cc0.totals.salesRows) || null;
+        if (__sr0 && __sr0.length > rows.length) {
+          var __nm0 = {};
+          ((D() || {}).customers || []).forEach(function (c) { __nm0[String(c.code == null ? '' : c.code).trim()] = c.name; });
+          var __out0 = [];
+          __sr0.forEach(function (r0) {
+            var __no0 = String(r0.num == null ? '' : r0.num).trim();
+            if (!__no0 || __no0 === 'سداد نقدي' || __no0 === 'رصيد سابق') return;
+            var __d0 = '';
+            try { __d0 = dateOf(String(r0.date || '')) || String(r0.date || '').slice(0, 10); } catch (eD0) { __d0 = String(r0.date || '').slice(0, 10); }
+            __out0.push({ number: __no0, date: __d0, party: __nm0[String(r0.cust == null ? '' : r0.cust).trim()] || '', who: '',
+              total: Number(r0.total) || 0, paid: Number(r0.paid) || 0, rest: Math.round(((Number(r0.total) || 0) - (Number(r0.paid) || 0)) * 100) / 100 });
+          });
+          if (__out0.length > rows.length) rows = __out0;
+        }
+      }
+    } catch (eSR0) { }
     var pf0 = PERIOD && PERIOD.from ? String(PERIOD.from) : '';
     var pt0 = PERIOD && PERIOD.to ? String(PERIOD.to) : '';
     if (pf0 || pt0) rows = rows.filter(function (r) { var d0 = r.date ? (normDate(r.date) || r.date) : ''; if (!d0) return true; if (pf0 && d0 < pf0) return false; if (pt0 && d0 > pt0) return false; return true; });
@@ -10099,7 +10125,8 @@
       var __tt = (root.HSX && root.HSX._totals) ? root.HSX._totals() : null;
       if (__tt && isFinite(Number(__tt.sales))) sumT = Math.round(Number(__tt.sales) * 100) / 100;
       if (__tt && isFinite(Number(__tt.returns))) __retSum = Math.round(Number(__tt.returns) * 100) / 100;
-      if (__tt && isFinite(Number(__tt.payments))) sumP = Math.round(Number(__tt.payments) * 100) / 100;
+      if (__tt && isFinite(Number(__tt.paidInvoices))) sumP = Math.round(Number(__tt.paidInvoices) * 100) / 100;
+      else if (__tt && isFinite(Number(__tt.payments))) sumP = Math.round(Number(__tt.payments) * 100) / 100;
       __restNet = Math.round((sumT - __retSum - sumP) * 100) / 100;
     } catch (eTT) { }
     var __w = '';
@@ -12919,7 +12946,18 @@
       var cfg = read();
       if (!cfg.key) delete cfg.key;
       aiCfgSave(cfg).then(function (saved) {
-        try { var c2 = Object.assign({}, cfg); if (cfg.key) c2.hasKey = 1; root.localStorage.setItem('hsx.ai.cfg.v1', JSON.stringify(c2)); } catch (e) { }
+        /* v526 (أمان 30/12): المفتاح مكانه vault مش localStorage — بنمسحه قبل التخزين
+           وكمان بننضّف أي نسخة قديمة كانت متخزنة. */
+        try {
+          var c2 = Object.assign({}, cfg);
+          try { delete c2.key; delete c2.apiKey; delete c2.token; } catch (eDel) { }
+          if (cfg.key) c2.hasKey = 1;
+          root.localStorage.setItem('hsx.ai.cfg.v1', JSON.stringify(c2));
+          try {
+            var __old = root.localStorage.getItem('hsx.ai.cfg.v1');
+            if (__old) { var __o = JSON.parse(__old); if (__o && (__o.key || __o.apiKey || __o.token)) { delete __o.key; delete __o.apiKey; delete __o.token; root.localStorage.setItem('hsx.ai.cfg.v1', JSON.stringify(__o)); } }
+          } catch (eOld) { }
+        } catch (e) { }
         msg('اتحفظ. المساعد هيستخدم الإعدادات دي من أي جهاز.');
       }).catch(function (e) { msg('مش قادر أحفظ: ' + String((e && e.message) || e), true); });
     };
@@ -14363,6 +14401,9 @@ var REPORTS = [
        لحد الفاتورة دي (مش داخلة) — نفس المحرك اللي الكشف بيستخدمه، فالأرقام متطابقة. */
     try {
       var __st0 = stRows(isBuy ? 'sup' : 'cust', code, '', '');
+      /* v527 (عيب 30/12): مسار الملفات بيرجّع **مصفوفة** سطور مش {rows} — كان بيتجاهلها
+         فيرجع لملاحظة ملف المبيعات ويطلع «قديم = 0». */
+      if (Array.isArray(__st0)) { try { __st0 = { rows: __st0, open: Number(__st0.openBefore) || 0 }; } catch (eA0) { __st0 = null; } }
       if (__st0 && __st0.rows && __st0.rows.length) {
         var __eff = isBuy ? function (r) { return (Number(r.credit) || 0) - (Number(r.debit) || 0); }
                           : function (r) { return (Number(r.debit) || 0) - (Number(r.credit) || 0); };
@@ -14377,7 +14418,17 @@ var REPORTS = [
           if (__d0) __seenAny = true;
         }
         if (__hit0) return Math.round(__run0 * 100) / 100;
-        if (__seenAny) return Math.round(__run0 * 100) / 100;
+        if (__seenAny) {
+          /* الفاتورة نفسها مش لاقية صف مطابق — بنرجع مجموع كل ما قبل تاريخها فقط
+             (بدون حركات نفس اليوم) عشان «قديم» يفضل رصيد ما قبلها فعلًا. */
+          var __run1 = Number(__st0.open) || 0;
+          for (var __i1 = 0; __i1 < __st0.rows.length; __i1++) {
+            var __r1 = __st0.rows[__i1], __d1 = normDate(__r1.date) || '';
+            if (__d1 && __d1 >= d) break;
+            __run1 += __eff(__r1);
+          }
+          return Math.round(__run1 * 100) / 100;
+        }
       }
     } catch (ePB0) { }
     /* v491 (مراجعة 29/12): «قديم» في ورقة الفاتورة كان بيتحسب من حركة الباك، فالعميل
