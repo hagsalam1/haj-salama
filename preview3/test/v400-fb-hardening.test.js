@@ -17,8 +17,12 @@ test('v491: أجزاء الرفعة القديمة بتفضل فترة سماح 
      بقى: الرفعة السابقة تتسجل في الميتا (keepPrev) والمسح بعد 24 ساعة. */
   const i = HSX.indexOf('return F.setDoc(snapMetaDoc(), meta).then(function () {');
   assert.ok(i > 0);
-  const body = HSX.slice(i, i + 900);
-  assert.match(body, /meta\.keepPrev = \{ id:/);
+  /* v491 (عيب 30/12): keepPrev كان بيتحسب **بعد** كتابة الميتا فبيضيع. الصح إنه
+     يتحسب قبل الكتابة — الاختبار بقى بيتحقق من الترتيب مش من الجوار. */
+  const keepAt = HSX.indexOf('meta.keepPrev = { id:');
+  assert.ok(keepAt > 0, 'keepPrev مش موجود');
+  assert.ok(keepAt < i, 'keepPrev لازم يتحسب قبل كتابة الميتا');
+  const body = HSX.slice(i, i + 400);
   assert.ok(!/__k >= __old/.test(body), 'لسه بيمسح فورًا');
   assert.match(HSX, /SWEEP_GRACE_MS = 24 \* 60 \* 60 \* 1000/);
   assert.match(HSX, /function snapSweepOld\(\)/);
