@@ -7968,6 +7968,20 @@
       var h2 = av2 && av2.querySelector('h1,h2,.view-title,.hsx-view-title');
       if (h2 && h2.textContent) title = String(h2.textContent).trim();
     } catch (eT) { }
+    /* v528 (لايف 30/12): لو الشاشة المفعّلة ملهاش عنوان ظاهر، بناخد اسم الشاشة نفسها
+       من خريطة الشاشات — مش عنوان قديم اتساب من شاشة قبلها. */
+    if (!title) {
+      try {
+        var __ak2 = '';
+        var __av3 = document.querySelector('.view.active');
+        if (__av3 && __av3.id) {
+          var __ks2 = Object.keys(__VIEW_IDS);
+          for (var __i2 = 0; __i2 < __ks2.length; __i2++) if (__VIEW_IDS[__ks2[__i2]] === __av3.id) { __ak2 = __ks2[__i2]; break; }
+        }
+        var __LBL2 = { sales: 'المبيعات', purch: 'المشتريات', pay: 'الدفعات', customers: 'العملاء', suppliers: 'الموردين', stock: 'المخزون', inventory: 'المخزون', prices: 'قائمة الأسعار', reports: 'التقارير', debts: 'المديونيات', late: 'المتأخرين', reps: 'المناديب', aging: 'الأعمار', returns: 'المرتجعات', home: 'الرئيسية' };
+        if (__ak2 && __LBL2[__ak2]) title = __LBL2[__ak2];
+      } catch (eT2) { }
+    }
     if (!title) title = String(($('pageTitle') && $('pageTitle').textContent) || document.title || 'تقرير');
     openPrintSheet(html, 'معاينة الطباعة · ' + title);
     return Promise.resolve(true);

@@ -364,8 +364,25 @@
         }
       }
       if (__nm.length >= 2) {
+        /* v529 (لايف 30/12): الفترة كانت مش بتتطبق على مبيعات المندوب. */
+        var __rf = '', __rt = '';
+        try {
+          var __nw = new Date();
+          var __is = function (d4) { return d4.getFullYear() + '-' + ('0' + (d4.getMonth() + 1)).slice(-2) + '-' + ('0' + d4.getDate()).slice(-2); };
+          var __qtxt = String(question || '') + ' ' + String(__q || '');
+          if (/الشهر\s*(ده|الحالي|الحالى)|هذا\s*الشهر/.test(__qtxt)) { __rf = __is(new Date(__nw.getFullYear(), __nw.getMonth(), 1)); __rt = __is(new Date(__nw.getFullYear(), __nw.getMonth() + 1, 0)); }
+          else if (/الشهر\s*(اللي|اللى)\s*فات|الشهر\s*الماضي|الشهر\s*الماضى/.test(__qtxt)) { __rf = __is(new Date(__nw.getFullYear(), __nw.getMonth() - 1, 1)); __rt = __is(new Date(__nw.getFullYear(), __nw.getMonth(), 0)); }
+        } catch (eRF) { __rf = ''; __rt = ''; }
+        var __inR = function (d5) {
+          var dd = String(d5 || '').slice(0, 10);
+          if (!dd) return true;
+          if (__rf && dd < __rf) return false;
+          if (__rt && dd > __rt) return false;
+          return true;
+        };
         var __sum = 0, __n2 = 0, __grand = 0;
         rows('sales').forEach(function (r) {
+          if (!__inR(r.date)) return;
           var __s = String(r.seller || '').trim();
           var __v = Number(r.total) || 0;
           __grand += __v;
@@ -378,7 +395,8 @@
         }
         __sum = Math.round(__sum * 100) / 100;
         var __pct = __grand ? Math.round(__sum / __grand * 1000) / 10 : 0;
-        return { text: 'مبيعات المندوب «' + __nm + '»: **' + m2(__sum) + '** (' + __n2 + ' فاتورة · ' + __pct + '% من إجمالي ' + m2(__grand) + ').', steps: steps, data: { rep: __nm, total: __sum, count: __n2 } };
+        var __pTxt = (__rf || __rt) ? (' في الفترة ' + (__rf || 'البداية') + ' → ' + (__rt || 'النهاية')) : '';
+        return { text: 'مبيعات المندوب «' + __nm + '»' + __pTxt + ': **' + m2(__sum) + '** (' + __n2 + ' فاتورة · ' + __pct + '% من إجمالي ' + m2(__grand) + ').', steps: steps, data: { rep: __nm, total: __sum, count: __n2, from: __rf, to: __rt } };
       }
     }
     /* سنة محددة: «مبيعات 2024 كام» · «فواتير شراء 2024» */

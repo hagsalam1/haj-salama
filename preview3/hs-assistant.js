@@ -767,9 +767,28 @@
       var __askSales = /مبيعات|فاتور|فواتير|بعنا|بيع/.test(t);
       if (__askSales && __delegName) {
         var __dn = __delegName.replace(/\s+/g, '');
-        var __hits = sales.filter(function (r) { var sl = String(r.seller || '').replace(/\s+/g, ''); return sl && (sl.indexOf(__dn) >= 0 || __dn.indexOf(sl) >= 0); });
+        /* v529 (لايف 30/12): الفترة كانت مش بتتطبق على مبيعات المندوب. */
+        var __rFrom = '', __rTo = '';
+        try {
+          var __now2 = new Date();
+          var __iso2 = function (d2) { return d2.getFullYear() + '-' + ('0' + (d2.getMonth() + 1)).slice(-2) + '-' + ('0' + d2.getDate()).slice(-2); };
+          if (/الشهر\s*(ده|الحالي|الحالى)|هذا\s*الشهر/.test(t)) { __rFrom = __iso2(new Date(__now2.getFullYear(), __now2.getMonth(), 1)); __rTo = __iso2(new Date(__now2.getFullYear(), __now2.getMonth() + 1, 0)); }
+          else if (/الشهر\s*(اللي|اللى)\s*فات|الشهر\s*الماضي|الشهر\s*الماضى/.test(t)) { __rFrom = __iso2(new Date(__now2.getFullYear(), __now2.getMonth() - 1, 1)); __rTo = __iso2(new Date(__now2.getFullYear(), __now2.getMonth(), 0)); }
+        } catch (eRp) { __rFrom = ''; __rTo = ''; }
+        var __inRange = function (d3) {
+          var dd = String(d3 || '').slice(0, 10);
+          if (!dd) return true;
+          if (__rFrom && dd < __rFrom) return false;
+          if (__rTo && dd > __rTo) return false;
+          return true;
+        };
+        var __hits = sales.filter(function (r) {
+          var sl = String(r.seller || '').replace(/\s+/g, '');
+          if (!(sl && (sl.indexOf(__dn) >= 0 || __dn.indexOf(sl) >= 0))) return false;
+          return __inRange(r.date);
+        });
         var __sum = __hits.reduce(function (a, r) { return a + (Number(r.total) || 0); }, 0);
-        if (__hits.length) return { ok: true, kind: 'data', text: 'مبيعات المندوب «' + __delegName + '»: **' + m2(__sum) + '** (' + __hits.length + ' فاتورة) — من ملف المبيعات.' };
+        if (__hits.length) return { ok: true, kind: 'data', text: 'مبيعات المندوب «' + __delegName + '»' + ((__rFrom || __rTo) ? (' في الفترة ' + (__rFrom || 'البداية') + ' → ' + (__rTo || 'النهاية')) : '') + ': **' + m2(__sum) + '** (' + __hits.length + ' فاتورة) — من ملف المبيعات.' };
         return { ok: true, kind: 'data', text: 'مفيش مبيعات مسجّلة للمندوب «' + __delegName + '» في ملف المبيعات.' };
       }
       if (__askSales && __year) {

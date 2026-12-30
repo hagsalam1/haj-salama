@@ -914,7 +914,12 @@
   /* v521: مرفق الصورة جوه سجل المحادثة (معاينة + تحميل PNG). */
   function attachToChat(dataUrl, filename) {
     if (!dataUrl || typeof document === 'undefined') return;
-    var log = document.querySelector('#hsaiHomeLog') || document.querySelector('.hsai-log') || document.querySelector('#hsaiLog');
+    var log = document.querySelector('#hsaiHomeLog') || document.querySelector('#hsaiLog') || document.querySelector('.hsai-log') || document.querySelector('.hsai-home-log') || document.querySelector('[data-hsai-log]');
+    /* v528 (لايف 30/12): لو الشات مفتوح في الدرج/الشاشة الكاملة، بنحقن جوه آخر سجل ظاهر. */
+    if (!log) {
+      var all = document.querySelectorAll('.hsai-log, .hsai-home-log, [data-hsai-log]');
+      if (all.length) log = all[all.length - 1];
+    }
     if (!log) return;
     var box = document.createElement('div');
     box.className = 'hsai-turn';
