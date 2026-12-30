@@ -409,6 +409,41 @@
         return { text: 'مبيعات المندوب «' + __nm + '»' + __pTxt + ': **' + m2(__sum) + '** (' + __n2 + ' فاتورة · ' + __pct + '% من إجمالي ' + m2(__grand) + ').', steps: steps, data: { rep: __nm, total: __sum, count: __n2, from: __rf, to: __rt } };
       }
     }
+    /* v564 (عيب 31/12): شهر بصيغة ISO لوحده — «مبيعات 2026-11 كام؟» كان بيروح
+       لمسار بحث عام ويرجع «مفيش نتيجة». أي YYYY-MM في السؤال = سؤال فترة. */
+    if (/مبيعات|بيع|ايراد|إيراد/.test(__q)) {
+      var __iso1 = __q.match(/(20\d{2})\s*-\s*(\d{1,2})(?!\d)/);
+      if (__iso1) {
+        var __yy3 = Number(__iso1[1]), __mm3 = Number(__iso1[2]);
+        if (__mm3 >= 1 && __mm3 <= 12) {
+          var __f3 = __yy3 + '-' + ('0' + __mm3).slice(-2) + '-01';
+          var __t3 = new Date(Date.UTC(__yy3, __mm3, 0)).toISOString().slice(0, 10);
+          var __s3 = salesByPeriod(__f3, __t3);
+          steps.push('salesByPeriod(' + __f3 + ',' + __t3 + ')');
+          if (!__s3 || !(Number(__s3.count) > 0)) return { text: 'مبيعات ' + __mm3 + '/' + __yy3 + ': **غير متاح** — مفيش فواتير بيع مسجّلة في الفترة ' + __f3 + ' → ' + __t3 + '.', steps: steps, data: { from: __f3, to: __t3, count: 0, total: null } };
+          return { text: 'مبيعات ' + __mm3 + '/' + __yy3 + ' (' + __f3 + ' → ' + __t3 + '): **' + m2(__s3.total) + '** (' + __s3.count + ' فاتورة).', steps: steps, data: { from: __f3, to: __t3, count: __s3.count, total: __s3.total } };
+        }
+      }
+    }
+    /* v563 (عيب 31/12): الأرباع — «مبيعات الربع الأول» كان بيرجع «مفيش نتيجة»،
+       و«الربع الأول 2025» كان بيرجع سنة كاملة. الربع = 3 شهور، والسنة المكتوبة
+       في السؤال بتغلب سنة البيانات. */
+    if (/ربع|الربع/.test(__q)) {
+      var __qn = null;
+      var __qmap = { 'الاول': 1, 'الأول': 1, 'التاني': 2, 'الثاني': 2, 'التالت': 3, 'الثالث': 3, 'الرابع': 4 };
+      for (var __k in __qmap) { if (__q.indexOf(__k) !== -1) { __qn = __qmap[__k]; break; } }
+      if (!__qn) { var __qd = __q.match(/الربع\s*(\d)/); if (__qd) __qn = Number(__qd[1]); }
+      if (__qn && __qn >= 1 && __qn <= 4) {
+        var __yy2 = (__q.match(/(?:^|\s)((?:19|20)\d{2})(?:\s|$)/) || [])[1] || String(new Date(day() || Date.now()).getFullYear());
+        var __qf = (__qn - 1) * 3 + 1, __qt = __qf + 2;
+        var __qfrom = __yy2 + '-' + ('0' + __qf).slice(-2) + '-01';
+        var __qto = new Date(Date.UTC(Number(__yy2), __qt, 0)).toISOString().slice(0, 10);
+        var __qs = salesByPeriod(__qfrom, __qto);
+        steps.push('salesByPeriod(' + __qfrom + ',' + __qto + ')');
+        if (!__qs || !(Number(__qs.count) > 0)) return { text: 'مبيعات الربع ' + __qn + ' من ' + __yy2 + ': **غير متاح** — مفيش فواتير بيع مسجّلة في الفترة ' + __qfrom + ' → ' + __qto + '.', steps: steps, data: { from: __qfrom, to: __qto, count: 0, total: null } };
+        return { text: 'مبيعات الربع ' + __qn + ' من ' + __yy2 + ' (' + __qfrom + ' → ' + __qto + '): **' + m2(__qs.total) + '** (' + __qs.count + ' فاتورة).', steps: steps, data: { from: __qfrom, to: __qto, count: __qs.count, total: __qs.total } };
+      }
+    }
     /* سنة محددة: «مبيعات 2024 كام» · «فواتير شراء 2024» */
     var __ym = __q.match(/(?:^|\s)((?:19|20)\d{2})(?:\s|$)/);
     if (__ym && !__monRange && /مبيعات|بيع|فاتور|ايراد|إيراد|شراء|مشتريات/.test(__q) && !/شهر/.test(__q)) {
