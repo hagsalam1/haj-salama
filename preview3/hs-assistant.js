@@ -217,8 +217,9 @@
     }
 
     /* 3. أوامر سياقية متتابعة (PDF / Excel / مقارنة بالشهر اللي فات) */
-    if ((/(?:اعملها|اعمله|اعمل|طلع|حوّل|حول)\s*(?:لي|لى)?\s*(?:صورة|صوره)/.test(t) && !/(مورد|المورد|عميل|العميل|صنف|الصنف|كشف|مديون|مخزون|فاتور|مبيعات|مشتريات|رصيد|عندي|عاوز|عايز)/.test(t)) || /^(صورة|صوره)$/.test(t)) {
-      return { action: 'exportPDF', asImage: true };
+    /* v532: طلب صورة لوحده (من غير سؤال) — مفيش مسار تلقائي؛ بنوجّهه لزرار التصدير. */
+    if (/^(?:اعملها|اعمله|اعمل|طلع|حوّل|حول)\s*(?:لي|لى)?\s*(?:صورة|صوره)\s*[.!]?$/.test(t) || /^(صورة|صوره)$/.test(t)) {
+      return { unknown: true, hint: 'مفيش نتيجة قبلها أصدّرها. اسأل الأول (مثلًا: أصناف المورد …) وبعدها استخدم زرار «تصدير PDF» أو «تصدير Excel» اللي تحت الجدول.' };
     }
     if (/(?:اعمله|صدّره|صدره|طلع|اطبع|حوّله|حوله|تنزيل|تحميل)\s*(?:ملف\s*)?(pdf|بي\s*دي\s*اف|بي دي إف)/i.test(t) || /^pdf$/i.test(t)) {
       return { action: 'exportPDF' };
@@ -611,13 +612,6 @@
       try { __si = supplierItemsCompute(r.args[0], r.args[1] || {}); } catch (eSI) { return { ok: false, kind: 'error', text: 'مش قادر أقرا فواتير الشراء: ' + String((eSI && eSI.message) || eSI) }; }
       if (__si && __si.ok) {
         CTX.lastResult = __si; CTX.lastTool = 'getSupplierItems'; if (__si.period) CTX.activePeriod = __si.period;
-        /* v531 (لايف 30/12): لو السؤال فيه «اعملها صورة» بنرفق الصورة على طول — من غير تعليق. */
-        if (/(?:صورة|صوره)/.test(String(q || ''))) {
-          try {
-            var __im2 = root.HSTOOLS && root.HSTOOLS.quickTableImage ? root.HSTOOLS.quickTableImage(__si) : '';
-            if (__im2 && root.HSTOOLS.attachToChat) root.HSTOOLS.attachToChat(__im2, 'أصناف-المورد.png');
-          } catch (eIm3) { }
-        }
       }
       return __si;
     }
@@ -938,32 +932,9 @@
   }
 
   function ask(q0) {
-    /* v520 (طلب المستخدم 30/12): «اعملها صورة» لازم تطلع صورة فعلية، مش PDF —
-       والطبقات الأقدم كانت بتاخد الطلب قبل ما نوصل للراوتر. */
+    /* v532 (قرار المستخدم 30/12): مسار «اعملها صورة» اتشال من التوجيه خالص —
+       الأرقام أهم من الصورة، وأي خطف للسؤال كان بيرجّع صفر. */
     var q = String(q0 == null ? '' : q0);
-    try {
-      /* v523 (رجوع 30/12): لازم تكون جملة متابعة لوحدها — مش وسط سؤال فيه بيانات،
-         وإلا بنخطف سؤال المورد ونرد صفر. */
-      var __followOnly = /(?:اعملها|اعمله|اعمل|طلع|حوّل|حول)\s*(?:لي|لى)?\s*(?:صورة|صوره)/.test(q)
-        && !/(مورد|المورد|عميل|العميل|صنف|الصنف|كشف|مديون|مخزون|فاتور|مبيعات|مشتريات|رصيد|عندي|عاوز|عايز)/.test(q);
-      if (__followOnly) {
-        /* v530 (لايف 30/12): ممنوع التعليق — بنرد بالأرقام فورًا، والصورة تتحقن
-           في الشات لما تجهز (رسم سريع على canvas، مش html2canvas). */
-        var __prev = CTX.lastResult;
-        if (__prev && __prev.ok && root.HSTOOLS && root.HSTOOLS.quickTableImage) {
-          var __img = '';
-          try { __img = root.HSTOOLS.quickTableImage(__prev); } catch (eQI2) { __img = ''; }
-          if (__img) {
-            try { root.HSTOOLS.attachToChat(__img, 'تقرير.png'); } catch (eAT2) { }
-            var __copy = Object.assign({}, __prev);
-            __copy.text = 'الصورة جاهزة — مرفقة تحت.';
-            __copy.note = '';
-            return Promise.resolve(__copy);
-          }
-        }
-        return Promise.resolve(run(q));
-      }
-    } catch (eImg) { }
     /* v266: طبقة الأدوات — سؤال → أداة على محرك الحساب → جواب برقم.
        بتشتغل محليًا بالكامل (مفيش مفتاح ومفيش شبكة)، وكل خطوة بتتسجل. */
     try {
