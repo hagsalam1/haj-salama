@@ -11241,7 +11241,13 @@
   }
   function periodSave() { try { root.localStorage.setItem(PERIOD_KEY, JSON.stringify(PERIOD)); } catch (e) { } }
   function periodIsAll() { return !PERIOD.from && !PERIOD.to; }
-  function periodLabel() { return periodIsAll() ? 'كل الفترة' : ('من ' + (isoToDmy(PERIOD.from) || 'البداية') + ' إلى ' + (isoToDmy(PERIOD.to) || 'النهاردة')); }
+  function periodLabel() { return periodIsAll() ? 'كل الفترة' : periodLabelText(PERIOD.from, PERIOD.to); }
+  /* v504 (طلب المستخدم 30/12): يوم واحد يتكتب «12/12/2026» مرة واحدة، مش «من … إلى …». */
+  function periodLabelText(from, to) {
+    if (!from && !to) return 'كل الفترة';
+    if (from && to && from === to) return isoToDmy(from);
+    return 'من ' + (isoToDmy(from) || 'البداية') + ' إلى ' + (isoToDmy(to) || 'آخر حركة');
+  }
   /* اسم الفترة زي ما هيظهر في العنوان والطباعة والواتساب */
   function periodTitle() { return periodIsAll() ? 'كل الفترة' : periodLabel(); }
   var PRESETS = [['today', 'النهاردة'], ['d7', 'آخر 7 أيام'], ['month', 'الشهر ده'], ['prev', 'الشهر اللي فات'], ['q3', 'آخر 3 شهور'], ['year', 'السنة'], ['all', 'كل الفترة']];
@@ -11283,9 +11289,67 @@
     if (m2) return m2[1] + '-' + pad2(m2[2]) + '-' + pad2(m2[3]);
     return '';
   }
+  /* v504: زرار «الفترة» — يفتح تقويم تختار منه يوم واحد أو من يوم ليوم.
+     نفس الزرار ونفس الاختيارات في الكشوف والمبيعات والمشتريات والمندوبين. */
+  function periodBtnHtml(from, to, idAttr) {
+    return '<button type="button" class="chip hsx-period-btn"' + (idAttr ? (' id="' + idAttr + '"') : ' data-period-open="1"') + '>الفترة · ' + esc(periodLabelText(from, to)) + '</button>';
+  }
+  function openPeriodPicker(cur, apply) {
+    var f = (cur && cur.from) || '', t = (cur && cur.to) || '';
+    var today = refDay() || '';
+    var d0 = new Date();
+    var isoOf = function (dt) { return dt.getFullYear() + '-' + pad2(dt.getMonth() + 1) + '-' + pad2(dt.getDate()); };
+    var html = '<div class="chips" style="gap:6px;flex-wrap:wrap;margin:2px 0 10px">' +
+        '<button type="button" class="chip" data-pp="today">اليوم</button>' +
+        '<button type="button" class="chip" data-pp="yesterday">أمس</button>' +
+        '<button type="button" class="chip" data-pp="week">هذا الأسبوع</button>' +
+        '<button type="button" class="chip" data-pp="month">الشهر الحالي</button>' +
+        '<button type="button" class="chip" data-pp="prev">الشهر اللي فات</button>' +
+        '<button type="button" class="chip chip-quiet" data-pp="all">الكل</button>' +
+      '</div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+        '<label style="flex:1 1 0;min-width:0">من <input type="date" id="ppFrom" dir="ltr" value="' + esc(f) + '" style="width:100%"></label>' +
+        '<label style="flex:1 1 0;min-width:0">إلى <input type="date" id="ppTo" dir="ltr" value="' + esc(t) + '" style="width:100%"></label>' +
+      '</div>' +
+      '<div class="hint" style="margin-top:6px">لو عايز يوم واحد، خلّي التاريخين زي بعض — والفترة هتتكتب «' + esc(isoToDmy(today) || 'يوم/شهر/سنة') + '».</div>' +
+      '<div class="chips" style="margin-top:10px">' +
+        '<button type="button" class="chip" id="ppGo">اعرض</button>' +
+        '<button type="button" class="chip chip-quiet" id="ppCancel">إلغاء</button>' +
+      '</div>';
+    openDrawer('الفترة', 'اختار يوم واحد أو من يوم ليوم', html);
+    var dr = $('drawer');
+    if (!dr) return;
+    var pf = dr.querySelector('#ppFrom'), pt = dr.querySelector('#ppTo');
+    var setBoth = function (x, y) { if (pf) pf.value = x || ''; if (pt) pt.value = y || ''; };
+    Array.prototype.forEach.call(dr.querySelectorAll('[data-pp]'), function (b2) {
+      b2.onclick = function () {
+        var q = b2.getAttribute('data-pp');
+        if (q === 'all') return setBoth('', '');
+        if (q === 'today') return setBoth(today, today);
+        if (q === 'yesterday') { var y1 = new Date(d0); y1.setDate(y1.getDate() - 1); var s1 = isoOf(y1); return setBoth(s1, s1); }
+        if (q === 'week') { var st = new Date(d0); var back = (st.getDay() + 1) % 7; st.setDate(st.getDate() - back); return setBoth(isoOf(st), today); }
+        if (q === 'month') return setBoth(String(today || '').slice(0, 8) + '01', today);
+        if (q === 'prev') { var r = presetRange('prev'); if (r) return setBoth(r.from, r.to); }
+      };
+    });
+    var go = function () {
+      var from = pf ? String(pf.value || '') : '', to = pt ? String(pt.value || '') : '';
+      if (from && to && from > to) { toast('تاريخ البداية بعد النهاية — ظبط التاريخين.', 'error'); return; }
+      closeDrawer();
+      try { apply(from, to); } catch (eAP) { }
+    };
+    var gb = dr.querySelector('#ppGo'); if (gb) gb.onclick = go;
+    var cb = dr.querySelector('#ppCancel'); if (cb) cb.onclick = closeDrawer;
+  }
+  function wirePeriodBtn(host, cur, apply) {
+    if (!host) return;
+    Array.prototype.forEach.call(host.querySelectorAll('[data-period-open]'), function (b2) {
+      b2.onclick = function () { openPeriodPicker(cur(), apply); };
+    });
+  }
   function periodBar(extra) {
     return '<div class="hsx-period">' +
-      '<div class="hsx-period-chips">' + periodChips() + '</div>' +
+      '<div class="hsx-period-chips">' + periodBtnHtml(PERIOD.from, PERIOD.to) + periodChips() + '</div>' +
       '<div class="hsx-period-dates">' +
       '<label>من <input type="text" inputmode="numeric" autocomplete="off" dir="ltr" id="hsxPerFrom" placeholder="يوم/شهر/سنة" value="' + esc(isoToDmy(PERIOD.from)) + '"></label>' +
       '<label>إلى <input type="text" inputmode="numeric" autocomplete="off" dir="ltr" id="hsxPerTo" placeholder="يوم/شهر/سنة" value="' + esc(isoToDmy(PERIOD.to)) + '"></label>' +
@@ -11294,6 +11358,13 @@
   }
   function wirePeriod(host, rerender) {
     if (!host) return;
+    try {
+      wirePeriodBtn(host, function () { return { from: PERIOD.from, to: PERIOD.to }; }, function (from, to) {
+        PERIOD.from = from; PERIOD.to = to; PERIOD.preset = (from || to) ? 'custom' : 'all';
+        repFrom = PERIOD.from; repTo = PERIOD.to; try { periodSave(); } catch (ePS) { }
+        rerender();
+      });
+    } catch (ePB) { }
     var sel = host.querySelector('#hsxPeriodSel');
     if (sel) sel.onchange = function () {
       var id = sel.value;
@@ -14237,7 +14308,7 @@ var REPORTS = [
     /* v206: الكشف للناس العادية — أربعة أعمدة بس: التاريخ · البيان · عليه · دفع.
        مفيش «مدين/دائن» ومفيش عمود رصيد جاري. الإجمالي في سطر، والباقي في صندوق كبير. */
     var isSup = kind === 'sup';
-    var per = (!from && !to) ? 'كل الفترة' : ('من ' + (isoToDmy(from) || 'أول الحركة') + ' إلى ' + (isoToDmy(to) || 'آخر الحركة'));
+    var per = periodLabelText(from, to);
     function tcls(t) { return t === 'return' ? 'bd-t-ret' : (t === 'payment' ? 'bd-t-pay' : (t === 'opening' ? 'bd-t-open' : 'bd-t-inv')); }
     var __dRows = Array.isArray(data) ? data : ((data && data.rows) || []);
     /* v266 (مانع من الحَكَم 27/12): الكشف اللي بيتعبّى من الملفات بييجي كمصفوفة سطور،
@@ -14460,6 +14531,7 @@ var REPORTS = [
           '<label style="flex:1 1 0;min-width:0">من تاريخ <input type="date" id="stFrom" dir="ltr" value="' + esc(stFrom) + '" style="width:100%"></label>' +
           '<label style="flex:1 1 0;min-width:0">إلى تاريخ <input type="date" id="stTo" dir="ltr" value="' + esc(stTo) + '" style="width:100%"></label>' +
         '</div>' +
+        '<button type="button" class="chip" id="stPeriod">الفترة · ' + esc(periodLabelText(stFrom, stTo)) + '</button>' +
         '<button type="button" class="chip" id="stGo">اعرض</button>' +
         '<button type="button" class="chip chip-quiet" id="stClear">من غير تواريخ</button>' +
       '</div>' +
@@ -14527,6 +14599,11 @@ var REPORTS = [
       };
     });
     var gb = v.querySelector('#stGo'); if (gb) gb.onclick = go;
+    /* v504: زرار «الفترة» — تقويم أيام، يوم واحد أو من يوم ليوم. */
+    var spb = v.querySelector('#stPeriod');
+    if (spb) spb.onclick = function () {
+      openPeriodPicker({ from: stFrom, to: stTo }, function (f2, t2) { stFrom = f2; stTo = t2; renderStatement(stKind); });
+    };
     var pb = v.querySelector('#stPick'); if (pb) { pb.onchange = go; pb.onkeydown = function (e) { if (e.key === 'Enter') go(); }; }
     var cl = v.querySelector('#stClear'); if (cl) cl.onclick = function () { stFrom = ''; stTo = ''; renderStatement(stKind); };
     var pd = v.querySelector('#stPdf');
@@ -22172,7 +22249,8 @@ function bakIngestAndApply(file, onProg) {
       reapply();
       return;
     }
-    var perBar = '<div class="chips" style="margin:0 0 8px;align-items:center">' + periodChips() + '</div>';
+    /* v504 (طلب المستخدم 30/12): زرار «الفترة» بتقويم أيام في المبيعات والمشتريات والدفعات. */
+    var perBar = '<div class="chips" style="margin:0 0 8px;align-items:center;gap:6px">' + periodBtnHtml(PERIOD.from, PERIOD.to) + periodChips() + '</div>';
     var __noSalesFile = !((__srcRows.sales || []).length);
     var __salesNote = (kind === 'sales' && __noSalesFile)
       ? '<div class="note" style="white-space:normal;margin:0 0 8px">ارفع ملف المبيعات عشان الأرقام تطابق حساباتي — دلوقتي كل فواتير النسخة الاحتياطية محسوبة (مفيش استبعاد).</div>'
