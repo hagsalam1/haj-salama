@@ -75,11 +75,16 @@
     }
   }
 
+  /* v499: الغلاف بيتحزّم لوحده، و`esc` بتاعة hsx7 مش موجودة في نطاقه — كان بينفّذ
+     ReferenceError فيسقط السطر بصمت. بقى فيه تعمية محلية. */
+  function escT(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
   function line(n, label) {
     var w = amount(n);
     if (!w) return '';
     return '<div style="font-size:11.5px;color:#334155;margin-top:6px;line-height:1.6"><b>' +
-      esc(label || 'المبلغ كتابة') + ':</b> ' + esc(w) + '</div>';
+      escT(label || 'المبلغ كتابة') + ':</b> ' + escT(w) + '</div>';
   }
 
   root.HSX_TFQ = {
