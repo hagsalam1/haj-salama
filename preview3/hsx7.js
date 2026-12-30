@@ -13476,13 +13476,32 @@ var REPORTS = [
         (repByNotes(v) ? '<span><b>المندوب:</b> ' + esc(repByNotes(v)) + '</span>' : '') +
         '<span><b>التاريخ:</b> ' + esc(isoToDmy(normDate(v.date)) || '—') + '</span>' +
         '<span><b>عدد الأصناف:</b> ' + lines.length + '</span>' +
+        /* v492: رقم الفاتورة الأصلية للمرتجع — يظهر بس لو المستند نفسه بيقولها. */
+        (function () {
+          if (!isRet) return '';
+          var __txt = String(v.statement || '') + ' ' + String(v.notes || '') + ' ' + String(v.type_raw || '');
+          var __m = __txt.match(/من\s*فاتورة[^\d]{0,12}(\d{2,8})/) || __txt.match(/الفاتورة\s*الأصلية[^\d]{0,12}(\d{2,8})/);
+          return __m ? ('<span><b>الفاتورة الأصلية:</b> ' + esc(__m[1]) + '</span>') : '';
+        })() +
       '</div>' +
       /* الترتيب المتفق عليه: الأصناف ← الملاحظات ← الأرقام الخمسة (فاتورة · قديم · إجمالي · سداد · باقي). */
       '<table class="bd-tbl"><thead><tr><th>#</th><th>الصنف</th><th>الوحدة</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>' +
-        (body || '<tr><td colspan="6" class="bd-empty">لا توجد أصناف مسجّلة لهذا المستند.</td></tr>') +
+        /* v492 (طلب المستخدم 10:40): مستند المرتجع من غير أصناف مايتعرضش كأنه فاضي —
+           بنقول صريح إن الأصناف مش في السجل الاحتياطي والأرقام من رأس المستند. */
+        (body || ('<tr><td colspan="6" class="bd-empty">' + (isRet
+          ? 'أصناف المرتجع مش موجودة في السجل الاحتياطي — الكميات والأسعار مش مسجّلة، والأرقام فوق من رأس المستند.'
+          : 'لا توجد أصناف مسجّلة لهذا المستند.') + '</td></tr>')) +
       '</tbody></table>' +
       (disc ? ('<div class="bd-meta" style="margin-top:10px"><span><b>الخصم:</b> ' + money(disc) + '</span></div>') : '') +
       (noteOfInvoice(v) ? ('<div class="bd-note"><b>ملاحظات:</b> ' + esc(noteOfInvoice(v)) + '</div>') : '') +
+      /* v492 (طلب المستخدم 10:40): المرتجع بيتقرأ بثلاث أرقام: الإجمالي · الخصم · الصافي،
+         وبعدها موقف حساب العميل بعد المرتجع (نفس الكروت الخمسة زي الفاتورة). */
+      (isRet ? ('<div class="bd-big3" style="margin-top:10px">' +
+        '<div><span>إجمالي المرتجع</span><b>' + money(total) + '</b></div>' +
+        '<div><span>الخصم</span><b>' + money(disc || 0) + '</b></div>' +
+        '<div><span>الصافي</span><b>' + money(Math.round(((Number(total) || 0) - (Number(disc) || 0)) * 100) / 100) + '</b></div>' +
+      '</div>') : '') +
+      (isRet ? '<div class="item-sub" style="margin-top:10px">موقف حساب العميل بعد المرتجع</div>' : '') +
       '<div class="bd-big3 bd-big4">' +
         '<div><span>فاتورة</span><b>' + money(total) + '</b></div>' +
         '<div><span>قديم</span><b>' + money(im.prior < 0 ? -im.prior : im.prior) + '</b></div>' +
