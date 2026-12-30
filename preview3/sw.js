@@ -14,7 +14,7 @@ const SHELL_V = '490';
    (BUILD_TAG) بتتحسب من الملفات نفسها وقت البناء، وأي تغيير في أي ملف = اسم كاش
    جديد = تثبيت جديد + مسح القديم. البوابة (version-gate) بترفض أي حزمة البصمة
    فيها مش مطابقة للملفات. */
-const BUILD_TAG = '56bac77e81';
+const BUILD_TAG = 'ca3caa1503';
 const V_RE = /[?&]v=(\d+)/;
 const CACHE = PREFIX + 'shell-v' + SHELL_V + '-' + BUILD_TAG;
 const INDEX = new URL('index.html', BASE).href;
@@ -250,12 +250,19 @@ self.addEventListener('fetch', event => {
   /* ملفات الشل (js/css/html): الشبكة أولًا ولو فشلت الكاش — عشان أي إصلاح يوصل من أول فتحة.
      الصور تفضل من الكاش. */
   const isShell = SHELL_PATHS.has(url.pathname) || /\.(js|css|html|json)$/i.test(url.pathname);
+  /* v497 (طلب صاحب المنصة 30/12: «ما يكبرش مع كل تحديث»): نفس الملف كان بيتخزن
+     بأكتر من رابط (بدون ?v · ?v=490 · ?v=490&b=BUILD) فالكاش بيتضاعف. المفتاح بقى
+     موحّد: pathname + ?v فقط، واسم الكاش نفسه فيه بصمة البناء. */
+  const shellKey = (u) => {
+    const m = String(u.search || '').match(/[?&]v=(\d+)/);
+    return new Request(u.origin + u.pathname + '?v=' + (m ? m[1] : SHELL_V), { method: 'GET' });
+  };
   const isImage = /\.(png|jpg|jpeg|webp|svg|ico)$/i.test(url.pathname);
   if (isShell && !isImage) {
     event.respondWith((async () => {
       try {
         const res = await fetch(req, { cache: 'no-cache' });
-        if (res && res.ok) { const c = await caches.open(CACHE); c.put(req, res.clone()); return res; }
+        if (res && res.ok) { const c = await caches.open(CACHE); c.put(shellKey(url), res.clone()); return res; }
         throw 0;
       } catch (e) {
         const hit = await (await caches.open(CACHE)).match(req, { ignoreSearch: true });

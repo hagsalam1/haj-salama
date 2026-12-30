@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 
 /* v491: mod-reports.js وملفات الشل اللي بتتحمّل لوحدها لازم تدخل البصمة — وإلا
    تعديل فيها مابيغيّرش اسم الكاش والجهاز يفضل على نسخة قديمة. */
-export const SW_BUILD_FILES = ['index.html', 'app-bundle.js', 'app-lazy.js', 'assistant-bundle.js', 'bundle.css', 'core.min.js', 'hsx7.min.js', 'app.min.js', 'mod-reports.js', 'flags.js', 'store.js', 'calc.js', 'migrate.js', 'store-cache.js', 'data-worker.js'];
+export const SW_BUILD_FILES = ['index.html', 'app-bundle.js', 'app-lazy.js', 'assistant-bundle.js', 'bundle.css', 'core.min.js', 'hsx7.min.js', 'app.min.js', 'mod-reports.js', 'flags.js', 'store.js', 'calc.js', 'migrate.js', 'store-cache.js', 'data-worker.js', 'sw.js'];
 
 export function buildTag(root) {
   const dir = root || '.';
@@ -15,6 +15,8 @@ export function buildTag(root) {
       let buf = fs.readFileSync(dir + '/' + f);
       /* v491: بصمة البناء مكتوبة جوه index.html — بنحيّدها من الحساب عشان البصمة
          ماتبقاش بتغيّر نفسها كل بناء. */
+      /* sw.js فيه بصمة البناء نفسها — بنحيّدها وإلا البصمة بتغيّر نفسها كل بناء. */
+      if (f === 'sw.js') buf = Buffer.from(String(buf).replace(/const BUILD_TAG = '[^']*';/, "const BUILD_TAG = '';"), 'utf8');
       if (f === 'index.html') buf = Buffer.from(String(buf)
         .replace(/window\.__HSX_BUILD\s*=\s*"[^"]*"/, 'window.__HSX_BUILD=""')
         /* v491: بصمة الـcache-busting في روابط الملفات مش جزء من البصمة، وإلا البصمة
