@@ -61,13 +61,9 @@ test('v469: التنقل مابيسلّمش index من الكاش غير لما 
   assert.match(sw, /c\.put\(INDEX_V, res\.clone\(\)\)/);
 });
 
-test('v552: المحرك مابينزلش قبل ما الجلسة تتأكد (بدل preload v466)', () => {
-  /* v552 (تقرير Lighthouse 30/12): الـpreload كان بينزّل hsx7.min.js (888KB) مع أول
-     رسم، فشاشة الدخول كانت بتستنى المحرك (LCP 4.8s). اتشال، والتحميل بيتأجل لحد
-     ما بوابة الدخول تتشال. */
-  assert.ok(!/<link rel="preload" as="script" href="hsx7\.min\.js/.test(html), 'مفيش preload للمحرك');
-  assert.match(html, /function bootEngine\(\)/);
-  assert.match(html, /if \(!gateOpen\(\)\) \{ loadEngine\(\); return; \}/);
+test('v466: preload لـhsx7.min.js بـfetchpriority=low', () => {
+  /* v491: الرابط بقى عليه بصمة بناء (&b=tag) عشان كاش المتصفح مايسلّمش نسخة قديمة */
+  assert.match(html, /<link rel="preload" as="script" href="hsx7\.min\.js\?v=\d+(?:&b=[0-9a-f]{10})?" fetchpriority="low">/);
 });
 
 test('v466: تنظيف نسخ ?v= القديمة بعد التأكد من النسخة الحالية', () => {
