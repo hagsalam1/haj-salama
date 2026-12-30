@@ -862,44 +862,12 @@
             try {
               var __rows0 = ((root.HSBI_GET_DATA && root.HSBI_GET_DATA().customers) || []);
               var __n0 = function (x) { return String(x == null ? '' : x).replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ''); };
-              /* v552 (عيب 30/12): لو اللي بعد كلمة «عميل» رقم، ده كود مش اسم. */
-              var __ck0 = String(__nm0).replace(/[^0-9]/g, '');
-              if (__ck0) {
-                __hit0 = __rows0.filter(function (c) {
-                  var cc = String(c && c.code == null ? '' : c.code).trim();
-                  return cc === __ck0 || cc.replace(/^0+/, '') === __ck0.replace(/^0+/, '');
-                })[0] || null;
-              }
-              if (!__hit0) {
-                var __q0 = __n0(__nm0);
-                __hit0 = __rows0.filter(function (c) { return __n0(c.name).indexOf(__q0) >= 0 || __q0.indexOf(__n0(c.name)) >= 0; })[0] || null;
-              }
+              var __q0 = __n0(__nm0);
+              __hit0 = __rows0.filter(function (c) { return __n0(c.name).indexOf(__q0) >= 0 || __q0.indexOf(__n0(c.name)) >= 0; })[0] || null;
             } catch (eF1) { __hit0 = null; }
           }
           if (__hit0) return { ok: true, kind: 'data', text: 'مديونية «' + __hit0.name + '» (كود ' + __hit0.code + '): **' + m2(Number(__hit0.balance) || 0) + '**.' };
           return { ok: true, kind: 'data', text: 'مفيش عميل بالاسم «' + __nm0 + '» في ملف العملاء.' };
-        }
-      }
-      /* v552 (عيب 30/12): نفس السؤال للمورد — «مديونية المورد 44 كام؟» بالكود أو الاسم. */
-      if (t.indexOf('مديون') >= 0 && /(?:مورد|المورد)/.test(t) && !/(?:كل|جميع|إجمالي|اجمالي|مجموع|أكبر|اكبر|قايمة|قائمة)/.test(t)) {
-        var __snm0 = t.replace(/^.*?(?:مورد|المورد)\s*/, '').replace(/(?:كام|قد\s*ايه|قد\s*إيه|علينا|مديونية|مديونيه|\?|؟).*$/g, '').replace(/\s+/g, ' ').trim();
-        if (__snm0) {
-          var __sh0 = null;
-          try { __sh0 = (root.HSX && root.HSX._findEntity) ? root.HSX._findEntity(__snm0, 'suppliers') : null; } catch (eSF0) { __sh0 = null; }
-          if (!__sh0) {
-            try {
-              var __srows0 = (root.HSBI_SUPPLIERS && root.HSBI_SUPPLIERS.list) ? root.HSBI_SUPPLIERS.list() : [];
-              var __sn0 = function (x) { return String(x == null ? '' : x).replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ''); };
-              var __sq0 = __sn0(__snm0);
-              __sh0 = __srows0.filter(function (x) { return __sn0(x.name).indexOf(__sq0) >= 0 || __sq0.indexOf(__sn0(x.name)) >= 0; })[0] || null;
-            } catch (eSF1) { __sh0 = null; }
-          }
-          if (__sh0) {
-            var __sb0 = null;
-            try { __sb0 = (root.HSX && root.HSX._supView) ? root.HSX._supView(__sh0) : Number(__sh0.balance); } catch (eSB0) { __sb0 = Number(__sh0.balance); }
-            return { ok: true, kind: 'data', text: 'مديونية المورد «' + __sh0.name + '» (كود ' + __sh0.code + '): **' + m2(Number(__sb0) || 0) + '** — موجب يعني علينا له.' };
-          }
-          return { ok: true, kind: 'data', text: 'مفيش مورد بالاسم أو الكود «' + __snm0 + '» في ملف الموردين.' };
         }
       }
       if (t.indexOf('مديون') >= 0 && (t.indexOf('اجمالي') >= 0 || t.indexOf('إجمالي') >= 0 || t.indexOf('مجموع') >= 0 || t.indexOf('كام') >= 0)) {
