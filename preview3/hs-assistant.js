@@ -1122,8 +1122,9 @@
     if (res.tool === 'getItemStock') {
       var __sr = (v.rows || []).map(function (r) { return [r.name, r.qty, money(r.value)]; });
       return '<div class="hsai-msg">' + aiLead + '<b>' + esc(v.name || '') + '</b>' +
-        '<div class="hsai-big">' + money(v.qty || 0) + '</div>' +
-        '<div class="hint">' + (v.matches || 0) + ' صنف · القيمة ' + money(v.value || 0) + (v.negative ? (' · ' + v.negative + ' صنف بالسالب') : '') + '</div>' +
+        /* v559: قيمة ناقصة تتكتب «غير متاح» — ممنوع تتحول لصفر. */
+        '<div class="hsai-big">' + ((v.qty == null || !isFinite(Number(v.qty))) ? 'غير متاح' : money(Number(v.qty))) + '</div>' +
+        '<div class="hint">' + (v.matches || 0) + ' صنف · القيمة ' + ((v.value == null || !isFinite(Number(v.value))) ? 'غير متاح' : money(Number(v.value))) + (v.negative ? (' · ' + v.negative + ' صنف بالسالب') : '') + '</div>' +
         (__sr.length > 1 ? renderTable(['الصنف', 'الكمية', 'القيمة'], __sr) : '') + metaHtml + actionsHtml + '</div>';
     }
     if (res.tool === 'getSupplierItems') {
@@ -1131,7 +1132,7 @@
       var __it = (v.itemsTotal != null ? v.itemsTotal : v.total) || 0;
       var __gap = Math.round(((v.total || 0) - __it) * 100) / 100;
       return '<div class="hsai-msg">' + aiLead + '<b>' + esc(v.supplier || '') + '</b>' +
-        '<div class="hsai-big">إجمالي فواتير المورد: ' + money(v.total || 0) + '</div>' +
+        '<div class="hsai-big">إجمالي فواتير المورد: ' + ((v.total == null || !isFinite(Number(v.total))) ? 'غير متاح' : money(Number(v.total))) + '</div>' +
         '<div class="hint">' + (v.invoices || 0) + ' فاتورة شراء · ' + (v.count || 0) + ' صنف · مجموع البنود ' + money(__it) + (Math.abs(__gap) >= 0.01 ? (' (فرق ' + money(Math.abs(__gap)) + ' في تقريب البنود)') : '') + '</div>' +
         renderTable(['الصنف', 'الكمية', 'القيمة', 'آخر سعر', 'عدد الفواتير'], __rows) + metaHtml + actionsHtml + '</div>';
     }
