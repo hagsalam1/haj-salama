@@ -11846,13 +11846,18 @@
   function hsPartLosing(out) {
     try {
       /* ٢) أصناف بتخسر: سعر البيع ≤ آخر سعر شراء */
-      var sale = priceListRows('sale'), buy = {};
-      priceListRows('buy').forEach(function (r) { buy[normCode(r.code) + '|' + String(r.unit || '')] = r.unitPrice; });
+      var sale = priceListRows('sale'), buy = {}, byCode = {};
+      priceListRows('buy').forEach(function (r) {
+        var __c = normCode(r.code);
+        buy[__c + '|' + String(r.unit || '')] = r.unitPrice;
+        /* v503: خريطة بالكود مرة واحدة بدل بحث على كل المفاتيح لكل صنف (كان O(n²)). */
+        if (byCode[__c] == null) byCode[__c] = r.unitPrice;
+      });
       var losing = 0;
       sale.forEach(function (r) {
         if (r.unitPrice == null) return;
         var b = buy[normCode(r.code) + '|' + String(r.unit || '')];
-        if (b == null) { var k2 = Object.keys(buy).filter(function (kk) { return kk.indexOf(normCode(r.code) + '|') === 0; })[0]; if (k2) b = buy[k2]; }
+        if (b == null) { var k2 = byCode[normCode(r.code)]; if (k2 != null) b = k2; }
         if (b != null && b > 0 && r.unitPrice <= b + 0.009) losing++;
       });
       out.losing = losing;
@@ -12199,6 +12204,9 @@
     try { root.__hsDashParts = []; root.__hsDashDoneAt = 0; } catch (ePD) { }
     var runner = Promise.resolve();
     HOME_PARTS.forEach(function (part) {
+      /* v503 (سرعة، 30/12): كارت «أصناف بتخسر» مالهوش كارت على الشاشة (cards فاضية)
+         وبيكلّف ~550 مللي جوه أول رسم. بنأجّله لبعد أول رسم — نفس الرقم، مش بيتغيّر. */
+      if (part.id === 'losing') return;
       runner = runner.then(function () { return hsxPause(0); }).then(function () { return runPart(part); }).then(function () {
         if (container.__hsDashSeq !== __seq) return null;
         (part.cards || []).forEach(function (id) { paintCard(id, true); });
@@ -12210,6 +12218,7 @@
     runner.then(function () {
       if (container.__hsDashSeq !== __seq) return;
       try { root.__hsDashDoneAt = Math.round(performance.now()); } catch (eDD) { }
+      try { setTimeout(function () { try { hsPartLosing(st); } catch (eLS) { } }, 0); } catch (eLS0) { }
       /* v489: الحساب التقيل يبدأ في الخلفية بعد أول رسم — مش لما المستخدم يفتح شاشة. */
       try {
         if (!root.__hsxComputeTried && !root.__HSX_CACHE && root.HSX_COMPUTE && root.HSX_COMPUTE.run) {
