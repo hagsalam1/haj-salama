@@ -2023,6 +2023,29 @@
       return v.kind === wantKind;
     });
     if (!list.length) list = invoices().filter(function (v) { return String(v.number == null ? '' : v.number).trim() === _wantNo; });
+    /* v491 (سؤال المستخدم 9:10): فلاتر العرض (تاريخ الاستبعاد / قائمة الاستبعاد) مايمنعوش
+       فتح الفاتورة. لو الفاتورة موجودة في البيانات الحية بتفتح منها بالأصناف زي أي فاتورة،
+       والسجل الاحتياطي يفضل احتياطي بس. مفيش تكرار: كل مستند بيتحسب مرة واحدة. */
+    if (!list.length) {
+      var _d0 = D() || {};
+      var _rawAll = [].concat(_d0.allInvoices || [], _d0.invoices || [], _d0.futureInvoices || []);
+      var _seenRaw = {};
+      var _raw = [];
+      _rawAll.forEach(function (v) {
+        if (!v) return;
+        if (String(v.number == null ? '' : v.number).trim() !== _wantNo) return;
+        var _k = [v.number, v.kind, normDate(v.date), v.customer_code, v.supplier_code, num(v.total)].join('|');
+        if (_seenRaw[_k]) return;
+        _seenRaw[_k] = 1; _raw.push(v);
+      });
+      if (_raw.length) {
+        var _rawKind = wantKind ? _raw.filter(function (v) {
+          if (wantKind === 'sale') return v.kind === 'sale' || v.kind === 'saleback';
+          return v.kind === wantKind;
+        }) : [];
+        list = _rawKind.length ? _rawKind : _raw;
+      }
+    }
     if (opts && opts.customer_code != null) {
       var _cc = normCode(opts.customer_code);
       var _byParty = list.filter(function (v) {
@@ -2030,6 +2053,11 @@
       });
       if (_byParty.length) list = _byParty;
     }
+    /* v491 (سؤال المستخدم 9:10): لو الفاتورة موجودة في الحية بس من غير أصناف (زي الـ12
+       اللي جايين من ملف المبيعات) لازم نقول كده صريح بدل كارت من غير تفسير. */
+    var __noLinesNote = (list.length === 1 && !((list[0].lines || []).length))
+      ? '<div class="item-sub" style="margin-top:10px;white-space:normal">أصناف الفاتورة مش موجودة في البيانات — الفاتورة دي جاية من ملف المبيعات اللي مافيهوش سطور أصناف.</div>'
+      : '';
     if (list.length > 1) {
       var _choices = list.map(function (v, i) {
         var party = String(v.customer_name || v.supplier_name || '').trim();
@@ -2076,7 +2104,7 @@
             '<div class="ledger-row"><span>الباقي</span><b class="c-bad">' + money(Math.max(0, _rm || 0)) + '</b></div>' +
             ((_rm || 0) < -0.004 ? ('<div class="ledger-row"><span>دفع زيادة</span><b class="c-ok">' + money(Math.abs(_rm)) + '</b></div>') : '') + '</div>' +
             (_nt ? '<div class="note" style="margin-top:10px;white-space:normal"><b>بيان/ملاحظة:</b> ' + esc(_nt) + '</div>' : '') +
-            '<div class="item-sub" style="margin-top:10px">تم الفتح من السجل الاحتياطي للفاتورة.</div>');
+            '<div class="item-sub" style="margin-top:10px;white-space:normal">أصناف الفاتورة مش موجودة في السجل الاحتياطي — الأرقام فوق من ملف المبيعات.</div>');
           return;
         }
         openDrawer('فاتورة ' + _wantNo, '', '<div class="empty">الفاتورة غير موجودة في النسخة النشطة.</div>'); return;
@@ -2107,6 +2135,7 @@
     }
     openDrawer(__badge + ' رقم ' + number, (normDate(v.date) || NA) + (__party ? (' · ' + __party) : ''),
       docHead(__badge + ' رقم ' + number, (normDate(v.date) || '') + ((v.customer_name || v.supplier_name) ? (' · ' + (v.customer_name || v.supplier_name)) : '')) +
+      __noLinesNote +
       balCardsHtml(invBalancePair(v)) +
       '<div class="chips" style="margin-bottom:8px"><span class="tag ' + (__isRet ? 'tag-ret' : '') + '" style="align-self:center">' + esc(__badge) + '</span>' +
       '<button type="button" class="chip" id="hsxInvPrint">طباعة ' + (__isRet ? 'المرتجع' : 'الفاتورة') + '</button></div>' +
@@ -13530,7 +13559,7 @@ var REPORTS = [
     });
     return Math.round(sum * 100) / 100;
   }
-  function openInvoiceBig(v) {
+  function openInvoiceBig(v, __noTfqRetry) {
     bigDocCss();
     var old = document.getElementById('hsxInvOv'); if (old) old.remove();
     var ov = document.createElement('div');
@@ -13583,6 +13612,22 @@ var REPORTS = [
         try { openParty(kind, code); } catch (e) {}
       };
     });
+    /* v491 (قياس 9:17): «المبلغ كتابة» لازم يظهر من أول فتحة. التفقيط بيتحمّل أول
+       استخدام، فكان السطر بيغيب في الفتحة الأولى ويظهر في التانية — نفس الفاتورة
+       بشكلين. بنحمّله ونعيد رسم نفس المستند مرة واحدة بس. */
+    try {
+      var __tfq0 = root.HSX_TFQ;
+      if (!__noTfqRetry && __tfq0 && __tfq0.load && !(__tfq0.ready && __tfq0.ready())) {
+        __tfq0.load().then(function (ok) {
+          if (!ok) return;
+          var __ov2 = document.getElementById('hsxInvOv');
+          if (!__ov2 || !ov.parentNode) return;
+          var __top0 = __ov2.scrollTop;
+          try { openInvoiceBig(v, true); } catch (eR) {}
+          try { var __ov3 = document.getElementById('hsxInvOv'); if (__ov3) __ov3.scrollTop = __top0; } catch (eS) {}
+        });
+      }
+    } catch (eTfq) {}
     document.addEventListener('keydown', esc2);
   }
   /* ---------- كشف الحساب ---------- */
@@ -13890,7 +13935,11 @@ var REPORTS = [
       /* v491 (عيب جولة 22:00): صف ملهوش مبلغ خالص (فاتورة إجماليها صفر) مايتعرضش —
          مكانش بيضيف حاجة، وكان بيبان كصف فاضي ببيان وتاريخ بس. */
       if (!__isOpen && !(Number(isSup ? r.credit : r.debit) || 0) && !(Number(isSup ? r.debit : r.credit) || 0)) return '';
-      return '<tr><td class="n d">' + (__isOpen ? '' : esc(isoToDmy(r.date) || 'بدون تاريخ')) + '</td>' +
+      /* v491 (طلب المستخدم 9:10): صف المستند في الكشف يفتح نفس نافذة الفاتورة الكاملة. */
+      var __invAttr = (!__isOpen && r.number && String(r.type || '') !== 'payment')
+        ? (' data-inv="' + esc(String(r.number)) + '" data-inv-kind="' + (isSup ? 'purchase' : 'sale') + '" style="cursor:pointer"')
+        : '';
+      return '<tr' + __invAttr + '><td class="n d">' + (__isOpen ? '' : esc(isoToDmy(r.date) || 'بدون تاريخ')) + '</td>' +
         '<td class="b"><span class="bd-ty bd-ty-' + esc(tcls(__isOpen ? 'opening' : r.type).replace('bd-t-', '')) + '">' + esc(__isOpen ? 'الرصيد اللي قبله' : String(r.label || '')) + '</span>' +
           /* v419: «سداد نقدي» كانت بتتكتب مرتين (نوع الحركة + رقم المستند). */
           (!__isOpen && r.number && String(r.number) !== String(r.label || '') ? (' <span class="bd-no">' + esc(String(r.number)) + '</span>') : '') +
@@ -14090,6 +14139,17 @@ var REPORTS = [
     current = 'reports';
     activate('view-reports-x', isSup ? 'كشف حساب مورد' : 'كشف حساب عميل', (isSup ? 'علينا · دفع · الباقي' : 'عليه · دفع · الباقي') + ' — بالعربي وبالحروف');
     reapply();
+    /* v491 (طلب المستخدم 9:10): من كشف العميل نفس الفاتورة بتفتح بنفس الدرج الكامل
+       (أصناف ← ملاحظات ← فاتورة · قديم · إجمالي · سداد · باقي) — مفيش نسخة مختصرة هنا. */
+    try {
+      Array.prototype.forEach.call(v.querySelectorAll('tr[data-inv]'), function (tr) {
+        tr.onclick = function () {
+          var __no = tr.getAttribute('data-inv');
+          if (!__no) return;
+          try { openInvoice(__no, tr.getAttribute('data-inv-kind') || (isSup ? 'purchase' : 'sale')); } catch (eInv) {}
+        };
+      });
+    } catch (eWire) {}
   }
 
 
@@ -17036,6 +17096,29 @@ var REPORTS = [
     }).then(function (r) {
       if (r === false) return false;
       try {
+        /* v491: نفس قاعدة الرفع — ملف المبيعات مرجع، والباك بيكمّل. أي فاتورة في
+           الملف مش في الحزمة بتتضاف هنا، فبتفتح كاملة من الفواتير الحية. */
+        try {
+          if (bak && Array.isArray(bak.invoices)) {
+            var __rowsFS = (__srcRows && __srcRows.sales) || [];
+            if (__rowsFS.length) {
+              var __haveFS = Object.create(null);
+              bak.invoices.forEach(function (v) { if (!v) return; var k = String(v.kind || 'sale').toLowerCase(); if (k !== 'sale' && k !== '') return; var n0 = String(v.number == null ? '' : v.number).trim(); if (n0) __haveFS[n0] = 1; });
+              __rowsFS.forEach(function (r) {
+                var no = String(r && r.number == null ? '' : r.number).trim();
+                if (!no || __haveFS[no]) return;
+                var t = Number(r.total) || 0, p = Number(r.paid) || 0;
+                if (!t && !String(r.customer || '').trim()) return;
+                __haveFS[no] = 1;
+                var code = '';
+                try { var m = (root.HSX_MATCH && root.HSX_MATCH.resolve) ? root.HSX_MATCH.resolve(String(r.customer || ''), null) : null; if (m && m.code != null) code = String(m.code); } catch (eM3) { }
+                bak.invoices.push({ id: 'file-sale-' + no, number: no, date: String(r.date || '').slice(0, 10), kind: 'sale',
+                  total: t, discount: 0, paid: p, debtor: t, creditor: p, customer_code: code, customer_name: String(r.customer || ''),
+                  notes: 'من ملف المبيعات', statement: '', type_raw: '', seller: String(r.seller || ''), lines: [] });
+              });
+            }
+          }
+        } catch (eFS2) { }
         root.HSBI_USE_DATA(bak, 'local-snapshot');
       } catch (e) { return snapLocalBad('apply: ' + (e && e.message)); }
       try { openMark('boot:apply-done'); } catch (eM3) { }
