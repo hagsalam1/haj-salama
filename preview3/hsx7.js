@@ -22189,7 +22189,7 @@ function bakIngestAndApply(file, onProg) {
       : (kind === 'purch' ? 'فواتير الشراء من النسخة · دوس على المستند تفتحه'
         : 'دفعات العملاء من النسخة');
     var rows = memoGet('led:' + kind, function () { return ledRows(kind); });
-    if (kind !== 'purch') {
+    {
       var pf0 = PERIOD && PERIOD.from ? String(PERIOD.from) : '';
       var pt0 = PERIOD && PERIOD.to ? String(PERIOD.to) : '';
       if (pf0 || pt0) {
@@ -22214,8 +22214,12 @@ function bakIngestAndApply(file, onProg) {
          دلوقتي الرقم بيتبع نتيجة البحث، وإجمالي الكل بيظهر جنبه كسطر تحت. */
       var __searching = !!String(LED_Q['purch'] || '').trim();
       var __shownTotal = Math.round(shown.reduce(function (a, r) { return a + (Number(r.total) || 0); }, 0) * 100) / 100;
-      v.innerHTML = toolbar('المشتريات', 'رؤوس فواتير الشراء من النسخة — الإجمالي والخصم') +
-        '<div class="kpi-big"><div class="kpi-big-c"><span class="kpi-l">' + (__searching ? 'إجمالي نتيجة البحث' : 'إجمالي المشتريات (من النسخة)') + '</span><b class="kpi-v kpi-v-big">' + money(__searching ? __shownTotal : pTotal) + '</b><span class="kpi-s">' + shown.length + ' مستند' + (ledNeed('purch') ? ' · مش مقروءة' : '') + (__searching ? (' · إجمالي كل المشتريات ' + money(pTotal)) : '') + '</span></div></div>' +
+      /* v504 (طلب المستخدم 30/12): إجمالي المشتريات بيتبع الفترة المختارة،
+         وإجمالي كل المشتريات بيفضل ظاهر جنبه — عشان مفيش رقمين بنفس الاسم. */
+      var __hasPer = !!(pf0 || pt0);
+      v.innerHTML = toolbar('المشتريات', 'رؤوس فواتير الشراء من النسخة — الإجمالي والخصم' + (__hasPer ? (' · ' + periodLabelText(PERIOD.from, PERIOD.to)) : '')) +
+        '<div class="chips" style="margin:0 0 8px;align-items:center;gap:6px">' + periodBtnHtml(PERIOD.from, PERIOD.to) + periodChips() + '</div>' +
+        '<div class="kpi-big"><div class="kpi-big-c"><span class="kpi-l">' + (__searching ? 'إجمالي نتيجة البحث' : (__hasPer ? ('إجمالي المشتريات · ' + periodLabelText(PERIOD.from, PERIOD.to)) : 'إجمالي المشتريات (من النسخة)')) + '</span><b class="kpi-v kpi-v-big">' + money((__searching || __hasPer) ? __shownTotal : pTotal) + '</b><span class="kpi-s">' + shown.length + ' مستند' + (ledNeed('purch') ? ' · مش مقروءة' : '') + ((__searching || __hasPer) ? (' · إجمالي كل المشتريات ' + money(pTotal)) : '') + '</span></div></div>' +
         '<div class="item-sub" style="white-space:normal;margin:6px 2px">إجمالي الشراء المعتمد من رؤوس الفواتير: ' + money(pDiag.headNet) + ' · تشخيص مجموع سطور الفواتير المربوطة فقط: ' + money(pDiag.linkedTotal) + ' · الفرق ' + money(Math.round((pDiag.headNet - pDiag.linkedTotal) * 100) / 100) + '، فرق تشخيصي لا يغيّر الإجمالي. السطور غير المربوطة تظهر منفصلة.</div>' +
         (ledNeed('purch') ? '<div class="note" style="white-space:normal">' + esc(ledNeed('purch')) + '</div>' : '') +
         (function () {
@@ -22238,6 +22242,7 @@ function bakIngestAndApply(file, onProg) {
         '</tbody></table></div>' +
         ledMore('purch', shown.length);
       wireToolbar(v, 'المشتريات', 'من النسخة · ' + shown.length + ' مستند');
+      try { wirePeriod(v, function () { renderLedger('purch'); }); } catch (ePW) { }
       var pq = v.querySelector('#ledQ');
       if (pq) pq.oninput = deb(function () { LED_Q[kind] = pq.value; renderLedger('purch'); }, 150);
       var pm = v.querySelector('#ledMore');
