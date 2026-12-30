@@ -257,7 +257,8 @@ test('بوابة التحقق: مهلة قصوى قصيرة ورسالة مفه�
    وreapply هو الإصلاح. */
 test('شريط التنقل: قفل ضد إعادة الرسم المتأخرة اللي بتسرق الشاشة', () => {
   const src = require('node:fs').readFileSync(path.join(ROOT, 'hsx7.js'), 'utf8');
-  const act = src.slice(src.indexOf('function activate('), src.indexOf('function activate(') + 1200);
+  /* v508: نافذة أوسع — activate كبرت بكود الحركة (صعود الشاشة + دحرجة الأرقام). */
+  const act = src.slice(src.indexOf('function activate('), src.indexOf('function activate(') + 2600);
   assert.match(act, /__hsxNavLockUntil/, 'activate لازم يحترم قفل التنقل');
   const re = src.slice(src.indexOf('function reapply('), src.indexOf('function reapply(') + 1200);
   assert.match(re, /__hsxNavLockUntil/, 'reapply لازم يحترم نفس القفل (ده اللي كان بيسرق العرض)');
