@@ -13508,7 +13508,40 @@ var REPORTS = [
     current = 'selfcheck';
     reapply();
     activate('view-selfcheck-x', 'فحص الشاشات', 'جاري الفحص');
-    return C.run(selfCheckScreens(), { wait: 400 }).then(function (r) {
+    /* v509 (طلب المالك 30/12): الفحص 4.3 ثانية واللي بيستنى بيحس إن التطبيق واقف.
+       بقى بيمشي شاشة شاشة ويعرض كل نتيجة أول ما تخلص — نفس النتائج بالظبط. */
+    var __screens = selfCheckScreens();
+    try {
+      var __v0 = ensureView('view-selfcheck-x');
+      __v0.innerHTML = toolbar('فحص الشاشات', 'تفتيش آلي للشاشات') +
+        '<div class="hsx-card" style="padding:12px;margin-bottom:10px;font-weight:800" id="scHead">بيفحص… 0 من ' + __screens.length + '</div>' +
+        '<div class="hsx-tbl-wrap"><table class="hsx-tbl"><thead><tr><th>الشاشة</th><th>صفوف</th><th>الحالة</th><th>أول الملاحظات</th></tr></thead><tbody id="scBody"></tbody></table></div>';
+      wireToolbar(__v0, 'فحص الشاشات', 'جاري الفحص');
+      current = 'selfcheck'; reapply(); activate('view-selfcheck-x', 'فحص الشاشات', 'جاري الفحص');
+    } catch (eSC0) { }
+    var __acc = [];
+    var __step = function (i) {
+      if (i >= __screens.length) return Promise.resolve({ report: __acc, screens: __acc.length });
+      var one = __screens[i];
+      return C.run([one], { wait: 400 }).then(function (r) {
+        try {
+          var row = (r.report || [])[0];
+          if (row) __acc.push(row);
+          var tb = document.getElementById('scBody');
+          var hd = document.getElementById('scHead');
+          if (row && tb) {
+            var bad = row.problems && row.problems.length;
+            var tr = document.createElement('tr');
+            tr.innerHTML = '<td>' + esc(row.name || row.screen || '') + '</td><td class="num">' + (row.rows || 0) + '</td><td>' + (bad ? '<span class="tag tag-bad">' + row.problems.length + ' ملاحظة</span>' : '<span class="tag tag-ok">سليم</span>') + '</td><td style="font-size:11px">' + esc((row.problems || []).slice(0, 2).map(function (pp) { return pp.detail; }).join(' · ')) + '</td>';
+            tb.appendChild(tr);
+          }
+          if (hd) hd.textContent = 'بيفحص… ' + (i + 1) + ' من ' + __screens.length;
+        } catch (eRow) { }
+        return __step(i + 1);
+      }, function () { return __step(i + 1); });
+    };
+    return __step(0).then(function (r) {
+      try { r.headline = C.headline ? C.headline(r) : ''; } catch (eHL) { }
       var rows = r.report.map(function (x) {
         var bad = x.problems && x.problems.length;
         return '<tr><td>' + esc(x.name || x.screen || '') + '</td><td class="num">' + (x.rows || 0) + '</td><td>' + (bad ? '<span class="tag tag-bad">' + x.problems.length + ' ملاحظة</span>' : '<span class="tag tag-ok">سليم</span>') + '</td><td style="font-size:11px">' + esc((x.problems || []).slice(0, 2).map(function (p) { return p.detail; }).join(' · ')) + '</td></tr>';
