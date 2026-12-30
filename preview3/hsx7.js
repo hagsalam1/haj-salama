@@ -12764,7 +12764,10 @@
       '<label for="hsxAiKey" style="display:block;font-size:12px;margin:8px 0 4px">المفتاح</label>' +
       '<input id="hsxAiKey" type="password" dir="ltr" placeholder="' + (cur.hasKey ? '•••• محفوظ — اكتب مفتاح جديد لو عايز تغيّره' : 'اكتب المفتاح') + '" style="width:100%;padding:10px;border-radius:10px;border:1px solid #2b3b55;background:#0b1220;color:inherit">' +
       '<div style="display:flex;gap:8px;margin:10px 0"><button type="button" class="chip" id="hsxAiFetch">جلب الموديلات</button>' +
-      '<button type="button" class="chip" id="hsxAiSave">حفظ</button></div>' +
+      '<button type="button" class="chip" id="hsxAiSave">حفظ</button>' +
+      /* v510 (طلب المالك 30/12): تشخيص فعلي — بيبعت طلب حقيقي ويوري كود الرد ونصه. */
+      '<button type="button" class="chip chip-quiet" id="hsxAiDiag">تشخيص</button></div>' +
+      '<div id="hsxAiDiagBox" class="note" style="display:none;white-space:pre-wrap;font-size:12px;line-height:1.7;margin-top:8px"></div>' +
       '<label for="hsxAiModel" style="display:block;font-size:12px;margin:8px 0 4px">الموديل</label>' +
       '<select id="hsxAiModel" style="width:100%;padding:10px;border-radius:10px;border:1px solid #2b3b55;background:#0b1220;color:inherit"><option value="' + esc2(cur.model || '') + '">' + esc2(cur.model || '— اختر —') + '</option></select>' +
       '<div id="hsxAiMsg" class="note" role="status" aria-live="polite" style="margin-top:10px;display:none"></div>';
@@ -12791,7 +12794,80 @@
         msg('اتحفظ. المساعد هيستخدم الإعدادات دي من أي جهاز.');
       }).catch(function (e) { msg('مش قادر أحفظ: ' + String((e && e.message) || e), true); });
     };
+    var __dg = $('hsxAiDiag');
+    if (__dg) __dg.onclick = function () {
+      var box = $('hsxAiDiagBox');
+      if (box) { box.style.display = 'block'; box.textContent = 'بجرّب الطلب دلوقتي…'; }
+      aiDiagRun(read(), function (lines) {
+        var b2 = $('hsxAiDiagBox');
+        if (!b2) return;
+        b2.style.display = 'block';
+        b2.innerHTML = lines.map(function (L) {
+          return '<div>' + (L.k ? '<b>' + esc(L.k) + ':</b> ' : '') + '<span' + (L.bad ? ' style="color:#b91c1c"' : '') + '>' + esc(String(L.v == null ? '' : L.v)) + '</span></div>';
+        }).join('');
+      });
+    };
     try { activate('view-ai-x', 'إعدادات المساعد', 'المزوّد والعنوان والموديل'); } catch (eA) { }
+  }
+  /* v510: تشخيص المساعد — طلب حقيقي صغير، وبيوري: المزوّد · الموديل · كود الرد ·
+     أول 200 حرف من رد السيرفر · وهل الطلب خرج من المتصفح أصلًا. ولو 404 على
+     الموديل بيجيب قايمة الموديلات المتاحة من endpoint الموديلات. */
+  function aiDiagRun(cfg, done) {
+    var lines = [];
+    var provider = String(cfg.provider || 'gemini').trim() || 'gemini';
+    var model = String(cfg.model || '').trim();
+    var key = String(cfg.key || '').trim();
+    var endpoint = String(cfg.endpoint || '').trim();
+    var isGem = provider === 'gemini';
+    lines.push({ k: 'المزوّد', v: provider + (endpoint ? (' · ' + endpoint) : '') });
+    var __effModel = model || (isGem ? 'gemini-2.0-flash' : '(فاضي)');
+    lines.push({ k: 'الموديل المستخدم', v: __effModel + (model ? '' : ' — الافتراضي لأن الخانة فاضية') });
+    lines.push({ k: 'المفتاح', v: key ? ('موجود · ' + key.slice(0, 4) + '…' + key.slice(-4) + ' · ' + key.length + ' حرف') : 'ناقص' });
+    if (!key) {
+      lines.push({ k: 'النتيجة', v: 'المفتاح ناقص — مفيش طلب اتبعت. اكتب المفتاح واحفظه الأول.', bad: true });
+      return done(lines);
+    }
+    var url, body;
+    if (isGem) {
+      url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(__effModel) + ':generateContent?key=' + encodeURIComponent(key);
+      body = { contents: [{ parts: [{ text: 'قول تمام' }] }] };
+    } else {
+      url = (endpoint || 'https://api.openai.com/v1') + '/chat/completions';
+      body = { model: model, messages: [{ role: 'user', content: 'قول تمام' }], max_tokens: 8 };
+    }
+    lines.push({ k: 'الطلب', v: 'خرج من المتصفح → ' + url.replace(/key=[^&]+/, 'key=***') });
+    var t0 = Date.now();
+    fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) {
+        return r.text().then(function (txt) {
+          var ms = Date.now() - t0;
+          lines.push({ k: 'كود الرد', v: String(r.status) + ' ' + (r.ok ? '(نجح)' : '(فشل)') + ' · ' + ms + ' مللي', bad: !r.ok });
+          lines.push({ k: 'رد السيرفر (أول 200 حرف)', v: String(txt || '').slice(0, 200) || '(فاضي)' });
+          if (r.status === 404 || /not found|not supported/i.test(txt)) {
+            var murl = isGem ? ('https://generativelanguage.googleapis.com/v1beta/models?key=' + encodeURIComponent(key)) : ((endpoint || 'https://api.openai.com/v1') + '/models');
+            lines.push({ k: 'الموديل مش موجود', v: 'بجيب قايمة الموديلات المتاحة…' });
+            return fetch(murl, { method: 'GET' }).then(function (r2) { return r2.text(); }).then(function (t2) {
+              var ids = [];
+              try {
+                var j = JSON.parse(t2);
+                var arr = (j && (j.models || j.data)) || [];
+                ids = arr.map(function (m) { return String(m.id || m.name || m).replace(/^models\//, ''); });
+              } catch (eJ) { }
+              lines.push({ k: 'الموديلات المتاحة', v: ids.length ? ids.slice(0, 25).join(' · ') : ('مفيش قايمة — ' + String(t2 || '').slice(0, 160)), bad: !ids.length });
+              var sel = $('hsxAiModel');
+              if (sel && ids.length) sel.innerHTML = ids.map(function (id) { return '<option value="' + esc(id) + '">' + esc(id) + '</option>'; }).join('');
+              done(lines);
+            }).catch(function (e2) { lines.push({ k: 'الموديلات المتاحة', v: 'فشل الجلب: ' + String((e2 && e2.message) || e2), bad: true }); done(lines); });
+          }
+          done(lines);
+        });
+      })
+      .catch(function (e) {
+        lines.push({ k: 'كود الرد', v: 'مفيش رد — الطلب خرج بس الشبكة رفضت أو CORS', bad: true });
+        lines.push({ k: 'تفاصيل', v: String((e && e.message) || e) });
+        lines.push({ k: 'ملاحظة', v: 'لو الرسالة «Failed to fetch» من غير كود: يا إما النت مقطوع على الجهاز، يا إما المفتاح مقيّد بـreferrer مختلف عن اللينك اللي فاتح منه.' });
+        done(lines);
+      });
   }
   function showAiSettings() { try { renderAiSettings(); } catch (e) { } }
   /* v491: كتابة الأرقام في عناصر الكارت الموجودة (مفيش بناء شاشة، مفيش قوايم). */
