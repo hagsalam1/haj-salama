@@ -3130,6 +3130,9 @@
   /* ---------- الطباعة: ورقة نضيفة بسعر الوحدة والكرتونة ---------- */
   function plSheetHtml(rows, title, opts) {
     opts = opts || {};
+    /* v499 (طلب المستخدم 30/12): أصناف التسوية المحاسبية («فرق حساب» · «رصيد سابق»)
+       مكانها مش ورقة أسعار تطلع للعميل — بتتشال من الطباعة بس، وبتفضل في الكتب. */
+    rows = (rows || []).filter(function (r) { return !/فرق\s*حساب|رصيد\s*سابق/.test(String(r && r.name || '')); });
     var withProfit = !!opts.profit;
     var day = plDataMax();
     /* v266 (عطل 27/12): ورقة العميل فيها سعر البيع بس — مفيش شراء ولا ربح ولا نسبة.
@@ -3164,20 +3167,47 @@
       'td.n2 small{display:block;color:#64748b;font-weight:600;font-size:9.5px}' +
       '.plr-sheet-tag{background:#dcfce7;color:#166534;border-radius:999px;padding:1px 6px;font-size:9px;font-weight:800}' +
       '.plr-sheet-f{background:#16324f;color:#fff;display:flex;justify-content:space-between;padding:8px 14px;font-size:10px;margin-top:6px}' +
+      '.plr-page{break-after:page;page-break-after:always;margin:0 0 10px}' +
+      '.plr-page.plr-last{break-after:auto;page-break-after:auto}' +
       '</style>';
-    return css + '<div class="plr-sheet">' +
-      '<div class="plr-sheet-h"><div style="display:flex;align-items:center;gap:10px">' +
+    /* v498 (طلب المستخدم 30/12): رقم صفحة واضح «صفحة i من n» + رأس الجدول يتكرر
+       في كل صفحة. بنقسّم الأصناف لصفحات بعدد صفوف ثابت، وكل صفحة ورقة كاملة. */
+    var __perPage = 22;
+    var __pages = [];
+    var __needNote = rows.some(function (r) { return r.unitPrice == null || r.cartonPrice == null || (withProfit && (r.buy == null || r.profit == null || r.pct == null)); });
+    var __head = '<div class="plr-sheet-h"><div style="display:flex;align-items:center;gap:10px">' +
         '<img src="' + logoUrl() + '" alt="">' +
         '<div><b>الحاج سلامة</b><span>للمجمدات</span><span>جودة .. ثقة .. أسعار مناسبة</span></div></div>' +
         '<div style="text-align:left"><h2>' + esc(title) + '</h2><span>الأسعار بالجنيه المصري · ' + esc(day) + '</span></div></div>' +
-      '<div class="plr-sheet-line"></div>' +
-      '<table><thead><tr><th>الصنف</th><th>سعر الوحدة</th><th>سعر الكرتونة</th>' +
-        (withProfit ? '<th>الشراء</th><th>الربح</th><th>هامش الربح</th>' : '') +
-      '</tr></thead><tbody>' + (body || '<tr><td colspan="6">مفيش أصناف.</td></tr>') + '</tbody></table>' +
-      (rows.some(function (r) { return r.unitPrice == null || r.cartonPrice == null || (withProfit && (r.buy == null || r.profit == null || r.pct == null)); })
-        ? '<div class="plr-sheet-f">الصنف اللي سعره «—»: السعر مش مسجل.</div>' : '') +
-      '<div class="plr-sheet-f"><span>الحاج سلامة للمجمدات</span><span>' + rows.length + ' صنف</span></div>' +
-      '</div>';
+      '<div class="plr-sheet-line"></div>';
+    var __thead = '<table><thead><tr><th>الصنف</th><th>سعر الوحدة</th><th>سعر الكرتونة</th>' +
+        (withProfit ? '<th>الشراء</th><th>الربح</th><th>هامش الربح</th>' : '') + '</tr></thead><tbody>';
+    var __bodyAll = rows.map(function (r) {
+      return '<tr>' +
+        '<td class="n1">' + esc(r.name) + (r.isNew ? ' <span class="plr-sheet-tag">جديد</span>' : '') + '</td>' +
+        '<td class="n2">' + cell(r.unitPrice) + '<small>' + esc(r.unit || '') + '</small></td>' +
+        '<td class="n3">' + cell(r.cartonPrice) + '</td>' +
+        (withProfit ? '<td class="n2">' + plMoney(r.buy) + '</td>' +
+          '<td class="n2">' + plMoney(r.profit) + '</td>' +
+          '<td class="n2">' + (r.pct != null ? ('<bdi dir="ltr">' + r.pct + '%</bdi>') : NA) + '</td>' : '') +
+        '</tr>';
+    });
+    for (var __i = 0; __i < Math.max(1, __bodyAll.length); __i += __perPage) __pages.push(__bodyAll.slice(__i, __i + __perPage));
+    var __n = __pages.length;
+    var out = '';
+    var __from = 0;
+    for (var __pg = 0; __pg < __n; __pg++) {
+      var __rowsPage = __pages[__pg];
+      var __to = __from + __rowsPage.length;
+      var __body = __rowsPage.join('');
+      out += '<div class="plr-sheet plr-page' + (__pg === __n - 1 ? ' plr-last' : '') + '">' + __head + __thead +
+        (__body || '<tr><td colspan="6">مفيش أصناف.</td></tr>') + '</tbody></table>' +
+        (__needNote && __pg === __n - 1 ? '<div class="plr-sheet-f">الصنف اللي سعره «—»: السعر مش مسجل.</div>' : '') +
+        '<div class="plr-sheet-f"><span>الحاج سلامة للمجمدات</span><span>صفحة ' + (__pg + 1) + ' من ' + __n + ' · الأصناف ' + (__from + 1) + '–' + __to + ' من ' + rows.length + '</span></div>' +
+        '</div>';
+      __from = __to;
+    }
+    return css + out;
   }
   function plPrintRows(rows, title, opts) {
     printVia(plSheetHtml(rows, title, opts)).then(function (ok) {
@@ -12358,6 +12388,9 @@
       try { supplierRows(); } catch (e4) { try { hsxLogErr('warmSuppliers', e4); } catch (e5) {} }
     };
     try {
+      /* v499: تحميل التفقيط في وقت الخمول — عشان «المبلغ كتابة» يبقى جاهز
+         أول ما حد يطبع، من غير ما يتحمّل في المسار الحرج. */
+      try { if (root.HSX_TFQ && root.HSX_TFQ.load) root.HSX_TFQ.load(); } catch (eTFQ) { }
       if (root.requestIdleCallback) root.requestIdleCallback(run, { timeout: 3000 });
       else setTimeout(run, 1200);
     } catch (e) { setTimeout(run, 1200); }
@@ -13254,6 +13287,7 @@ var REPORTS = [
   }
   /* v206: خطوط أكبر للكشف البسيط — على الشاشة والطباعة والـPDF. */
   var BD_SIMPLE_CSS = '.bd.bd-simple{font-size:15px}' +
+    '.bd-page{break-after:page;page-break-after:always}.bd-page.bd-last{break-after:auto;page-break-after:auto}' +
     '.bd-simple .bd-head{align-items:flex-start;gap:8px;padding-bottom:8px;margin-bottom:10px}' +
     '.bd-simple .bd-brand{flex:0 1 auto;min-width:0}' +
     '.bd-simple .bd-brand img{max-height:46px;width:auto}' +
@@ -13625,7 +13659,7 @@ var REPORTS = [
     var b = Math.round((Number(bal) || 0) * 100) / 100;
     if (b > 0.009) return { dir: 1, text: isSup ? 'علينا للمورد' : 'عليه', abs: b };
     if (b < -0.009) return { dir: -1, text: isSup ? 'لنا عنده' : 'ليه عندنا', abs: Math.abs(b) };
-    return { dir: 0, text: 'متصفّي', abs: 0 };
+    return { dir: 0, text: 'الصافي', abs: 0 };
   }
   function invoiceDocBig(v) {
     var ki = docKind(v);
@@ -14130,7 +14164,7 @@ var REPORTS = [
     /* v491 (دليل المراجع 29/12): سطر الإجمالي بيتجمع من الصفوف المعروضة نفسها —
        مش من أي مصدر تاني ممكن يكون ناقص المرتجعات. */
     var __sumA = 0, __sumP = 0;
-    var rowsHtml = __dRows.map(function (r, i) {
+    var __dRowsHtml = __dRows.map(function (r, i) {
       var __isOpen = !!(r && (r.opening || r.type === 'opening'));
       if (__isOpen && i !== __openIdx) return '';
       /* الرصيد الجاري من stmtMath — بنمشي على نفس ترتيب __M.rows بالعدّاد،
@@ -14152,8 +14186,9 @@ var REPORTS = [
         '<td class="n a">' + (function () { var v = __isOpen ? 0 : (Number(isSup ? r.credit : r.debit) || 0); __sumA += v; return v ? money(v) : ''; })() + '</td>' +
         '<td class="n p">' + (function () { var v = __isOpen ? 0 : (Number(isSup ? r.debit : r.credit) || 0); __sumP += v; return v ? money(v) : ''; })() + '</td>' +
         '<td class="n r">' + __signed(__run) + '</td></tr>';
-    }).join('');
-    if (!rowsHtml) rowsHtml = '<tr><td colspan="5" class="bd-empty">مفيش حركات في الفترة المختارة.</td></tr>';
+    }).filter(function (x) { return !!x; });
+    var rowsHtml = __dRowsHtml.join('');
+    if (!__dRowsHtml.length) rowsHtml = '<tr><td colspan="5" class="bd-empty">مفيش حركات في الفترة المختارة.</td></tr>';
     /* الإجمالي = مجموع خلايا الصفوف المعروضة بالحرف (بما فيها صفوف المرتجع) */
     if (__sumA || __sumP) { __sales = Math.round(__sumA * 100) / 100; __paid = Math.round(__sumP * 100) / 100; }
     var rest = balDir(isSup, __rest);
@@ -14166,36 +14201,60 @@ var REPORTS = [
     var __salesLbl = isSup ? 'إجمالي المشتريات' : 'إجمالي المبيعات';
     var __paidLbl = isSup ? 'إجمالي اللي دفعناه' : 'إجمالي المدفوعات';
     var __plain = __salesLbl + ' ' + __int(__sales) + ' · ' + (isSup ? 'اللي دفعناه ' : 'المدفوع ') + __int(__paid) + ' · ' + esc(balDir(isSup, __rest).text) + ' ' + __int(rest.abs);
-    return '<div class="bd bd-simple">' +
-      bigDocHead(isSup ? 'كشف حساب مورد' : 'كشف حساب', '') +
+    /* v498 (طلب المستخدم 30/12): كشف الحساب المطبوع بيتقسم صفحات، وكل صفحة فيها
+       رأس (الشركة + العميل + الفترة) + جدول الحركات + «صفحة i من n»، والإجماليات
+       والكروت والمبلغ كتابة في آخر صفحة بس. */
+    var __perPage = 10;
+    var __rowsAll = __dRowsHtml.length ? __dRowsHtml : [];
+    var __pages = [];
+    for (var __i = 0; __i < Math.max(1, __rowsAll.length); __i += __perPage) __pages.push(__rowsAll.slice(__i, __i + __perPage));
+    var __n = __pages.length;
+    var __headHtml = bigDocHead(isSup ? 'كشف حساب مورد' : 'كشف حساب', '') +
       '<div class="bd-who">' +
         '<div class="nm">' + esc(party || '—') + '</div>' +
         '<div class="cd">' + (isSup ? 'مورد' : 'عميل') + (code ? (' · كود ' + esc(code)) : '') + '</div>' +
       '</div>' +
       '<div class="bd-per">' + esc(per) + ' · ' + (isSup ? 'علينا ' : 'عليه ') + __int(__sales) + ' · ' + (isSup ? 'دفعنا ' : 'دفع ') + __int(__paid) + ' · ' + esc(balDir(isSup, __rest).text) + ' ' + __int(rest.abs) + '</div>' +
-      openLine +
-      '<table class="bd-tbl"><thead><tr><th class="d">التاريخ</th><th class="b">البيان</th>' +
+      openLine;
+    var __thead = '<table class="bd-tbl"><thead><tr><th class="d">التاريخ</th><th class="b">البيان</th>' +
         (isSup ? '<th class="a">علينا</th><th class="p">دفعنا</th><th class="r">الباقي</th>'
-               : '<th class="a">عليه</th><th class="p">دفع</th><th class="r">الباقي</th>') + '</tr></thead>' +
-      '<tbody>' + rowsHtml +
-      '<tr class="bd-total"><td colspan="2">الإجمالي</td>' +
-        '<td class="n a" style="border-right:1px solid #dbe3ee">' + __int(__sales) + '</td>' +
-        '<td class="n p" style="border-right:1px solid #dbe3ee">' + __int(__paid) + '</td>' +
-        '<td class="n r" style="border-right:1px solid #dbe3ee">' + __signed(__rest) + '</td></tr>' +
-      '</tbody></table>' +
-      '<div class="bd-big3" style="margin-top:16px">' +
-        '<div class="due"><span>' + esc(__salesLbl) + '</span><b>' + __int(__sales) + '</b></div>' +
-        '<div class="pay"><span>' + esc(__paidLbl) + '</span><b>' + __int(__paid) + '</b></div>' +
-        '<div class="rest"><span>' + esc(lblRest) + '</span><b>' + __int(rest.abs) + '</b></div>' +
-      '</div>' +
-      (Math.abs(__restGap) >= 0.005
-        ? ('<div class="note note-warn" style="white-space:normal;margin-top:8px">' +
-            'مجموع الحركات ' + __int(Math.abs(__calcRest)) + ' · الرصيد المعروض ' + __int(rest.abs) + ' ' + esc(balDir(isSup, __rest).text) +
-            ' — الفرق ' + __int(Math.abs(__restGap)) + ' غالبًا مستندات ناقصة في النسخة (مش في السطور).</div>')
-        : '') +
-      '<div class="bd-plain" style="font-size:16px;font-weight:800;color:#16324f;background:#eef4fb;border-radius:10px;padding:10px 12px;margin-top:10px">' + __plain + '</div>' +
-      '<div class="bd-foot"><span>' + esc(companyName()) + '</span><span>طُبع من منصة الحاج سلامة · ' + esc(new Date().toLocaleDateString('ar-EG')) + '</span></div>' +
-      '</div>';
+               : '<th class="a">عليه</th><th class="p">دفع</th><th class="r">الباقي</th>') + '</tr></thead><tbody>';
+    var __out = '';
+    var __fromNo = 0;
+    for (var __pg = 0; __pg < __n; __pg++) {
+      var __chunk = __pages[__pg];
+      var __isLast = (__pg === __n - 1);
+      var __toNo = __fromNo + __chunk.length;
+      __out += '<div class="bd bd-simple bd-page' + (__isLast ? ' bd-last' : '') + '">' +
+        __headHtml + __thead + __chunk.join('') +
+        (__isLast ? ('<tr class="bd-total"><td colspan="2">الإجمالي</td>' +
+          '<td class="n a" style="border-right:1px solid #dbe3ee">' + __int(__sales) + '</td>' +
+          '<td class="n p" style="border-right:1px solid #dbe3ee">' + __int(__paid) + '</td>' +
+          '<td class="n r" style="border-right:1px solid #dbe3ee">' + __signed(__rest) + '</td></tr>') : '') +
+        '</tbody></table>' +
+        (__isLast ? ('<div class="bd-big3" style="margin-top:16px">' +
+          '<div class="due"><span>' + esc(__salesLbl) + '</span><b>' + __int(__sales) + '</b></div>' +
+          '<div class="pay"><span>' + esc(__paidLbl) + '</span><b>' + __int(__paid) + '</b></div>' +
+          '<div class="rest"><span>' + esc(lblRest) + '</span><b>' + __int(rest.abs) + '</b></div>' +
+        '</div>' +
+        (Math.abs(__restGap) >= 0.005
+          ? ('<div class="note note-warn" style="white-space:normal;margin-top:8px">' +
+              'مجموع الحركات ' + __int(Math.abs(__calcRest)) + ' · الرصيد المعروض ' + __int(rest.abs) + ' ' + esc(balDir(isSup, __rest).text) +
+              ' — الفرق ' + __int(Math.abs(__restGap)) + ' غالبًا مستندات ناقصة في النسخة (مش في السطور).</div>')
+          : '') +
+        '<div class="bd-openline" style="margin-top:8px">الرصيد اللي قبله: <b>' + money(Math.abs(__open || 0)) + '</b> ' + esc(balDir(isSup, __open || 0).text) + '</div>' +
+        '<div class="bd-plain" style="font-size:16px;font-weight:800;color:#16324f;background:#eef4fb;border-radius:10px;padding:10px 12px;margin-top:10px">' + __plain + '</div>' +
+        (function () {
+          var __wAmt = Math.abs(rest.abs) > 0.005 ? Math.abs(rest.abs) : Math.abs(__sales);
+          var __wTxt = wordsLine(__wAmt);
+          if (!__wTxt) return '';
+          return '<div class="bd-words">' + (Math.abs(rest.abs) > 0.005 ? '' : '<b>إجمالي الحركة كتابة:</b> ') + __wTxt.replace(/^<div[^>]*>/, '').replace(/<\/div>$/, '') + '</div>';
+        })()) : '') +
+        '<div class="bd-foot"><span>' + esc(companyName()) + '</span><span>صفحة ' + (__pg + 1) + ' من ' + __n + ' · الحركات ' + (__fromNo + 1) + '–' + __toNo + ' من ' + __rowsAll.length + ' · طُبع من منصة الحاج سلامة</span></div>' +
+        '</div>';
+      __fromNo = __toNo;
+    }
+    return __out;
   }
   function renderStatement(kind) {
     bigDocCss();
@@ -14340,7 +14399,16 @@ var REPORTS = [
       }).then(function () { sh.disabled = false; });
     };
     var pr = v.querySelector('#stPrint');
-    if (pr && data) pr.onclick = function () { printVia('<style>' + BIGDOC_CSS + BD_SIMPLE_CSS + '</style>' + stDoc(stKind, String(party.name || ''), String(party.code == null ? '' : party.code), data, stFrom, stTo)); };
+    if (pr && data) pr.onclick = function () {
+      /* v499: «المبلغ كتابة» محتاج التفقيط محمّل — بنحمّله قبل ما نفتح المعاينة،
+         وإلا السطر يطلع فاضي في أول طبعة. */
+      var __printSt = function () { printVia('<style>' + BIGDOC_CSS + BD_SIMPLE_CSS + '</style>' + stDoc(stKind, String(party.name || ''), String(party.code == null ? '' : party.code), data, stFrom, stTo)); };
+      try {
+        var __tf = root.HSX_TFQ;
+        if (__tf && __tf.load && !(__tf.ready && __tf.ready())) { __tf.load().then(__printSt, __printSt); return; }
+      } catch (eTF) { }
+      __printSt();
+    };
     current = 'reports';
     activate('view-reports-x', isSup ? 'كشف حساب مورد' : 'كشف حساب عميل', (isSup ? 'علينا · دفع · الباقي' : 'عليه · دفع · الباقي') + ' — بالعربي وبالحروف');
     reapply();
