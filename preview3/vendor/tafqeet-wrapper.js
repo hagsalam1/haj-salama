@@ -47,6 +47,17 @@
     return s;
   }
 
+  /* v499 (بلاغ المستخدم 30/12): خيار العملة في المكتبة بيكسر الأرقام فوق 100 ألف
+     (198,085 كانت بتطلع «تسعة وتسعين ألفًا وثمانمائة وخمسة وثمانون»). بنستخدم
+     tafqeet بدون خيارات — الصياغة الصح — وبنضيف العملة هنا. */
+  function currencyWords(n, cur) {
+    var w = root.Tafqeet.tafqeet(n);
+    w = w.replace(/مائتان$/, 'مائتا');
+    w = w.replace(/ألفًا$/, 'ألف').replace(/مليونًا$/, 'مليون').replace(/مليارًا$/, 'مليار');
+    w = w.replace(/ألفان$/, 'ألفا').replace(/مليونان$/, 'مليونا').replace(/ملياران$/, 'مليارا');
+    return w + ' ' + cur;
+  }
+
   function amount(n) {
     if (!root.Tafqeet) return '';
     var v = Number(n);
@@ -54,19 +65,16 @@
     v = Math.round(v * 100) / 100;
     if (v === 0) return 'فقط صفر جنيه لا غير';
     try {
-      return 'فقط ' + fix(root.Tafqeet.tafqeet(v, { currency: 'EGP' })) + ' لا غير';
+      var whole = Math.floor(v);
+      var pi = Math.round((v - whole) * 100);
+      var out = currencyWords(whole, 'جنيه');
+      if (pi > 0) out += ' و' + currencyWords(pi, 'قرشًا');
+      return 'فقط ' + out + ' لا غير';
     } catch (e) {
       return '';
     }
   }
 
-  function esc(s) {
-    return String(s == null ? '' : s)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  }
-
-  /* سطر واحد صغير — بيظهر بس لو فيه مبلغ. نفس الستايل المستخدم في الفاتورة والكشف. */
   function line(n, label) {
     var w = amount(n);
     if (!w) return '';
