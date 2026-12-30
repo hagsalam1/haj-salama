@@ -14302,6 +14302,18 @@ var REPORTS = [
     if (/^[\d.,]+$/.test(x)) return '';
     return x;
   }
+  /* v506 (طلب المالك 30/12): «كشف الحساب سهل خالص» — البيان كلمة واحدة قصيرة
+     (فاتورة 19619 · دفعة · مرتجع 77) والملاحظات بتتشال من الطبعة. */
+  function __shortLabel(r) {
+    var lb = String((r && r.label) || '').replace(/\s+/g, ' ').trim();
+    lb = lb.replace(/^فاتورة\s*(بيع|شراء)\s*/i, 'فاتورة ');
+    lb = lb.replace(/^مرتجع\s*(بيع|شراء)\s*/i, 'مرتجع ');
+    lb = lb.replace(/^سداد\s*نقدي$/i, 'دفعة');
+    lb = lb.replace(/^دفعة\s*(نقدية)?$/i, 'دفعة');
+    var no = String((r && r.number) || '').trim();
+    if (no && lb.indexOf(no) === -1 && no !== 'سداد نقدي') lb = (lb ? (lb + ' ') : '') + no;
+    return lb.replace(/\s+/g, ' ').trim();
+  }
   function stDoc(kind, party, code, data, from, to) {
     /* v243: كشف ناقص المصدر بيتطبع بعلامة واضحة — ممنوع يطلع كأنه نهائي. */
     var __gapBanner = srcGaps().any ? ('<div style="border:2px solid #b45309;background:#fef3c7;color:#7c2d12;padding:8px 10px;border-radius:8px;margin:8px 0;font-weight:800;font-size:13px">⚠ كشف غير مكتمل — ' + esc(srcGapText()) + '</div>') : '';
@@ -14396,10 +14408,9 @@ var REPORTS = [
         ? (' data-inv="' + esc(String(r.number)) + '" data-inv-kind="' + (isSup ? 'purchase' : 'sale') + '" style="cursor:pointer"')
         : '';
       return '<tr' + __invAttr + '><td class="n d">' + (__isOpen ? '' : esc(isoToDmy(r.date) || 'بدون تاريخ')) + '</td>' +
-        '<td class="b"><span class="bd-ty bd-ty-' + esc(tcls(__isOpen ? 'opening' : r.type).replace('bd-t-', '')) + '">' + esc(__isOpen ? 'الرصيد اللي قبله' : String(r.label || '')) + '</span>' +
+        '<td class="b"><span class="bd-ty bd-ty-' + esc(tcls(__isOpen ? 'opening' : r.type).replace('bd-t-', '')) + '">' + esc(__isOpen ? 'الرصيد اللي قبله' : __shortLabel(r)) + '</span>' +
           /* v419: «سداد نقدي» كانت بتتكتب مرتين (نوع الحركة + رقم المستند). */
-          (!__isOpen && r.number && String(r.number) !== String(r.label || '') ? (' <span class="bd-no">' + esc(String(r.number)) + '</span>') : '') +
-          (stNoteClean(r.note) ? ('<div class="bd-note" style="display:block;margin-top:3px;color:#475569;font-size:11px">ملاحظة: ' + esc(stNoteClean(r.note)) + '</div>') : '') + '</td>' +
+          '</td>' +
         '<td class="n a">' + (function () { var v = __isOpen ? 0 : (Number(isSup ? r.credit : r.debit) || 0); __sumA += v; return v ? money(v) : ''; })() + '</td>' +
         '<td class="n p">' + (function () { var v = __isOpen ? 0 : (Number(isSup ? r.debit : r.credit) || 0); __sumP += v; return v ? money(v) : ''; })() + '</td>' +
         '<td class="n r">' + __signed(__run) + '</td></tr>';
@@ -14431,7 +14442,8 @@ var REPORTS = [
         '<div class="nm">' + esc(party || '—') + '</div>' +
         '<div class="cd">' + (isSup ? 'مورد' : 'عميل') + (code ? (' · كود ' + esc(code)) : '') + '</div>' +
       '</div>' +
-      '<div class="bd-per">' + esc(per) + ' · ' + (isSup ? 'علينا ' : 'عليه ') + __int(__sales) + ' · ' + (isSup ? 'دفعنا ' : 'دفع ') + __int(__paid) + ' · ' + esc(balDir(isSup, __rest).text) + ' ' + __int(rest.abs) + '</div>' +
+      /* v506: سطر الفترة بس — الإجماليات اتشالت من الترويسة (الزحمة كانت هي المشكلة). */
+      '<div class="bd-per">' + esc(per) + '</div>' +
       openLine;
     var __thead = '<table class="bd-tbl"><thead><tr><th class="d">التاريخ</th><th class="b">البيان</th>' +
         (isSup ? '<th class="a">علينا</th><th class="p">دفعنا</th><th class="r">الباقي</th>'
@@ -14449,27 +14461,32 @@ var REPORTS = [
           '<td class="n p" style="border-right:1px solid #dbe3ee">' + __int(__paid) + '</td>' +
           '<td class="n r" style="border-right:1px solid #dbe3ee">' + __signed(__rest) + '</td></tr>') : '') +
         '</tbody></table>' +
-        (__isLast ? ('<div class="bd-big3" style="margin-top:16px">' +
-          '<div class="due"><span>' + esc(__salesLbl) + '</span><b>' + __int(__sales) + '</b></div>' +
-          '<div class="pay"><span>' + esc(__paidLbl) + '</span><b>' + __int(__paid) + '</b></div>' +
-          '<div class="rest"><span>' + esc(lblRest) + '</span><b>' + __int(rest.abs) + '</b></div>' +
-        '</div>' +
+        (__isLast ? (/* v506: الكروت التلاتة اتشالت — سطر واحد كبير بس */ '' +
         (Math.abs(__restGap) >= 0.005
           ? ('<div class="note note-warn" style="white-space:normal;margin-top:8px">' +
               'مجموع الحركات ' + __int(Math.abs(__calcRest)) + ' · الرصيد المعروض ' + __int(rest.abs) + ' ' + esc(balDir(isSup, __rest).text) +
               ' — الفرق ' + __int(Math.abs(__restGap)) + ' غالبًا مستندات ناقصة في النسخة (مش في السطور).</div>')
           : '') +
-        '<div class="bd-openline" style="margin-top:8px">الرصيد اللي قبله: <b>' + money(Math.abs(__open || 0)) + '</b> ' + esc(balDir(isSup, __open || 0).text) + '</div>' +
-        '<div class="bd-plain" style="font-size:16px;font-weight:800;color:#16324f;background:#eef4fb;border-radius:10px;padding:10px 12px;margin-top:10px">' + __plain + '</div>' +
+        '<div class="bd-bigrest" style="margin-top:14px;font-size:21px;font-weight:800;color:#16324f;background:#eef4fb;border:1px solid #cbd5e1;border-radius:10px;padding:12px 14px">' +
+          esc(isSup ? 'علينا للمورد' : 'الباقي') + ': <b style="font-size:26px">' + __int(rest.abs) + '</b>' +
+          (__rest < 0 ? (' <span style="font-size:14px;font-weight:600">(' + esc(balDir(isSup, __rest).text) + ')</span>') : '') +
+        '</div>' +
         (function () {
-          /* v501 (طلب المالك 30/12): السطر لازم يكتب **إجمالي الحركة** = عليه + دفع،
-             مش الباقي ومش المبيعات لوحدهم — واللافتة ثابتة «إجمالي الحركة كتابة:». */
-          var __wAmt = Math.round((Math.abs(__sales) + Math.abs(__paid)) * 100) / 100;
-          var __wTxt = wordsLine(__wAmt);
-          if (!__wTxt) return '';
-          var __inner = __wTxt.replace(/^<div[^>]*>/, '').replace(/<\/div>$/, '');
-          __inner = __inner.replace(/^\s*(<b>)?\s*المبلغ كتابة\s*:?\s*(<\/b>)?\s*/, '');
-          return '<div class="bd-words"><b>إجمالي الحركة كتابة:</b> ' + __inner + '</div>';
+          /* v506 (طلب المالك 30/12): تحت «الباقي» سطر «الباقي كتابة».
+             وسطر تاني «إجمالي الحركة كتابة» = عليه + دفع (طلب أسبق ومتحقق منه) —
+             الاتنين بلافتة صريحة عشان مفيش رقمين بنفس الاسم. */
+          var clean = function (v) {
+            var t = wordsLine(v);
+            if (!t) return '';
+            t = t.replace(/^<div[^>]*>/, '').replace(/<\/div>$/, '');
+            return t.replace(/^\s*(<b>)?\s*المبلغ كتابة\s*:?\s*(<\/b>)?\s*/, '');
+          };
+          var __wRest = clean(Math.abs(rest.abs));
+          var __wTot = clean(Math.round((Math.abs(__sales) + Math.abs(__paid)) * 100) / 100);
+          var __out = '';
+          if (__wRest) __out += '<div class="bd-words"><b>الباقي كتابة:</b> ' + __wRest + '</div>';
+          if (__wTot) __out += '<div class="bd-words" style="font-size:12.5px;color:#475569"><b>إجمالي الحركة كتابة:</b> ' + __wTot + '</div>';
+          return __out;
         })()) : '') +
         '<div class="bd-foot"><span>' + esc(companyName()) + '</span><span>صفحة ' + (__pg + 1) + ' من ' + __n + ' · الحركات من ' + (__fromNo + 1) + ' إلى ' + __toNo + ' من ' + __rowsAll.length + ' · طُبع من منصة الحاج سلامة</span></div>' +
         '</div>';
