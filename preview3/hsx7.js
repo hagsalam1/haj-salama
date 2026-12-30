@@ -1417,7 +1417,7 @@
       var __q = supQ.trim();
       var __list = __q ? __all.filter(function (s) { return matchQ(__q, [s.name, s.code]); }) : __all;
       var __shown = __list.slice(0, supLimit);
-      if (!__shown.length) return '<div class="empty">' + (__all.length ? 'لا يوجد مورد مطابق للبحث.' : 'لا توجد بيانات موردين في النسخة النشطة.') + '</div>';
+      if (!__shown.length) return '<div class="empty">' + (__all.length ? ('مفيش مورد مطابق لـ«' + esc(String(supQ || '').trim()) + '».') : 'لا توجد بيانات موردين في النسخة النشطة.') + '</div>';
       var __h = '<div class="list">' + __shown.map(supCard).join('') + '</div>';
       if (__list.length > __shown.length) {
         __h += '<div class="chips" style="justify-content:center;margin:10px 0"><button type="button" class="chip" id="hsxSupMore">اعرض المزيد (' + (__list.length - __shown.length) + ' مورد)</button></div>' +
@@ -1441,7 +1441,7 @@
       var __list = __q ? __all.filter(function (s) { return matchQ(__q, [s.name, s.code]); }) : __all;
       var __shown = __list.slice(0, supLimit);
       var token = ++__supPaintToken;
-      if (!__shown.length) { box.innerHTML = '<div class="empty">' + (__all.length ? 'لا يوجد مورد مطابق للبحث.' : 'لا توجد بيانات موردين في النسخة النشطة.') + '</div>'; return; }
+      if (!__shown.length) { box.innerHTML = '<div class="empty">' + (__all.length ? ('مفيش مورد مطابق لـ«' + esc(String(supQ || '').trim()) + '».') : 'لا توجد بيانات موردين في النسخة النشطة.') + '</div>'; return; }
       var first = __shown.slice(0, SUP_BATCH);
       var tail = '';
       if (__list.length > __shown.length) {
@@ -9066,7 +9066,7 @@
       var __total = __list.length;
       var __shown = __list.slice(0, custLimit);
       if (!__shown.length) {
-        return '<div class="empty">' + (rows.length ? 'لا يوجد عميل مطابق للبحث.' : (hsxIsOwner() ? 'ارفع نسخة .bak الأول عشان تظهر العملاء.' : 'مفيش بيانات على الجهاز ده لسه — البيانات بتتحدّث من حساب المالك.')) + '</div>';
+        return '<div class="empty">' + (rows.length ? ('مفيش عميل مطابق لـ«' + esc(String(custQ || '').trim()) + '».') : (hsxIsOwner() ? 'ارفع نسخة .bak الأول عشان تظهر العملاء.' : 'مفيش بيانات على الجهاز ده لسه — البيانات بتتحدّث من حساب المالك.')) + '</div>';
       }
       var html = '<div class="hint" style="margin:6px 0">' + __total + ' نتيجة · بتشوف ' + __shown.length + '</div>';
       html += '<div class="list">' + __shown.map(function (r) {
@@ -10457,19 +10457,20 @@
         var __sfPos = 0;
         __sf.forEach(function (r) {
           var vv = Number(r.value), bb = (r.bal == null ? null : Number(r.bal));
-          if (bb != null && bb < -0.0005) { __sfNegVal += vv; __sfNegN++; }
+          /* v512 (قرار المالك 30/12): الأصناف السالبة خطأ — قيمتها بتتخصم من قيمة المخزون
+             (بإشارة الرصيد، مش بإشارة الخانة) وبتتعرض لوحدها بعددها وقيمتها.
+             قبل كده كانت بتتجمع بإشارة الخانة، ولو الخانة موجبة كان الرقم بيتضخّم. */
+          if (bb != null && bb < -0.0005) { __sfNegVal += Math.abs(vv); __sfNegN++; }
           else { __sfPos += vv; __sfPosN++; }
         });
         __sfVal = Math.round(__sfPos * 100) / 100;
         __sfNegVal = Math.round(__sfNegVal * 100) / 100;
-        /* v495 (معيار قبول المستخدم 30/12): الرقم المعروض = مجموع عمود القيمة في الملف بالقرش،
-           شامل الأصناف السالبة — مش الموجب لوحده. */
-        __sfAll = Math.round((__sfPos + __sfNegVal) * 100) / 100;
+        __sfAll = Math.round((__sfPos - __sfNegVal) * 100) / 100;
       }
       if (!all.length) {
         v.innerHTML = toolbar('المخزون', 'قيمة المخزون = مجموع عمود القيمة في الملف بالقرش') +
           bakOnlyStockCard() +
-          kpiRow([{ label: 'قيمة المخزون (بعد استبعاد السالب' + (__sfNegVal ? ' ' + money(__sfNegVal) : '') + ')', value: __sfVal == null ? 'غير متاح' : money(__sfVal), cls: 'kpi-v-big', sub: __sfN.toLocaleString('en-US') + ' صنف · ' + (__sfVal == null ? 'قيمة عمود الملف غير مكتملة' : ('الموجب ' + __sfPosN + ' صنف · سالب ' + __sfNegN + ' صنف بقيمة ' + money(__sfNegVal) + ' خارج قيمة المخزون')) }]) +
+          kpiRow([{ label: 'قيمة المخزون', value: __sfAll == null ? 'غير متاح' : money(__sfAll), cls: 'kpi-v-big', sub: __sfN.toLocaleString('en-US') + ' صنف · ' + (__sfAll == null ? 'قيمة عمود الملف غير مكتملة' : ('الموجب ' + __sfPosN + ' صنف = ' + money(__sfVal) + ' · سالب ' + __sfNegN + ' صنف بقيمة ' + money(__sfNegVal) + ' مخصومة وبره الرقم')) }]) +
           detailBtn;
         current = 'stock'; activate('view-stock-x', 'المخزون', 'قيمة المخزون من ملف المخزون'); reapply();
         wire(); return;
@@ -10592,7 +10593,7 @@
     v.innerHTML = toolbar('المخزون', 'قيمة المخزون = مجموع عمود القيمة في الملف بالقرش') +
       bakOnlyStockCard() +
       '<div class="plr-big"><span>قيمة المخزون = مجموع عمود القيمة في الملف</span><b>' + (__exactVal != null ? money(__exactVal) : 'غير متاح') + '</b>' +
-        '<i>' + all.length.toLocaleString('en-US') + ' صنف في ورقة المخزون · الموجب وحده ' + (__sfVal == null ? 'غير متاح' : (Math.round(__sfVal * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })) + ' · ' + __sfNegN + ' صنف سالب ' + money(__sfNegVal || 0) + ' (داخل الرقم)</i></div>'+
+        '<i>' + all.length.toLocaleString('en-US') + ' صنف في ورقة المخزون · الموجب ' + (__sfVal == null ? 'غير متاح' : (Math.round(__sfVal * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })) + ' · ' + __sfNegN + ' صنف سالب ' + money(__sfNegVal || 0) + ' (مخصوم وبره الرقم)</i></div>'+
       /* v257: فلاتر المخزون ظاهرة فوق من غير ما تفتح «تفاصيل» — ضغطة واحدة توصل للقايمة. */
       '<div class="chips" style="margin:0 0 8px">' +
         '<button type="button" class="chip' + (stockDetailsOpen && stockFilter === 'all' ? ' active' : '') + '" data-stk-jump="all">الكل (' + all.length + ')</button>' +
@@ -11081,6 +11082,9 @@
     }
     var v = ensureView('view-reps-x');
     var rows = repTable(PERIOD.from, PERIOD.to);
+    /* v513 (طلب المالك 30/12): بحث باسم المندوب — نفس سلوك باقي الشاشات. */
+    var __rq = String(root.__repQ || '').trim();
+    if (__rq) rows = rows.filter(function (o) { return matchQ(__rq, [o.name]); });
     var named = rows.filter(function (o) { return o.name !== 'بدون مندوب'; });
     var withInv = named.filter(function (o) { return o.invoices > 0; }).length;
     var zero = named.filter(function (o) { return o.invoices === 0; }).length;
@@ -11168,13 +11172,16 @@
         { label: 'حسب الملاحظة', value: String((REP_NOTES ? REP_NOTES.matched : 0)), sub: 'فاتورة اتطابقت باسم مندوب · ' + (REP_NOTES ? REP_NOTES.unmatched : 0) + ' غير محدد' }
       ]) +
       repNotesSection() +
+      '<div class="search"><input type="search" id="hsxRepQ" value="' + esc(__rq) + '" placeholder="ابحث باسم المندوب..." autocomplete="off"></div>' +
       /* مفيش رسم بياني: المستخدم رافض الرسوم — أرقام وجداول بس. */
-      (body ? '<div class="hsx-list">' + body + '</div>' : '<div class="empty">مفيش مندوبين في النسخة.</div>');
+      (body ? '<div class="hsx-list">' + body + '</div>' : '<div class="empty">' + (__rq ? ('مفيش مندوب مطابق لـ«' + esc(__rq) + '».') : 'مفيش مندوبين في النسخة.') + '</div>');
     /* v500: كارت المندوب في مسار الباك كمان بيفتح تفاصيله (نفس مسار ملف المبيعات). */
     Array.prototype.forEach.call(v.querySelectorAll('[data-rep]'), function (c) {
       c.onclick = function (ev) { try { ev.stopPropagation(); } catch (eS) { } try { openRepDetail(c.getAttribute('data-rep')); } catch (eD) { } };
     });
     try { wireRepCardsOnce(); } catch (eWRC) { }
+    var __rqi = v.querySelector('#hsxRepQ');
+    if (__rqi) __rqi.oninput = deb(function () { root.__repQ = __rqi.value; renderReps(); }, 160);
     wirePeriod(v, renderReps);
     wireToolbar(v, 'تحليل المناديب', named.length + ' مندوب · ' + ((PERIOD.from || PERIOD.to) ? ('من ' + (isoToDmy(PERIOD.from) || 'البداية') + ' إلى ' + (isoToDmy(PERIOD.to) || 'آخر حركة')) : 'كل الفترة') + ' · إجمالي المبيعات ' + money(tot.sales) + ' · محصّل ' + money(tot.paid) + ' · متبقي ' + money(Math.round((tot.sales - tot.paid) * 100) / 100));
     current = 'reps';
@@ -11267,6 +11274,9 @@
       current = 'debts'; activate('view-debts-x', 'أكبر المديونيات', 'الأرصدة من الملف أو غير متاحة بدون .bak'); reapply(); return;
     }
     var rows = debtRows();
+    /* v513 (طلب المالك 30/12): بحث بالاسم في المديونيات — نفس سلوك باقي الشاشات. */
+    var __dq = String(root.__debtQ || '').trim();
+    if (__dq) rows = rows.filter(function (r) { return matchQ(__dq, [r.name, r.code]); });
     var noPay = rows.filter(function (r) { return !r.last; });
     var tot = rows.reduce(function (a, r) { return a + r.balance; }, 0);
     var top10 = rows.slice(0, 10).reduce(function (a, r) { return a + r.balance; }, 0);
@@ -11287,8 +11297,11 @@
       ]) +
       '<div class="hint" style="white-space:normal;margin:4px 0">إجمالي المديونية هنا = مجموع أرصدة كل العملاء الموجبة، نفس رقم شاشة العملاء بالقرش' + (PERIOD.to ? (' — مفلتر حتى ' + esc(PERIOD.to)) : ' — كل الفترة، مفيش فلتر') + '.</div>' +
       /* مفيش رسم بياني — أرقام وجداول بس. */
-      (body ? '<div class="hsx-list">' + body + '</div>' : '<div class="empty">مفيش مديونيات.</div>');
+      '<div class="search"><input type="search" id="hsxDebtQ" value="' + esc(__dq) + '" placeholder="ابحث باسم العميل أو الكود..." autocomplete="off"></div>' +
+      (body ? '<div class="hsx-list">' + body + '</div>' : '<div class="empty">' + (__dq ? ('مفيش عميل مطابق لـ«' + esc(__dq) + '».') : 'مفيش مديونيات.') + '</div>');
     Array.prototype.forEach.call(v.querySelectorAll('[data-hsx-cust]'), function (b) { b.onclick = function () { openParty('customer', b.dataset.hsxCust); }; });
+    var __dqi = v.querySelector('#hsxDebtQ');
+    if (__dqi) __dqi.oninput = deb(function () { root.__debtQ = __dqi.value; renderDebts(); }, 160);
     wirePeriod(v, renderDebts);
     wireToolbar(v, 'أكبر المديونيات', 'إجمالي ' + money(tot) + ' · ' + periodTitle());
     current = 'debts';
