@@ -107,8 +107,12 @@
       if (/سداد/.test(String(v.statement || ''))) { out.collected += Number(v.creditor) || 0; return; }
       out.invoices++; out.sales += Number(v.debtor) || 0; out.collected += Number(v.creditor) || 0;
     });
-    out.sales = money(out.sales); out.returns = money(out.returns); out.collected = money(out.collected);
-    out.remaining = money((out.sales || 0) - (out.collected || 0));
+    /* v545 (لايف 30/12): الأرقام كانت بتتحوّل نص منسّق قبل الطرح، فـ«متبقي» بيطلع
+       من نصين مش من رقمين. الحساب الأول، والتنسيق في الآخر. */
+    var __salesN = Number(out.sales) || 0, __retN = Number(out.returns) || 0, __colN = Number(out.collected) || 0;
+    out.sales = money(__salesN); out.returns = money(__retN); out.collected = money(__colN);
+    out.remaining = money(Math.round((__salesN - __colN) * 100) / 100);
+    out.remainingNum = Math.round((__salesN - __colN) * 100) / 100;
     return { status: 'ok', rep: rep || 'كل المندوبين', result: out };
   }
 
