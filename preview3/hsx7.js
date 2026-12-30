@@ -11291,7 +11291,7 @@
         /* v554 (ملاحظة sonarjs 30/12): الكارت كان بيقول «ملف المبيعات» من غير اسم
            الملف، والشرط (window.__sfName ? '' : '') فاضي في الحالتين. دلوقتي بنقرا
            اسم الملف من حالة المصدر نفسها. */
-        { label: 'مصدر الأرقام', value: (__sfName ? __sfName : 'ملف المبيعات'), sub: (__sfName ? 'اسم الملف المحمّل · ' : '') + (A.invoices + ' فاتورة') }
+        { label: 'مصدر الأرقام', value: (__sfName ? __sfName : 'ملف المبيعات'), sub: (__sfName ? 'اسم الملف المحمّل · ' : 'اسم الملف غير مسجّل · ') + (A.invoices + ' فاتورة') }
       ]) +
       (function () {
         var __noInvoice = agg.list.filter(function (o) { return o.fromBak && o.name !== 'بدون مندوب'; }).map(function (o) { return o.name; });
@@ -17464,7 +17464,9 @@ var REPORTS = [
                 var r = st[sl.id] || {}, rows = __srcRows[sl.id];
                 var n = (rows && rows.length) || r.rows || 0;
                 if (!n && !r.at) return;
-                o[sl.id] = { count: Number(n) || 0, file: String(r.file || '') };
+                var __nm = String(r.file || '');
+                if (!__nm && sl.id === 'bak') { try { __nm = String((readState().lastLoad || {}).file || ''); } catch (eLL) { } }
+                o[sl.id] = { count: Number(n) || 0, file: __nm };
               });
             } catch (eFM) { }
             return o;
@@ -21447,6 +21449,28 @@ function bakIngestAndApply(file, onProg) {
         } finally { st.free(); }
       }
       /* أ) مقارنة شهرين */
+      /* v560 (عيب 31/12): «قارن مبيعات 2024-06 مع 2026-12» — لو الشهرين مكتوبين
+         بأرقام، بنقارنهم هما. أي شهر مفيهوش فواتير = «غير متاح» والسبب. */
+      var __iso = String(t).match(/\d{4}-\d{1,2}/g) || [];
+      if (__iso.length >= 2) {
+        var __mk = function (tok) {
+          var yy = Number(tok.slice(0, 4)), mm = Number(tok.slice(5));
+          return { from: yy + '-' + ('0' + mm).slice(-2) + '-01', to: new Date(Date.UTC(yy, mm, 0)).toISOString().slice(0, 10), label: 'شهر ' + mm + '/' + yy, y: yy, m: mm };
+        };
+        var a = __mk(__iso[0]), b = __mk(__iso[1]);
+        var ra0 = sumIn(a.from, a.to), rb0 = sumIn(b.from, b.to);
+        var __aOk0 = ra0.v != null && isFinite(Number(ra0.v)) && Number(ra0.c) > 0;
+        var __bOk0 = rb0.v != null && isFinite(Number(rb0.v)) && Number(rb0.c) > 0;
+        var __d0 = (__aOk0 && __bOk0) ? r2(Number(ra0.v) - Number(rb0.v)) : null;
+        var __why0 = (!__aOk0 && !__bOk0) ? 'مفيش فواتير مسجّلة في الفترتين' : (!__aOk0 ? ('مفيش فواتير مسجّلة في ' + a.label) : ('مفيش فواتير مسجّلة في ' + b.label));
+        var __na0 = function (ok, v) { return ok ? money(Number(v)) : 'غير متاح'; };
+        return {
+          ok: true,
+          answer: 'مقارنة ' + (isPurch ? 'المشتريات' : 'المبيعات') + ': ' + a.label + ' = **' + __na0(__aOk0, ra0.v) + '** (' + ra0.c + ' فاتورة) · ' + b.label + ' = **' + __na0(__bOk0, rb0.v) + '** (' + rb0.c + ' فاتورة) · ' + (__d0 != null ? ('الفرق **' + money(__d0) + '**') : ('الفرق **غير متاح** — ' + __why0)),
+          rows: [{ period: a.label, value: ra0.v, invoices: ra0.c }, { period: b.label, value: rb0.v, invoices: rb0.c }],
+          sources: ['مجموع ' + (isPurch ? 'فواتير الشراء' : 'فواتير البيع') + ' في الفترتين من قاعدة البيانات']
+        };
+      }
       if (/شهر|يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر/.test(t)) {
         var a = monthRange(0), b = monthRange(-1);
 

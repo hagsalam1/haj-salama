@@ -551,6 +551,30 @@
     }
     /* مبيعات الشهر ده مقابل اللي فات */
     if (/مبيعات|بيع/.test(t) && /شهر/.test(t)) {
+      /* v560 (عيب 31/12): السؤال عن شهر/سنة محددة كان بياخد «الشهر ده والشهر اللي
+         فات» ويعرضهم كأنهم الإجابة. لو الشهر مطلوب بالنص، بنجاوب عليه هو؛ ولو مفيهوش
+         فواتير بنقول «غير متاح» والسبب — ممنوع نقدّم أرقام فترة تانية كإجابة. */
+      var __dm = t.match(/(\d{4})\s*[-/]\s*(\d{1,2})/);
+      var __mm = t.match(/شهر\s*(\d{1,2})/);
+      var __yy = t.match(/(?:سنة|سنه|عام)\s*(\d{4})/) || t.match(/\b(20\d{2})\b/);
+      var __wantY = __dm ? Number(__dm[1]) : (__yy ? Number(__yy[1]) : null);
+      var __wantM = __dm ? Number(__dm[2]) : (__mm ? Number(__mm[1]) : null);
+      if (__wantM && __wantM >= 1 && __wantM <= 12 && !__wantY) {
+        /* شهر بالاسم من غير سنة: بناخد سنة البيانات */
+        try { var __refD = day() || ''; if (__refD) __wantY = Number(__refD.slice(0, 4)); } catch (eWY) { }
+      }
+      if (__wantM && __wantM >= 1 && __wantM <= 12 && __wantY) {
+        var __from = __wantY + '-' + ('0' + __wantM).slice(-2) + '-01';
+        var __to = new Date(Date.UTC(__wantY, __wantM, 0)).toISOString().slice(0, 10);
+        var __one = salesByPeriod(__from, __to);
+        steps.push('salesByPeriod(' + __from + ',' + __to + ')');
+        if (!__one || !(Number(__one.count) > 0)) {
+          var __range = '';
+          try { var __dd0 = day() || ''; if (__dd0) __range = ' — البيانات المسجّلة لحد ' + __dd0; } catch (eR) { }
+          return { text: 'مبيعات ' + __wantM + '/' + __wantY + ': **غير متاح** — مفيش فواتير بيع مسجّلة في الشهر ده' + __range + '.', steps: steps, data: { from: __from, to: __to, count: 0, total: null } };
+        }
+        return { text: 'مبيعات ' + __wantM + '/' + __wantY + ' (' + __from + ' → ' + __to + '): **' + m2(__one.total) + '** · ' + __one.count + ' فاتورة.', steps: steps, data: { from: __from, to: __to, count: __one.count, total: __one.total } };
+      }
       var ref = day() || new Date().toISOString().slice(0, 10);
       var y = Number(ref.slice(0, 4)), mo = Number(ref.slice(5, 7));
       var curFrom = ref.slice(0, 4) + '-' + ('0' + mo).slice(-2) + '-01';
@@ -561,6 +585,30 @@
       steps.push('salesByPeriod(' + curFrom + ',' + ref + ')', 'salesByPeriod(' + prevFrom + ',' + prevTo + ')');
       var diff = Math.round((cur.total - prev.total) * 100) / 100;
       return { text: 'مبيعات الشهر ده (' + curFrom + ' → ' + ref + '): **' + m2(cur.total) + '** · الشهر اللي فات (' + prevFrom + ' → ' + prevTo + '): ' + m2(prev.total) + ' · الفرق ' + (diff >= 0 ? '+' : '−') + m2(Math.abs(diff)) + '.', steps: steps, data: { cur: cur, prev: prev, diff: diff } };
+    }
+    /* v560 (عيب 31/12): مقارنة شهرين مكتوبين بأرقام — «قارن مبيعات 2024-06 مع 2026-12».
+       أي شهر مفيهوش فواتير = «غير متاح» والسبب، وممنوع نقدّم أرقام فترة تانية. */
+    if (/قارن|مقارن|الفرق|مقابل/.test(t)) {
+      var __isos = t.match(/\d{4}-\d{1,2}/g) || [];
+      if (__isos.length >= 2) {
+        var __one2 = function (tok) {
+          var yy = Number(tok.slice(0, 4)), mm = Number(tok.slice(5));
+          var f = yy + '-' + ('0' + mm).slice(-2) + '-01';
+          var tt = new Date(Date.UTC(yy, mm, 0)).toISOString().slice(0, 10);
+          return { y: yy, m: mm, from: f, to: tt, v: salesByPeriod(f, tt) };
+        };
+        var A2 = __one2(__isos[0]), B2 = __one2(__isos[1]);
+        steps.push('salesByPeriod(' + A2.from + ',' + A2.to + ')', 'salesByPeriod(' + B2.from + ',' + B2.to + ')');
+        var okA = A2.v && Number(A2.v.count) > 0, okB = B2.v && Number(B2.v.count) > 0;
+        var lab = function (o) { return o.m + '/' + o.y; };
+        var val = function (ok, o) { return ok ? m2(o.v.total) : 'غير متاح'; };
+        var dif = (okA && okB) ? Math.round((Number(A2.v.total) - Number(B2.v.total)) * 100) / 100 : null;
+        var why = (!okA && !okB) ? 'مفيش فواتير مسجّلة في الشهرين' : (!okA ? ('مفيش فواتير مسجّلة في ' + lab(A2)) : ('مفيش فواتير مسجّلة في ' + lab(B2)));
+        return {
+          text: 'مقارنة المبيعات: ' + lab(A2) + ' = **' + val(okA, A2) + '** · ' + lab(B2) + ' = **' + val(okB, B2) + '** · ' + (dif != null ? ('الفرق **' + m2(dif) + '**') : ('الفرق **غير متاح** — ' + why)) + '.',
+          steps: steps, data: { a: A2, b: B2, diff: dif }
+        };
+      }
     }
     /* إجمالي المبيعات */
     if (!__constrained && /مبيعات|بيع/.test(t) && /اجمالي|إجمالي|مجموع|كام/.test(t) && !/شهر/.test(t)) {
