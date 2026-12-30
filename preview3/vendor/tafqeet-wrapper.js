@@ -67,8 +67,9 @@
     try {
       var whole = Math.floor(v);
       var pi = Math.round((v - whole) * 100);
-      var out = currencyWords(whole, 'جنيه');
-      if (pi > 0) out += ' و' + currencyWords(pi, 'قرشًا');
+      var __jw = whole === 1 ? 'جنيه' : (whole === 2 ? 'جنيهان' : (whole >= 3 && whole <= 10 ? 'جنيهات' : 'جنيه'));
+      var out = currencyWords(whole, __jw);
+      if (pi > 0) out += ' و' + currencyWords(pi, pi === 1 ? 'قرش' : (pi === 2 ? 'قرشان' : (pi >= 3 && pi <= 10 ? 'قروش' : 'قرشًا')));
       return 'فقط ' + out + ' لا غير';
     } catch (e) {
       return '';
