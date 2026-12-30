@@ -1,23 +1,26 @@
-/* v411 — زرار «اطبع الكشف» جوه درج كشف الحساب (طلب المالك). */
+/* v411 ثم v519 — أزرار كشف الحساب في درج الطرف.
+   v411 كان بيطلب زرار «اطبع الكشف» جوه الدرج.
+   v519 (طلب المستخدم 30/12): الزرار اتشال — الطباعة من أيقونة الطباعة فوق،
+   والكشف بيظهر تلقائي. الاختبار بيقفل القرار الجديد عشان مايرجعش بالغلط. */
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const HSX = fs.readFileSync(path.join(__dirname, '..', 'hsx7.js'), 'utf8');
 
-test('v411: زرار «اطبع الكشف» موجود جوه درج الطرف', () => {
-  assert.match(HSX, /id="pcPrintSt">' \+ ico\('printer'\) \+ 'اطبع الكشف/);
+test('v519: مفيش زرار «اطبع الكشف» جوه درج الطرف', () => {
+  assert.ok(!/id="pcPrintSt"/.test(HSX), 'زرار اطبع الكشف لسه موجود');
+  assert.ok(!/id="pcPrintSt">/.test(HSX), 'نص الزرار لسه مربوط في الماركب');
 });
 
-test('v411: الزرار بينده نفس مسار الطباعة اللي بيطلع ورقة الكشف', () => {
-  const i = HSX.indexOf("var _pst = $('pcPrintSt');");
-  assert.ok(i > 0, 'مفيش ربط للزرار');
+test('v519: مفيش زرار «كشف حساب» منفصل جوه الدرج — الكشف بيظهر تلقائي', () => {
+  assert.ok(!/id="pcStatement"[^>]*>كشف حساب</.test(HSX), 'زرار كشف حساب لسه في الماركب');
+});
+
+test('v519: تغيير الشخص أو التاريخين يعيد بناء الكشف من غير زرار', () => {
+  const i = HSX.indexOf("['#stFrom', '#stTo'].forEach");
+  assert.ok(i > 0, 'مفيش ربط لتغيير التاريخ');
   const body = HSX.slice(i, i + 400);
-  assert.match(body, /printScreen\(\)/);
-});
-
-test('v411: الزرار جوه صف أزرار الدرج (pc-btns) مش بره', () => {
-  const i = HSX.indexOf('class="pc-btns"');
-  const body = HSX.slice(i, i + 900);
-  assert.ok(body.includes('id="pcPrintSt"'), 'الزرار مش جوه pc-btns');
+  assert.match(body, /onchange = go/);
+  assert.match(body, /#stPick/);
 });
