@@ -2080,7 +2080,8 @@
       try {
         var b = $('offlineBar'); if (!b) return;
         var day = '';
-        try { if (window.HSX && HSX._dataDay) day = String(HSX._dataDay() || ''); } catch (e0) { }
+        /* v540 (eslint no-undef): HSX ممكن يكون لسه مش متعرّف — بنقراه من window بس. */
+        try { var __H = window.HSX; if (__H && __H._dataDay) day = String(__H._dataDay() || ''); } catch (e0) { }
         var sp = document.getElementById('offlineDay');
         if (sp) sp.textContent = day || 'تاريخ البيانات غير معروف';
         b.hidden = navigator.onLine;

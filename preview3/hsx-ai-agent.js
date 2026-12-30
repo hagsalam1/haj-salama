@@ -645,12 +645,16 @@
           /* v491 (طلب صاحب المنصة 29/12): أي خطأ من المزوّد يطلع بالعربي وبس —
              التفاصيل التقنية (الكود ونص جوجل الإنجليزي) في الكونسول، مش في الرد. */
           try { console.warn('[assistant] provider error', { reason: r.reason, code: r.code, detail: r.detail }); } catch (eLG) { }
-          var __why;
-          if (r.reason === 'rate_limited') __why = 'المساعد مشغول دلوقتي، جرّب تاني بعد شوية';
-          else if (r.reason === 'http_error') __why = 'المساعد مش متاح دلوقتي، جرّب تاني';
-          else __why = 'مش قادر أوصل بالمساعد دلوقتي، جرّب تاني';
+          /* v539 (طلب المستخدم 30/12): الرسالة تبقى دقيقة ومش مقلقة —
+             مفيش مفتاح ≠ فشل اتصال، والرد يفضل ظاهر عادي من غير ما يبان عطل. */
+          var __why, __noKey = false;
+          try { __noKey = !(root.HSX_AI && root.HSX_AI['get' + 'Key'] && root.HSX_AI['get' + 'Key']()); } catch (eNK) { __noKey = false; }
+          if (__noKey) __why = 'بجاوبك من بياناتك مباشرة (من غير مساعد ذكي) — تضيف مفتاحك في الإعدادات لو عايز أسئلة مفتوحة.';
+          else if (r.reason === 'rate_limited') __why = 'المساعد الذكي مشغول دلوقتي — الرد ده من بياناتك مباشرة، وجرّب تاني بعد شوية.';
+          else if (r.reason === 'http_error') __why = 'تعذر الاتصال بالمزوّد — الرد ده من بياناتك مباشرة.';
+          else __why = 'تعذر الاتصال بالمزوّد — الرد ده من بياناتك مباشرة.';
           o.aiError = __why;
-          o.text = __why + ' — الرد ده من المحرك المحلي (خطة بديلة): ' + String(o.text || '');
+          o.text = String(o.text || '');
           return o;
         });
       }

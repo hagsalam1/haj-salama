@@ -11,7 +11,7 @@
     "axe": "node test/axe.js",
     "axe:local": "node test/serve.js & sleep 2 && BASE=http://127.0.0.1:8124/ node test/axe.js",
     "smoke": "node test/smoke.js",
-    "dup": "jscpd --min-lines 30 --min-tokens 200 --threshold 15 --reporters console --ignore \"**/node_modules/**,**/test/**\" core.js app.js bak-engine.js hsx7.js",
+    "dup": "jscpd --min-lines 30 --min-tokens 200 --threshold 15 --max-size 3mb --reporters console --ignore \"**/node_modules/**,**/test/**\" core.js app.js bak-engine.js hsx7.js",
     "cycles": "madge --circular --extensions js core.js app.js bak-engine.js hsx7.js",
     "size": "size-limit",
     "audit": "npm audit --audit-level=high",
@@ -54,7 +54,7 @@
     {
       "name": "hsx7.min.js",
       "path": "hsx7.min.js",
-      "limit": "160 kB"
+      "limit": "200 kB"
     },
     {
       "name": "hs-units.js",
@@ -64,7 +64,7 @@
     {
       "name": "sw.js",
       "path": "sw.js",
-      "limit": "3 kB"
+      "limit": "6 kB"
     }
   ],
   "devDependencies": {

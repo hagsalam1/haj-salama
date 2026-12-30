@@ -869,7 +869,8 @@
   var __dataVersion = 1;
   var __screenCache = Object.create(null);   /* شاشة → {v, ref} */
   var __memo = new Map();
-  function dataVersion() { return __dataVersion; }
+  /* v541 (eslint no-redeclare): كان فيه تعريفين لنفس الاسم — التعريف البسيط ده
+     اتشال، والنسخة اللي بتحسب بصمة البيانات (تحت) هي المرجع الوحيد. */
   function bumpDataVersion(why) {
     try { __dataVersion++; __memo.clear(); __screenCache = Object.create(null); } catch (e) { }
     try { root.__hsxDataV = __dataVersion; } catch (e2) { }
