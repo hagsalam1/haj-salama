@@ -1027,6 +1027,14 @@
   function okHtml(cls, text) { return '<span class="mv-ok ' + (cls || '') + '" role="status">' + MV_OK + '<span>' + esc(text) + '</span></span>'; }
 
   function activate(id) {
+    /* v556 (عيب 30/12): رسم قديم لشاشة تانية كان بيوصل متأخر وياخد الهيدر —
+       «المناديب» كانت بتفتح بعنوان «قائمة الأسعار». الحماية على العنوان بس
+       (مش على التفعيل نفسه) عشان أي رسم مشروط بالتفعيل مايتوقفش. */
+    var __navLocked = false;
+    try {
+      var __tgt = root.__hsxNavTarget, __lock = Number(root.__hsxNavLockUntil) || 0;
+      __navLocked = !!(__tgt && __tgt !== id && Date.now() < __lock);
+    } catch (eNav) { }
     /* v490 («الرسمة الكاملة»): كل رسم بينتهي بـactivate — فبنختم هنا إن الشاشة
        دي مبنية بنسخة البيانات والفترة الحاليتين، والتنقل بعد كده بيعيد استخدامها. */
     try { if (id) hsxStampView(id); } catch (eSt0) { }
@@ -1084,8 +1092,10 @@
     try { root.__hsxActiveView = id; root.__hsxLastNav = Date.now(); root.__hsxNavTarget = id; root.__hsxNavLockUntil = Date.now() + 2500; } catch (e) {}
     var t = $('pageTitle') || document.querySelector('.topbar h1');
     var s = $('pageSub') || document.querySelector('.topbar p');
-    if (t && arguments[1]) t.textContent = arguments[1];
-    if (s && arguments[2]) s.textContent = arguments[2];
+    if (!__navLocked) {
+      if (t && arguments[1]) t.textContent = arguments[1];
+      if (s && arguments[2]) s.textContent = arguments[2];
+    }
     markShown(id);
   }
   /* ---------- شعار الشركة وترويسة المستند ---------- */
@@ -11265,10 +11275,7 @@
     }
     /* v554: اسم ملف المبيعات المحمّل — بيظهر في كارت «مصدر الأرقام». */
     var __sfName = '';
-    try {
-      var __ssf = (srcState() || {}).sales || {};
-      __sfName = String(__ssf.file || __ssf.name || '').trim();
-    } catch (eSFN) { __sfName = ''; }
+    try { __sfName = String(srcFileName('sales') || '').trim(); } catch (eSFN) { __sfName = ''; }
     v.innerHTML = toolbar('تحليل المناديب', 'من ملف المبيعات — عمود «اسم البائع» · ' + periodTitle()) +
       '' +
       repPeriodBar() +
@@ -15423,6 +15430,35 @@ var REPORTS = [
       } catch (e) { no(e); }
     });
   }
+  /* v556 (ملاحظة المراجع 30/12): أسماء الملفات كانت بتتحفظ وقت الرفع بس، فالأجهزة
+     اللي عندها بيانات قديمة حالتها من غير اسم. الهجرة دي بتقرا الاسم من سجل
+     التخزين (IndexedDB) وبتكتبه في حالة المصادر مرة واحدة — مفيش أي تغيير في الأرقام. */
+  var __srcNames = {}, __srcNamesTried = false;
+  function srcNamesMigrate(force) {
+    if (__srcNamesTried && !force) return Promise.resolve(false);
+    __srcNamesTried = true;
+    var st = srcState();
+    var ids = SRC_SLOTS.map(function (x) { return x.id; }).filter(function (id) { return !(st[id] && st[id].file); });
+    if (!ids.length) return Promise.resolve(false);
+    return srcDbGetMany(ids).then(function (recs) {
+      var changed = false, cur = srcState();
+      ids.forEach(function (id) {
+        var r = recs && recs[id];
+        var nm = String((r && r.file) || '').trim();
+        if (!nm) return;
+        __srcNames[id] = nm;
+        cur[id] = Object.assign({}, cur[id] || {}, { file: nm });
+        changed = true;
+      });
+      if (changed) srcSave(cur);
+      return changed;
+    }).catch(function () { return false; });
+  }
+  function srcFileName(id) {
+    try { var r = (srcState() || {})[id] || {}; if (r.file) return String(r.file); } catch (e) { }
+    return String(__srcNames[id] || '');
+  }
+
   function srcDbPut(id, rec) {
     /* v208: مفيش تخزين دائم — الصفوف في الذاكرة بس. */
     if (!PERSIST_LOCAL) return Promise.resolve(false);
@@ -18364,6 +18400,8 @@ var REPORTS = [
         Object.keys(rec.files || {}).forEach(function (k) { st[k] = Object.assign({ shared: true }, rec.files[k]); });
         root.localStorage.setItem(SRC_KEY, JSON.stringify(st));
       } catch (e2) {}
+      /* v556: اللقطة بقت بتنقل اسم الملف — والهجرة بتكمّل اللي ناقص من التخزين. */
+      try { srcNamesMigrate(true); } catch (eNm0) { }
       Object.keys(rec.rows || {}).forEach(function (k) { __srcRows[k] = rec.rows[k]; });
       Object.keys(rec.lines || {}).forEach(function (k) { __srcLines[k] = rec.lines[k]; });
       try { root.__HSX_CACHE = null; } catch (e3) {}
@@ -23965,7 +24003,7 @@ function bakIngestAndApply(file, onProg) {
     _openParty: function (kind, code) { try { openParty(kind, code); return true; } catch (e) { return false; } },
     _reads: function () { try { return fbReadsInfo(); } catch (e) { return null; } }, _readsReset: function () { try { fbReadsReset(); return true; } catch (e) { return false; } },
     _priorBalance: function (v) { try { return priorBalance(v); } catch (e) { return 0; } }, _checkBuild: function () { try { hsxCheckBuildFresh(); return true; } catch (e) { return false; } }, _build: function () { try { return String(root.__HSX_BUILD || ''); } catch (e) { return ''; } },
-    _supHeaderCheck: function () { try { var rows = supplierRows() || []; var cards = rows.map(function (s) { var b = supBalView(s); return (b === null ? null : Math.round(Number(b) * 100) / 100); }); var cardsSum = Math.round(cards.reduce(function (a, b) { return a + (b === null ? 0 : b); }, 0) * 100) / 100; var t = supKpiTotals(rows, cards); return { header: t.after, cardsSum: cardsSum, diff: Math.round((t.after - cardsSum) * 100) / 100, pre: t.pre, excl: t.excl, hits: t.hits, positives: cards.filter(function (b) { return b != null && b > 0; }).length, rows: rows.length, mismatch: root.__hsxSupMismatch || null }; } catch (e) { return { error: String(e && e.message || e) }; } }, _mark: function (n) { try { openMark(String(n)); return true; } catch (e) { return false; } }, _snapSilentSync: snapSilentSync, _snapNotifyState: function () { return { allowed: __notifyAllowed, afterMs: __notifyAfterMs, applied: __snapApplied && __snapApplied.sig || '' }; }, _snapMigrate: snapMigrate, _maybeMigrate: maybeMigrateLocal, _migResult: function () { return __migResult; }, _localStamp: localStamp, _localClear: localStoresClear, _archInfo: function () { return archGet().then(function (r) { return r ? { name: r.name, size: r.size, hasBlob: !!r.blob, blobSize: r.blob ? r.blob.size : 0, at: r.at, rawDroppedAt: r.rawDroppedAt || 0 } : null; }); }, _store: function () { return (root.navigator && root.navigator.storage && root.navigator.storage.estimate) ? root.navigator.storage.estimate() : Promise.resolve(null); }, _snapMetaRef: function () { try { var r = snapMetaDoc(); return { path: r.path, segs: String(r.path || '').split('/').filter(Boolean).length }; } catch (e) { return { err: String(e && e.message || e) }; } }, _snapChunkRef: function (n) { try { var r = snapDocRef(n); return { path: r.path, segs: String(r.path || '').split('/').filter(Boolean).length }; } catch (e) { return { err: String(e && e.message || e) }; } }, _fileKind: fileKind, _stmtAsk: askStatement, _pack: packSources, _unpack: unpackSources, _compare: askCompare, _alerts: askAlerts, _ask: askData, _askPeriod: askPeriod, _findEntity: findEntity, _invMath: invMath, _stmtMath: stmtMath, _stockMath: stockMath, _sql: sqlQuery, _sqlInit: sqlInit, _sqlDispose: sqlDispose, _pdf: pdfFromNode, _fuse: fuseSuggest, _readXlsx: readXlsxFast, match: renderMatch, _reconcile: reconcileNow, _waShort: waShortText, _pdfName: pdfName, _pdfBlob: pdfMakeBlob, _printHtml: screenPrintHtml, _pdfFrom: pdfFromHtml, _srcIngest: srcIngest, _matchKey: matchKey, _srcState: srcState, _stRows: stRows, _auditAll: auditAll, _auditAllBatched: auditAllBatched, _stDoc: stDoc, _bigCss: function(){return BIGDOC_CSS;}, _stResolve: stResolve, _invoiceDocBig: invoiceDocBig, _openInvoiceBig: openInvoiceBig, _statement: renderStatement, _stOpenFor: stOpenFor, _stShare: shareStatement, _pdfPages: pdfPagesFromNode, _stPeriod: function () { return stPeriodAll(); }, _icons: { paint: paintIcons, ensure: ensureLucide }, _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _loadMod: hsxLoadMod, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { hsxLoadMod('reports').then(function (m) { if (m) m.open(id); }); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: function () { try { cachedScreen('reps', renderReps, refSales); } catch (e) { try { renderReps(); } catch (e2) { } } }, late: function () { try { cachedScreen('late', renderLate, refSales); } catch (e) { try { renderLate(); } catch (e2) { } } }, debts: function () { try { cachedScreen('debts', renderDebts, refSales); } catch (e) { try { renderDebts(); } catch (e2) { } } }, aging: function () { try { cachedScreen('aging', showAging, refSales); } catch (e) { try { showAging(); } catch (e2) { } } }, customers: showCustomers, _focus: function () { applyFocus(); }, _go: focusGo, _refreshCurrent: function () { var id = root.__hsxActiveView || ((document.querySelector('.view.active') || {}).id || ''); var key = Object.keys(__VIEW_IDS).filter(function (k) { return __VIEW_IDS[k] === id; })[0] || 'home'; return focusGo(key); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice, check: showCheck, _checkCounts: checkCounts, _asOf: balancesAsOf, _supBal: supBal, _supRow: supplierRow, _supView: supBalView, _plEdits: plEditsAll, _plApply: plApplyEdits, _normSearch: normSearch, _matchQ: matchQ, _plSheet: plSheetHtml, _plRowsRaw: priceListRows, _stNoteClean: stNoteClean, _srcStatusFn: srcStatus, _srcStateLive: srcStateLive, _srcStatusBlock: srcStatusBlock, _srcUploadPanel: srcUploadPanel, _supTotals: function () { return supKpiTotals(supplierRows()); }, _custBalAsOf2: custBalAsOf, _asOfSig: asOfSig, _realInvoices: realInvoiceStats, _topSoldItem: topSoldItem, _profit: profitNumbers, _paySplit: paySplit, anomaly: showAnomaly, _anomalyScan: anomalyScan, _vdiff: vdiffCompare, selfcheck: runSelfCheck };
+    _supHeaderCheck: function () { try { var rows = supplierRows() || []; var cards = rows.map(function (s) { var b = supBalView(s); return (b === null ? null : Math.round(Number(b) * 100) / 100); }); var cardsSum = Math.round(cards.reduce(function (a, b) { return a + (b === null ? 0 : b); }, 0) * 100) / 100; var t = supKpiTotals(rows, cards); return { header: t.after, cardsSum: cardsSum, diff: Math.round((t.after - cardsSum) * 100) / 100, pre: t.pre, excl: t.excl, hits: t.hits, positives: cards.filter(function (b) { return b != null && b > 0; }).length, rows: rows.length, mismatch: root.__hsxSupMismatch || null }; } catch (e) { return { error: String(e && e.message || e) }; } }, _mark: function (n) { try { openMark(String(n)); return true; } catch (e) { return false; } }, _snapSilentSync: snapSilentSync, _snapNotifyState: function () { return { allowed: __notifyAllowed, afterMs: __notifyAfterMs, applied: __snapApplied && __snapApplied.sig || '' }; }, _snapMigrate: snapMigrate, _maybeMigrate: maybeMigrateLocal, _migResult: function () { return __migResult; }, _localStamp: localStamp, _localClear: localStoresClear, _archInfo: function () { return archGet().then(function (r) { return r ? { name: r.name, size: r.size, hasBlob: !!r.blob, blobSize: r.blob ? r.blob.size : 0, at: r.at, rawDroppedAt: r.rawDroppedAt || 0 } : null; }); }, _store: function () { return (root.navigator && root.navigator.storage && root.navigator.storage.estimate) ? root.navigator.storage.estimate() : Promise.resolve(null); }, _snapMetaRef: function () { try { var r = snapMetaDoc(); return { path: r.path, segs: String(r.path || '').split('/').filter(Boolean).length }; } catch (e) { return { err: String(e && e.message || e) }; } }, _snapChunkRef: function (n) { try { var r = snapDocRef(n); return { path: r.path, segs: String(r.path || '').split('/').filter(Boolean).length }; } catch (e) { return { err: String(e && e.message || e) }; } }, _fileKind: fileKind, _stmtAsk: askStatement, _pack: packSources, _unpack: unpackSources, _compare: askCompare, _alerts: askAlerts, _ask: askData, _askPeriod: askPeriod, _findEntity: findEntity, _invMath: invMath, _stmtMath: stmtMath, _stockMath: stockMath, _sql: sqlQuery, _sqlInit: sqlInit, _sqlDispose: sqlDispose, _pdf: pdfFromNode, _fuse: fuseSuggest, _readXlsx: readXlsxFast, match: renderMatch, _reconcile: reconcileNow, _waShort: waShortText, _pdfName: pdfName, _pdfBlob: pdfMakeBlob, _printHtml: screenPrintHtml, _pdfFrom: pdfFromHtml, _srcIngest: srcIngest, _matchKey: matchKey, _srcState: srcState, _stRows: stRows, _auditAll: auditAll, _auditAllBatched: auditAllBatched, _stDoc: stDoc, _bigCss: function(){return BIGDOC_CSS;}, _stResolve: stResolve, _invoiceDocBig: invoiceDocBig, _openInvoiceBig: openInvoiceBig, _statement: renderStatement, _stOpenFor: stOpenFor, _stShare: shareStatement, _pdfPages: pdfPagesFromNode, _stPeriod: function () { return stPeriodAll(); }, _icons: { paint: paintIcons, ensure: ensureLucide }, _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _loadMod: hsxLoadMod, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { hsxLoadMod('reports').then(function (m) { if (m) m.open(id); }); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: function () { try { cachedScreen('reps', renderReps, refSales); } catch (e) { try { renderReps(); } catch (e2) { } } }, late: function () { try { cachedScreen('late', renderLate, refSales); } catch (e) { try { renderLate(); } catch (e2) { } } }, debts: function () { try { cachedScreen('debts', renderDebts, refSales); } catch (e) { try { renderDebts(); } catch (e2) { } } }, aging: function () { try { cachedScreen('aging', showAging, refSales); } catch (e) { try { showAging(); } catch (e2) { } } }, customers: showCustomers, _focus: function () { applyFocus(); }, _go: focusGo, _refreshCurrent: function () { var id = root.__hsxActiveView || ((document.querySelector('.view.active') || {}).id || ''); var key = Object.keys(__VIEW_IDS).filter(function (k) { return __VIEW_IDS[k] === id; })[0] || 'home'; return focusGo(key); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice, check: showCheck, _checkCounts: checkCounts, _asOf: balancesAsOf, _supBal: supBal, _supRow: supplierRow, _supView: supBalView, _plEdits: plEditsAll, _plApply: plApplyEdits, _normSearch: normSearch, _matchQ: matchQ, _plSheet: plSheetHtml, _plRowsRaw: priceListRows, _stNoteClean: stNoteClean, _srcStatusFn: srcStatus, _srcStateLive: srcStateLive, _srcFileName: srcFileName, _srcNamesMigrate: function (f) { return srcNamesMigrate(!!f); }, _srcStatusBlock: srcStatusBlock, _srcUploadPanel: srcUploadPanel, _supTotals: function () { return supKpiTotals(supplierRows()); }, _custBalAsOf2: custBalAsOf, _asOfSig: asOfSig, _realInvoices: realInvoiceStats, _topSoldItem: topSoldItem, _profit: profitNumbers, _paySplit: paySplit, anomaly: showAnomaly, _anomalyScan: anomalyScan, _vdiff: vdiffCompare, selfcheck: runSelfCheck };
   /* v299 (تحضير التقسيم المعماري): جسر صريح للدوال الداخلية اللي أي وحدة مؤجلة
      (mod-reports · mod-stock · mod-prices …) هتحتاجها. تعريفه هنا مابيغيّرش أي سلوك —
      بيخلي استخراج الوحدات ممكن من غير ما نفتح النطاق المغلق. */
