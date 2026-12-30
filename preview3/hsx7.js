@@ -14387,7 +14387,7 @@ var REPORTS = [
           if (!__wTxt) return '';
           return '<div class="bd-words">' + (Math.abs(rest.abs) > 0.005 ? '' : '<b>إجمالي الحركة كتابة:</b> ') + __wTxt.replace(/^<div[^>]*>/, '').replace(/<\/div>$/, '') + '</div>';
         })()) : '') +
-        '<div class="bd-foot"><span>' + esc(companyName()) + '</span><span>صفحة ' + (__pg + 1) + ' من ' + __n + ' · الحركات ' + (__fromNo + 1) + '–' + __toNo + ' من ' + __rowsAll.length + ' · طُبع من منصة الحاج سلامة</span></div>' +
+        '<div class="bd-foot"><span>' + esc(companyName()) + '</span><span>صفحة ' + (__pg + 1) + ' من ' + __n + ' · الحركات من ' + (__fromNo + 1) + ' إلى ' + __toNo + ' من ' + __rowsAll.length + ' · طُبع من منصة الحاج سلامة</span></div>' +
         '</div>';
       __fromNo = __toNo;
     }
