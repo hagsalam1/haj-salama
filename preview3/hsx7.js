@@ -10736,6 +10736,119 @@
       };
     } catch (e) { return null; }
   }
+  /* v500 (طلب المستخدم 30/12): مرتجعات كل مندوب من مستندات المرتجع في الباك
+     (اسم المندوب بيتقرأ من ملاحظات المستند)، ومجموعها بيتعرض في كارت المندوب. */
+  /* v500: عملاء وأيام كل مندوب من ملف المبيعات مباشرة — المانييفست بييجي
+     بخريطة عملاء وأيام فاضية، فالكارت كان بيقول «عملاء 0» والتفاصيل تطلع فاضية. */
+  function repSalesIndex() {
+    var out = Object.create(null);
+    try {
+      var from = PERIOD.from, to = PERIOD.to;
+      (srcFileRows('sales') || []).forEach(function (r) {
+        if (!r) return;
+        var nm = String(r.seller || '').trim() || 'بدون مندوب';
+        var d = dateOf(r.date) || normDate(r.date);
+        if ((from || to) && !d) return;
+        if (from && d && d < from) return;
+        if (to && d && d > to) return;
+        var k = normName(nm);
+        var e = out[k] || (out[k] = { customers: Object.create(null), days: Object.create(null), invoices: 0, sales: 0, paid: 0 });
+        e.invoices++;
+        e.sales += Number(r.total) || 0;
+        e.paid += Number(r.paid) || 0;
+        if (r.customer) e.customers[arNorm(r.customer)] = 1;
+        var day = d || 'بدون تاريخ';
+        e.days[day] = (e.days[day] || 0) + 1;
+      });
+    } catch (e0) { }
+    return out;
+  }
+  function repReturnsByRep() {
+    var out = Object.create(null);
+    try {
+      (invoices() || []).forEach(function (v) {
+        if (!v || String(v.kind || '') !== 'saleback') return;
+        var nm = '';
+        try { nm = String(repByNotes(v) || '').trim(); } catch (e1) { nm = ''; }
+        if (!nm) return;
+        var k = normName(nm);
+        var amt = Math.round(((Number(v.total) || 0) - (Number(v.discount) || 0)) * 100) / 100;
+        out[k] = Math.round(((out[k] || 0) + amt) * 100) / 100;
+      });
+    } catch (e2) { }
+    return out;
+  }
+  /* تفاصيل المندوب: يوم بيوم + فواتير الفترة (تاريخ · عميل · القيمة · المدفوع). */
+  function wireRepCardsOnce() {
+    if (root.__hsxRepCardsWired) return;
+    root.__hsxRepCardsWired = true;
+    document.addEventListener('click', function (e) {
+      var t = e.target;
+      while (t && t !== document) {
+        if (t.getAttribute && t.getAttribute('data-rep')) { try { e.preventDefault(); } catch (x) { } try { openRepDetail(t.getAttribute('data-rep')); } catch (x2) { } return; }
+        t = t.parentNode;
+      }
+    }, true);
+  }
+  function openRepDetail(name) {
+    var nm = String(name || '').trim();
+    if (!nm) return;
+    var from = PERIOD.from, to = PERIOD.to;
+    var rows = (srcFileRows('sales') || []).filter(function (r) {
+      if (!r) return false;
+      if (String(r.seller || '').trim() !== nm) return false;
+      var d = dateOf(r.date) || normDate(r.date);
+      if ((from || to) && !d) return false;
+      if (from && d && d < from) return false;
+      if (to && d && d > to) return false;
+      return true;
+    });
+    var __srcNote = 'ملف المبيعات';
+    if (!rows.length) {
+      /* مسار الباك (مفيش ملف مبيعات مرفوع): نجيب فواتير المندوب من الباك بنفس الاسم. */
+      try {
+        rows = (invoices() || []).filter(function (v0) {
+          if (!v0) return false;
+          var nmv = ''; try { nmv = String(repByNotes(v0) || '').trim(); } catch (eN) { nmv = ''; }
+          if (normName(nmv) !== normName(nm)) return false;
+          var d = dateOf(v0.date) || normDate(v0.date);
+          if ((from || to) && !d) return false;
+          if (from && d && d < from) return false;
+          if (to && d && d > to) return false;
+          return true;
+        }).map(function (v0) {
+          return { date: v0.date, customer: v0.customer, total: (Number(v0.total) || 0) - (Number(v0.discount) || 0), paid: v0.paid };
+        });
+        __srcNote = 'الباك';
+      } catch (eB) { rows = []; }
+    }
+    var byDay = Object.create(null), totS = 0, totP = 0;
+    rows.forEach(function (r) {
+      var d = dateOf(r.date) || normDate(r.date) || 'بدون تاريخ';
+      var t = Number(r.total) || 0, pd = Number(r.paid) || 0;
+      var e = byDay[d] || (byDay[d] = { n: 0, s: 0, p: 0 });
+      e.n++; e.s += t; e.p += pd; totS += t; totP += pd;
+    });
+    var dayKeys = Object.keys(byDay).sort();
+    var dayHtml = dayKeys.map(function (d) {
+      var e = byDay[d];
+      return '<tr><td>' + esc(isoToDmy(d) || d) + '</td><td class="n">' + e.n + '</td><td class="n">' + money(e.s) + '</td><td class="n">' + money(e.p) + '</td></tr>';
+    }).join('');
+    var invHtml = rows.slice(0, 200).map(function (r) {
+      return '<tr><td>' + esc(isoToDmy(dateOf(r.date) || normDate(r.date)) || '—') + '</td><td>' + esc(String(r.customer || '—')) + '</td>' +
+        '<td class="n">' + money(Number(r.total) || 0) + '</td><td class="n">' + money(Number(r.paid) || 0) + '</td></tr>';
+    }).join('');
+    var per = (from || to) ? ('من ' + (isoToDmy(from) || 'البداية') + ' إلى ' + (isoToDmy(to) || 'آخر حركة')) : 'كل الفترة';
+    openDrawer('تفاصيل المندوب · ' + nm, per,
+      '<div class="note" style="white-space:normal">' + rows.length + ' فاتورة (من ' + esc(__srcNote) + ') · مبيعات ' + money(Math.round(totS * 100) / 100) + ' · محصّل ' + money(Math.round(totP * 100) / 100) + '</div>' +
+      '<h3 style="margin:12px 0 6px;font-size:15px">يوم بيوم</h3>' +
+      '<div class="hsx-tbl-wrap"><table class="hsx-tbl"><thead><tr><th>اليوم</th><th>فواتير</th><th>مبيعات</th><th>محصّل</th></tr></thead><tbody>' +
+      (dayHtml || '<tr><td colspan="4" class="empty">مفيش فواتير في الفترة.</td></tr>') + '</tbody></table></div>' +
+      '<h3 style="margin:14px 0 6px;font-size:15px">الفواتير</h3>' +
+      '<div class="hsx-tbl-wrap"><table class="hsx-tbl"><thead><tr><th>التاريخ</th><th>العميل</th><th>القيمة</th><th>المدفوع</th></tr></thead><tbody>' +
+      (invHtml || '<tr><td colspan="4" class="empty">مفيش فواتير.</td></tr>') + '</tbody></table></div>' +
+      (rows.length > 200 ? '<div class="hint">معروض 200 من ' + rows.length + '.</div>' : ''));
+  }
   function renderRepsFromFile() {
     var v = ensureView('view-reps-x');
     var agg = null, __fromMeta = false;
@@ -10829,6 +10942,7 @@
       '' +
       repPeriodBar() +
       kpiRow([
+        { label: 'الفترة', value: ((PERIOD.from || PERIOD.to) ? ('من ' + (isoToDmy(PERIOD.from) || 'البداية') + ' إلى ' + (isoToDmy(PERIOD.to) || 'آخر حركة')) : 'كل الفترة'), cls: 'kpi-v-big' },
         { label: 'أسماء البائعين في الملف', value: String(agg.list.filter(function (o) { return !o.fromBak && o.name !== 'بدون مندوب'; }).length), sub: 'من عمود «اسم البائع» في ملف المبيعات' },
         { label: 'موظفون في جدول الباك', value: String(named.length), sub: agg.list.filter(function (o) { return o.fromBak; }).length + ' بلا فواتير في ملف المبيعات' },
         { label: 'فواتير', value: String(A.invoices), cls: 'kpi-v-big' },
@@ -10855,8 +10969,13 @@
       };
     });
     wireRepPeriod(v);
+    /* v500: كارت المندوب بيفتح تفاصيله (يوم بيوم + فواتير الفترة). */
+    Array.prototype.forEach.call(v.querySelectorAll('[data-rep]'), function (c) {
+      c.onclick = function (ev) { try { ev.stopPropagation(); } catch (eS) { } try { openRepDetail(c.getAttribute('data-rep')); } catch (eD) { } };
+    });
+    try { wireRepCardsOnce(); } catch (eWRC) { }
     wirePeriod(v, renderReps);
-    wireToolbar(v, 'تحليل المناديب', named.length + ' مندوب · إجمالي المبيعات ' + money(A.sales) + ' · صافي المبيعات بعد المرتجعات ' + (netFromFile == null ? NA : money(netFromFile)) + ' · قبض ' + money(A.paid) + ' · باقي ' + money(A.remaining));
+    wireToolbar(v, 'تحليل المناديب', named.length + ' مندوب · ' + ((PERIOD.from || PERIOD.to) ? ('من ' + (isoToDmy(PERIOD.from) || 'البداية') + ' إلى ' + (isoToDmy(PERIOD.to) || 'آخر حركة')) : 'كل الفترة') + ' · إجمالي المبيعات ' + money(A.sales) + ' · صافي المبيعات بعد المرتجعات ' + (netFromFile == null ? NA : money(netFromFile)) + ' · قبض ' + money(A.paid) + ' · باقي ' + money(A.remaining));
     current = 'reps';
     activate('view-reps-x', 'تحليل المناديب', 'من ملف المبيعات: اسم البائع · فواتير · مدفوع · باقي');
     reapply();
@@ -10882,7 +11001,10 @@
     /* لو ملف المبيعات مرفوع، الإجمالي المعروض هو إجمالي الملف (نفس تقرير حساباتي). */
     try {
       var __cc = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last();
-      if (__cc && __cc.totals && __cc.totals.salesFromFile) {
+      /* v500 (طلب المستخدم 30/12): الرقم الكبير لازم يحترم الفترة المختارة —
+         كان بياخد إجمالي كل الفترة من المحرك حتى لو فيه «من/إلى». */
+      var __hasPeriod = !!(PERIOD.from || PERIOD.to);
+      if (!__hasPeriod && __cc && __cc.totals && __cc.totals.salesFromFile) {
         kpiSales = __cc.totals.sales;
         if (__cc.totals.paidInvoices != null) kpiPaid = __cc.totals.paidInvoices;
         kpiRem = Math.round((kpiSales - kpiPaid) * 100) / 100;
@@ -10891,6 +11013,8 @@
     /* مطابقة: مجموع مبيعات المناديب لازم يساوي إجمالي مبيعات البيع في الملف */
     
 
+    var __retByRep = repReturnsByRep();
+    var __repIdx = repSalesIndex();
     var body = rows.map(function (o) {
       var noSales = !(o.invoices > 0) && !(o.sales > 0);
       /* v405 — مندوب فيه فاتورة بلا إجمالي: وسم «جزئي» + عدّاد «غير متاح»، ممنوع صفر مكان مجهول. */
@@ -10903,13 +11027,20 @@
           ' <span class="tag tag-mute">مفيش فواتير في الملف</span></span><b class="hsx-num">—</b></div>' +
           '<div class="item-sub" style="margin:0">الاسم موجود في جدول الموظفين، ومفيش أي فاتورة مربوطة بيه في ملف المبيعات — مفيش أرقام تتحسب.</div></div>';
       }
-      return '<div class="hsx-card"><div class="hsx-card-h"><span>' + esc(o.name) +
+      var __ret = __retByRep[normName(o.name)] || 0;
+      var __idx = __repIdx[normName(o.name)] || null;
+      var __custN = __idx ? Object.keys(__idx.customers).length : Object.keys(o.customers || {}).length;
+      var __net = Math.round((o.sales - __ret) * 100) / 100;
+      return '<div class="hsx-card" data-rep="' + esc(o.name) + '" style="cursor:pointer"><div class="hsx-card-h"><span>' + esc(o.name) +
         ((o.name === 'بدون مندوب' || o.name === 'بدون بائع') ? ' <span class="tag tag-warn">فواتير بلا بائع</span>' : '') +
         __partialTag +
         (noSales ? ' <span class="tag tag-mute">مفيش مبيعات</span>' : '') + '</span>' +
         '<b class="hsx-num">' + money(o.sales) + '</b></div>' +
         '<div class="hsx-kpis">' +
           '<div><span>فواتير</span><b>' + o.invoices + '</b></div>' +
+          '<div><span>عملاء</span><b>' + __custN + '</b></div>' +
+          '<div><span>مرتجعات</span><b>' + (__ret ? money(__ret) : '—') + '</b></div>' +
+          '<div><span>صافي المبيعات</span><b>' + money(__net) + '</b></div>' +
           '<div><span>متوسط الفاتورة</span><b>' + (noSales ? 'مفيش مبيعات' : (o.avg == null ? NA : money(o.avg))) + '</b></div>' +
           '<div><span>محصّل (داخل الفواتير)</span><b class="c-ok">' + money(o.paid) + '</b><i style="font-style:normal;font-size:10.5px;opacity:.7;display:block">جزء من إجمالي التحصيلات · السداد النقدي مش موزّع على المناديب في الملفات</i></div>' +
           (o.remaining < 0
@@ -10938,6 +11069,7 @@
         return '<div class="hint" style="white-space:normal;margin:4px 0">«إجمالي المبيعات» = إجمالي الفاتورة − الخصم. «صافي المبيعات بعد المرتجعات» = إجمالي المبيعات − مرتجعات البيع بعد الخصم: ' + money(Math.round((kpiSales - retSum) * 100) / 100) + '.</div>';
       })() +
       kpiRow([
+        { label: 'الفترة', value: ((PERIOD.from || PERIOD.to) ? ('من ' + (isoToDmy(PERIOD.from) || 'البداية') + ' إلى ' + (isoToDmy(PERIOD.to) || 'آخر حركة')) : 'كل الفترة'), cls: 'kpi-v-big' },
         { label: 'إجمالي المبيعات' + srcBadgeText('sales'), value: money(kpiSales), cls: 'kpi-v-big', sub: 'إجمالي الفاتورة − الخصم · كل الفواتير' },
         { label: 'صافي المبيعات بعد المرتجعات', value: money(Math.round((kpiSales - repRetSum()) * 100) / 100), sub: 'إجمالي المبيعات − مرتجعات البيع' },
         /* v491: الرقم ده المدفوع داخل الفواتير — «إجمالي التحصيلات» (مع السداد النقدي
@@ -10950,8 +11082,13 @@
       repNotesSection() +
       /* مفيش رسم بياني: المستخدم رافض الرسوم — أرقام وجداول بس. */
       (body ? '<div class="hsx-list">' + body + '</div>' : '<div class="empty">مفيش مندوبين في النسخة.</div>');
+    /* v500: كارت المندوب في مسار الباك كمان بيفتح تفاصيله (نفس مسار ملف المبيعات). */
+    Array.prototype.forEach.call(v.querySelectorAll('[data-rep]'), function (c) {
+      c.onclick = function (ev) { try { ev.stopPropagation(); } catch (eS) { } try { openRepDetail(c.getAttribute('data-rep')); } catch (eD) { } };
+    });
+    try { wireRepCardsOnce(); } catch (eWRC) { }
     wirePeriod(v, renderReps);
-    wireToolbar(v, 'تحليل المناديب', named.length + ' مندوب · إجمالي المبيعات ' + money(tot.sales) + ' · محصّل ' + money(tot.paid) + ' · متبقي ' + money(Math.round((tot.sales - tot.paid) * 100) / 100));
+    wireToolbar(v, 'تحليل المناديب', named.length + ' مندوب · ' + ((PERIOD.from || PERIOD.to) ? ('من ' + (isoToDmy(PERIOD.from) || 'البداية') + ' إلى ' + (isoToDmy(PERIOD.to) || 'آخر حركة')) : 'كل الفترة') + ' · إجمالي المبيعات ' + money(tot.sales) + ' · محصّل ' + money(tot.paid) + ' · متبقي ' + money(Math.round((tot.sales - tot.paid) * 100) / 100));
     current = 'reps';
     activate('view-reps-x', 'تحليل المناديب', 'كل مندوب: مبيعات وتحصيل وفواتير وعملاء');
     reapply();
