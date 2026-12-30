@@ -866,7 +866,16 @@
           var __sfLine = __sfx ? ('الموجب ' + money(__sfx.positiveValue) + ' · سالب ' + (__sfx.negativeItems || 0) + ' صنف بقيمة ' + money(__sfx.negativeValue) + ' (بره القيمة) · ' + (__sfx.count || 0) + ' صنف في الجرد') : 'المصدر: ملف الجرد المرفوع فقط';
           return '<div class="ledger-row"><span>قيمة المخزون (بدون السالب) حسب ملف جرد حساباتي</span><b class="c-info">' + money(value) + '</b></div>' +
             '<div class="item-sub" style="white-space:normal;padding:0 2px 6px">' + __sfLine + '</div>' +
-            ((w.bakOnlyCount || 0) ? '<div class="item-sub" style="white-space:normal;padding:0 2px 6px;color:#b45309">' + w.bakOnlyCount + ' صنف في الباك ومش في الجرد — معروضين منفصلين وبره القيمة</div>' : '');
+            ((w.bakOnlyCount || 0) ? ('<div class="item-sub" style="white-space:normal;padding:0 2px 6px;color:#b45309">' + w.bakOnlyCount + ' صنف في الباك ومش في ورقة المخزون — مش محسوب في القيمة</div>' +
+              /* v491 (طلب المستخدم 30/12): الأصناف دي بالاسم والكود والكمية — عرض بس،
+                 ممنوع تتقدّر أو تتصفّر، والإجمالي بيفضل من ورقة المخزون زي ما هو. */
+              '<div class="item-sub" style="white-space:normal;padding:0 2px 8px;line-height:1.9">' +
+                (w.bakOnly || []).slice(0, 12).map(function (r) {
+                  var __v = (r && r.value != null && isFinite(Number(r.value))) ? (' · قيمة ' + money(Number(r.value))) : ' · قيمة غير معروفة';
+                  return esc(String((r && r.code) == null ? '' : r.code)) + ' · ' + esc(String((r && (r.name || r.item)) || '')) + ' · كمية ' + num(r && r.qty) + __v;
+                }).join('<br>') +
+                ((w.bakOnlyCount > 12) ? ('<br>و' + (w.bakOnlyCount - 12) + ' غيرهم') : '') +
+              '</div>') : '');
         })() +
         '<div class="ledger-row"><span>مستحق للموردين (الصافي)</span><b class="c-bad">' + num(supDue) + '</b></div>' +
         (supForUs ? '<div class="item-sub" style="white-space:normal;padding:0 2px 6px">منهم ' + money(supForUs) + ' لصالحنا عند موردين</div>' : '') +

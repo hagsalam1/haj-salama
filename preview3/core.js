@@ -2060,6 +2060,25 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       if (sup.openingKnown && sup.opening != null && isFinite(Number(sup.opening))) { startVal = num(sup.opening); startFrom = 'عمود الافتتاحي'; }
       else if (__tb0 != null && isFinite(Number(__tb0))) { startVal = num(__tb0); startFrom = 'بطاقة المورد'; }
     }
+    /* v491 (عيب المسح 30/12): كشوف الموردين ماكانتش بتقفل على رصيد الكارت — البداية
+       كانت صفر أو مجهولة. القاعدة الجديدة: لو مفيش افتتاحي معروف، بنشتقه من رصيد
+       البطاقة ناقص مجموع الحركات (بنفس اتجاه المورد: دائن − مدين، والمرتجع معكوس)،
+       فالكشف يقفل على الكارت بالقرش — نفس معادلة كشف العميل. */
+    function __supEffect(b) {
+      var retTexts = [b.kind, b.type_label, b.type, b.statement].map(function (x) { return String(x || '').trim().toLowerCase(); });
+      var isRet = retTexts.some(function (t) { return /^(?:purchaseback|buyback|return|back)$/.test(t) || /^(?:فاتورة\s+)?(?:مرتجع|رد)\s+شراء(?:\s+رقم\s+\d+)?$/.test(t); });
+      var c = num(b.creditor != null ? b.creditor : b.total);
+      var d = num(b.debit != null ? b.debit : (b.debtor != null ? b.debtor : b.paid));
+      if (isRet && c > 0 && d === 0) { var t2 = c; c = d; d = t2; }
+      return (c || 0) - (d || 0);
+    }
+    var __cardRef0 = sup ? (sup.tableBalance != null ? sup.tableBalance : sup.balance) : null;
+    if (startVal == null && __cardRef0 != null && isFinite(Number(__cardRef0))) {
+      var __sumEff = 0;
+      rows.forEach(function (b) { __sumEff += __supEffect(b); });
+      startVal = Math.round((Number(__cardRef0) - __sumEff) * 100) / 100;
+      startFrom = 'بطاقة المورد − الحركات';
+    }
     var run = startVal;
     var outRows = [];
     if (startVal != null) outRows.push({ opening: true, number: '', date: '', credit: null, debit: null, discount: null, balance: run, label: 'رصيد أول المدة' + (startFrom === 'بطاقة المورد' ? ' (من بطاقة المورد)' : ''), from: startFrom });

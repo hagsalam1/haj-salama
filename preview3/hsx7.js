@@ -10063,6 +10063,29 @@
     ks.sort(function (a, b) { return units[b] - units[a]; });
     return ks.slice(0, 3).map(function (u) { return (Math.round(units[u] * 1000) / 1000).toLocaleString('en-US') + ' ' + u; }).join(' · ');
   }
+  /* v491 (طلب المستخدم 30/12): أصناف موجودة في الباك ومش في ورقة المخزون — بتتعرض
+     بالكود والكمية والقيمة، عرض بس: ممنوع تتقدّر أو تتصفّر، والإجمالي بيفضل من الورقة. */
+  function bakOnlyStockCard() {
+    try {
+      var wh = (root.HSBI_WAREHOUSE && root.HSBI_WAREHOUSE.buckets) ? root.HSBI_WAREHOUSE.buckets() : null;
+      var sf = null; try { sf = stockFileTotals(); } catch (eS) { sf = null; }
+      if (!wh || !wh.ok || !sf || !sf.codes) return '';
+      var codes = sf.codes;
+      var list = (wh.rest || []).filter(function (r) { return !codes[String((r && r.code) || '').trim()]; });
+      if (!list.length) return '';
+      var rows = list.slice(0, 15).map(function (r) {
+        var v = (r.value != null && isFinite(Number(r.value))) ? money(Number(r.value)) : 'غير معروفة';
+        return '<tr><td>' + esc(String(r.code == null ? '' : r.code)) + '</td><td>' + esc(String(r.name || '')) + '</td>' +
+          '<td class="n">' + stockQty(r.qty) + '</td><td class="n">' + v + '</td></tr>';
+      }).join('');
+      return '<div class="hsx-card" style="padding:12px;margin-bottom:10px">' +
+        '<div style="font-weight:800;margin-bottom:6px;color:#b45309">' + list.length + ' صنف في الباك ومش في ورقة المخزون — مش محسوب في القيمة</div>' +
+        '<div class="hsx-tbl-wrap"><table class="hsx-tbl"><thead><tr><th>الكود</th><th>الصنف</th><th>الكمية</th><th>القيمة</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+        (list.length > 15 ? ('<div class="hint">و' + (list.length - 15) + ' صنف غيرهم.</div>') : '') +
+        '<div class="hint" style="white-space:normal;margin-top:6px">مش داخلين في قيمة المخزون ولا في أي مطابقة — محتاجين يتضافوا لورقة المخزون لو المفروض يتحسبوا.</div>' +
+      '</div>';
+    } catch (e) { return ''; }
+  }
   function renderStockFile() {
     var v = ensureView('view-stock-x');
     /* أرقام المخزون من ملف المخزون بس؛ أصناف النسخة اللي مش في الملف بتتعرض في قسم لوحدها. */
@@ -10112,6 +10135,7 @@
       }
       if (!all.length) {
         v.innerHTML = toolbar('المخزون', 'قيمة المخزون = مجموع عمود القيمة بعد استبعاد الأصناف السالبة') +
+          bakOnlyStockCard() +
           kpiRow([{ label: 'قيمة المخزون (بعد استبعاد السالب' + (__sfNegVal ? ' ' + money(__sfNegVal) : '') + ')', value: __sfVal == null ? 'غير متاح' : money(__sfVal), cls: 'kpi-v-big', sub: __sfN.toLocaleString('en-US') + ' صنف · ' + (__sfVal == null ? 'قيمة عمود الملف غير مكتملة' : ('الموجب ' + __sfPosN + ' صنف · سالب ' + __sfNegN + ' صنف بقيمة ' + money(__sfNegVal) + ' خارج قيمة المخزون')) }]) +
           detailBtn;
         current = 'stock'; activate('view-stock-x', 'المخزون', 'قيمة المخزون من ملف المخزون'); reapply();
@@ -10233,6 +10257,7 @@
     /* v266 (بلوكر المدير 28/12): الرقم = مجموع القيمة بعد استبعاد السالب، مش مجموع عمود
        الملف الخام — التسمية كانت بتقول «حسب الملف» والفرق 324,249.75 (قيمة السالب). */
     v.innerHTML = toolbar('المخزون', 'قيمة المخزون = مجموع عمود القيمة بعد استبعاد الأصناف السالبة') +
+      bakOnlyStockCard() +
       '<div class="plr-big"><span>قيمة المخزون (بعد استبعاد السالب' + (__sfNegVal ? ' ' + money(__sfNegVal) : '') + ')</span><b>' + (__exactVal != null ? money(__exactVal) : 'غير متاح') + '</b>' +
         '<i>' + all.length.toLocaleString('en-US') + ' صنف · مجموع عمود القيمة في الملف ' + (__exactVal == null ? 'غير متاح' : (Math.round((__exactVal + (__sfNegVal || 0)) * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })) + ' (شامل السالب ' + money(__sfNegVal || 0) + ')</i></div>'+
       /* v257: فلاتر المخزون ظاهرة فوق من غير ما تفتح «تفاصيل» — ضغطة واحدة توصل للقايمة. */
@@ -13679,6 +13704,15 @@ var REPORTS = [
         if (isSup) { debit = Math.max(0, m.paid || 0); lbl = 'سداد نقدي'; }
         else { credit = Math.max(0, m.paid || 0); lbl = 'سداد نقدي'; }
       } else if (m.type === 'opening') {
+        /* v491 (عيب المسح 30/12): صف «رصيد سابق» في الباك داخل أصلاً في رصيد كارت
+           المورد، فعدّه كحركة جوه الكشف كان بيضاعفه والكشف مايقفلش على الكارت.
+           للموردين: بيتحوّل لسطر «الرصيد اللي قبله» المشتق تحت، مش حركة. */
+        if (isSup) {
+          /* قيمته تروح لرصيد ما قبل الفترة (سطر واحد «الرصيد اللي قبله») — مش حركة جوه
+             الكشف، عشان مايتحسبش مرتين مع رصيد الكارت. */
+          open = Math.round((open + (Number(m.amount) || 0)) * 100) / 100;
+          return;
+        }
         /* الافتتاحي موجب = العميل عليه / المورد علينا */
         if ((m.amount || 0) >= 0) { if (isSup) credit = m.amount || 0; else debit = m.amount || 0; }
         else { if (isSup) debit = Math.abs(m.amount || 0); else credit = Math.abs(m.amount || 0); }
@@ -13699,7 +13733,22 @@ var REPORTS = [
     try {
       if (isSup) {
         var sp = supplierRow(code);
-        target = (to && balancesAsOf(to) && balancesAsOf(to).sup[normCode(code)]) ? Math.round((balancesAsOf(to).sup[normCode(code)].bal) * 100) / 100 : (sp ? num(sp.balance) : null);
+        /* v491 (عيب المسح 30/12): كشوف الموردين كانت بتطلع 0 لأن `sp.balance` فاضي
+           في بعض الموردين، فالفرق ماكانش بيتحسب وماكانش بيتحط سطر افتتاحي. المرجع
+           الصح هو نفس رقم كارت المورد (supBal) — نفس الدالة اللي الشاشة بتعرض بيها. */
+        var __bAsSup = (to && balancesAsOf(to) && balancesAsOf(to).sup[normCode(code)]) ? Math.round((balancesAsOf(to).sup[normCode(code)].bal) * 100) / 100 : null;
+        var __cardSup = null;
+        try { __cardSup = (sp && typeof supBal === 'function') ? supBal(sp) : null; } catch (eSB) { __cardSup = null; }
+        /* v491: بعض صفوف الموردين رصيدها فاضي — بنسأل supBal بالكود كمان */
+        if (__cardSup == null) { try { __cardSup = (typeof supBal === 'function') ? supBal({ code: code }) : null; } catch (eSB2) { } }
+        if (__cardSup != null && !isFinite(Number(__cardSup))) __cardSup = null;
+        /* v491: رقم الكارت المعروض في قايمة الموردين هو `tableBalance` (رصيد بطاقة
+           المورد) مش الرقم المحسوب من الباك — والكشف لازم يقفل على اللي القايمة بتعرضه. */
+        var __tbl = (sp && sp.tableBalance != null && isFinite(Number(sp.tableBalance))) ? Math.round(Number(sp.tableBalance) * 100) / 100 : null;
+        target = (__bAsSup != null) ? __bAsSup
+          : (__tbl != null ? __tbl
+            : (__cardSup != null ? Math.round(Number(__cardSup) * 100) / 100
+              : (sp ? num(sp.balance) : null)));
       } else {
         /* v243: الكشف ياخد نفس رقم الشاشة بالحرف — نفس الدالة، مش حساب تاني. */
         var __cu = null;
@@ -13730,6 +13779,8 @@ var REPORTS = [
           debit: isSup ? (diff < 0 ? dr2 : 0) : (diff > 0 ? dr2 : 0),
           credit: isSup ? (diff > 0 ? dr2 : 0) : (diff < 0 ? dr2 : 0),
           note: '' });
+        /* ملاحظة: open بيفضل زي ما هو (رصيد ما قبل الفترة) — والسطر الافتتاحي بيعدّي
+           في مجموع الصفوف عشان الكشف يقفل على الهدف بالقرش. */
       }
     }
     var run = open, sD = 0, sC = 0;
