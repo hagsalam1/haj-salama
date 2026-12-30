@@ -896,7 +896,13 @@
         a.click();
         setTimeout(function () { root.URL.revokeObjectURL(a.href); a.remove(); }, 1500);
       }
-      return reply('generateExcel', { exported: true, rows: tbl.rows.length, title: tbl.title }, tbl.source, null, 'تم إنشاء وتنزيل ملف Excel (RTL) بخلايا رقمية.');
+      var __b64 = '';
+      try {
+        var __u = new Uint8Array(buf), __s = '';
+        for (var __i = 0; __i < __u.length; __i += 8192) __s += String.fromCharCode.apply(null, __u.subarray(__i, __i + 8192));
+        __b64 = root.btoa(__s);
+      } catch (eB) { __b64 = ''; }
+      return reply('generateExcel', { exported: true, rows: tbl.rows.length, title: tbl.title }, tbl.source, null, 'تم إنشاء وتنزيل ملف Excel (RTL) بخلايا رقمية.', { xlsxBase64: __b64, filename: tbl.title.replace(/[^\u0600-\u06FFa-zA-Z0-9\-_ ]+/g, '_') + '.xlsx', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     }).catch(function (e) {
       return fail('generateExcel', 'فشل إنشاء ملف Excel: ' + (e && e.message || e));
     });
@@ -929,9 +935,10 @@
       var w = pdf.internal.pageSize.getWidth() - 10;
       var h = (canvas.height * w) / canvas.width;
       pdf.addImage(imgData, 'PNG', 5, 5, w, Math.min(h, pdf.internal.pageSize.getHeight() - 10));
-      pdf.save(tbl.title.replace(/[^\u0600-\u06FFa-zA-Z0-9\-_ ]+/g, '_') + '.pdf');
+      var __fn = tbl.title.replace(/[^\u0600-\u06FFa-zA-Z0-9\-_ ]+/g, '_') + '.pdf';
+      pdf.save(__fn);
       wrap.remove();
-      return reply('generatePDF', { exported: true, rows: tbl.rows.length, title: tbl.title }, tbl.source, null, 'تم تصدير ملف PDF باللغة العربية (RTL).');
+      return reply('generatePDF', { exported: true, rows: tbl.rows.length, title: tbl.title }, tbl.source, null, 'تم تصدير ملف PDF باللغة العربية (RTL).', { dataUrl: imgData, pdfData: (function(){ try { return pdf.output('datauristring'); } catch(e) { return ''; } })(), filename: __fn, mime: 'application/pdf' });
     }).catch(function (e) {
       wrap.remove();
       return fail('generatePDF', 'فشل إنشاء ملف PDF: ' + (e && e.message || e));

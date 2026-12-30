@@ -10043,7 +10043,48 @@
      فمستحيل شاشة تنسى تربط. */
   function tbTitle(host) { var el = host && host.querySelector ? host.querySelector('.hsx-bar-t') : null; return el ? String(el.textContent || '').trim() : ''; }
   function tbSub(host) { var el = host && host.querySelector ? host.querySelector('.hsx-bar-s') : null; return el ? String(el.textContent || '').trim() : ''; }
+  /* v517 (عيب 30/12): طباعة سجل المبيعات كانت بتطبع المعروض على الشاشة بس (400 من 7,357)
+     من غير لوجو ولا مبلغ بالحروف. الطبعة بقت تطبع كل الصفوف اللي في الفلتر،
+     باللوجو وسطر «المبلغ كتابة» وتنبيه لو فيه حد أقصى. */
+  function ledPrintAll(kind) {
+    var t = kind === 'sales' ? 'سجل المبيعات' : (kind === 'purch' ? 'سجل المشتريات' : 'سجل الدفعات');
+    var rows = ledRows(kind);
+    var pf0 = PERIOD && PERIOD.from ? String(PERIOD.from) : '';
+    var pt0 = PERIOD && PERIOD.to ? String(PERIOD.to) : '';
+    if (pf0 || pt0) rows = rows.filter(function (r) { var d0 = r.date ? (normDate(r.date) || r.date) : ''; if (!d0) return true; if (pf0 && d0 < pf0) return false; if (pt0 && d0 > pt0) return false; return true; });
+    var q = arNorm(LED_Q[kind] || '');
+    var shown = rows.filter(function (r) { return !q || arNorm(r.party + ' ' + r.who + ' ' + r.number + ' ' + r.date).indexOf(q) !== -1; });
+    var head = kind === 'pay' ? '<th>التاريخ</th><th>العميل</th><th>النوع</th><th>المبلغ</th>'
+      : (kind === 'sales' ? '<th>رقم الفاتورة</th><th>التاريخ</th><th>العميل</th><th>المندوب</th><th>الإجمالي</th><th>المدفوع</th><th>المتبقي</th>'
+        : '<th>رقم المستند</th><th>التاريخ</th><th>المورد</th><th>الإجمالي</th><th>المدفوع</th><th>المتبقي</th>');
+    var sumT = 0, sumP = 0, sumR = 0;
+    var body = shown.map(function (r) {
+      sumT += Number(r.total) || 0; sumP += Number(r.paid) || 0; sumR += Number(r.rest) || 0;
+      if (kind === 'pay') return '<tr><td>' + esc(r.date) + '</td><td>' + esc(r.party || '') + '</td><td>' + esc(r.who || 'دفعة') + '</td><td>' + money(r.total) + '</td></tr>';
+      if (kind === 'sales') return '<tr><td>' + esc(r.number) + '</td><td>' + esc(r.date) + '</td><td>' + esc(r.party) + '</td><td>' + esc(r.who || '') + '</td><td>' + money(r.total) + '</td><td>' + money(r.paid) + '</td><td>' + money(r.rest) + '</td></tr>';
+      return '<tr><td>' + esc(r.number) + '</td><td>' + esc(r.date) + '</td><td>' + esc(r.party) + '</td><td>' + money(r.total) + '</td><td>' + (r.paid == null ? 'غير مسجل' : money(r.paid)) + '</td><td>' + (r.rest == null ? 'غير مسجل' : money(r.rest)) + '</td></tr>';
+    }).join('');
+    var per = (pf0 || pt0) ? periodLabelText(pf0, pt0) : 'كل الفترة';
+    var __w = '';
+    try {
+      if (root.HSX_TFQ && root.HSX_TFQ.line) {
+        __w = String(root.HSX_TFQ.line(Math.round(sumT * 100) / 100) || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+        __w = __w.replace(/^\s*المبلغ كتابة\s*:?\s*/, '');
+      }
+    } catch (eW) { }
+    var html = '<style>' + (typeof BIGDOC_CSS !== 'undefined' ? BIGDOC_CSS : '') + '</style>' +
+      (typeof bigDocHead === 'function' ? bigDocHead(t, per) : ('<h2>' + esc(companyName()) + '</h2><h3>' + esc(t) + '</h3>')) +
+      '<div style="margin:6px 0;font-size:13px">الفترة: <b>' + esc(per) + '</b> · عدد المستندات: <b>' + shown.length + '</b></div>' +
+      '<table class="bd-tbl" style="width:100%;border-collapse:collapse"><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody>' +
+      '<tfoot><tr><td colspan="' + (kind === 'pay' ? 3 : (kind === 'sales' ? 4 : 3)) + '"><b>الإجمالي</b></td><td><b>' + money(sumT) + '</b></td>' +
+      (kind === 'pay' ? '' : ('<td><b>' + money(sumP) + '</b></td><td><b>' + money(sumR) + '</b></td>')) + '</tr></tfoot></table>' +
+      (__w ? ('<div style="margin-top:10px;font-size:13px"><b>إجمالي الحركة كتابة:</b> ' + esc(__w) + '</div>') : '') +
+      '<div style="margin-top:12px;font-size:11px">' + esc(companyName()) + ' · طُبع من منصة الحاج سلامة</div>';
+    return printVia(html).then(function (used) { if (used) toast('معاينة الطباعة جاهزة — اضغط «طباعة»'); return used; });
+  }
   function tbPrint(host, title) {
+    /* السجلات الكبيرة بتتطبع كاملة من مصدرها — مش من الجدول المعروض. */
+    try { if (current === 'sales' || current === 'purch' || current === 'pay') return ledPrintAll(current); } catch (eLP) { }
     var t = String(title || tbTitle(host) || '');
     var body = host.cloneNode(true);
     var btns = body.querySelector('[data-hsx-print]'); if (btns && btns.parentNode) btns.parentNode.style.display = 'none';
@@ -11278,7 +11319,18 @@
     var __dq = String(root.__debtQ || '').trim();
     if (__dq) rows = rows.filter(function (r) { return matchQ(__dq, [r.name, r.code]); });
     var noPay = rows.filter(function (r) { return !r.last; });
-    var tot = rows.reduce(function (a, r) { return a + r.balance; }, 0);
+    /* v516 (عيب 30/12): رقم المديونية كان = مجموع الأرصدة الموجبة بس، فالفرق عن
+       الرقم المعتمد كان الأرصدة السالبة. الرقم المعتمد = مجموع كل أرصدة العملاء
+       (موجب + سالب) — نفس رقم الكشوف والكارت. */
+    var __allC = ((D() || {}).customers || []);
+    var __posSum = 0, __negSum = 0, __posN = 0, __negN = 0;
+    __allC.forEach(function (c) {
+      var b0 = Number(c && c.balance) || 0;
+      if (b0 > 0.004) { __posSum += b0; __posN++; }
+      else if (b0 < -0.004) { __negSum += b0; __negN++; }
+    });
+    __posSum = Math.round(__posSum * 100) / 100; __negSum = Math.round(__negSum * 100) / 100;
+    var tot = Math.round((__posSum + __negSum) * 100) / 100;
     var top10 = rows.slice(0, 10).reduce(function (a, r) { return a + r.balance; }, 0);
     var body = rows.slice(0, 100).map(function (r, i) {
       return '<button type="button" class="hsx-card hsx-row" data-hsx-cust="' + esc(r.code) + '">' +
@@ -11290,7 +11342,7 @@
     v.innerHTML = toolbar('أكبر المديونيات', 'ترتيب العملاء بالرصيد المستحق · ' + periodTitle()) +
       periodBar(PERIOD.to ? ('الرصيد «حتى ' + esc(PERIOD.to) + '» محسوب من الحركة.') : 'الأرصدة الحالية حتى آخر يوم في النسخة.') +
       kpiRow([
-        { label: 'إجمالي المديونية', value: money(tot), cls: 'kpi-v-big', sub: esc(debtScopeLabel(rows.length)) },
+        { label: 'إجمالي المديونية', value: money(tot), cls: 'kpi-v-big', sub: __posN + ' عميل موجب ' + money(__posSum) + (__negN ? (' · ' + __negN + ' بالسالب ' + money(__negSum) + ' (مخصومين)') : '') },
         { label: 'أكبر 10 عملاء', value: money(top10) },
         { label: 'نسبتهم', value: (tot ? Math.round((top10 / tot) * 1000) / 10 + '%' : NA) },
         { label: 'عملاء عليهم رصيد', value: String(rows.length), sub: noPay.length + ' منهم مادفعوش ولا قرش (' + money(Math.round(noPay.reduce(function (a, r) { return a + r.balance; }, 0) * 100) / 100) + ')' }
@@ -22581,7 +22633,10 @@ function bakIngestAndApply(file, onProg) {
           { label: 'فواتير', value: Number(__tt.salesN).toLocaleString('en-US'), cls: 'kpi-v-big' },
           { label: 'إجمالي الفواتير (قبل المرتجعات)', value: money(__tt.sales), sub: (__tt.returns ? ('صافي المبيعات بعد المرتجعات ' + money(Math.round((__tt.sales - __tt.returns) * 100) / 100)) : '') },
           { label: 'دفع', value: money(__tt.paidInvoices), cls: 'c-ok' },
-          { label: 'الباقي', value: money(Math.round((__tt.sales - __tt.paidInvoices) * 100) / 100), cls: 'c-bad' }
+          /* v516 (عيب 30/12): «الباقي» = الصافي بعد المرتجعات − الدفع،
+             مش الإجمالي قبل المرتجعات − الدفع. */
+          { label: 'الباقي', value: money(Math.round(((__tt.sales - (__tt.returns || 0)) - __tt.paidInvoices) * 100) / 100), cls: 'c-bad',
+            sub: __tt.returns ? ('الصافي بعد مرتجعات ' + money(Math.round((__tt.sales - __tt.returns) * 100) / 100) + ' − الدفع') : '' }
         ];
       }
       /* v491 (عيب «رقمين لنفس الكلمة»): «الإجمالي» هنا فواتير بس (قبل المرتجعات)،
@@ -22589,7 +22644,11 @@ function bakIngestAndApply(file, onProg) {
          بنسمّي الرقم باسمه وبنحط تحته الصافي، فمفيش لبس. */
       var __retP = 0;
       try {
-        retRows().forEach(function (r) {
+        var __retSrc = retRows();
+        /* v516: لو مصدر المرتجعات فاضي في المسار ده، بنقراها من الفواتير مباشرة
+           (نفس مستندات saleback) — عشان «الباقي» مايتحسبش من غير المرتجعات. */
+        try { if (!__retSrc || !__retSrc.length) __retSrc = (invoices() || []).filter(function (v0) { return v0 && String(v0.kind) === 'saleback'; }); } catch (eRS) { }
+        __retSrc.forEach(function (r) {
           if (!r || r.kind !== 'saleback') return;
           var d0 = normDate(r.date) || String(r.date || '').slice(0, 10);
           if (pf0 && d0 && d0 < pf0) return;
@@ -22598,11 +22657,15 @@ function bakIngestAndApply(file, onProg) {
         });
         __retP = Math.round(__retP * 100) / 100;
       } catch (eRP) { __retP = 0; }
+      /* v516 (عيب 30/12): «الباقي» كان = الإجمالي قبل المرتجعات − الدفع، فبيزيد بمقدار
+         المرتجعات. الصح: الصافي بعد المرتجعات − الدفع. */
+      var __netP = Math.round((sumT - __retP) * 100) / 100;
+      var __restP = Math.round((__netP - sumP) * 100) / 100;
       return [
         { label: 'فواتير', value: String(shown.length), cls: 'kpi-v-big', sub: __noFilter ? '' : 'نتيجة الفلتر' },
-        { label: 'إجمالي الفواتير (قبل المرتجعات)', value: money(sumT), sub: __retP ? ('صافي المبيعات بعد المرتجعات ' + money(Math.round((sumT - __retP) * 100) / 100)) : '' },
+        { label: 'إجمالي الفواتير (قبل المرتجعات)', value: money(sumT), sub: __retP ? ('صافي المبيعات بعد المرتجعات ' + money(__netP)) : '' },
         { label: 'المدفوع', value: money(sumP), cls: 'c-ok' },
-        { label: 'الباقي', value: money(sumR), cls: 'c-bad' }
+        { label: 'الباقي', value: money(__restP), cls: 'c-bad', sub: __retP ? ('الصافي بعد المرتجعات ' + money(__netP) + ' − المدفوع') : '' }
       ];
     })());
     var head = kind === 'pay'

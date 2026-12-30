@@ -11,6 +11,27 @@
 
   function T() { return root.HSTOOLS || null; }
   function P() { return root.HSAI_PERMISSIONS || null; }
+  /* v515: المكتبات (PDF/Excel) بتحمّل عند الطلب — من غير ما نطلب من المستخدم يعمل حاجة. */
+  function ensureVendor() {
+    var need = [];
+    if (!root.jspdf || !root.jspdf.jsPDF) need.push('vendor/jspdf.umd.min.js');
+    if (!root.html2canvas) need.push('vendor/html2canvas.min.js');
+    if (!root.ExcelJS) need.push('vendor/exceljs.min.js');
+    return need.reduce(function (pr, src) {
+      return pr.then(function () {
+        return new Promise(function (res) {
+          try {
+            var sc = document.createElement('script');
+            sc.src = src; sc.async = true;
+            sc.onload = function () { res(); }; sc.onerror = function () { res(); };
+            document.head.appendChild(sc);
+            setTimeout(res, 8000);
+          } catch (e) { res(); }
+        });
+      });
+    }, Promise.resolve());
+  }
+
   function backendUrl() {
     var u = root.HSAI_AI_BACKEND_URL || '';
     return (typeof u === 'string' && u.trim()) ? u.trim() : '';
@@ -242,6 +263,23 @@
       var supFilter = /علينا|مديون|مستحق/.test(t) ? 'due' : (/مقدمة|لنا|سالب/.test(t) ? 'advance' : 'all');
       return { tool: 'getSuppliers', args: [{ filter: supFilter, sort: 'balance_desc' }], period: null };
     }
+    /* v515 (عطل 30/12): «عندي مورد اسمه شركة رودي عاوز أعرف الأصناف اللي جت الشهر ده»
+       كانت بترجع «مش فاهم». دلوقتي ليها نية صريحة + اسم جزئي. */
+    if (/(?:أصناف|اصناف|مشتريات|فواتير|جت|وصل|اتوردت|اتورد|نزل)/.test(t) && /(?:مورد|المورد)/.test(t)) {
+      var __p = period;
+      var __iso = function (d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); };
+      try {
+        var __now = new Date();
+        if (!__p && /(الشهر\s*(ده|الحالي)|هذا\s*الشهر|الشهر\s*الحالى)/.test(t)) __p = { from: __iso(new Date(__now.getFullYear(), __now.getMonth(), 1)), to: __iso(new Date(__now.getFullYear(), __now.getMonth() + 1, 0)) };
+        else if (!__p && /(الشهر\s*(اللي|اللى)\s*فات|الشهر\s*الماضي|الشهر\s*الماضى)/.test(t)) __p = { from: __iso(new Date(__now.getFullYear(), __now.getMonth() - 1, 1)), to: __iso(new Date(__now.getFullYear(), __now.getMonth(), 0)) };
+      } catch (eP) { __p = period; }
+      var __im = t.match(/(?:مورد|المورد)\s*(?:اسمه|باسم|اسم|:)?\s*([^\n]+)/);
+      var __iw = __im ? String(__im[1]) : '';
+      __iw = __iw.replace(/(الشهر\s*(ده|الحالي|اللى\s*فات|اللي\s*فات)|هذا\s*الشهر|النهاردة|النهارده|الشهر\s*الماضي|في\s*ديسمبر|في\s*نوفمبر|عاوز|عايز|أعرف|اعرف|اعملها|اعمل|لي|لى|صورة|صوره|pdf|PDF|excel|Excel).*/g, '').replace(/\s+/g, ' ').trim();
+      __iw = __iw.replace(/^(اسمه|باسم|اسم)\s*/, '').trim();
+      if (!__iw) return { unknown: true, hint: 'تقصد مورد إيه؟ اكتب اسمه أو جزء منه.' };
+      return { tool: 'getSupplierItems', args: [__iw, __p || {}], period: __p || period };
+    }
     if (/(?:اعمل\s*)?(?:كشف|رصيد|حساب)\s*(?:مورد|المورد)\s*[:：]?\s*(.+)/.test(t)) {
       var sm = t.match(/(?:مورد|المورد)\s*[:：]?\s*(.+)/);
       var sWho = stripFillers(sm[1]);
@@ -327,7 +365,9 @@
         return { ok: false, kind: 'error', text: 'مفيش تقرير أو كشف حساب سابق لتصديره. اطلب كشف حساب أو قائمة أسعار الأول وبعدين قول «اعمله PDF» أو «صدّره Excel».' };
       }
       var fn = r.action === 'exportPDF' ? t.generatePDF : t.generateExcel;
-      return { ok: true, kind: 'exportAsync', exportType: r.action === 'exportPDF' ? 'pdf' : 'excel', promise: fn(CTX.lastResult), text: 'جاري تجهيز الملف...' };
+      var __payload = CTX.lastResult;
+      return { ok: true, kind: 'exportAsync', exportType: r.action === 'exportPDF' ? 'pdf' : 'excel',
+        promise: ensureVendor().then(function () { return fn(__payload); }), text: 'جاري تجهيز الملف...' };
     }
 
     if (r.action === 'compareCustomerPrevMonth') {
@@ -417,6 +457,55 @@
     return { ok: false, kind: 'unknown', text: 'إجراء غير معروف.' };
   }
 
+  /* v515: أصناف مورد في فترة — من فواتير الشراء مباشرة، واسم جزئي. */
+  function supplierItemsCompute(who, period) {
+    var d = (root.HSBI_GET_DATA && root.HSBI_GET_DATA()) || {};
+    var invs = [].concat(d.invoices || [], d.allInvoices || []).filter(function (v) { return v && String(v.kind) === 'purchase'; });
+    var norm = function (t) { return String(t == null ? '' : t).replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim(); };
+    var nq = norm(who);
+    var names = {};
+    invs.forEach(function (v) { var n = String(v.supplier_name || v.supplier || '').trim(); if (n) names[n] = 1; });
+    var allNames = Object.keys(names);
+    var hits = allNames.filter(function (n) { return norm(n).indexOf(nq) >= 0; });
+    if (!hits.length) {
+      var near = allNames.filter(function (n) { return norm(n).indexOf(nq.slice(0, 3)) >= 0; }).slice(0, 3);
+      return { ok: false, kind: 'notFound', text: 'مفيش مورد اسمه فيه «' + who + '» في فواتير الشراء.' + (near.length ? (' أقرب أسماء: ' + near.join(' · ') + '.') : '') };
+    }
+    var from = (period && period.from) || '', to = (period && period.to) || '';
+    var docs = invs.filter(function (v) {
+      var n = String(v.supplier_name || v.supplier || '').trim();
+      if (hits.indexOf(n) < 0) return false;
+      var dd = String(v.date || '').slice(0, 10);
+      if (from && dd && dd < from) return false;
+      if (to && dd && dd > to) return false;
+      return true;
+    });
+    if (!docs.length) return { ok: false, kind: 'notFound', text: 'المورد «' + hits.join(' · ') + '» موجود، بس مفيش فواتير شراء منه' + ((from || to) ? (' في الفترة ' + (from || 'البداية') + ' → ' + (to || 'آخر حركة')) : '') + '.' };
+    var agg = {}, noLines = 0;
+    docs.forEach(function (v) {
+      if (!(v.lines || []).length) noLines++;
+      var dd = String(v.date || '').slice(0, 10);
+      (v.lines || []).forEach(function (l) {
+        if (!l) return;
+        var nm = String(l.item_name || l.name || l.item || l.desc || l.description || l.item_code || '').trim();
+        if (!nm) return;
+        var qty = Number(l.qty) || 0, price = Number(l.price) || 0;
+        var e = agg[nm] || (agg[nm] = { name: nm, qty: 0, value: 0, lastPrice: 0, lastDate: '', docs: {} });
+        e.qty += qty; e.value += qty * price;
+        if (dd >= (e.lastDate || '')) { e.lastDate = dd; e.lastPrice = price; }
+        e.docs[String(v.number || dd)] = 1;
+      });
+    });
+    var rows = Object.keys(agg).map(function (k) {
+      var e = agg[k];
+      return { name: e.name, qty: Math.round(e.qty * 100) / 100, value: Math.round(e.value * 100) / 100, lastPrice: e.lastPrice, invoices: Object.keys(e.docs).length };
+    }).sort(function (x, y) { return y.value - x.value; });
+    return { ok: true, kind: 'result', tool: 'getSupplierItems', period: period,
+      data: { tool: 'getSupplierItems', source: 'فواتير الشراء في النسخة', note: hits.join(' · ') + ' · ' + docs.length + ' فاتورة شراء',
+        value: { supplier: hits.join(' · '), invoices: docs.length, noLines: noLines, count: rows.length, rows: rows, total: Math.round(rows.reduce(function (a2, r) { return a2 + r.value; }, 0) * 100) / 100 },
+        note: noLines ? ('قيمة البنود من سطور الفواتير. ' + noLines + ' فاتورة من ' + docs.length + ' من غير بنود مسجّلة في النسخة — إجماليها في كشف المورد.') : '' } };
+  }
+
   /* ---------- تشغيل الاستعلام المحلي ---------- */
   function run(q) {
     var __qa0 = quickAgg(q);
@@ -444,7 +533,13 @@
           data: { tool: 'profitPolicy', value: { text: 'مفيش حساب ربح في المنصة. الأرقام المتاحة كل واحد لوحده: المبيعات · تكلفة البضاعة · المصروفات.' } },
           text: 'مفيش حساب ربح في المنصة. الأرقام المتاحة كل واحد لوحده: المبيعات · تكلفة البضاعة · المصروفات.' };
       }
-      return { ok: false, kind: 'unknown', text: r.hint || 'مش فاهم الطلب بالظبط. جرّب: «اعرض جميع العملاء» أو «كشف حساب أحمد» أو «قائمة أسعار البيع».' };
+      return { ok: false, kind: 'unknown', text: r.hint || 'السؤال ده مش واضح بالنسبالي. بدوّر في: العملاء · الموردين · الأصناف · المخزون · المبيعات · المشتريات · الأرصدة. اكتب اسم العميل أو المورد أو الصنف ومعاه اللي عايزه (كشف · أصناف · فواتير · رصيد · مبيعات).' };
+    }
+    if (r.tool === 'getSupplierItems') {
+      var __si;
+      try { __si = supplierItemsCompute(r.args[0], r.args[1] || {}); } catch (eSI) { return { ok: false, kind: 'error', text: 'مش قادر أقرا فواتير الشراء: ' + String((eSI && eSI.message) || eSI) }; }
+      if (__si && __si.ok) { CTX.lastResult = __si; CTX.lastTool = 'getSupplierItems'; if (__si.period) CTX.activePeriod = __si.period; }
+      return __si;
     }
     var t = T();
     if (!t || typeof t[r.tool] !== 'function') return { ok: false, kind: 'error', text: 'طبقة الأدوات مش محمّلة.' };
@@ -869,6 +964,13 @@
         '<div class="hsai-big">' + money(v.balance != null ? v.balance : v.value) + '</div>' +
         (v.status ? '<div class="hint">' + esc(v.status) + '</div>' : '') + metaHtml + actionsHtml + '</div>';
     }
+    if (res.tool === 'getSupplierItems') {
+      var __rows = (v.rows || []).map(function (r) { return [r.name, r.qty, money(r.value), money(r.lastPrice), r.invoices]; });
+      return '<div class="hsai-msg">' + aiLead + '<b>' + esc(v.supplier || '') + '</b>' +
+        '<div class="hsai-big">' + money(v.total || 0) + '</div>' +
+        '<div class="hint">' + (v.invoices || 0) + ' فاتورة شراء · ' + (v.count || 0) + ' صنف</div>' +
+        renderTable(['الصنف', 'الكمية', 'القيمة', 'آخر سعر', 'عدد الفواتير'], __rows) + metaHtml + actionsHtml + '</div>';
+    }
     if (res.tool === 'getCustomerStatement' || res.tool === 'getSupplierStatement') {
       var who = (v.customer && (v.customer.name + ' (كود ' + v.customer.code + ')')) || (v.supplier && (v.supplier.name + ' (كود ' + v.supplier.code + ')')) || '';
       var rows = (v.rows || []).slice(-20).map(function (r) { return [r.date || '—', r.number || r.type || '', r.debit || 0, r.credit || 0, r.balance]; });
@@ -968,8 +1070,21 @@
   function handleExport(promise, label) {
     var wait = push('<div class="hsai-msg">جاري تجهيز ملف ' + esc(label) + '…</div>');
     promise.then(function (r) {
-      if (wait) wait.innerHTML = '<div class="hsai-msg ' + (r.ok ? 'hsai-good' : 'hsai-warn') + '">' +
+      if (!wait) return;
+      var head = '<div class="hsai-msg ' + (r.ok ? 'hsai-good' : 'hsai-warn') + '">' +
         esc(r.ok ? (r.note || 'تم التصدير بنجاح.') : (r.reason || 'تعذر التصدير.')) + '</div>';
+      /* v515 (طلب المستخدم 30/12): الملف بيتبعت مرفق جوه الشات — معاينة + لينك تحميل. */
+      var att = '';
+      if (r && r.ok) {
+        var fn = esc(r.filename || ('تقرير.' + (label === 'PDF' ? 'pdf' : 'xlsx')));
+        var dl = r.pdfData || (r.xlsxBase64 ? ('data:' + r.mime + ';base64,' + r.xlsxBase64) : '');
+        if (r.dataUrl) att += '<div style="margin-top:6px"><img src="' + r.dataUrl + '" alt="' + fn + '" style="max-width:100%;border:1px solid #e2e8f0;border-radius:8px"></div>';
+        if (dl) att += '<div class="hsai-msg" style="margin-top:4px"><a download="' + fn + '" href="' + dl + '">📎 تحميل ' + fn + '</a></div>';
+        if (att) att = '<div class="hsai-attach">' + att + '</div>';
+      }
+      wait.innerHTML = head + att;
+    }, function () {
+      if (wait) wait.innerHTML = '<div class="hsai-msg hsai-warn">تعذر التصدير.</div>';
     });
   }
 

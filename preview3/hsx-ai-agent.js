@@ -83,7 +83,15 @@
         params: { type: 'object', properties: { scale: { type: 'number' } }, required: ['scale'] },
         schema: { scale: { type: 'number', min: 0.85, max: 1.3 } } },
       { name: 'undo_theme', description: 'يرجّع آخر تغيير في الشكل.', params: { type: 'object', properties: {}, required: [] }, schema: {} },
-      { name: 'scan_data', description: 'فحص جودة البيانات: فواتير مش مطابقة · من غير أصناف · تواريخ مستقبلية · أرقام مكررة.', params: { type: 'object', properties: {}, required: [] }, schema: {} }
+      { name: 'scan_data', description: 'فحص جودة البيانات: فواتير مش مطابقة · من غير أصناف · تواريخ مستقبلية · أرقام مكررة.', params: { type: 'object', properties: {}, required: [] }, schema: {} },
+      /* v515 (عطل 30/12): «عندي مورد اسمه شركة رودي عاوز أعرف الأصناف اللي جت الشهر ده». */
+      { name: 'get_supplier_items', description: 'أصناف مورد معيّن في فترة من فواتير الشراء: الكمية · القيمة · آخر سعر · عدد الفواتير. بيقبل جزء من الاسم (مثال: رودي).',
+        params: { type: 'object', properties: {
+          supplier: { type: 'string', description: 'اسم المورد أو جزء منه' },
+          from: { type: 'string', description: 'من تاريخ yyyy-mm-dd (اختياري)' },
+          to: { type: 'string', description: 'إلى تاريخ yyyy-mm-dd (اختياري)' }
+        }, required: ['supplier'] },
+        schema: { supplier: { type: 'string', min: 1, max: 80 }, from: { type: 'string', optional: true, max: 10 }, to: { type: 'string', optional: true, max: 10 } } }
     ];
   }
 
@@ -189,6 +197,58 @@
       if (!r || r.status !== 'ok') return { ok: false, kind: 'warn', text: (r && r.error) || 'تعذر الفحص.' };
       var rows = (r.issues || []).map(function (i) { return [i.code, i.message, i.count, i.amount || 0]; });
       return { ok: true, tool: 'auditData', value: { rows: rows, issues: r.issues, count: rows.length }, source: 'النسخة المحمّلة', asOf: new Date().toISOString().slice(0, 10), period: null, note: rows.length ? '' : 'مفيش ملاحظات.' };
+    },
+    get_supplier_items: function (a) {
+      var q = String(a.supplier || '').replace(/\s+/g, ' ').trim();
+      var from = String(a.from || '').slice(0, 10), to = String(a.to || '').slice(0, 10);
+      var d0 = (root.HSBI_GET_DATA && root.HSBI_GET_DATA()) || {};
+      var invs = [].concat(d0.invoices || [], d0.allInvoices || []).filter(function (v) { return v && String(v.kind) === 'purchase'; });
+      var norm = function (t) { return String(t == null ? '' : t).replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim(); };
+      var nq = norm(q);
+      var names = {};
+      invs.forEach(function (v) { var n = String(v.supplier_name || v.supplier || '').trim(); if (n) names[n] = 1; });
+      var allNames = Object.keys(names);
+      var hitNames = allNames.filter(function (n) { return norm(n).indexOf(nq) >= 0; });
+      if (!hitNames.length) {
+        var near = allNames.filter(function (n) { return norm(n).indexOf(nq.slice(0, 3)) >= 0; }).slice(0, 3);
+        return { ok: true, tool: 'getSupplierItems', value: { rows: [], count: 0 },
+          source: 'فواتير الشراء في النسخة', asOf: new Date().toISOString().slice(0, 10), period: (from || to) ? (from + ' → ' + to) : 'كل الفترة',
+          note: 'مفيش مورد اسمه فيه «' + q + '» في فواتير الشراء' + ((from || to) ? (' في الفترة ' + (from || 'البداية') + ' → ' + (to || 'آخر حركة')) : '') + '.'
+            + (near.length ? (' أقرب أسماء: ' + near.join(' · ') + '.') : ' (مفيش أي مورد قريب بالاسم.)') };
+      }
+      var docs = invs.filter(function (v) {
+        var n = String(v.supplier_name || v.supplier || '').trim();
+        if (hitNames.indexOf(n) < 0) return false;
+        var dd = String(v.date || '').slice(0, 10);
+        if (from && dd && dd < from) return false;
+        if (to && dd && dd > to) return false;
+        return true;
+      });
+      if (!docs.length) {
+        return { ok: true, tool: 'getSupplierItems', value: { rows: [], count: 0 }, source: 'فواتير الشراء في النسخة', asOf: new Date().toISOString().slice(0, 10), period: (from || to) ? (from + ' → ' + to) : 'كل الفترة',
+          note: 'المورد «' + hitNames.join(' · ') + '» موجود، بس مفيش فواتير شراء منه' + ((from || to) ? (' في الفترة ' + (from || 'البداية') + ' → ' + (to || 'آخر حركة')) : '') + '.' };
+      }
+      var agg = {};
+      docs.forEach(function (v) {
+        var dd = String(v.date || '').slice(0, 10);
+        (v.lines || []).forEach(function (l) {
+          if (!l) return;
+          var nm = String(l.item_name || l.name || l.item_code || '').trim();
+          if (!nm) return;
+          var qty = Number(l.qty) || 0, price = Number(l.price) || 0;
+          var e = agg[nm] || (agg[nm] = { name: nm, qty: 0, value: 0, lastPrice: 0, lastDate: '', docs: {} });
+          e.qty += qty; e.value += qty * price;
+          if (dd >= (e.lastDate || '')) { e.lastDate = dd; e.lastPrice = price; }
+          e.docs[String(v.number || dd)] = 1;
+        });
+      });
+      var rows = Object.keys(agg).map(function (k) { var e = agg[k]; return [e.name, Math.round(e.qty * 100) / 100, Math.round(e.value * 100) / 100, e.lastPrice, Object.keys(e.docs).length]; })
+        .sort(function (x, y) { return y[2] - x[2]; });
+      return { ok: true, tool: 'getSupplierItems',
+        value: { rows: rows, count: rows.length, supplier: hitNames.join(' · '), invoices: docs.length, total: Math.round(rows.reduce(function (a2, r) { return a2 + r[2]; }, 0) * 100) / 100 },
+        source: 'فواتير الشراء في النسخة', asOf: new Date().toISOString().slice(0, 10),
+        period: (from || to) ? (from + ' → ' + to) : 'كل الفترة',
+        note: rows.length ? ('المورد «' + hitNames.join(' · ') + '» · ' + docs.length + ' فاتورة شراء · ' + rows.length + ' صنف · إجمالي ' + Math.round(rows.reduce(function (a2, r) { return a2 + r[2]; }, 0) * 100) / 100) : ('مفيش أصناف مسجّلة في فواتير المورد «' + hitNames.join(' · ') + '» في الفترة دي.') };
     },
     set_theme: setTheme,
     set_font: setFont,
