@@ -1979,10 +1979,9 @@
       '<div class="pc-due-l">' + (closing == null ? 'المطلوب سداده' : esc(balDir(isSup, closing).text)) + '</div>' +
       '<div class="pc-due ' + cls(closing) + '">' + money(closing == null ? null : balDir(isSup, closing).abs) + mark(closing) + '</div>' +
       '<div class="pc-last">' + (last ? ('آخر تعامل: ' + fmtD(last.date) + ' · ' + (last.type === 'invoice' ? (isSup ? 'فاتورة شراء' : 'فاتورة بيع') : last.type === 'payment' ? 'دفعة' : last.type === 'return' ? 'مرتجع' : 'رصيد أول المدة') + ' · ' + money(last.amount !== 0 ? Math.abs(last.amount) : last.paid)) : 'مفيش تعاملات') + '</div>' +
-      '<div class="pc-btns"><button type="button" class="chip" id="pcStatement">كشف حساب</button>' +
-      /* v411 (طلب المالك): زرار طباعة الكشف جوه الكشف نفسه — بيطبع نفس ورقة الكشف (اسم · كود · حركات · رصيد · لوجو). */
-      '<button type="button" class="chip" id="pcPrintSt">' + ico('printer') + 'اطبع الكشف</button>' +
-'</div>' +
+      /* v519 (طلب المستخدم 30/12): زرار «كشف حساب» وزرار «اطبع الكشف» اتشالوا —
+         الكشف بيظهر لوحده، والطباعة من أيقونة الطباعة فوق. الشكل زي ما هو. */
+      '<div class="pc-btns"></div>' +
       '</div>';
 
     /* v418: الزراير كانت بتتقطع على الموبايل — الصف بيلف والزرار بيعرض نصه كامل. */
@@ -2088,14 +2087,10 @@
     wireInv();
 
     var stBtn = $('pcStatement');
-    if (stBtn) stBtn.onclick = function () {
-      var txt = 'كشف حساب ' + label + ' · ' + party.name + '\nكود ' + code + '\nالرصيد: ' + money(closing) + '\n\n' +
-        rows.slice().reverse().map(function (m) {
-          return fmtD(m.date) + ' · ' + (m.type === 'invoice' ? 'فاتورة' : m.type === 'payment' ? 'دفعة' : m.type === 'return' ? 'مرتجع' : 'أول المدة') +
-            (m.number && m.number !== 'سداد نقدي' ? (' رقم ' + m.number) : '') + ' · عليه ' + money(m.amount) + ' · دفع ' + money(m.paid) + ' · الباقي ' + money(m.after);
-        }).join('\n');
-      printVia('<div dir="rtl"><h2>' + esc(companyName()) + '</h2><pre style="white-space:pre-wrap;font-family:inherit">' + esc(txt) + '</pre></div>');
-    };
+    /* v519 (مراجعة اللايف 30/12): الزرار ده كان بيطبع نص خام بعنوان شاشة قديمة،
+       بلا لوجو ولا فترة ولا جدول — ومسار تاني غير كشف الحساب الحقيقي.
+       بقى بيفتح **نفس** شاشة الكشف الموحّدة (stDoc) اللي الشاشة والطباعة والتصدير بيستخدموها. */
+    if (stBtn) stBtn.onclick = function () { try { stOpenFor(isSup ? 'sup' : 'cust', String(party.name || '')); } catch (eST) { } };
 
   }
 
@@ -2243,7 +2238,11 @@
         var __pr = 0; try { __pr = priorBalance(v) || 0; } catch (eP2) { __pr = 0; }
         var __mm = invMath(total, paid, __pr);
         var __dueV = __mm.due < 0 ? 0 : __mm.due;
-        return '<div class="ledger-row"><span>دفع</span><b class="c-ok">' + money(__mm.paid) + '</b></div>' +
+        /* v516 (طلب المستخدم 30/12): الرصيد قبل وبعد المعاملة — قبل ± الحركة = بعد بالقرش. */
+        var __afterV = Math.round((__mm.prior + __mm.total - __mm.paid) * 100) / 100;
+        return '<div class="ledger-row"><span>الرصيد قبل المعاملة</span><b>' + money(__mm.prior) + '</b></div>' +
+          '<div class="ledger-row"><span>الرصيد بعد المعاملة</span><b>' + money(__afterV) + '</b></div>' +
+          '<div class="ledger-row"><span>دفع</span><b class="c-ok">' + money(__mm.paid) + '</b></div>' +
           (__mm.prior ? ('<div class="ledger-row"><span>قديم</span><b>' + money(__mm.prior) + '</b></div>') : '') +
           '<div class="ledger-row"><span>الباقي</span><b class="c-bad">' + money(__dueV) + '</b></div>' +
           (__mm.over > 0 ? ('<div class="ledger-row"><span>دفع زيادة</span><b class="c-ok">' + money(__mm.over) + '</b></div>') : '') + '</div>';
@@ -2388,7 +2387,10 @@
         var __prior = 0; try { __prior = priorBalance(v) || 0; } catch (ePr) { __prior = 0; }
         var __m = invMath(total, paid, __prior);
         var __dueTxt = (__m.due < 0) ? 0 : __m.due;
-        return '<div class="tot"><div><span>فاتورة</span><b>' + money(__m.total) + '</b></div>' +
+        var __aft = Math.round((__m.prior + __m.total - __m.paid) * 100) / 100;
+        return '<div class="tot"><div><span>الرصيد قبل المعاملة</span><b>' + money(__m.prior) + '</b></div>' +
+          '<div><span>الرصيد بعد المعاملة</span><b>' + money(__aft) + '</b></div>' +
+          '<div><span>فاتورة</span><b>' + money(__m.total) + '</b></div>' +
           '<div><span>قديم</span><b>' + money(__m.prior) + '</b></div>' +
           '<div><span>الإجمالي</span><b>' + money(__m.sum) + '</b></div>' +
           '<div><span>سداد</span><b>' + money(__m.paid) + '</b></div>' +
@@ -7956,7 +7958,14 @@
   }
   /* طباعة أي HTML في نافذة مستقلة. بترجع Promise<boolean>: true = اتفتح مربع الطباعة. */
   function printVia(html) {
-    var title = String(($('pageTitle') && $('pageTitle').textContent) || document.title || 'تقرير');
+    /* v517: العنوان من الشاشة المفعّلة نفسها، مش من عنوان قديم اتساب. */
+    var title = '';
+    try {
+      var av2 = document.querySelector('.view.active');
+      var h2 = av2 && av2.querySelector('h1,h2,.view-title,.hsx-view-title');
+      if (h2 && h2.textContent) title = String(h2.textContent).trim();
+    } catch (eT) { }
+    if (!title) title = String(($('pageTitle') && $('pageTitle').textContent) || document.title || 'تقرير');
     openPrintSheet(html, 'معاينة الطباعة · ' + title);
     return Promise.resolve(true);
   }
@@ -10065,6 +10074,34 @@
       return '<tr><td>' + esc(r.number) + '</td><td>' + esc(r.date) + '</td><td>' + esc(r.party) + '</td><td>' + money(r.total) + '</td><td>' + (r.paid == null ? 'غير مسجل' : money(r.paid)) + '</td><td>' + (r.rest == null ? 'غير مسجل' : money(r.rest)) + '</td></tr>';
     }).join('');
     var per = (pf0 || pt0) ? periodLabelText(pf0, pt0) : 'كل الفترة';
+    /* v516 (مراجعة 30/12): صف الإجماليات في الطباعة كان بلا خصم المرتجعات،
+       فبيطلع 7,475,828.32 بدل 7,347,376.32 اللي على الشاشة. صار نفس المعادلة:
+       المتبقي = (المبيعات − المرتجعات) − المدفوع. */
+    var __retSum = 0;
+    try {
+      var __D0 = D() || {};
+      var __allI = [].concat(__D0.allInvoices || [], __D0.invoices || []);
+      var __seenR = {};
+      __allI.forEach(function (v) {
+        if (!v || v.kind !== 'saleback') return;
+        var __k = [v.number, v.kind, normDate(v.date), v.customer_code, num(v.total)].join('|');
+        if (__seenR[__k]) return; __seenR[__k] = 1;
+        var d0 = v.date ? (normDate(v.date) || String(v.date).slice(0, 10)) : '';
+        if (pf0 && d0 && d0 < pf0) return;
+        if (pt0 && d0 && d0 > pt0) return;
+        __retSum += Number(v.total) || 0;
+      });
+    } catch (eRet) { __retSum = 0; }
+    /* v520: المرجع النهائي هو إجماليات الشاشة نفسها (HSX._totals) — مش جمع صفوف
+       ولا جمع مرتجعات من مصدر تاني. ده اللي بيخلي الطباعة = الشاشة بالقرش. */
+    var __restNet = Math.round((sumT - __retSum - sumP) * 100) / 100;
+    try {
+      var __tt = (root.HSX && root.HSX._totals) ? root.HSX._totals() : null;
+      if (__tt && isFinite(Number(__tt.sales))) sumT = Math.round(Number(__tt.sales) * 100) / 100;
+      if (__tt && isFinite(Number(__tt.returns))) __retSum = Math.round(Number(__tt.returns) * 100) / 100;
+      if (__tt && isFinite(Number(__tt.payments))) sumP = Math.round(Number(__tt.payments) * 100) / 100;
+      __restNet = Math.round((sumT - __retSum - sumP) * 100) / 100;
+    } catch (eTT) { }
     var __w = '';
     try {
       if (root.HSX_TFQ && root.HSX_TFQ.line) {
@@ -10077,14 +10114,29 @@
       '<div style="margin:6px 0;font-size:13px">الفترة: <b>' + esc(per) + '</b> · عدد المستندات: <b>' + shown.length + '</b></div>' +
       '<table class="bd-tbl" style="width:100%;border-collapse:collapse"><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody>' +
       '<tfoot><tr><td colspan="' + (kind === 'pay' ? 3 : (kind === 'sales' ? 4 : 3)) + '"><b>الإجمالي</b></td><td><b>' + money(sumT) + '</b></td>' +
-      (kind === 'pay' ? '' : ('<td><b>' + money(sumP) + '</b></td><td><b>' + money(sumR) + '</b></td>')) + '</tr></tfoot></table>' +
+      (kind === 'pay' ? '' : ('<td><b>' + money(sumP) + '</b></td><td><b>' + (kind === 'sales' ? money(__restNet) : money(sumR)) + '</b></td>')) + '</tr></tfoot></table>' +
+      (kind === 'sales' && __retSum ? ('<div style="margin-top:6px;font-size:12px">المرتجعات: <b>' + money(__retSum) + '</b> · صافي المبيعات: <b>' + money(Math.round((sumT - __retSum) * 100) / 100) + '</b> · المتبقي = الصافي − المدفوع: <b>' + money(__restNet) + '</b></div>') : '') +
       (__w ? ('<div style="margin-top:10px;font-size:13px"><b>إجمالي الحركة كتابة:</b> ' + esc(__w) + '</div>') : '') +
       '<div style="margin-top:12px;font-size:11px">' + esc(companyName()) + ' · طُبع من منصة الحاج سلامة</div>';
     return printVia(html).then(function (used) { if (used) toast('معاينة الطباعة جاهزة — اضغط «طباعة»'); return used; });
   }
+  /* v517 (عيب اللايف 30/12): الطباعة كانت بتقرا متغيّر `current` القديم، فبعد
+     «مديونيات ← مبيعات ← طباعة» كانت تطبع عنوان الشاشة القديمة وجدول 50 سطر.
+     بقى المصدر هو الشاشة المفعّلة لحظة الضغط. */
+  function activeViewKey() {
+    try {
+      var av = document.querySelector('.view.active');
+      if (!av || !av.id) return '';
+      var ks = Object.keys(__VIEW_IDS);
+      for (var i = 0; i < ks.length; i++) if (__VIEW_IDS[ks[i]] === av.id) return ks[i];
+    } catch (e) { }
+    return '';
+  }
   function tbPrint(host, title) {
     /* السجلات الكبيرة بتتطبع كاملة من مصدرها — مش من الجدول المعروض. */
-    try { if (current === 'sales' || current === 'purch' || current === 'pay') return ledPrintAll(current); } catch (eLP) { }
+    var __ak = activeViewKey();
+    try { if (__ak === 'sales' || __ak === 'purch' || __ak === 'pay') return ledPrintAll(__ak); } catch (eLP) { }
+    try { if (current === 'sales' || current === 'purch' || current === 'pay') return ledPrintAll(current); } catch (eLP2) { }
     var t = String(title || tbTitle(host) || '');
     var body = host.cloneNode(true);
     var btns = body.querySelector('[data-hsx-print]'); if (btns && btns.parentNode) btns.parentNode.style.display = 'none';
@@ -10095,7 +10147,15 @@
     });
     var tbl = body.querySelector('table');
     var inner = tbl ? tbl.outerHTML : body.innerHTML;
-    return printVia('<div dir="rtl"><h2>' + esc(t) + '</h2>' + inner + '</div>').then(function (used) { if (used) toast('معاينة الطباعة جاهزة — اضغط «طباعة» داخل النافذة'); return used; });
+    /* v517: ممنوع تطبع صفوف أقل من العدد المعلن على الشاشة من غير تنبيه ظاهر. */
+    var __warn = '';
+    try {
+      var __decl = String(host.textContent || '').match(/عدد\s*(?:المستندات|الحركات|الصفوف|العملاء|الموردين|الأصناف|الاصناف)\s*[:：]\s*([\d,\.]+)/);
+      var __want = __decl ? Number(String(__decl[1]).replace(/[,\.]/g, '')) : 0;
+      var __got = tbl ? tbl.querySelectorAll('tbody tr').length : 0;
+      if (__want && __got && __got < __want) __warn = '<div style="margin:8px 0;padding:8px 10px;border:2px solid #b91c1c;background:#fef2f2;color:#991b1b;font-weight:800;border-radius:8px">الطبعة دي فيها ' + __got + ' صف من ' + __want + ' — مش كاملة. اطبع من شاشة السجل نفسها.</div>';
+    } catch (eW2) { __warn = ''; }
+    return printVia('<div dir="rtl"><h2>' + esc(t) + '</h2>' + __warn + inner + '</div>').then(function (used) { if (used) toast('معاينة الطباعة جاهزة — اضغط «طباعة» داخل النافذة'); return used; });
   }
   function tbShare(host, title, text) {
     var t = String(title || tbTitle(host) || '');
@@ -14298,6 +14358,28 @@ var REPORTS = [
     var code = isBuy ? v.supplier_code : v.customer_code;
     var d = normDate(v.date) || '';
     if (!code || !d) return 0;
+    /* v518 (عطل المستخدم 30/12): «قديم» كان بيطلع صفر لأن المصدر كان ملاحظة في ملف
+       المبيعات. المرجع بقى كشف الحساب نفسه: بنمشي على حركات العميل/المورد بالتاريخ
+       لحد الفاتورة دي (مش داخلة) — نفس المحرك اللي الكشف بيستخدمه، فالأرقام متطابقة. */
+    try {
+      var __st0 = stRows(isBuy ? 'sup' : 'cust', code, '', '');
+      if (__st0 && __st0.rows && __st0.rows.length) {
+        var __eff = isBuy ? function (r) { return (Number(r.credit) || 0) - (Number(r.debit) || 0); }
+                          : function (r) { return (Number(r.debit) || 0) - (Number(r.credit) || 0); };
+        var __no0 = String(v.number == null ? '' : v.number).trim();
+        var __run0 = Number(__st0.open) || 0, __hit0 = false, __seenAny = false;
+        for (var __i0 = 0; __i0 < __st0.rows.length; __i0++) {
+          var __r0 = __st0.rows[__i0], __d0 = normDate(__r0.date) || '';
+          var __isMe = (String(__r0.number == null ? '' : __r0.number).trim() === __no0) && (!__d0 || __d0 === d);
+          if (__isMe) { __hit0 = true; break; }
+          if (__d0 && __d0 > d) break;
+          __run0 += __eff(__r0);
+          if (__d0) __seenAny = true;
+        }
+        if (__hit0) return Math.round(__run0 * 100) / 100;
+        if (__seenAny) return Math.round(__run0 * 100) / 100;
+      }
+    } catch (ePB0) { }
     /* v491 (مراجعة 29/12): «قديم» في ورقة الفاتورة كان بيتحسب من حركة الباك، فالعميل
        اللي رصيده من ملفات المستخدم كان بيطلع «قديم = 0» و«الباقي» = باقي الفاتورة
        بدل رصيد الحساب بعدها. المرجع بقى ملف المبيعات نفسه: الباقي بعد الفاتورة −
@@ -14813,6 +14895,8 @@ var REPORTS = [
   }
   function renderStatement(kind) {
     bigDocCss();
+    /* v516: التفقيط لازم يكون محمّل قبل أي طبعة/مشاركة للكشف — وإلا «الباقي كتابة» يطلع فاضي. */
+    try { if (root.HSX_TFQ && root.HSX_TFQ.load) root.HSX_TFQ.load(); } catch (eTFQ0) { }
     var v = ensureView('view-reports-x');
     stKind = kind === 'sup' ? 'sup' : 'cust';
     var isSup = stKind === 'sup';
@@ -14866,7 +14950,7 @@ var REPORTS = [
           '<label style="flex:1 1 0;min-width:0">إلى تاريخ <input type="date" id="stTo" dir="ltr" value="' + esc(stTo) + '" style="width:100%"></label>' +
         '</div>' +
         '<button type="button" class="chip" id="stPeriod">الفترة · ' + esc(periodLabelText(stFrom, stTo)) + '</button>' +
-        '<button type="button" class="chip" id="stGo">اعرض</button>' +
+        /* v519 (طلب المستخدم 30/12): زرار «اعرض» اتشال — الكشف بيتحدّث لوحده. */
         '<button type="button" class="chip chip-quiet" id="stClear">من غير تواريخ</button>' +
       '</div>' +
       __dateErrBox +
@@ -14933,6 +15017,15 @@ var REPORTS = [
       };
     });
     var gb = v.querySelector('#stGo'); if (gb) gb.onclick = go;
+    /* v519: أي تغيير في الشخص أو التاريخين يعيد بناء الكشف فورًا — من غير زرار. */
+    ['#stFrom', '#stTo'].forEach(function (sel) {
+      var el = v.querySelector(sel);
+      if (el) { el.onchange = go; el.oninput = function () { if (String(el.value || '').length === 10) go(); }; }
+    });
+    (function () {
+      var pk = v.querySelector('#stPick');
+      if (pk) pk.onchange = go;
+    })();
     /* v504: زرار «الفترة» — تقويم أيام، يوم واحد أو من يوم ليوم. */
     var spb = v.querySelector('#stPeriod');
     if (spb) spb.onclick = function () {
@@ -17553,6 +17646,23 @@ var REPORTS = [
     } catch (e) { }
   }
   function dlFail(msg, retry) {
+    /* v520 (طلب المستخدم 30/12): النت مقطوع + فيه بيانات محفوظة = مفيش شريط أحمر خالص.
+       الشريط بيظهر بس عند فشل حقيقي (جهاز متصل والطلب فشل). */
+    try {
+      var __offNow = (root.navigator && root.navigator.onLine === false);
+      var __hasSaved = false;
+      try {
+        var __dd0 = D() || {};
+        __hasSaved = !!((__dd0.meta && (__dd0.meta.day || __dd0.meta.filename)) || (__dd0.invoices || []).length || (__dd0.customers || []).length || (__dd0.suppliers || []).length);
+      } catch (eHS) { __hasSaved = false; }
+      if (!__hasSaved) { try { __hasSaved = !!(root.__snapMeta && (root.__snapMeta.day || root.__snapMeta.at)); } catch (eHS2) { } }
+      if (__offNow && __hasSaved) {
+        try { var __bb0 = $('hsxDlBox'); if (__bb0 && __bb0.parentNode) __bb0.parentNode.removeChild(__bb0); } catch (eHB) { }
+        try { root.__hsxBootBusy = false; root.__hsxSnapBusy = false; } catch (eHB2) { }
+        try { __snapAttempted = true; } catch (eHB3) { }
+        return;
+      }
+    } catch (eOff0) { }
     /* v491: حاجز أخير — أي رسالة فيها كلام تقني بتتحوّل لنص هادي قبل ما تظهر */
     try { if (/حزمة|السحابة|سحابة|BATCH|batchGet|permission|quota|فايربيس|firebase/i.test(String(msg || ''))) msg = 'مش قادر أجيب بياناتك دلوقتي — بنحاول تلقائيًا.'; } catch (eSan) { }
     try { hsxDlFailUi(msg); } catch (eDF) { }

@@ -217,6 +217,9 @@
     }
 
     /* 3. أوامر سياقية متتابعة (PDF / Excel / مقارنة بالشهر اللي فات) */
+    if (/(?:اعملها|اعمله|اعمل|طلع|حوّل|حول)\s*(?:لي|لى)?\s*(?:صورة|صوره)/.test(t) || /^(صورة|صوره)$/.test(t)) {
+      return { action: 'exportPDF', asImage: true };
+    }
     if (/(?:اعمله|صدّره|صدره|طلع|اطبع|حوّله|حوله|تنزيل|تحميل)\s*(?:ملف\s*)?(pdf|بي\s*دي\s*اف|بي دي إف)/i.test(t) || /^pdf$/i.test(t)) {
       return { action: 'exportPDF' };
     }
@@ -319,9 +322,26 @@
       var dm = t.match(/(\d+)\s*يوم/);
       return { tool: 'getLateCustomers', args: [dm ? Number(dm[1]) : 60], period: null };
     }
+    /* v516 (مراجعة اللايف 30/12): «مديونية العميل [اسم] كام؟» كانت بترد بإجمالي
+       مديونيات الكل. الأولوية للاسم، والإجمالي بس لو السؤال عن الإجمالي. */
+    if (/(?:مديونية|مديونيه|مديونيات|عليه|رصيد)/.test(t) && /(?:عميل|العميل|عملاء)/.test(t) && !/(?:كل|جميع|إجمالي|اجمالي|قايمة|قائمة|أكبر|اكبر)/.test(t)) {
+      var __cn = t.replace(/^.*?(?:عميل|العميل|عملاء)\s*/, '')
+        .replace(/(?:كام|قد\s*ايه|قد\s*إيه|عليه|مديونية|مديونيه|رصيد|النهاردة|النهارده|دلوقتي|\?|؟).*$/g, '')
+        .replace(/\s+/g, ' ').trim();
+      if (__cn) return { tool: 'getCustomerBalance', args: [__cn, { period: period }], period: period };
+    }
     if (/(?:أكبر|اكبر)\s*(?:المديونيات|مديونيات)|مديونيات/.test(t)) {
       var nm = t.match(/(\d+)/);
       return { tool: 'getTopDebtors', args: [nm ? Number(nm[1]) : 10], period: null };
+    }
+    /* v516 (مراجعة اللايف 30/12): «مخزون صنف X كام؟» كانت بترد بعدد الأصناف. */
+    if (/(?:مخزون|رصيد|كاميات|كمية)/.test(t) && /(?:صنف|الصنف)/.test(t)
+        && !/(?:ناقص|ناقصه|ناقصة|عدد|إجمالي|اجمالي|كل\s|أصناف|اصناف|راكد|راكدة|سالب|سالبة|قيمة|قايمة|قائمة)/.test(t)) {
+      var __sn = t.replace(/^.*?(?:صنف|الصنف)\s*/, '')
+        .replace(/(?:كام|قد\s*ايه|قد\s*إيه|مخزون|رصيد|فيه|عندنا|النهاردة|النهارده|\?|؟).*$/g, '')
+        .replace(/\s+/g, ' ').trim();
+      __sn = __sn.replace(/^(?:في|فى|من|اللي|اللى|الموجود|موجود)\s+/,'').trim();
+      if (__sn && __sn.length >= 3 && !/^(?:في|فى|من|المخزون|مخزون|الصنف|صنف)$/.test(__sn)) return { tool: 'getItemStock', args: [__sn], period: null };
     }
     if (/(?:مبيعات|أداء|اداء)\s*(?:المندوب|المندوبين|المناديب)/.test(t)) {
       return { tool: 'getRepresentativePerformance', args: [{ period: period }], period: period };
@@ -366,8 +386,11 @@
       }
       var fn = r.action === 'exportPDF' ? t.generatePDF : t.generateExcel;
       var __payload = CTX.lastResult;
-      return { ok: true, kind: 'exportAsync', exportType: r.action === 'exportPDF' ? 'pdf' : 'excel',
-        promise: ensureVendor().then(function () { return fn(__payload); }), text: 'جاري تجهيز الملف...' };
+      return { ok: true, kind: 'exportAsync', exportType: r.action === 'exportPDF' ? (r.asImage ? 'image' : 'pdf') : 'excel',
+        promise: ensureVendor().then(function () { return fn(__payload); }).then(function (rr) {
+          try { rr.__image = !!r.asImage; } catch (eIM) { }
+          return rr;
+        }), text: 'جاري تجهيز الملف...' };
     }
 
     if (r.action === 'compareCustomerPrevMonth') {
@@ -472,7 +495,12 @@
       return { ok: false, kind: 'notFound', text: 'مفيش مورد اسمه فيه «' + who + '» في فواتير الشراء.' + (near.length ? (' أقرب أسماء: ' + near.join(' · ') + '.') : '') };
     }
     var from = (period && period.from) || '', to = (period && period.to) || '';
+    var __seenD = {};
     var docs = invs.filter(function (v) {
+      var __k = [v.number, v.kind, String(v.date || '').slice(0, 10), v.supplier_code, Number(v.total)].join('|');
+      if (__seenD[__k]) return false; __seenD[__k] = 1;
+      return true;
+    }).filter(function (v) {
       var n = String(v.supplier_name || v.supplier || '').trim();
       if (hits.indexOf(n) < 0) return false;
       var dd = String(v.date || '').slice(0, 10);
@@ -481,8 +509,10 @@
       return true;
     });
     if (!docs.length) return { ok: false, kind: 'notFound', text: 'المورد «' + hits.join(' · ') + '» موجود، بس مفيش فواتير شراء منه' + ((from || to) ? (' في الفترة ' + (from || 'البداية') + ' → ' + (to || 'آخر حركة')) : '') + '.' };
-    var agg = {}, noLines = 0;
+    var agg = {}, noLines = 0, hdrTotal = 0;
     docs.forEach(function (v) {
+      var __h = Number(v.total);
+      if (isFinite(__h)) hdrTotal += __h;
       if (!(v.lines || []).length) noLines++;
       var dd = String(v.date || '').slice(0, 10);
       (v.lines || []).forEach(function (l) {
@@ -490,8 +520,10 @@
         var nm = String(l.item_name || l.name || l.item || l.desc || l.description || l.item_code || '').trim();
         if (!nm) return;
         var qty = Number(l.qty) || 0, price = Number(l.price) || 0;
+        var __lt = (qty && price) ? (qty * price) : Number(l.total);
+        if (!isFinite(__lt)) __lt = 0;
         var e = agg[nm] || (agg[nm] = { name: nm, qty: 0, value: 0, lastPrice: 0, lastDate: '', docs: {} });
-        e.qty += qty; e.value += qty * price;
+        e.qty += qty; e.value += __lt;
         if (dd >= (e.lastDate || '')) { e.lastDate = dd; e.lastPrice = price; }
         e.docs[String(v.number || dd)] = 1;
       });
@@ -502,8 +534,41 @@
     }).sort(function (x, y) { return y.value - x.value; });
     return { ok: true, kind: 'result', tool: 'getSupplierItems', period: period,
       data: { tool: 'getSupplierItems', source: 'فواتير الشراء في النسخة', note: hits.join(' · ') + ' · ' + docs.length + ' فاتورة شراء',
-        value: { supplier: hits.join(' · '), invoices: docs.length, noLines: noLines, count: rows.length, rows: rows, total: Math.round(rows.reduce(function (a2, r) { return a2 + r.value; }, 0) * 100) / 100 },
-        note: noLines ? ('قيمة البنود من سطور الفواتير. ' + noLines + ' فاتورة من ' + docs.length + ' من غير بنود مسجّلة في النسخة — إجماليها في كشف المورد.') : '' } };
+        value: { supplier: hits.join(' · '), invoices: docs.length, noLines: noLines, count: rows.length, rows: rows,
+          total: Math.round((isFinite(hdrTotal) && hdrTotal ? hdrTotal : 0) * 100) / 100,
+          itemsTotal: Math.round(rows.reduce(function (a2, r) { return a2 + r.value; }, 0) * 100) / 100 },
+        note: (noLines ? (noLines + ' فاتورة من ' + docs.length + ' من غير بنود مسجّلة في النسخة — إجماليها في كشف المورد.') : '') } };
+  }
+
+  /* v516: مخزون صنف واحد بالاسم الجزئي — كمية · قيمة · سعر · سالب/راكد. */
+  function itemStockCompute(who) {
+    var st = [];
+    try {
+      var __get = root.HSX && root.HSX._srcGet;
+      if (typeof __get === 'function') { var g = __get(); st = (g && g.rows && g.rows.stock) || []; }
+    } catch (eS) { st = []; }
+    if (!st.length) { try { st = ((root.HSBI_GET_DATA && root.HSBI_GET_DATA().rows) || {}).stock || []; } catch (eS2) { st = []; } }
+    var norm = function (x) { return String(x == null ? '' : x).replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim(); };
+    var q = norm(who);
+    var nm = function (r) { return String(r.item || r.name || r.item_name || r.desc || '').trim(); };
+    var all = st.map(nm).filter(Boolean);
+    var hits = st.filter(function (r) { return norm(nm(r)).indexOf(q) >= 0; });
+    if (!hits.length) {
+      var near = all.filter(function (n) { return norm(n).indexOf(q.slice(0, 3)) >= 0; }).slice(0, 3);
+      return { ok: false, kind: 'notFound', text: 'مفيش صنف في المخزون فيه «' + who + '».' + (near.length ? (' أقرب أصناف: ' + near.join(' · ') + '.') : '') };
+    }
+    var qty = 0, val = 0, price = 0, neg = 0;
+    hits.forEach(function (r) {
+      var qv = Number(r.bal != null ? r.bal : (r.qty != null ? r.qty : (r.balance != null ? r.balance : r.quantity)));
+      if (isFinite(qv)) { qty += qv; if (qv < 0) neg++; }
+      var vv = Number(r.value != null ? r.value : r.total);
+      if (isFinite(vv)) val += vv;
+      var pv = Number(r.price != null ? r.price : r.last_price);
+      if (isFinite(pv) && pv) price = pv;
+    });
+    return { ok: true, kind: 'result', tool: 'getItemStock',
+      data: { tool: 'getItemStock', source: 'ملف الجرد (المخزون)', asOf: '',
+        value: { name: nm(hits[0]), matches: hits.length, qty: Math.round(qty * 1000) / 1000, value: Math.round(val * 100) / 100, price: price, negative: neg, rows: hits.slice(0, 8).map(function (r) { return { name: nm(r), qty: r.qty != null ? r.qty : r.balance, value: r.value != null ? r.value : r.total }; }) } } };
   }
 
   /* ---------- تشغيل الاستعلام المحلي ---------- */
@@ -534,6 +599,12 @@
           text: 'مفيش حساب ربح في المنصة. الأرقام المتاحة كل واحد لوحده: المبيعات · تكلفة البضاعة · المصروفات.' };
       }
       return { ok: false, kind: 'unknown', text: r.hint || 'السؤال ده مش واضح بالنسبالي. بدوّر في: العملاء · الموردين · الأصناف · المخزون · المبيعات · المشتريات · الأرصدة. اكتب اسم العميل أو المورد أو الصنف ومعاه اللي عايزه (كشف · أصناف · فواتير · رصيد · مبيعات).' };
+    }
+    if (r.tool === 'getItemStock') {
+      var __sk;
+      try { __sk = itemStockCompute(r.args[0]); } catch (eSK) { return { ok: false, kind: 'error', text: 'مش قادر أقرا المخزون: ' + String((eSK && eSK.message) || eSK) }; }
+      if (__sk && __sk.ok) { CTX.lastResult = __sk; CTX.lastTool = 'getItemStock'; }
+      return __sk;
     }
     if (r.tool === 'getSupplierItems') {
       var __si;
@@ -684,7 +755,9 @@
       try {
         var __dm = t.match(/مندوب\s+(.+)$/);
         if (__dm) {
-          __delegName = __dm[1].replace(/\b(كام|قد ايه|قد إيه|فى|في|الشهر|السنة|سنه|شهر|عامل|عمل|باع|مبيعات|اجمالي|إجمالي)\b/g, ' ')
+          __delegName = __dm[1]
+            .replace(/(الشهر\s*(ده|الحالي|الحالى|اللي\s*فات|اللى\s*فات|الماضي|الماضى)|هذا\s*الشهر|النهاردة|النهارده|امبارح|أمس|من\s*\d[\d\/\-\.]*\s*(ل|إلى|الى)\s*\d[\d\/\-\.]*|في\s*سنة\s*\d{4}|سنة\s*\d{4}|\d{4})/g, ' ')
+            .replace(/\b(كام|قد ايه|قد إيه|فى|في|الشهر|السنة|سنه|شهر|عامل|عمل|باع|مبيعات|اجمالي|إجمالي)\b/g, ' ')
             .replace(/\s+/g, ' ').trim();
         }
       } catch (eDl) { __delegName = ''; }
@@ -775,6 +848,28 @@
         }
       }
       /* إجمالي مديونات العملاء */
+      /* v517 (عيب خطير 30/12): «مديونية العميل [اسم] كام؟» كانت بتاخد الإجمالي.
+         الاسم بياخد الأولوية، والإجمالي بس لو مفيش اسم أو السؤال عن الكل. */
+      if (t.indexOf('مديون') >= 0 && /(?:عميل|العميل)/.test(t) && !/(?:كل|جميع|إجمالي|اجمالي|مجموع|أكبر|اكبر|قايمة|قائمة)/.test(t)) {
+        var __nm0 = t.replace(/^.*?(?:عميل|العميل)\s*/, '').replace(/(?:كام|قد\s*ايه|قد\s*إيه|عليه|مديونية|مديونيه|\?|؟).*$/g, '').replace(/\s+/g, ' ').trim();
+        if (__nm0) {
+          var __hit0 = null;
+          try {
+            var __cs = (root.HSX && root.HSX._findEntity) ? root.HSX._findEntity(__nm0, 'customer') : null;
+            if (__cs && __cs.code != null) __hit0 = __cs;
+          } catch (eF0) { __hit0 = null; }
+          if (!__hit0) {
+            try {
+              var __rows0 = ((root.HSBI_GET_DATA && root.HSBI_GET_DATA().customers) || []);
+              var __n0 = function (x) { return String(x == null ? '' : x).replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ''); };
+              var __q0 = __n0(__nm0);
+              __hit0 = __rows0.filter(function (c) { return __n0(c.name).indexOf(__q0) >= 0 || __q0.indexOf(__n0(c.name)) >= 0; })[0] || null;
+            } catch (eF1) { __hit0 = null; }
+          }
+          if (__hit0) return { ok: true, kind: 'data', text: 'مديونية «' + __hit0.name + '» (كود ' + __hit0.code + '): **' + m2(Number(__hit0.balance) || 0) + '**.' };
+          return { ok: true, kind: 'data', text: 'مفيش عميل بالاسم «' + __nm0 + '» في ملف العملاء.' };
+        }
+      }
       if (t.indexOf('مديون') >= 0 && (t.indexOf('اجمالي') >= 0 || t.indexOf('إجمالي') >= 0 || t.indexOf('مجموع') >= 0 || t.indexOf('كام') >= 0)) {
         try {
           var ct = root.HSX && root.HSX._custTotals ? root.HSX._custTotals() : null;
@@ -798,7 +893,31 @@
     } catch (e) { return Promise.resolve(null); }
   }
 
-  function ask(q) {
+  /* v516 (مراجعة اللايف 30/12): طبقة أدوات أقدم كانت بتخطف الأسئلة المقيّدة بالاسم
+     (مديونية عميل · مخزون صنف · صورة). بنقرر النية المقيّدة هنا قبل أي طبقة تانية. */
+  function earlyIntent(q0) {
+    var t = String(q0 || '');
+    if (/(?:اعملها|اعمله|اعمل|طلع|حوّل|حول)\s*(?:لي|لى|لى\s*)?\s*(?:صورة|صوره)/.test(t)) return true;
+    if (/(?:مديونية|مديونيه|مديونيات|عليه|رصيد)/.test(t) && /(?:عميل|العميل|عملاء)/.test(t) && !/(?:كل|جميع|إجمالي|اجمالي|قايمة|قائمة|أكبر|اكبر)/.test(t)) return true;
+    if (/(?:مخزون|كاميات|كمية)/.test(t) && /(?:صنف|الصنف)/.test(t)) return true;
+    return false;
+  }
+  function normalizePeriodInName(q0) {
+    var t = String(q0 || '');
+    /* الفترة بتتلزق في اسم المندوب — بنفصلها قبل أي مطابقة. */
+    t = t.replace(/(مندوب\s+[^\n]{1,40}?)\s+(الشهر\s*(?:ده|الحالي|الحالى|اللي\s*فات|اللى\s*فات|الماضي|الماضى)|هذا\s*الشهر|النهاردة|النهارده|امبارح)/g, '$1');
+    return t;
+  }
+
+  function ask(q0) {
+    /* v520 (طلب المستخدم 30/12): «اعملها صورة» لازم تطلع صورة فعلية، مش PDF —
+       والطبقات الأقدم كانت بتاخد الطلب قبل ما نوصل للراوتر. */
+    var q = String(q0 == null ? '' : q0);
+    try {
+      if (/(?:اعملها|اعمله|اعمل|طلع|حوّل|حول)\s*(?:لي|لى)?\s*(?:صورة|صوره)/.test(q)) {
+        return Promise.resolve(run(q));
+      }
+    } catch (eImg) { }
     /* v266: طبقة الأدوات — سؤال → أداة على محرك الحساب → جواب برقم.
        بتشتغل محليًا بالكامل (مفيش مفتاح ومفيش شبكة)، وكل خطوة بتتسجل. */
     try {
@@ -964,11 +1083,20 @@
         '<div class="hsai-big">' + money(v.balance != null ? v.balance : v.value) + '</div>' +
         (v.status ? '<div class="hint">' + esc(v.status) + '</div>' : '') + metaHtml + actionsHtml + '</div>';
     }
+    if (res.tool === 'getItemStock') {
+      var __sr = (v.rows || []).map(function (r) { return [r.name, r.qty, money(r.value)]; });
+      return '<div class="hsai-msg">' + aiLead + '<b>' + esc(v.name || '') + '</b>' +
+        '<div class="hsai-big">' + money(v.qty || 0) + '</div>' +
+        '<div class="hint">' + (v.matches || 0) + ' صنف · القيمة ' + money(v.value || 0) + (v.negative ? (' · ' + v.negative + ' صنف بالسالب') : '') + '</div>' +
+        (__sr.length > 1 ? renderTable(['الصنف', 'الكمية', 'القيمة'], __sr) : '') + metaHtml + actionsHtml + '</div>';
+    }
     if (res.tool === 'getSupplierItems') {
       var __rows = (v.rows || []).map(function (r) { return [r.name, r.qty, money(r.value), money(r.lastPrice), r.invoices]; });
+      var __it = (v.itemsTotal != null ? v.itemsTotal : v.total) || 0;
+      var __gap = Math.round(((v.total || 0) - __it) * 100) / 100;
       return '<div class="hsai-msg">' + aiLead + '<b>' + esc(v.supplier || '') + '</b>' +
-        '<div class="hsai-big">' + money(v.total || 0) + '</div>' +
-        '<div class="hint">' + (v.invoices || 0) + ' فاتورة شراء · ' + (v.count || 0) + ' صنف</div>' +
+        '<div class="hsai-big">إجمالي فواتير المورد: ' + money(v.total || 0) + '</div>' +
+        '<div class="hint">' + (v.invoices || 0) + ' فاتورة شراء · ' + (v.count || 0) + ' صنف · مجموع البنود ' + money(__it) + (Math.abs(__gap) >= 0.01 ? (' (فرق ' + money(Math.abs(__gap)) + ' في تقريب البنود)') : '') + '</div>' +
         renderTable(['الصنف', 'الكمية', 'القيمة', 'آخر سعر', 'عدد الفواتير'], __rows) + metaHtml + actionsHtml + '</div>';
     }
     if (res.tool === 'getCustomerStatement' || res.tool === 'getSupplierStatement') {
@@ -1071,14 +1199,17 @@
     var wait = push('<div class="hsai-msg">جاري تجهيز ملف ' + esc(label) + '…</div>');
     promise.then(function (r) {
       if (!wait) return;
+      var __lblImg = (label === 'صورة') || !!(r && r.__image);
       var head = '<div class="hsai-msg ' + (r.ok ? 'hsai-good' : 'hsai-warn') + '">' +
-        esc(r.ok ? (r.note || 'تم التصدير بنجاح.') : (r.reason || 'تعذر التصدير.')) + '</div>';
+        esc(r.ok ? (__lblImg ? 'الصورة جاهزة — مرفقة تحت.' : (r.note || 'تم التصدير بنجاح.')) : (r.reason || 'تعذر التصدير.')) + '</div>';
       /* v515 (طلب المستخدم 30/12): الملف بيتبعت مرفق جوه الشات — معاينة + لينك تحميل. */
       var att = '';
       if (r && r.ok) {
-        var fn = esc(r.filename || ('تقرير.' + (label === 'PDF' ? 'pdf' : 'xlsx')));
-        var dl = r.pdfData || (r.xlsxBase64 ? ('data:' + r.mime + ';base64,' + r.xlsxBase64) : '');
+        var __isImg = (label === 'صورة');
+        var fn = esc(__isImg ? String(r.filename || 'تقرير.pdf').replace(/\.pdf$/i, '.png') : (r.filename || ('تقرير.' + (label === 'PDF' ? 'pdf' : 'xlsx'))));
+        var dl = __isImg ? (r.dataUrl || '') : (r.pdfData || (r.xlsxBase64 ? ('data:' + r.mime + ';base64,' + r.xlsxBase64) : ''));
         if (r.dataUrl) att += '<div style="margin-top:6px"><img src="' + r.dataUrl + '" alt="' + fn + '" style="max-width:100%;border:1px solid #e2e8f0;border-radius:8px"></div>';
+        if (r.dataUrl) att += '<div class="hsai-msg" style="margin-top:4px"><a download="' + esc(String(r.filename || 'تقرير.pdf').replace(/\.pdf$/i, '.png')) + '" href="' + r.dataUrl + '">📎 تحميل الصورة (PNG)</a></div>';
         if (dl) att += '<div class="hsai-msg" style="margin-top:4px"><a download="' + fn + '" href="' + dl + '">📎 تحميل ' + fn + '</a></div>';
         if (att) att = '<div class="hsai-attach">' + att + '</div>';
       }
@@ -1096,7 +1227,7 @@
     root.HSAI_ASSIST.ask(q).then(function (res) {
       if (res && res.kind === 'exportAsync' && res.promise) {
         if (pending) pending.remove();
-        handleExport(res.promise, res.exportType === 'pdf' ? 'PDF' : 'Excel');
+        handleExport(res.promise, res.exportType === 'pdf' ? 'PDF' : (res.exportType === 'image' ? 'صورة' : 'Excel'));
         return;
       }
       if (pending) pending.innerHTML = card(res);

@@ -839,8 +839,11 @@
         headers = ['الكود', 'اسم العميل', 'الافتتاحي', 'الرصيد الحالي', 'الحالة'];
         rows = v.rows.map(function (r) { return [r.code, r.name, r.opening, r.balance, r.statusLabel]; });
       } else {
-        headers = Object.keys(sample);
-        rows = v.rows.map(function (r) { return headers.map(function (h) { return r[h]; }); });
+        /* v521: عناوين إنجليزي ممنوعة على الورق — خريطة تسميات عربية. */
+        var LBLX = { name: 'الصنف', item: 'الصنف', qty: 'الكمية', value: 'القيمة', lastPrice: 'آخر سعر', invoices: 'عدد الفواتير', date: 'التاريخ', number: 'رقم المستند', total: 'الإجمالي', paid: 'المدفوع', rest: 'المتبقي', balance: 'الرصيد', code: 'الكود', rep: 'المندوب' };
+        var __ks = Object.keys(sample);
+        headers = __ks.map(function (k) { return LBLX[k] || k; });
+        rows = v.rows.map(function (r) { return __ks.map(function (h) { return r[h]; }); });
       }
     } else if (Array.isArray(v.items) && v.items.length) {
       var s0 = v.items[0];
@@ -908,6 +911,21 @@
     });
   }
 
+  /* v521: مرفق الصورة جوه سجل المحادثة (معاينة + تحميل PNG). */
+  function attachToChat(dataUrl, filename) {
+    if (!dataUrl || typeof document === 'undefined') return;
+    var log = document.querySelector('#hsaiHomeLog') || document.querySelector('.hsai-log') || document.querySelector('#hsaiLog');
+    if (!log) return;
+    var box = document.createElement('div');
+    box.className = 'hsai-turn';
+    box.setAttribute('data-hsai-attach', '1');
+    box.innerHTML = '<div class="hsai-msg hsai-good">الصورة جاهزة — مرفقة تحت.</div>' +
+      '<div class="hsai-attach"><div style="margin-top:6px"><img src="' + dataUrl + '" alt="' + String(filename || '') + '" style="max-width:100%;border:1px solid #e2e8f0;border-radius:8px"></div>' +
+      '<div class="hsai-msg" style="margin-top:4px"><a download="' + String(filename || 'صورة.png') + '" href="' + dataUrl + '">📎 تحميل الصورة (PNG)</a></div></div>';
+    log.appendChild(box);
+    try { log.scrollTop = log.scrollHeight; } catch (e) { }
+  }
+
   function generatePDF(payload) {
     var tbl = normalizeExportTable(payload);
     if (!tbl.rows.length) return Promise.resolve(fail('generatePDF', 'لا توجد بيانات لتصديرها إلى PDF.'));
@@ -938,6 +956,9 @@
       var __fn = tbl.title.replace(/[^\u0600-\u06FFa-zA-Z0-9\-_ ]+/g, '_') + '.pdf';
       pdf.save(__fn);
       wrap.remove();
+      /* v521 (طلب المستخدم 30/12): الصورة تتحط مرفق جوه الشات نفسه — مش لينك بس.
+         بنحقنها في سجل المحادثة مباشرة عشان تظهر مهما كانت طبقة الرسم. */
+      try { attachToChat(imgData, __fn.replace(/\.pdf$/i, '.png')); } catch (eAtt) { }
       return reply('generatePDF', { exported: true, rows: tbl.rows.length, title: tbl.title }, tbl.source, null, 'تم تصدير ملف PDF باللغة العربية (RTL).', { dataUrl: imgData, pdfData: (function(){ try { return pdf.output('datauristring'); } catch(e) { return ''; } })(), filename: __fn, mime: 'application/pdf' });
     }).catch(function (e) {
       wrap.remove();
