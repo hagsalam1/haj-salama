@@ -22220,6 +22220,24 @@ function bakIngestAndApply(file, onProg) {
       v.innerHTML = toolbar('المشتريات', 'رؤوس فواتير الشراء من النسخة — الإجمالي والخصم' + (__hasPer ? (' · ' + periodLabelText(PERIOD.from, PERIOD.to)) : '')) +
         '<div class="chips" style="margin:0 0 8px;align-items:center;gap:6px">' + periodBtnHtml(PERIOD.from, PERIOD.to) + periodChips() + '</div>' +
         '<div class="kpi-big"><div class="kpi-big-c"><span class="kpi-l">' + (__searching ? 'إجمالي نتيجة البحث' : (__hasPer ? ('إجمالي المشتريات · ' + periodLabelText(PERIOD.from, PERIOD.to)) : 'إجمالي المشتريات (من النسخة)')) + '</span><b class="kpi-v kpi-v-big">' + money((__searching || __hasPer) ? __shownTotal : pTotal) + '</b><span class="kpi-s">' + shown.length + ' مستند' + (ledNeed('purch') ? ' · مش مقروءة' : '') + ((__searching || __hasPer) ? (' · إجمالي كل المشتريات ' + money(pTotal)) : '') + '</span></div></div>' +
+        (function () {
+          /* v505 (سؤال المالك 30/12): العدد على الشاشة أقل من مستندات الملف.
+             اللي بيتستبعد هو صفوف «سداد نقدي» (مش فاتورة شراء، مجموعها صفر) — بنعدّها ونقولها. */
+          try {
+            var __ex = 0;
+            (invoices() || []).forEach(function (v0) {
+              if (!v0 || String(v0.kind) !== 'purchase') return;
+              var d0 = normDate(v0.date) || String(v0.date || '').slice(0, 10);
+              if (pf0 && d0 && d0 < pf0) return;
+              if (pt0 && d0 && d0 > pt0) return;
+              var no0 = String(v0.number || '').trim();
+              var ln0 = (v0.lines || []).length;
+              if (no0 === 'سداد نقدي' || (!ln0 && !(Number(v0.total) || 0))) __ex++;
+            });
+            if (!__ex) return '';
+            return '<div class="hint" style="white-space:normal;margin:2px 0 6px">مستبعد من العدد: <b>' + __ex + '</b> مستند — سداد نقدي (مش فاتورة شراء، ومجموعه صفر فمش بيأثر على الإجمالي).</div>';
+          } catch (eEX) { return ''; }
+        })() +
         '<div class="item-sub" style="white-space:normal;margin:6px 2px">إجمالي الشراء المعتمد من رؤوس الفواتير: ' + money(pDiag.headNet) + ' · تشخيص مجموع سطور الفواتير المربوطة فقط: ' + money(pDiag.linkedTotal) + ' · الفرق ' + money(Math.round((pDiag.headNet - pDiag.linkedTotal) * 100) / 100) + '، فرق تشخيصي لا يغيّر الإجمالي. السطور غير المربوطة تظهر منفصلة.</div>' +
         (ledNeed('purch') ? '<div class="note" style="white-space:normal">' + esc(ledNeed('purch')) + '</div>' : '') +
         (function () {
