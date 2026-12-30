@@ -17707,6 +17707,24 @@ function snapAutoRetry() {
   }, wait);
 }
 function snapBoot() {
+    /* v491 (طلب المستخدم 30/12): الفتح بدون نت. الفتح من المحفوظ على الجهاز كان
+       بعد شرط «مفيش اتصال بقاعدة البيانات أو الجلسة مش جاهزة» — يعني أوفلاين كان
+       بيرجع فورًا قبل ما يحمّل أي بيانات. بقى الأول: نحمّل المحفوظ، وبعدين نشوف
+       الشبكة. */
+    try {
+      if (!hasDataInMemory()) {
+        snapLocalLoad().then(function (rec) {
+          if (!rec) return;
+          return snapLocalApply(rec).then(function (ok) {
+            if (ok) {
+              try { console.info('[HSX-SNAP] فتح من الكاش المحلي بدون شبكة'); } catch (eL0) { }
+              try { if (typeof rerenderCurrent === 'function') rerenderCurrent(); } catch (eR0) { }
+              try { root.dispatchEvent(new Event('hsbi-refresh')); } catch (eD0) { }
+            }
+          });
+        }).catch(function () { });
+      }
+    } catch (eLocal0) { }
     if (!snapFb() || !HSXA.ready) return;
     if (__quotaHit) return;   /* v214: الحصة خلصت — مفيش أي محاولة قراءة تانية في الجلسة */
     var t0 = Date.now();
@@ -18312,7 +18330,8 @@ function bakIngestAndApply(file, onProg) {
         }
       }
     } catch (eSum2) { }
-    var buildLine = '<div class="hint" style="margin-top:6px;white-space:normal;direction:ltr;text-align:right">البناء: ' + esc(String(root.__HSX_BUILD || '—')) + '</div>';
+    /* v491 (عيب العرض 30/12): الرقم كان بيتقلب جنب العربي — بقى في سطر لوحده وبـdir=ltr */
+    var buildLine = '<div class="hint" style="margin-top:6px;white-space:normal;text-align:center">البناء <span dir="ltr" style="display:inline-block;unicode-bidi:isolate;font-weight:800">' + esc(String(root.__HSX_BUILD || '—')) + '</span></div>';
     /* v207: لو مسار أي مستند غلط، السطر ده بيقول المسار بالاسم قبل أي محاولة رفع. */
     var auditLine = '';
     try {
