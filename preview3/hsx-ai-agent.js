@@ -202,6 +202,18 @@
       var q = String(a.supplier || '').replace(/\s+/g, ' ').trim();
       var from = String(a.from || '').slice(0, 10), to = String(a.to || '').slice(0, 10);
       var d0 = (root.HSBI_GET_DATA && root.HSBI_GET_DATA()) || {};
+      /* v538 (لايف 30/12): الموديل كان بيخترع فترة (2024-05) — بنقيّد الفترة على
+         تاريخ البيانات الفعلي، ولو الفترة بره المدى بنسيبها فاضية (كل الفترة). */
+      try {
+        var __day = String((d0.meta && d0.meta.day) || '').slice(0, 10);
+        if (__day) {
+          var __y = __day.slice(0, 4), __m = __day.slice(5, 7);
+          if (!from && !to && /الشهر|شهر/.test(String(a.__q || ''))) { from = __y + '-' + __m + '-01'; to = __day; }
+          if (from && from > __day) { from = ''; to = ''; }
+          if (to && to > __day) to = __day;
+          if (from && from.slice(0, 4) < '2000') { from = ''; to = ''; }
+        }
+      } catch (eDt) { }
       var invs = [].concat(d0.invoices || [], d0.allInvoices || []).filter(function (v) { return v && String(v.kind) === 'purchase'; });
       var norm = function (t) { return String(t == null ? '' : t).replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim(); };
       var nq = norm(q);
@@ -588,7 +600,25 @@
     }
     if (!isDataQuestion(question, tok)) return chatOnce(question);
     var handlers = {};
-    Object.keys(HANDLERS).forEach(function (k) { handlers[k] = function (a) { return HANDLERS[k](a || {}); }; });
+    /* v537 (لايف 30/12): الموديل بيبعت أسماء الأطراف كتوكنات (P1 · C3) لأن النص
+       اتوكن قبل الإرسال — فالأداة كانت بتدور على مورد اسمه «P1» وترجع صفر.
+       بنفك التوكن ونرجّع الاسم الحقيقي قبل أي أداة. */
+    var __tokBack = function (val) {
+      try {
+        var v = String(val == null ? '' : val).trim();
+        if (!/^[PC]\d+$/.test(v)) return val;
+        var m = tok && tok.map ? tok.map[v] : null;
+        if (m && m.name) return String(m.name);
+        return val;
+      } catch (eTB) { return val; }
+    };
+    var __fixArgs = function (a) {
+      if (!a || typeof a !== 'object') return a;
+      var out = {};
+      Object.keys(a).forEach(function (kk) { out[kk] = typeof a[kk] === 'string' ? __tokBack(a[kk]) : a[kk]; });
+      return out;
+    };
+    Object.keys(HANDLERS).forEach(function (k) { handlers[k] = function (a) { return HANDLERS[k](__fixArgs(a) || {}); }; });
     var opt = { model: getModel(), map: tok.map };
     function runOnce() { return AG.turnWithFallback(question, handlers, transport, function () { return localEngine(q); }, opt); }
     return runOnce().then(function (r) {

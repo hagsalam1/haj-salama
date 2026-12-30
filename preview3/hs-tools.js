@@ -911,58 +911,10 @@
     });
   }
 
-  /* v530 (لايف 30/12): صورة سريعة من غير html2canvas — الرسم على canvas مباشرة،
-     عشان «اعملها صورة» ما يعلّقش على جدول كبير. */
-  function quickTableImage(payload) {
-    try {
-      var tbl = normalizeExportTable(payload);
-      if (!tbl.rows.length || typeof document === 'undefined') return '';
-      var rows = tbl.rows.slice(0, 40);
-      var cols = (tbl.headers || []).length || 1;
-      var W = 1000, rowH = 34, headH = 92;
-      var H = headH + (rows.length + 1) * rowH + 46;
-      var cv = document.createElement('canvas');
-      cv.width = W; cv.height = H;
-      var g = cv.getContext('2d');
-      g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
-      g.direction = 'rtl'; g.textAlign = 'right';
-      g.fillStyle = '#0f172a'; g.font = 'bold 22px Cairo, Tahoma, Arial';
-      g.fillText(String(tbl.title || 'تقرير'), W - 24, 34);
-      g.font = '14px Cairo, Tahoma, Arial'; g.fillStyle = '#475569';
-      g.fillText('المصدر: ' + String(tbl.source || '') + ' · تاريخ البيانات: ' + String(tbl.asOf || ''), W - 24, 60);
-      var colW = (W - 48) / cols;
-      var y = headH;
-      g.fillStyle = '#e2e8f0'; g.fillRect(24, y - 24, W - 48, rowH);
-      g.fillStyle = '#0f172a'; g.font = 'bold 14px Cairo, Tahoma, Arial';
-      (tbl.headers || []).forEach(function (h, i) { g.fillText(String(h == null ? '' : h), W - 32 - i * colW, y); });
-      g.font = '13px Cairo, Tahoma, Arial';
-      rows.forEach(function (r, ri) {
-        y += rowH;
-        g.fillStyle = ri % 2 ? '#f8fafc' : '#ffffff'; g.fillRect(24, y - 24, W - 48, rowH);
-        g.fillStyle = '#0f172a';
-        r.forEach(function (c, i) {
-          var t = c == null ? '—' : (typeof c === 'number' ? c.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : String(c));
-          if (t.length > 26) t = t.slice(0, 26) + '…';
-          g.fillText(t, W - 32 - i * colW, y);
-        });
-      });
-      y += rowH;
-      g.strokeStyle = '#cbd5e1'; g.beginPath(); g.moveTo(24, y - 24); g.lineTo(W - 24, y - 24); g.stroke();
-      g.fillStyle = '#475569'; g.font = '12px Cairo, Tahoma, Arial';
-      g.fillText((tbl.rows.length > rows.length ? ('معروض ' + rows.length + ' صف من ' + tbl.rows.length + ' — الباقي في PDF/Excel') : (tbl.rows.length + ' صف')), W - 24, y + 12);
-      return cv.toDataURL('image/png');
-    } catch (eQI) { return ''; }
-  }
-
   /* v521: مرفق الصورة جوه سجل المحادثة (معاينة + تحميل PNG). */
   function attachToChat(dataUrl, filename) {
     if (!dataUrl || typeof document === 'undefined') return;
-    var log = document.querySelector('#hsaiHomeLog') || document.querySelector('#hsaiLog') || document.querySelector('.hsai-log') || document.querySelector('.hsai-home-log') || document.querySelector('[data-hsai-log]');
-    /* v528 (لايف 30/12): لو الشات مفتوح في الدرج/الشاشة الكاملة، بنحقن جوه آخر سجل ظاهر. */
-    if (!log) {
-      var all = document.querySelectorAll('.hsai-log, .hsai-home-log, [data-hsai-log]');
-      if (all.length) log = all[all.length - 1];
-    }
+    var log = document.querySelector('#hsaiHomeLog') || document.querySelector('.hsai-log') || document.querySelector('#hsaiLog');
     if (!log) return;
     var box = document.createElement('div');
     box.className = 'hsai-turn';
@@ -1062,8 +1014,6 @@
     comparePrices: comparePrices,
     getReports: getReports,
     getDataChanges: getDataChanges,
-    quickTableImage: quickTableImage,
-    attachToChat: attachToChat,
     generatePDF: generatePDF,
     generateExcel: generateExcel,
     getSalesReport: getSalesReport,

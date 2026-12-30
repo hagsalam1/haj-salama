@@ -217,9 +217,8 @@
     }
 
     /* 3. أوامر سياقية متتابعة (PDF / Excel / مقارنة بالشهر اللي فات) */
-    /* v532: طلب صورة لوحده (من غير سؤال) — مفيش مسار تلقائي؛ بنوجّهه لزرار التصدير. */
-    if (/^(?:اعملها|اعمله|اعمل|طلع|حوّل|حول)\s*(?:لي|لى)?\s*(?:صورة|صوره)\s*[.!]?$/.test(t) || /^(صورة|صوره)$/.test(t)) {
-      return { unknown: true, hint: 'مفيش نتيجة قبلها أصدّرها. اسأل الأول (مثلًا: أصناف المورد …) وبعدها استخدم زرار «تصدير PDF» أو «تصدير Excel» اللي تحت الجدول.' };
+    if ((/(?:اعملها|اعمله|اعمل|طلع|حوّل|حول)\s*(?:لي|لى)?\s*(?:صورة|صوره)/.test(t) && !/(مورد|المورد|عميل|العميل|صنف|الصنف|كشف|مديون|مخزون|فاتور|مبيعات|مشتريات|رصيد|عندي|عاوز|عايز)/.test(t)) || /^(صورة|صوره)$/.test(t)) {
+      return { action: 'exportPDF', asImage: true };
     }
     if (/(?:اعمله|صدّره|صدره|طلع|اطبع|حوّله|حوله|تنزيل|تحميل)\s*(?:ملف\s*)?(pdf|بي\s*دي\s*اف|بي دي إف)/i.test(t) || /^pdf$/i.test(t)) {
       return { action: 'exportPDF' };
@@ -610,9 +609,7 @@
     if (r.tool === 'getSupplierItems') {
       var __si;
       try { __si = supplierItemsCompute(r.args[0], r.args[1] || {}); } catch (eSI) { return { ok: false, kind: 'error', text: 'مش قادر أقرا فواتير الشراء: ' + String((eSI && eSI.message) || eSI) }; }
-      if (__si && __si.ok) {
-        CTX.lastResult = __si; CTX.lastTool = 'getSupplierItems'; if (__si.period) CTX.activePeriod = __si.period;
-      }
+      if (__si && __si.ok) { CTX.lastResult = __si; CTX.lastTool = 'getSupplierItems'; if (__si.period) CTX.activePeriod = __si.period; }
       return __si;
     }
     var t = T();
@@ -770,28 +767,9 @@
       var __askSales = /مبيعات|فاتور|فواتير|بعنا|بيع/.test(t);
       if (__askSales && __delegName) {
         var __dn = __delegName.replace(/\s+/g, '');
-        /* v529 (لايف 30/12): الفترة كانت مش بتتطبق على مبيعات المندوب. */
-        var __rFrom = '', __rTo = '';
-        try {
-          var __now2 = new Date();
-          var __iso2 = function (d2) { return d2.getFullYear() + '-' + ('0' + (d2.getMonth() + 1)).slice(-2) + '-' + ('0' + d2.getDate()).slice(-2); };
-          if (/الشهر\s*(ده|الحالي|الحالى)|هذا\s*الشهر/.test(t)) { __rFrom = __iso2(new Date(__now2.getFullYear(), __now2.getMonth(), 1)); __rTo = __iso2(new Date(__now2.getFullYear(), __now2.getMonth() + 1, 0)); }
-          else if (/الشهر\s*(اللي|اللى)\s*فات|الشهر\s*الماضي|الشهر\s*الماضى/.test(t)) { __rFrom = __iso2(new Date(__now2.getFullYear(), __now2.getMonth() - 1, 1)); __rTo = __iso2(new Date(__now2.getFullYear(), __now2.getMonth(), 0)); }
-        } catch (eRp) { __rFrom = ''; __rTo = ''; }
-        var __inRange = function (d3) {
-          var dd = String(d3 || '').slice(0, 10);
-          if (!dd) return true;
-          if (__rFrom && dd < __rFrom) return false;
-          if (__rTo && dd > __rTo) return false;
-          return true;
-        };
-        var __hits = sales.filter(function (r) {
-          var sl = String(r.seller || '').replace(/\s+/g, '');
-          if (!(sl && (sl.indexOf(__dn) >= 0 || __dn.indexOf(sl) >= 0))) return false;
-          return __inRange(r.date);
-        });
+        var __hits = sales.filter(function (r) { var sl = String(r.seller || '').replace(/\s+/g, ''); return sl && (sl.indexOf(__dn) >= 0 || __dn.indexOf(sl) >= 0); });
         var __sum = __hits.reduce(function (a, r) { return a + (Number(r.total) || 0); }, 0);
-        if (__hits.length) return { ok: true, kind: 'data', text: 'مبيعات المندوب «' + __delegName + '»' + ((__rFrom || __rTo) ? (' في الفترة ' + (__rFrom || 'البداية') + ' → ' + (__rTo || 'النهاية')) : '') + ': **' + m2(__sum) + '** (' + __hits.length + ' فاتورة) — من ملف المبيعات.' };
+        if (__hits.length) return { ok: true, kind: 'data', text: 'مبيعات المندوب «' + __delegName + '»: **' + m2(__sum) + '** (' + __hits.length + ' فاتورة) — من ملف المبيعات.' };
         return { ok: true, kind: 'data', text: 'مفيش مبيعات مسجّلة للمندوب «' + __delegName + '» في ملف المبيعات.' };
       }
       if (__askSales && __year) {
@@ -932,9 +910,18 @@
   }
 
   function ask(q0) {
-    /* v532 (قرار المستخدم 30/12): مسار «اعملها صورة» اتشال من التوجيه خالص —
-       الأرقام أهم من الصورة، وأي خطف للسؤال كان بيرجّع صفر. */
+    /* v520 (طلب المستخدم 30/12): «اعملها صورة» لازم تطلع صورة فعلية، مش PDF —
+       والطبقات الأقدم كانت بتاخد الطلب قبل ما نوصل للراوتر. */
     var q = String(q0 == null ? '' : q0);
+    try {
+      /* v523 (رجوع 30/12): لازم تكون جملة متابعة لوحدها — مش وسط سؤال فيه بيانات،
+         وإلا بنخطف سؤال المورد ونرد صفر. */
+      var __followOnly = /(?:اعملها|اعمله|اعمل|طلع|حوّل|حول)\s*(?:لي|لى)?\s*(?:صورة|صوره)/.test(q)
+        && !/(مورد|المورد|عميل|العميل|صنف|الصنف|كشف|مديون|مخزون|فاتور|مبيعات|مشتريات|رصيد|عندي|عاوز|عايز)/.test(q);
+      if (__followOnly) {
+        return Promise.resolve(run(q));
+      }
+    } catch (eImg) { }
     /* v266: طبقة الأدوات — سؤال → أداة على محرك الحساب → جواب برقم.
        بتشتغل محليًا بالكامل (مفيش مفتاح ومفيش شبكة)، وكل خطوة بتتسجل. */
     try {
