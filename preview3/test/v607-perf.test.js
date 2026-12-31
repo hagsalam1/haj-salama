@@ -122,3 +122,32 @@ test('v612: _supRowsDump بيوفّق مع الكشف ويعلن أي صف مش 
   assert.equal(typeof d.matched, 'number');
   assert.equal(d.matched, d.matchedRows.length + Math.max(0, d.matched - d.matchedRows.length));
 });
+
+test('v615: تبويبات الكشف كل صف في تبويب واحد — الفواتير بعددها الحقيقي', () => {
+  const sb = makeSandbox({ files: ['core.js', 'bak-engine.js', 'hsai-permissions-guard.js', 'hsai-data-adapter.js', 'hs-tools.js', 'hsx-provider.js', 'hsx7.js', 'hs-ai-tools.js', 'hs-assistant.js'] });
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'hsx7.js'), 'utf8'), sb, { filename: 'hsx7.js' });
+  const base = rawData({
+    customers: [{ code: '1', name: 'عميل أول' }],
+    suppliers: [{ code: '31', name: 'مورد أول' }],
+    invoices: [
+      { kind: 'purchase', statement: 'فاتورة شراء رقم 1', number: '1', supplier_code: '31', date: '2026-03-01', total: 1000, discount: 0, creditor: 1000, debtor: 400, lines: [] },
+      { kind: 'purchase', statement: 'فاتورة شراء رقم 2', number: '2', supplier_code: '31', date: '2026-04-01', total: 500, discount: 0, creditor: 500, debtor: 0, lines: [] },
+      { kind: 'payment', statement: 'سداد نقدي', number: 'سداد نقدي', supplier_code: '31', date: '2026-05-01', total: 0, discount: 0, creditor: 0, debtor: 100, lines: [] },
+      { kind: 'purchase', type_raw: 'purchaseback', statement: 'مرتجع شراء رقم 3', number: '3', supplier_code: '31', date: '2026-06-01', total: 50, discount: 0, creditor: 0, debtor: 50, lines: [] }
+    ]
+  });
+  base.ext = Object.assign({}, base.ext, { suppliers: [{ code: '31', name: 'مورد أول', opening: null }], buy_invoices: [] });
+  loadData(sb, base);
+  try { sb.HSX._exclDocs.save([]); } catch (e) { }
+  sb.HSX._force();
+  const st = sb.HSX._stRows('sup', '31', '', '');
+  const rows = st && st.rows ? st.rows : st;
+  const inv = rows.filter(r => r.type === 'invoice').length;
+  const pay = rows.filter(r => r.type === 'payment').length;
+  const ret = rows.filter(r => r.type === 'return').length;
+  const open = rows.filter(r => r.type === 'opening').length;
+  /* الفاتورة المدفوعة جزئيًا تفضل «فاتورة» — مش تتحول «دفعة» */
+  assert.equal(inv, 2, 'الفواتير مش بعددها');
+  assert.equal(pay, 1);
+  assert.equal(inv + pay + ret + open, rows.length, 'مجموع التبويبات مش مساوي «الكل»');
+});
