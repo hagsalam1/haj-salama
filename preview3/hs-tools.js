@@ -477,6 +477,14 @@
       return String(a.number).localeCompare(String(b.number), 'en', { numeric: true });
     });
 
+    /* v598: نفس قاعدة الرصيد — حركة 2026 بس، واللي قبل كده بيتحوّل لرصيد افتتاحي.
+       قبل كده كشف المورد 44 كان بيطلع 55,551.33 (بما فيه حركة 2025). */
+    var __preNet = 0;
+    allMoves = allMoves.filter(function (m) {
+      if (m.date && m.date < '2026-01-01') { __preNet += (Number(m.credit) || 0) - (Number(m.debit) || 0); return false; }
+      return true;
+    });
+    /* قاعدة الرصيد: صف «رصيد سابق» بس — حركة ما قبل 2026 بتتستبعد ومش بتتحوّل افتتاحي. */
     var periodOpening = opening;
     var periodRows = [];
     allMoves.forEach(function (m) {

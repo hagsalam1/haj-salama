@@ -1817,6 +1817,21 @@
         remaining: Math.round((amount - paid) * 100) / 100
       });
     });
+    /* v598 (جولة 36): كشف المورد بيمشي على نفس قاعدة الرصيد — حركة 2026 بس،
+       واللي قبل 2026 بيتحوّل لرصيد افتتاحي. قبل كده كشف المورد 44 كان بيطلع
+       55,551.33 (بما فيه حركة 2025) والكارت 66,401.33. */
+    var __preNet = 0;
+    if (isSup) {
+      var __keep = [];
+      out.forEach(function (m) {
+        var dm = String(m.date || '');
+        /* قاعدة صاحب المنصة: رصيد أول المدة = صف «رصيد سابق» بس — مستندات 2025
+           مش بتتحسب ولا بتتحوّل افتتاحي. */
+        if (dm && dm < '2026-01-01' && m.type !== 'opening') { __preNet += (Number(m.amount) || 0) - (Number(m.paid) || 0); return; }
+        __keep.push(m);
+      });
+      out = __keep;
+    }
     /* v408 — دمج الدفعة في فاتورتها (نفس رقم الفاتورة) قبل الترتيب. */
     try {
       var __byNum = {};
@@ -1850,7 +1865,7 @@
       run = Math.round((run + m.amount - m.paid) * 100) / 100;
       m.after = run;
     });
-    return { rows: out, closing: run };
+    return { rows: out, closing: run, preNet: Math.round((__preNet || 0) * 100) / 100 };
   }
 
   function openParty(kind, code, opts) {
@@ -24663,7 +24678,19 @@ function bakIngestAndApply(file, onProg) {
         return {
           supplier: { code: String(codeArg), name: String((row0 && row0.name) || '') },
           totalRows: out0.length, matched: mine.length,
-          notMatched: out0.filter(function (x) { return x.matchedBy === 'none'; }).slice(0, 20),
+          notMatched: out0.filter(function (x) {
+            if (x.matchedBy !== 'none') return false;
+            /* v598: الصفوف اللي مش للمورد ده خالص ماتظهرش في تشخيصه */
+            var xn = arNorm(String(x.supplier_name || ''));
+            var xc = normCode(x.supplier_code);
+            return (nm0 && xn === nm0) || (xc && xc === want0);
+          }).slice(0, 20),
+          notMatchedOthers: out0.filter(function (x) {
+            if (x.matchedBy !== 'none') return false;
+            var xn = arNorm(String(x.supplier_name || ''));
+            var xc = normCode(x.supplier_code);
+            return !((nm0 && xn === nm0) || (xc && xc === want0));
+          }).length,
           matchedRows: mine.slice(0, 40),
           statement: {
             rows: rws0.length,

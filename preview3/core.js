@@ -1850,7 +1850,20 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
         it0.openingRow = String(b.number || 'رصيد سابق');
         return;
       }
-      var __d = String(b.date || '').slice(0, 10);
+      /* v598 (جولة 36): التاريخ في الملف ممكن ييجي بصيغة يوم/شهر/سنة
+         («15/12/2026») — مقارنة نصية مع «2026-01-01» كانت بتعتبره قبل 2026،
+         ففاتورة شراء ديسمبر تتحسب «خارج النافذة» والرصيد يطلع صفر.
+         بنوحّد التاريخ لـYYYY-MM-DD قبل المقارنة. */
+      var __dRaw = String(b.date || '').trim();
+      var __d = __dRaw.slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(__d)) {
+        var __m1 = __dRaw.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})/);
+        if (__m1) __d = __m1[3] + '-' + ('0' + __m1[2]).slice(-2) + '-' + ('0' + __m1[1]).slice(-2);
+        else {
+          var __m2 = __dRaw.match(/^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})/);
+          if (__m2) __d = __m2[1] + '-' + ('0' + __m2[2]).slice(-2) + '-' + ('0' + __m2[3]).slice(-2);
+        }
+      }
       if (__d && __d < SUP_WINDOW_FROM) {
         var itx = add(b.supplier_code, b.supplier_name, 'buy');
         itx.preWindow = (itx.preWindow || 0) + 1;
