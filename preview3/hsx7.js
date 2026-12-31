@@ -1146,6 +1146,16 @@
         } catch (eLb) { __lbl = ''; }
         if (__lbl) t.textContent = __lbl;
       }
+      /* v643 (بلاغ المراجع 31/12): العنوان الفرعي كان بيفضل من الشاشة اللي قبلها
+         («كل الموردين وأرصدتهم») وانت في العملاء أو المخزون. بقى بيتبع الشاشة. */
+      if (s && !arguments[2]) {
+        var __sub = '';
+        try {
+          var __k2 = Object.keys(__VIEW_IDS || {}).filter(function (kk) { return __VIEW_IDS[kk] === id; })[0] || '';
+          __sub = (__k2 && __VIEW_SUBS[__k2]) || '';
+        } catch (eSb) { __sub = ''; }
+        if (__sub) s.textContent = __sub;
+      }
     }
     markShown(id);
   }
@@ -1468,9 +1478,17 @@
       var b = (__bm && __bm.has(s)) ? __bm.get(s) : supBalView(s);
       /* v204: المورد الموجب = إحنا مدينين له → «علينا له»، مش «عليه». */
       var tag = !(Number(s.purchaseDocs) > 0) ? '<span class="tag tag-mute">مفيش مستندات شراء</span>' : (s.noOpening ? '<span class="tag tag-warn">بدون أول المدة</span>' : (b > 0 ? '<span class="tag tag-bad">علينا للمورد</span>' : (b < 0 ? '<span class="tag tag-ok">لينا عنده</span>' : '<span class="tag tag-mute">مسدد</span>')));
-      return '<button type="button" class="item-row" data-hsx-sup="' + esc(s.code) + '">' +
+      return '<button type="button" class="item-row" data-hsx-sup="' + esc(s.code) + '" data-sup-code="' + esc(s.code) + '">' +
         '<div class="item-main"><div class="item-title">' + esc(s.name) + ' ' + tag + '</div>' +
-        '<div class="item-sub">كود ' + esc(s.code) + ' · مشتريات ' + money(s.purchases) + ' · مدفوع ' + money(s.paid) + '</div></div>' +
+        '<div class="item-sub">كود ' + esc(s.code) + ' · مشتريات 2026 بدون مرتجعات ' + money(s.purchases) + ' · مرتجعات ' + money(s.returns || 0) + ' · أول المدة ' + (s.noOpening ? 'غير متاح' : money(s.openingUsed)) + ' · مدفوع ' + money(s.paid) + (function () {
+          /* v643: العمود مكنش بيقفل على الرصيد (بدون مرتجعات وبدون أول المدة).
+             الحساب: أول المدة + مشتريات − مرتجعات − مدفوع (+ استبعاد) = الرصيد. */
+          if (s.noOpening) return ' · الحساب مش مقفول (أول المدة غير متاح)';
+          var recon = (Number(s.openingUsed) || 0) + (Number(s.purchases) || 0) - (Number(s.returns) || 0) - (Number(s.paid) || 0) + (Number(s.exclAdjust) || 0);
+          var diff = Math.round((recon - (Number(b) || 0)) * 100) / 100;
+          if (Math.abs(diff) > 0.01) return ' · <b style="color:#b45309">فرق في الحساب ' + money(diff) + '</b>';
+          return ' · <span style="color:#0f7a4f">الحساب مقفول</span>';
+        })() + '</div></div>' +
         '<div class="item-val ' + (b > 0 ? 'c-bad' : (b < 0 ? 'c-ok' : '')) + '">' + money(b < 0 ? Math.abs(b) : b) + '<small>' + (b < 0 ? 'لينا عنده' : 'الرصيد') + '</small></div>' +
       '</button>';
     }
@@ -9276,6 +9294,8 @@
         return '<div class="hsx-card" style="padding:10px;margin:6px 0">' +
           '<div style="font-weight:800;margin-bottom:6px">الدفعات والمرتجعات — كل واحدة لوحدها</div>' +
           '<div style="display:flex;flex-wrap:wrap;gap:8px">' +
+            '<span class="tag tag-info">تحصيل داخل الفواتير: ' + (function () { try { var t = root.HSX && root.HSX._totals ? root.HSX._totals() : null; return t && t.receiptsTotal != null ? money(t.receiptsTotal) : 'غير متاح'; } catch (eCT) { return 'غير متاح'; } })() + '</span>' +
+            '<span class="tag tag-ok">سداد نقدي: ' + (function () { try { var ct = root.HSX && root.HSX._custTotals ? root.HSX._custTotals() : null; return ct && ct.cash != null ? money(ct.cash) : 'غير متاح'; } catch (eCC) { return 'غير متاح'; } })() + '</span>' +
             '<span class="tag tag-info">دفعات (سداد): ' + (__paySourceMissing ? 'غير متاح' : (money(ps.paid) + ' · ' + ps.paidCount.toLocaleString('en-US') + ' سند')) + '</span>' +
             '<span class="tag tag-mute">صافي مرتجعات البيع (بعد الخصم): ' + (__returnSourceMissing ? 'غير متاح' : (money(ps.retsSale) + ' · ' + ps.retsSaleCount + ' مستند')) + '</span>' +
             (ps.retsBuyCount ? ('<span class="tag tag-mute">صافي مرتجعات الشراء (بعد الخصم، على المورد): ' + money(ps.retsBuy) + ' · ' + ps.retsBuyCount + ' مستند</span>') : '') +
@@ -9337,6 +9357,8 @@
       window.scrollTo(0, 0);
     } catch (e) {}
   }
+  /* v643: العنوان الفرعي لكل شاشة — كان بيفضل من الشاشة اللي قبلها. */
+  var __VIEW_SUBS = { home: 'نظرة عامة على الأرقام · المبيعات · التحصيل · المخزون', stock: 'الكمية والقيمة من ملف الجرد', inventory: 'الكمية والقيمة من ملف الجرد', customers: 'كل العملاء وأرصدتهم وكشوفهم', sales: 'المبيعات والعملاء والبحث في الفواتير', debts: 'أكبر المديونيات', suppliers: 'كل الموردين وأرصدتهم وكشوفهم', purch: 'المشتريات · البحث في الموردين · كشوف الحساب', prices: 'قائمة أسعار البيع والشراء', pay: 'الدفعات والتحصيل', reports: 'التقارير', followup: 'متأخرين · وقفوا الشراء · تحليل المناديب', reps: 'تحليل المناديب', aging: 'أعمار الديون', returns: 'المرتجعات', late: 'العملاء المتأخرين', upload: 'رفع نسخة', backup: 'النسخ الاحتياطي', diag: 'التشخيص', selfcheck: 'فحص الشاشات' };
   var __VIEW_LABELS = { home: 'المدير الذكي', match: 'مطابقة الملفات', stock: 'المخزون', inventory: 'المخزون', recon: 'المطابقة', sheet: 'ورقة المطابقة', customers: 'العملاء', late: 'العملاء المتأخرين', debts: 'أكبر المديونيات', suppliers: 'الموردون', prices: 'قائمة الأسعار', schema: 'تشخيص النسخة', reps: 'تحليل المناديب', aging: 'أعمار الديون', diag: 'التشخيص', upload: 'رفع نسخة', backup: 'النسخ الاحتياطي', vault: 'الخزنة', users: 'المستخدمون', messages: 'الرسائل', reports: 'التقارير', sales: 'المبيعات', purch: 'المشتريات', pay: 'الدفعات', best: 'الأكثر مبيعًا', followup: 'متابعة التحصيل', check: 'فحص النسخة', audit: 'تدقيق الاكتمال', returns: 'المرتجعات', visits: 'سجل الدخول', login: 'سجل الدخول', selfcheck: 'فحص الشاشات', anomaly: 'فحص البيانات' };
   /* v489 (قياس المراجع على v487 المنشورة): أول شاشة بعد تحميل الصفحة كانت بتاخد
      971–5718 مللي لأن الحساب التقيل (computeOnce على 22 ألف فاتورة) كان بيتنفّذ
@@ -10806,7 +10828,7 @@
       if (!all.length) {
         v.innerHTML = toolbar('المخزون', 'قيمة المخزون = مجموع عمود القيمة في الملف بالقرش') +
           bakOnlyStockCard() +
-          kpiRow([{ label: 'قيمة المخزون', value: __sfAll == null ? 'غير متاح' : money(__sfAll), cls: 'kpi-v-big', sub: __sfN.toLocaleString('en-US') + ' صنف · ' + (__sfAll == null ? 'قيمة عمود الملف غير مكتملة' : ('الموجب ' + __sfPosN + ' صنف = ' + money(__sfVal) + ' · سالب ' + __sfNegN + ' صنف بقيمة ' + money(__sfNegVal) + ' مخصومة وبره الرقم')) }]) +
+          kpiRow([{ label: 'قيمة المخزون', value: __sfAll == null ? 'غير متاح' : money(__sfAll), cls: 'kpi-v-big', sub: __sfN.toLocaleString('en-US') + ' صنف · ' + (__sfAll == null ? 'قيمة عمود الملف غير مكتملة' : ('الموجب ' + __sfPosN + ' صنف = ' + money(__sfVal) + ' · السالب ' + __sfNegN + ' صنف بقيمة ' + money(__sfNegVal) + ' · الصافي = ' + money(__sfAll))) }]) +
           detailBtn;
         current = 'stock'; activate('view-stock-x', 'المخزون', 'قيمة المخزون من ملف المخزون'); reapply();
         wire(); return;
