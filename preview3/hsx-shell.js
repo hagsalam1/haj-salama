@@ -201,6 +201,9 @@
      هو اللي ينفّذ الدخول — الشل مابيلمسش Firebase خالص. */
   function showGate() {
     if ($('hsxAuthGate')) return;
+    /* v623: المحرك وصل؟ البوابة بتاعته هي المرجع — الشل مابيرسمش بوابة تانية
+       (كان بيطلع زرارين «دخول» على الشاشة). */
+    try { if (root.HSX && !root.HSX._shell) return; } catch (eEng) { }
     var d = document.createElement('div');
     d.id = 'hsxAuthGate';
     d.dir = 'rtl';
@@ -277,6 +280,14 @@
         }
         /* v621 (بلاغ الحي 31/12): الرسالة كانت بتظهر عند 18 ثانية بدون أي لمس
            وتقول «اضغط تحديث الصفحة» كأن المنصة بايظة. قبل أي محاولة: نص محايد بس. */
+        /* v622: أوفلاين — الزرار مايفضلش مقفول للأبد: بنفعّله وبنقول السبب. */
+        try {
+          if (__netOfflineFlag) {
+            if (go) { go.disabled = false; go.style.opacity = '1'; }
+            gateHint('مفيش اتصال بالإنترنت — جرّب لما الشبكة ترجع');
+            return;
+          }
+        } catch (eNO) { }
         if (tries > 60) { gateHint('اكتب بريدك وكلمة السر للدخول'); return; }
         setTimeout(function () { waitAuth(tries + 1); }, 300);
       })(0);
@@ -313,6 +324,14 @@
       var msg = $('shellAuthMsg');
       var em = String(($('shellAuthEmail') || {}).value || '').trim();
       var pw = String(($('shellAuthPw') || {}).value || '');
+      /* v622: أوفلاين = رسالة شبكة واضحة، مش «اكتب بريد إلكتروني صح». */
+      try {
+        if (__netOfflineFlag || (root.navigator && root.navigator.onLine === false)) {
+          if (msg) { msg.style.display = 'block'; msg.className = 'note note-warn'; msg.textContent = 'مفيش اتصال بالإنترنت — جرّب لما الشبكة ترجع.'; }
+          netBarShow();
+          return;
+        }
+      } catch (eOff) { }
       /* المحرك وصل؟ بنبعتله نفس المدخلات بدل ما نطلب من المستخدم يكتب تاني. */
       if (root.HSX_AUTH && root.HSX_AUTH.signIn) {
         go.disabled = true; go.textContent = 'بيدخل…';
@@ -329,11 +348,23 @@
          تلقائي — المستخدم مابيكتبش تاني ولا يدوس مرتين. */
       __ask();
       if (msg) { msg.style.display = 'block'; msg.className = 'note note-info'; msg.textContent = 'بنحمّل خدمة الدخول… ثانية ونكمّل لوحدنا.'; }
-      var __once = function () {
-        try { root.removeEventListener('hsx-engine-ready', __once); } catch (eO) { }
-        setTimeout(function () { try { if (go && root.HSX_AUTH && root.HSX_AUTH.signIn) go.onclick(); } catch (eC2) { } }, 60);
-      };
-      try { root.addEventListener('hsx-engine-ready', __once); } catch (eE) { }
+      /* v624 (عيب 31/12): كان بيستنى حدث «hsx-engine-ready» — ولو الحدث ده عدّى
+         قبل الضغط، الرسالة تفضل للأبد والزرار مايعملش حاجة. بقى بيسأل كل 300 مللي
+         وبيوقف بعد 18 ثانية برسالة حقيقية. */
+      var __n = 0;
+      (function __poll() {
+        __n++;
+        if (root.HSX_AUTH && root.HSX_AUTH.signIn) {
+          try { if (go && go.onclick) go.onclick(); } catch (eC2) { }
+          return;
+        }
+        if (__n > 60) {
+          go.disabled = false; go.textContent = 'دخول';
+          if (msg) { msg.style.display = 'block'; msg.className = 'note note-warn'; msg.textContent = 'خدمة الدخول ماجابتش — اضغط تحديث الصفحة وجرّب تاني.'; }
+          return;
+        }
+        setTimeout(__poll, 300);
+      })();
     };
   }
   function gateHint(txt) { var h = $('shellAuthHint'); if (h) h.textContent = txt; }
@@ -378,6 +409,7 @@
 
   /* المحرك وصل: نشيل بقايا الشل. */
   function onEngine() {
+    try { root.__hsxEngineReady = true; } catch (eRE) { }
     try {
       var w = $('shellWaitLine');
       if (w && w.parentNode) w.parentNode.removeChild(w);
@@ -385,6 +417,71 @@
     } catch (e) { }
   }
   try { root.addEventListener('hsx-engine-ready', onEngine); } catch (e) { }
+
+  /* ---------- v622 (قياس أوفلاين 31/12): مفيش كان أي رسالة عربية بتقول إنك
+     أوفلاين، ومفيش تعافي تلقائي. الشريط ده في الشل، فبيظهر على شاشة الدخول
+     كمان، وبيتشال لوحده أول ما الشبكة ترجع. ---------- */
+  function netBarShow() {
+    try {
+      var b = $('hsxNetBar');
+      if (!b) {
+        b = document.createElement('div');
+        b.id = 'hsxNetBar';
+        b.dir = 'rtl';
+        b.setAttribute('role', 'status');
+        b.setAttribute('aria-live', 'polite');
+        b.style.cssText = 'position:fixed;top:0;inset-inline:0;z-index:100001;background:#7c2d12;color:#fff7ed;font-family:Cairo,Arial,sans-serif;font-size:13px;font-weight:700;padding:9px 14px;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.35)';
+        /* v624 (طلب المراجع 31/12): المؤشر لأي حد — مسجّل أو زائر. والنص بيقول
+           الحقيقة: فيه بيانات محفوظة → بنعرضها؛ مفيش → الشبكة بس هي الناقصة. */
+        var __hasLocal = false;
+        try {
+          var __d0 = root.HSBI_GET_DATA ? root.HSBI_GET_DATA() : null;
+          if (__d0 && __d0.meta) __hasLocal = true;
+        } catch (eHL0) { }
+        if (!__hasLocal) {
+          try {
+            var __sm = JSON.parse(root.localStorage.getItem('hsx-src-v1') || 'null');
+            if (__sm && (__sm.totals || __sm.dataDate)) __hasLocal = true;
+          } catch (eHL1) { }
+        }
+        b.textContent = __hasLocal
+          ? 'مفيش اتصال بالإنترنت — بنعرض آخر بيانات محفوظة'
+          : 'مفيش اتصال بالإنترنت — جرّب لما الشبكة ترجع';
+        document.body.appendChild(b);
+      }
+      b.style.display = 'block';
+      try { document.body.style.paddingTop = '38px'; } catch (eP) { }
+    } catch (e) { }
+  }
+  function netBarHide() {
+    try {
+      var b = $('hsxNetBar');
+      if (b) b.style.display = 'none';
+      document.body.style.paddingTop = '';
+    } catch (e) { }
+  }
+  function netRefresh() {
+    try {
+      if (root.navigator && root.navigator.onLine === false) { netBarShow(); return false; }
+      netBarHide();
+      return true;
+    } catch (e) { return true; }
+  }
+  var __netOfflineFlag = false;
+  try { __netOfflineFlag = !!(root.navigator && root.navigator.onLine === false); } catch (eOF) { }
+  try {
+    root.addEventListener('offline', function () { __netOfflineFlag = true; netBarShow(); });
+    root.addEventListener('online', function () { __netOfflineFlag = false;
+      netBarHide();
+      /* تعافي تلقائي: بنعيد المحاولة لوحدنا من غير ما المستخدم يعمل reload. */
+      try { if (root.HSX_AUTH && root.HSX_AUTH.retry) root.HSX_AUTH.retry(); } catch (eR) { }
+      try { root.dispatchEvent(new Event('hsbi-refresh')); } catch (eF) { }
+      try { if (root.HSX && root.HSX._force) root.HSX._force(); } catch (eFo) { }
+    });
+    root.addEventListener('load', netRefresh);
+    setTimeout(netRefresh, 300);
+  } catch (eNet) { }
+  root.HSX_NET = { refresh: netRefresh, show: netBarShow, hide: netBarHide };
 
   root.HSX_SHELL = {
     version: VERSION,

@@ -5511,6 +5511,7 @@
     HSXA.t0 = 0;
     if (HSXA.fb && HSXA.fb.auth) {
       HSXA.checking = true;
+      HSXA.checkingSince = Date.now();   /* v624 */
       try { hsxAuthDeadlineArm(); } catch (eR) {}
       renderAuthGate();
       hsxAuthClockStart();
@@ -5745,6 +5746,7 @@
     if (!AUTH_LIVE) { renderAuthGate(); return; }   /* الربط متوقف لحد موافقة المالك */
     HSXA.busy = true;
     HSXA.checking = true;
+    HSXA.checkingSince = Date.now();   /* v624: مهلة كل محاولة من بدايتها */
     HSXA.authStalled = false;
     HSXA.t0 = Date.now();
     hsxAuthClockStart();   /* v263: 30-second progress timeout, not a failure timeout */
@@ -6079,9 +6081,25 @@
     /* v467 (عيب الدخول عند الناشر): شاشة «بيتحقق من الدخول…» كانت بتفضل للأبد
        لو Firebase اتأخر، ومفيش أي طريقة للمستخدم يدخل. بعد 8 ثواني بنعرض شاشة
        الدخول نفسها (وبنقول إن التحقق لسه شغال) — أي مندوب يقدر يدخل. */
-    var __stillChecking = (HSXA.checking || HSXA.loadingMe) && !HSXA.err;
-    var __waitedTooLong = (Date.now() - __authStartedAt) > AUTH_TIMEOUT_MS;
+    /* v624 (عطل الحي 31/12): الحالة العالقة بعد محاولة دخول فاشلة — الشاشة كانت
+       بتفضل «بيتحقق من الدخول…» للأبد. شرطان بقوا حاسمين: (1) لو فيه رسالة محاولة
+       حقيقية، البوابة بترجع للفورم فورًا مهما كانت أعلام «بيتحقق»؛ (2) للشاشة دي
+       مهلة مضمونة من أول رسمة، مفيش انتظار مفتوح. */
+    var __stillChecking = (HSXA.checking || HSXA.loadingMe) && !HSXA.err && !HSXA.loginMsg;
+    try { if (__stillChecking && !HSXA.checkingSince) HSXA.checkingSince = Date.now(); } catch (eCS0) { }
+    var __since = __authStartedAt;
+    try { __since = Number(HSXA.checkingSince) || __authStartedAt; } catch (eSI) { __since = __authStartedAt; }
+    var __waitedTooLong = (Date.now() - __since) > AUTH_TIMEOUT_MS;
     if (__stillChecking && !__waitedTooLong) {
+      try {
+        if (!root.__hsxCheckTimer) {
+          root.__hsxCheckTimer = setTimeout(function () {
+            root.__hsxCheckTimer = null;
+            try { HSXA.checking = false; HSXA.loadingMe = false; HSXA.authStalled = false; } catch (eC0) { }
+            try { renderAuthGate(); } catch (eC1) { }
+          }, AUTH_TIMEOUT_MS + 60);
+        }
+      } catch (eCT) { }
       if (!HSXA.deadline) hsxAuthDeadlineArm();   /* v277: مفيش أوفيرلاي انتظار من غير مؤقّت */
       var waitText = HSXA.authStalled
         ? 'التحقق بياخد وقت أطول من المعتاد. سيكمل تلقائيًا لما الاتصال يرد.'
@@ -6095,6 +6113,7 @@
       wireGateButtons();
       return;
     }
+    try { if (root.__hsxCheckTimer) { clearTimeout(root.__hsxCheckTimer); root.__hsxCheckTimer = null; } } catch (eCTc) { }
     /* v218: «مستني موافقة المالك» تتعرض بس لو مفيش خطأ حقيقي. فشل قراءة (حصة/نت/مهلة)
        كان بيقول للمندوب المعتمد إنه «مستني موافقة» — رسالة غلط تمامًا. */
     if (u && HSXA.me === null && !HSXA.loadingMe && !HSXA.err) {
@@ -6154,10 +6173,25 @@
       '<input id="hsxAuthPhone" aria-label="الموبايل (اختياري)" type="tel" inputmode="tel" autocomplete="tel" style="width:100%;padding:12px;border-radius:10px;border:1px solid #2b3b55;background:#0b1220;color:#e2e8f0;margin-bottom:10px;font-size:15px">' +
       '</div>' +
       '<button type="button" id="hsxAuthGo" style="width:100%;padding:13px;border-radius:10px;border:0;background:#10b981;color:#04140d;font-weight:800;font-size:15px">دخول</button>' +
+      '<button type="button" id="hsxAuthForgot" style="width:100%;margin-top:8px;padding:8px;border-radius:9px;border:0;background:transparent;color:#93c5fd;font-size:12.5px;text-decoration:underline">نسيت كلمة السر؟</button>' +
       '<button type="button" id="hsxAuthSwap" style="width:100%;margin-top:10px;padding:10px;border-radius:10px;border:1px solid #2b3b55;background:transparent;color:#93c5fd;font-size:13px">طلب حساب جديد</button>');
     wireGateButtons();
   }
   function wireGateButtons() {
+    /* v623 (عطل الحي 31/12: «زرار دخول ميت»): كان فيه زرارين «دخول» في الـDOM
+       وواحد منهم مقفول — المستخدم يدوس على الميت. بنخلي الظاهر واحد بس
+       (hsxAuthGo) وبنشيل أي زرار «دخول» تاني، وبنضمن إنه مش مقفول. */
+    try {
+      var __all = document.querySelectorAll('#hsxAuthGate button');
+      for (var __i = 0; __i < __all.length; __i++) {
+        var __b = __all[__i];
+        if (!__b || __b.id === 'hsxAuthGo') continue;
+        if (__b.hidden || __b.type === 'submit') continue;
+        if (String(__b.textContent || '').trim() === 'دخول') { try { __b.parentNode.removeChild(__b); } catch (eRm) { } }
+      }
+      var __g0 = $('hsxAuthGo');
+      if (__g0) { __g0.disabled = false; __g0.style.opacity = '1'; }
+    } catch (eOne) { }
     /* v609 (فحص UX 31/12): خانة كلمة السر كانت بره <form> — كروم بيحذّر ومديري
        كلمات السر مابيعرضوش الحفظ. بنلفّ الخانتين في <form> حقيقي، وEnter بيبعت
        من غير ما نلمس شكل الشاشة. */
@@ -6183,6 +6217,7 @@
         __sub.type = 'submit';
         __sub.setAttribute('aria-hidden', 'true');
         __sub.tabIndex = -1;
+        __sub.hidden = true;                      /* v623: مش ظاهر في الـDOM */
         __sub.style.cssText = 'position:absolute;left:-9999px;width:1px;height:1px;opacity:0';
         __sub.textContent = 'دخول';
         __f.appendChild(__sub);
@@ -6201,6 +6236,18 @@
       try { hsxAuthInit(); } catch (e) { try { hsxRetry(); } catch (e2) {} }
     };
     var rtry = $('hsxRetryBtn'); if (rtry) rtry.onclick = function () { rtry.disabled = true; rtry.textContent = 'بيحاول…'; hsxRetry(); };
+    /* v624 (عيب 31/12): «نسيت كلمة السر؟» كان في بوابة الشل بس وبيختفي أول ما
+       المحرك يحمّل. بقى في بوابة المحرك كمان — نفس المسار بالحرف. */
+    var forg = $('hsxAuthForgot');
+    if (forg) forg.onclick = function () {
+      var em = String(($('hsxAuthEmail') || {}).value || '').trim();
+      var R = (root.HSX_AUTH && root.HSX_AUTH.reset) ? root.HSX_AUTH.reset : null;
+      if (!R) { say('خدمة الدخول لسه بتحمّل — استنى لحظة وجرّب تاني', 'warn'); return; }
+      say('بنبعت اللينك…');
+      R(em).then(function (t) { say(t); }).catch(function (e) {
+        say(String((e && e.message) || 'مش قادر أبعت اللينك دلوقتي — جرّب تاني.'), 'warn');
+      });
+    };
     var swap = $('hsxAuthSwap');
     var go = $('hsxAuthGo');
     var nameWrap = $('hsxAuthNameWrap');
@@ -6259,8 +6306,26 @@
       try { var __oldWarn = document.querySelector('#hsxAuthGate .note-warn'); if (__oldWarn && __oldWarn.parentNode) __oldWarn.parentNode.removeChild(__oldWarn); } catch (eW) {}
       go.disabled = true;
       if (mode === 'in') {
-        A.signInWithEmailAndPassword(HSXA.fb.auth, email, pw).catch(function (e) {
+        /* v624 (عيب 31/12): «الزرار معطّل وEnter بيبعت طلبات صامتة». المحاولة بقى
+           ليها مؤقّت 12 ثانية: لو الخدمة ما ردّتش، الزرار يرجع والرسالة تظهر.
+           وأي فشل بيصفّر أعلام «بيتحقق» قبل إعادة الرسم — مفيش حالة عالقة. */
+        var __settled = false;
+        var __wd = setTimeout(function () {
+          if (__settled) return;
+          __settled = true;
+          try { HSXA.checking = false; HSXA.loadingMe = false; HSXA.busy = false; HSXA.authStalled = false; HSXA.checkingSince = 0; } catch (eW0) { }
+          HSXA.loginEmail = email;
+          HSXA.loginMsg = 'الدخول بياخد وقت أطول من المعتاد — جرّب تاني.';
+          HSXA.loginKind = 'warn';
+          try { renderAuthGate(); } catch (eW1) { say(HSXA.loginMsg, 'warn'); }
+        }, 12000);
+        A.signInWithEmailAndPassword(HSXA.fb.auth, email, pw).then(function () {
+          __settled = true; try { clearTimeout(__wd); } catch (eWc) { }
+        }).catch(function (e) {
+          __settled = true; try { clearTimeout(__wd); } catch (eWc2) { }
           go.disabled = false;
+          /* v624: تصفير أعلام الانتظار — ده كان سبب الشاشة العالقة. */
+          try { HSXA.checking = false; HSXA.loadingMe = false; HSXA.busy = false; HSXA.authStalled = false; HSXA.checkingSince = 0; } catch (eW2) { }
           /* v254: الرسالة جوه شاشة الدخول تحت الخانات، وبتفضل لو الشاشة اتعاد رسمها. */
           HSXA.loginEmail = email;
           HSXA.loginMsg = authMsg(e);
@@ -6399,8 +6464,23 @@
     try { hsxOnce(root, 'hsbi-refresh', 'quickSearch', function () { try { renderQuickSearch(); } catch (e) { } }); } catch (eQs3) {}
   }
   root.HSX_AUTH = {
+    /* v624: دخول من بوابة الشل — الشل بينادي الخدمة من هنا بدل ما يستنى حدث
+       مش جاي (كان بيعرض «بنحمّل خدمة الدخول…» للأبد لو المحرك حمّل قبله). */
+    signIn: function (emailArg, pwArg) {
+      return new Promise(function (res, rej) {
+        var em = String(emailArg || '').trim(), p = String(pwArg || '');
+        if (!em || em.indexOf('@') < 1) { rej(new Error('اكتب بريد إلكتروني صح')); return; }
+        if (p.length < 6) { rej(new Error('كلمة السر 6 حروف على الأقل')); return; }
+        if (!AUTH_LIVE) { rej(new Error('الاتصال بحسابات المنصة متوقف لحد ما المالك يوافق على الربط — الشاشة جاهزة ومستنية التفعيل.')); return; }
+        if (!HSXA.fb || !HSXA.fb.A || !HSXA.fb.A.signInWithEmailAndPassword) { rej(new Error('خدمة الدخول لسه بتحمّل — استنى لحظة وجرّب تاني')); return; }
+        HSXA.fb.A.signInWithEmailAndPassword(HSXA.fb.auth, em, p).then(function (cr) { res(cr && cr.user); })
+          .catch(function (e) { rej(new Error(authMsg(e))); });
+      });
+    },
     /* v621 (طلب المراجع 31/12): «نسيت كلمة السر» — لينك إعادة تعيين من Firebase.
        رسالة واحدة في الحالتين (مسجل/غير مسجل) — ممنوع نكشف إذا البريد موجود. */
+    /* v622: تعافي تلقائي — الشل بيناديها لما الشبكة ترجع. */
+    retry: function () { try { hsxRetry(); return true; } catch (e) { return false; } },
     reset: function (emailArg) {
       return new Promise(function (res, rej) {
         var em = String(emailArg || '').trim();
@@ -19655,10 +19735,42 @@ function snapProblem(msg, canRetry) {
     document.body.appendChild(d);
     var btn = $('hsxSnapRetry');
     if (btn) btn.onclick = function () {
+      /* v624 (عيب 31/12): الزرار كان ميت — snapBoot بيرجع فورًا لو مفيش خدمة أو
+         مفيش جلسة، فالمستخدم مايشوفش أي حاجة. بقى بيحاول فعلًا، وبيقول «بجرب…»
+         على طول، وبيرجّع النتيجة في البانر نفسه. */
       btn.disabled = true; btn.textContent = 'بيحاول…';
       __snapErr = null;
-      snapBoot();
-      setTimeout(function () { if ($('hsxSnapRetry') && $('hsxSnapRetry').disabled) { var b2 = $('hsxSnapRetry'); b2.disabled = false; b2.textContent = 'حاول تاني'; } }, 15000);
+      var __sayBar = function (t, warn) {
+        try {
+          var m = $('hsxSnapProblemMsg');
+          if (m) m.textContent = t;
+          var bar = $('hsxSnapBar');
+          if (bar && warn) { bar.style.background = '#3b1414'; bar.style.borderColor = '#7f1d1d'; bar.style.color = '#fecaca'; }
+        } catch (eS) { }
+      };
+      var __back = function (t) {
+        var b2 = $('hsxSnapRetry');
+        if (b2) { b2.disabled = false; b2.textContent = 'حاول تاني'; }
+        if (t) __sayBar(t, true);
+      };
+      var __started = Date.now(), __step = 'snap';
+      try {
+        if (!snapFb()) { __step = 'load'; try { hsxRetry(); } catch (e0) { } }
+        else if (!HSXA.ready) { __step = 'auth'; try { hsxRetry(); } catch (e1) { } }
+        else { __step = 'snap'; try { snapBoot(); } catch (e2) { } }
+      } catch (eB) { }
+      __sayBar(__step === 'snap' ? 'بجرب أجيب بياناتك تاني…' : (__step === 'auth' ? 'بتحقق من الحساب الأول…' : 'بحمّل خدمة البيانات…'), false);
+      /* مراقبة النتيجة: البانر بيختفي لو نجحت، ولو فضل 12 ثانية بنقول الحقيقة. */
+      (function __watch() {
+        if (!$('hsxSnapBar')) return;
+        if (Date.now() - __started > 12000) {
+          var __off = false;
+          try { __off = !!(root.navigator && root.navigator.onLine === false); } catch (eOf) { }
+          __back(__off ? 'لسه مفيش نت — جرّب لما الشبكة ترجع.' : 'لسه مش قادر أجيب البيانات — جرّب تاني بعد شوية، ولو فضلت كده كلّم المسؤول.');
+          return;
+        }
+        setTimeout(__watch, 500);
+      })();
     };
     return d;
   }
