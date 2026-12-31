@@ -6,10 +6,25 @@ import crypto from 'node:crypto';
    تعديل فيها مابيغيّرش اسم الكاش والجهاز يفضل على نسخة قديمة. */
 export const SW_BUILD_FILES = ['index.html', 'app-bundle.js', 'app-lazy.js', 'assistant-bundle.js', 'bundle.css', 'core.min.js', 'hsx7.min.js', 'app.min.js', 'mod-reports.js', 'flags.js', 'store.js', 'calc.js', 'migrate.js', 'store-cache.js', 'data-worker.js', 'sw.js'];
 
+/* v579 (جولة 17 — 31/12 · قاعدة صاحب المنصة): أي تغيير في البايتات = بصمة جديدة.
+   القائمة الثابتة كانت بتسيب ملفات كتير بره البصمة (vendor/ · hsx7.js · docs)، فحزمة
+   فيها حذف 8 ملفات طلعت بنفس بصمة اللي قبلها. البصمة بقت على كل ملفات الحزمة. */
+const SKIP_DIRS = new Set(['node_modules', '.git', '.github', 'coverage', '.cache']);
+function allFiles(dir, base, out) {
+  for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (ent.name === '.DS_Store') continue;
+    const abs = dir + '/' + ent.name;
+    const rel = base ? (base + '/' + ent.name) : ent.name;
+    if (ent.isDirectory()) { if (!SKIP_DIRS.has(ent.name)) allFiles(abs, rel, out); }
+    else out.push(rel);
+  }
+  return out;
+}
 export function buildTag(root) {
   const dir = root || '.';
   const h = crypto.createHash('sha256');
-  for (const f of SW_BUILD_FILES) {
+  const list = allFiles(dir, '', []).sort();
+  for (const f of list) {
     try {
       h.update(f + ':');
       let buf = fs.readFileSync(dir + '/' + f);
