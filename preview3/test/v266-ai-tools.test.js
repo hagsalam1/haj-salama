@@ -326,3 +326,52 @@ test('تاب المرتجعات في كشف العميل مابيجمعش مرت
   assert.equal(sb.HSX._partyRetSum('44', 'cust'), 100, 'كشف العميل أخد مرتجع المورد');
   assert.equal(sb.HSX._partyRetSum('44', 'sup'), 283.67, 'كشف المورد أخد مرتجع العميل أو ضاع');
 });
+
+/* v592 (جولة 30 — 31/12): الأكواد المشتركة بين عميل ومورد — 4 أنماط زي اللايف:
+   4 (الاتنين عندهم مرتجع) · 19 (مورد بس) · 33 (مورد بس) · 76 (عميل بس). */
+test('الأكواد المشتركة: كل طرف بياخد مرتجعاته هو بس', () => {
+  const sb = makeSandbox();
+  const vm = require('node:vm');
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'hsx7.js'), 'utf8'), sb, { filename: 'hsx7.js' });
+  loadData(sb, rawData({
+    customers: [{ code: '4', name: 'عميل أ' }, { code: '19', name: 'عميل ب' }, { code: '33', name: 'عميل ج' }, { code: '76', name: 'عميل د' }],
+    suppliers: [{ code: '4', name: 'مورد أ', balance: 0 }, { code: '19', name: 'مورد ب', balance: 0 }, { code: '33', name: 'مورد ج', balance: 0 }, { code: '76', name: 'مورد د', balance: 0 }],
+    invoices: [
+      { kind: 'saleback', statement: 'فاتورة مرتجع بيع رقم 900', number: '900', customer_code: '4', date: '2026-12-10', total: 340, discount: 0, creditor: 340, debtor: 0, lines: [] },
+      { kind: 'purchase', type_raw: 'buyback', statement: 'فاتورة مرتجع شراء رقم  901', number: '901', supplier_code: '4', date: '2026-12-11', total: 63825, discount: 0, debtor: 63825, creditor: 0, lines: [] },
+      { kind: 'purchase', type_raw: 'buyback', statement: 'فاتورة مرتجع شراء رقم  902', number: '902', supplier_code: '19', date: '2026-12-12', total: 43925, discount: 0, debtor: 43925, creditor: 0, lines: [] },
+      { kind: 'purchase', type_raw: 'buyback', statement: 'فاتورة مرتجع شراء رقم  903', number: '903', supplier_code: '33', date: '2026-12-13', total: 22795.08, discount: 0, debtor: 22795.08, creditor: 0, lines: [] },
+      { kind: 'saleback', statement: 'فاتورة مرتجع بيع رقم 904', number: '904', customer_code: '76', date: '2026-12-14', total: 22910, discount: 0, creditor: 22910, debtor: 0, lines: [] }
+    ]
+  }));
+  sb.HSX._force();
+  const R = (c, k) => sb.HSX._partyRetSum(c, k);
+  assert.equal(R('4', 'cust'), 340, 'عميل 4');
+  assert.equal(R('4', 'sup'), 63825, 'مورد 4');
+  assert.equal(R('19', 'cust'), 0, 'عميل 19 أخد مرتجع مورد');
+  assert.equal(R('19', 'sup'), 43925, 'مورد 19');
+  assert.equal(R('33', 'cust'), 0, 'عميل 33 أخد مرتجع مورد');
+  assert.equal(R('33', 'sup'), 22795.08, 'مورد 33');
+  assert.equal(R('76', 'cust'), 22910, 'عميل 76');
+  assert.equal(R('76', 'sup'), 0, 'مورد 76 أخد مرتجع عميل');
+});
+
+/* v592 (جولة 30 — 31/12): مورد كل مستنداته قبل نافذة 2026 ومفيش له صف «رصيد سابق»
+   كان رصيده يطلع 0 على الكارت والمساعد، ورصيده الحقيقي في جدول الموردين. */
+test('مورد بلا حركة في نافذة 2026: الرصيد من الجدول مش صفر', () => {
+  const sb = makeSandbox();
+  const base = rawData({ customers: [{ code: '1', name: 'عميل أول' }], suppliers: [], invoices: [] });
+  base.ext = Object.assign({}, base.ext, {
+    suppliers: [{ code: '31', name: 'مورد أول', balance: -102800, opening: null }],
+    buy_invoices: [
+      { supplier_code: '31', supplier_name: 'مورد أول', number: '100', date: '2025-06-01', statement: 'فاتورة شراء رقم 100', creditor: 50000, debtor: 0, total: 50000 },
+      { supplier_code: '31', supplier_name: 'مورد أول', number: 'سداد نقدي', date: '2025-07-01', statement: 'سداد نقدي', creditor: 0, debtor: 152800, total: 0 }
+    ]
+  });
+  loadData(sb, base);
+  sb.HSX._force();
+  const row = sb.HSBI_SUPPLIERS.list().filter(r => String(r.code) === '31')[0];
+  assert.ok(row, 'المورد مش موجود');
+  assert.equal(row.windowFallback, true, 'القاعدة ماشتغلتش');
+  assert.equal(sb.HSX._supView(row), -102800, 'الكارت طلع رقم غلط');
+});
