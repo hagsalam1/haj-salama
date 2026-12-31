@@ -2018,7 +2018,10 @@
       var __mvClose = null;
       try { __mvClose = (mv && mv.closing != null) ? Number(mv.closing) : null; } catch (eMvC) { __mvClose = null; }
       if (__mvClose != null && rows && rows.length && (__cardBal == null || Math.abs(__mvClose - Number(__cardBal)) > 0.005)) {
-        closing = __mvClose;
+        /* v615 (بلاغ الحي 31/12): اللوحة الجانبية كانت بتستبدل رصيد الكارت بمجموع
+           الحركات (اللي بيشمل مستندات قبل 2026) — فالمورد 31 يطلع «لنا عنده
+           102,800» في اللوحة و0 في الشاشة. الرصيد المعروض = رصيد الكارت دايمًا،
+           والفرق يتسجل للتشخيص بس. */
         try { root.__hsxSupStMismatch = { code: String(code), card: __cardBal, docs: __mvClose, rows: rows.length }; } catch (eSm) { }
       }
     }
@@ -2038,23 +2041,19 @@
     var label = isSup ? 'مورد' : 'عميل';
     /* التبويبات بتتقسم على بعضها: الفاتورة اللي اتدفع منها جزء بتظهر في «الدفعات»
        عشان «الكل» يساوي مجموع التبويبات بالظبط (كان 43 والتبويبات بتجمع 72). */
+    /* v615 (بلاغ الحي 31/12): تاب «الفواتير» للمورد 31 كان بيطلع 0 وعنده 19 فاتورة،
+       لأن كل فاتورة اتدفع منها جزء كانت بتتشال من التاب وتتحسب «دفعة» — والمورد
+       اللي كل فواتيره مسددة كان التاب بيطلع صفر. القاعدة: كل صف في تبويب واحد
+       بالحرف (فاتورة · دفعة · مرتجع · افتتاحي)، ومجموع التبويبات = «الكل». */
     var invRows = rows.filter(function (r) { return r.type === 'invoice'; });
-    /* الدفعة عندنا مش صف نوعه «دفعة» بس: هي كمان صف «سداد نقدي» جوه الفواتير،
-       وأي فاتورة اتدفع منها جزء. التبويب لازم يطابق اللي الكارت بيقوله. */
-    var isCashSettle = function (r) {
-      if (!r || r.type !== 'invoice') return false;
-      return isCashRow(r);
-    };
-    var payRows = rows.filter(function (r) {
-      return r.type === 'payment' || isCashSettle(r) || (r.type === 'invoice' && Number(r.paid) > 0);
-    });
-    var __cashN = rows.filter(function (r) { return r.type === 'payment' || isCashSettle(r); }).length;
+    var payRows = rows.filter(function (r) { return r.type === 'payment'; });
+    var __cashN = rows.filter(function (r) { return r.type === 'payment'; }).length;
     var retRows = rows.filter(function (r) { return r.type === 'return'; });
     var openRows = rows.filter(function (r) { return r.type === 'opening'; });
     /* v409 — «الكل» كان بيعدّ الافتتاحي والتبويبات لأ، فالـ✓ كان بيأكد رقم غلط.
        دلوقتي بنحسب الفرق فعلًا ونقوله. */
     var __parts = invRows.length + payRows.length + retRows.length + openRows.length;
-    invRows = invRows.filter(function (r) { return payRows.indexOf(r) < 0; });
+    /* v615: مفيش طرح بعد كده — كل صف في تبويب واحد، فالمجموع = «الكل» بالحرف. */
     var last = rows.length ? rows[rows.length - 1] : null;
     var wordBuy = isSup ? 'مشتريات' : 'مبيعات';
 
