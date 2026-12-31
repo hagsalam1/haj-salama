@@ -43,4 +43,12 @@ test('v584/v585: مستند مقترح القواعد فيه الحالي وال
   assert.match(doc, /بتتجمع بـ OR/, 'لازم يشرح إن القواعد OR مش fail-closed');
   assert.match(doc, /المفتاح/, 'لازم يوضّح إن المفتاح للمدير بس');
   assert.match(doc, /allow read, write: if isManager\(\);/, 'المقترح لازم يقفل company على المدير');
+  /* v586: المسارات الحقيقية ٤ أجزاء + حقيقة الملخص + تفاصيل repCode */
+  assert.match(doc, /company\/snapshot\/summary\/main/, 'مسار الملخص الحقيقي مش مكتوب');
+  assert.match(doc, /أربع أجزاء|٤/, 'مفيش تحذير عن عدد أجزاء المسار');
+  assert.match(doc, /هو بيانات الشركة كلها/, 'المستند لازم يقول إن الملخص = بيانات الشركة كلها');
+  assert.match(doc, /meData\(\)\.repCode == repCode/, 'شرط repCode مش موجود');
+  assert.match(doc, /hasOnly\(\['status', 'decidedAt', 'repCode'\]\)/, 'قاعدة تحديث repCode مش موجودة');
+  assert.match(doc, /size\(\) > 0/, 'شرط رفض repCode الفاضي مش موجود');
+  assert.match(doc, /allow write: if isManager\(\);\s*\/\* المندوب مايكتبش/, 'الكتابة لازم تكون للمدير بس');
 });
