@@ -7321,14 +7321,18 @@
         : st === 'pending' ? '<span class="tag tag-warn">مستني موافقة</span>'
           : st === 'rejected' ? '<span class="tag tag-warn">مرفوض</span>' : '<span class="tag tag-mute">موقوف</span>';
       var isOwn = isOwnerUid(u.uid);
+      /* v645 (بلاغ المراجع 31/12): القواعد بترفض إن مدير يوقف/يمسح مدير. فالزرارين
+         بيتشالوا من صفوف المديرين لما اللي داخل مدير — وبيفضلوا للمالك. */
+      var __viewerOwner = hsxIsOwner();
+      var __isMgrRow = !isOwn && (u.role === 'manager' || u.role === 'admin');
       var roleTag = isOwn ? ' <span class="tag tag-info">مالك</span>' : (u.role === 'manager' || u.role === 'admin' ? ' <span class="tag tag-info">مدير</span>' : '');
       var btns = [];
       if (!isOwn) {
         if (st !== 'approved') btns.push('<button type="button" class="chip" data-uact="approve" data-uid="' + esc(u.uid) + '">موافقة</button>');
         if (st === 'pending') btns.push('<button type="button" class="chip chip-quiet" data-uact="reject" data-uid="' + esc(u.uid) + '">رفض</button>');
-        if (st === 'approved') btns.push('<button type="button" class="chip chip-quiet" data-uact="disable" data-uid="' + esc(u.uid) + '">إيقاف</button>');
+        if (st === 'approved' && !(__isMgrRow && !__viewerOwner)) btns.push('<button type="button" class="chip chip-quiet" data-uact="disable" data-uid="' + esc(u.uid) + '">إيقاف</button>');
         if (hsxIsOwner()) btns.push('<button type="button" class="chip chip-quiet" data-uact="role" data-uid="' + esc(u.uid) + '" data-cur="' + esc(String(u.role || '')) + '">' + (u.role === 'manager' ? 'شيل المدير' : 'خلّيه مدير') + '</button>');
-        btns.push('<button type="button" class="chip chip-quiet" data-uact="delete" data-uid="' + esc(u.uid) + '">مسح</button>');
+        if (!(__isMgrRow && !__viewerOwner)) btns.push('<button type="button" class="chip chip-quiet" data-uact="delete" data-uid="' + esc(u.uid) + '">مسح</button>');
       }
       return '<div class="hsx-card" style="margin-bottom:8px"><div class="hsx-card-h"><span>' + esc(u.name || u.email || u.uid) + roleTag + ' ' + tag + '</span></div>' +
         '<div class="item-sub">' + esc(u.email || '') + (u.phone ? (' · ' + esc(u.phone)) : '') + '</div>' +
