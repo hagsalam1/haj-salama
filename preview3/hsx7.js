@@ -12755,19 +12755,29 @@
     try { toast('التصدير ده محتاج نت مرة واحدة — افتح النت وكرر. باقي الشاشات شغالة أوفلاين عادي.', 'warn', 6000); } catch (e) { }
   }
   try { root.hsxLibOfflineNotice = hsxLibOfflineNotice; } catch (eLN) { }
+  /* v578 (جولة 16 — 31/12): الفشل مايتخزنش للأبد. كان __vendor بيسيب الـpromise الفاشلة،
+     فالمستخدم يفتح النت ويكرر ويرجع نفس الفشل لحد reload — والرسالة كانت بتكذب. */
+  var __vendorFailed = {};
+  function hsxVendorForgetFailed() {
+    for (var k in __vendorFailed) { try { delete __vendor[k]; } catch (e) { } delete __vendorFailed[k]; }
+  }
+  try { root.addEventListener('online', hsxVendorForgetFailed); } catch (eVO) { }
   function loadJs(src) {
     if (__vendor[src]) return __vendor[src];
-    __vendor[src] = new Promise(function (ok) {
+    var __p = new Promise(function (ok) {
       var sc = document.createElement('script'); sc.src = src; sc.async = true;
-      sc.onload = function () { ok(true); };
+      sc.onload = function () { delete __vendorFailed[src]; ok(true); };
       sc.onerror = function () {
         /* v577: أي مكتبة مش بتتحمّل = محتاجة نت مرة واحدة — رسالة عربية، ممنوع فشل صامت. */
         try { hsxLibOfflineNotice(src); } catch (eOF) { }
+        __vendorFailed[src] = 1;
+        try { delete __vendor[src]; } catch (eDel) { }
         ok(false);
       };
       document.head.appendChild(sc);
     });
-    return __vendor[src];
+    __vendor[src] = __p;
+    return __p;
   }
   function vendorBase() { return 'vendor/'; }
   /* v233: تحميل بعد أول رسم — يخفّض أول عرض من غير ما يشيل حاجة من الشاشة. */
@@ -24096,7 +24106,7 @@ function bakIngestAndApply(file, onProg) {
   /* v313: البذرة مطفية لحد ما المالك يأكد التاريخ/المستندات — تشغيلها بيغيّر أرقام
      الموردين (إجمالي المشتريات والافتتاحي)، ومش هشغّلها من غير تحقق كامل. */
   try { if (root.localStorage.getItem('hsx.excl.seed.enable') !== '0') exclDocsSeed(); } catch (eSeed) { }
-  root.HSX = { _version: 'v490', _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v490', _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
