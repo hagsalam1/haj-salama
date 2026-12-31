@@ -7,11 +7,23 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { ROOT } = require('./helpers/sandbox.js');
 
+/* v686 (قرار المالك 29/12): الجذر = المنصة القديمة (ممنوع تتلمس)، والجديدة في preview4/.
+   الاختبارات لازم تقرا الجديدة: بنجرّب preview4/ الأول وبنرجع للجذر لو الملف مش موجود. */
+const __P_ROOT = path.join(__dirname, '..');
+const __P_NEW = path.join(__P_ROOT, 'preview4');
+function P() {
+  const parts = Array.prototype.slice.call(arguments);
+  const a = path.join.apply(path, [__P_NEW].concat(parts));
+  try { if (fs.existsSync(a)) return a; } catch (e) { }
+  return path.join.apply(path, [__P_ROOT].concat(parts));
+}
+
+
 const FILES = ['hsx7.js', 'app.js', 'core.js', 'index.html', 'hs-assistant.js'];
 /* v625: أوراق الطباعة (الفاتورة/الكشف) اتنقلت لـhsx-print.js — قراءة hsx7 بقت
    بتحط الملفين مع بعض عشان فحوص النصوص العربية تفضل شغالة. */
-const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8') +
-  (f === 'hsx7.js' ? ('\n' + fs.readFileSync(path.join(ROOT, 'hsx-print.js'), 'utf8')) : '');
+const read = (f) => fs.readFileSync(P(f), 'utf8') +
+  (f === 'hsx7.js' ? ('\n' + fs.readFileSync(P('hsx-print.js'), 'utf8')) : '');
 
 test('مفيش أي <input type="number"> في الحزمة', () => {
   FILES.forEach((f) => {
@@ -60,7 +72,7 @@ test('سطر «المبلغ كتابة» موجود في الدرج وعلى ا�
    ولازم يكون فيه سطر «قيمة الفاتورة كتابة» و«الباقي كتابة» زي المستند الكبير. */
 test('الفاتورة البسيطة: قصّ الكلمات الطويلة + سطرا التفقيط', () => {
   /* v625: الدالة اتنقلت لـhsx-print.js. */
-  const src = fs.readFileSync(path.join(ROOT, 'hsx-print.js'), 'utf8');
+  const src = fs.readFileSync(P('hsx-print.js'), 'utf8');
   const start = src.indexOf('function invoiceDocHtml(v)');
   assert.ok(start > 0, 'مش لاقي دالة الفاتورة البسيطة');
   const seg = src.slice(start, src.indexOf('\n  function ', start + 10));

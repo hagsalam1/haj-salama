@@ -22,7 +22,9 @@ test('v393: أول نداء ميتا في الفتحة بيتأكد من الش�
 
 test('v393: إعادة محاولة للجزء 3 مرات', () => {
   assert.match(src, /function snapGetDocRetry\(api, ref, tries\)/);
-  assert.match(src, /snapGetDocRetry\(F, snapDocRef\(__cn\), 3\)/);
+  /* v679: القراءة بقت على قايمة مسارات (الجديد ثم القديم) — نفس إعادة المحاولة 3 مرات */
+  assert.match(src, /snapGetDocRetry\(F, __refs\[j\], 3\)/);
+  assert.match(src, /var __refs = snapChunkRefs\(m, idx\);/);
   /* v394: أجزاء متوازية، والتجميع بالترتيب — v450 رفعها لـ6 */
   assert.match(src, /__CONC = fbNetOn\(\) \? (4|6) : 1/);
   /* v491: الجزء بقى بيتحفظ في متغير عشان نحسب منه البايتات الواصلة */

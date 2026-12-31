@@ -7,8 +7,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
+/* v687 (بلاغ المراجع 31/12): تشغيل السويت من الزيب من غير `npm ci` مفيش فيه terser.
+   الاختبار بيتخطى نفسه بدل ما يفشل، والبناء الحقيقي (اللي بيصغّر) بيمسك الغياب. */
+function hasTerser() { try { require.resolve('terser'); return true; } catch (e) { return false; } }
 
-test('v619: كل ملف مبني (bundle.css · app-bundle · app-lazy · assistant · hsx7.min) أحدث من مصادره', () => {
+test('v619: كل ملف مبني (bundle.css · app-bundle · app-lazy · assistant · hsx7.min) أحدث من مصادره', { skip: hasTerser() ? false : 'terser مش مركّب — تشغيل من غير npm ci' }, () => {
   const out = execFileSync(process.execPath, ['build-bundles.mjs', '--check'], { cwd: ROOT, encoding: 'utf8' });
   assert.match(out, /أحدث من مصادرها/);
 });

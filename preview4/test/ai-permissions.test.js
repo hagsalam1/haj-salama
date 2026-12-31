@@ -3,7 +3,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
-const P = path.join(__dirname, '..');
+
+/* v686: الجذر = المنصة القديمة؛ الجديدة في preview4/ لو موجودة. */
+const __ROOT0 = path.join(__dirname, '..');
+const P = fs.existsSync(path.join(__ROOT0, 'preview4', 'index.html')) ? path.join(__ROOT0, 'preview4') : __ROOT0;
 
 function make(role, repId) {
   const sb = {

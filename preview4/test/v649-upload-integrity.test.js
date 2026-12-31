@@ -59,12 +59,22 @@ test('v650: كاش الجهاز مربوط بالرفعة — أي uploadId/بص
   assert.ok(/content \+ '\|' \+ \(Number\(m\.chunks\) \|\| 0\)/.test(chunk), 'وعدد الأجزاء كمان');
 });
 
-test('v651: مسح بقايا الرفعة القديمة فورًا بعد نجاح الرفعة الجديدة', () => {
-  assert.ok(/function snapSweepOld\(force\)/.test(H), 'المسح بياخد وضع فوري');
-  assert.ok(/if \(!force && Date\.now\(\) - \(Number\(keep\.at\) \|\| 0\) < SWEEP_GRACE_MS\)/.test(H), 'الرفع بيمسح فورًا');
+test('v696: الرفعة السابقة متتمسحش فورًا (الرجوع لازم يلاقي أجزاء)', () => {
+  assert.ok(/function snapSweepOld\(force\)/.test(H), 'المسح موجود');
+  /* القرار الجديد (31/12): مهلة 24 ساعة تُحترم دايمًا — مفيش مسح فوري بـforce،
+     وإلا زرار «الرجوع للرفعة السابقة» بيرجّع مؤشر لأجزاء متمسوحة. */
+  assert.ok(/if \(Date\.now\(\) - \(Number\(keep\.at\) \|\| 0\) < SWEEP_GRACE_MS\) return Promise\.resolve\(0\);/.test(H),
+    'المهلة بتُحترم قبل أي مسح');
+  /* نتحقق من جسم snapSweepOld نفسه، مش من الملف كله (فيه مسارات تانية بـforce). */
+  (function () {
+    var i0 = H.indexOf('function snapSweepOld(force)');
+    var i1 = H.indexOf('function ', i0 + 10);
+    var body = H.slice(i0, i1 > i0 ? i1 : i0 + 2500);
+    assert.ok(!/if \(!force && Date\.now\(\)/.test(body), 'مفيش تجاوز للمهلة بـforce جوه المسح');
+  })();
   const sm = H.indexOf('return pushSummarySafe(meta)');
   const sw = H.indexOf('return snapSweepOld(true)');
-  assert.ok(sm > 0 && sw > sm, 'المسح بعد نجاح الملخص');
+  assert.ok(sm > 0 && sw > sm, 'المسح بيتنادى بعد نجاح الملخص (وبيحترم المهلة)');
 });
 
 test('v651: الجهاز بيمسح نسخته القديمة لما uploadId يتغير', () => {

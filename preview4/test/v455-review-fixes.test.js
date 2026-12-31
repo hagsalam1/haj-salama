@@ -143,8 +143,11 @@ test('R4: علامة «من الباك» بتظهر لما مفيش ملف وب�
   assert.match(sb.HSX._srcBadgeText('sales'), /من الباك/);
   assert.match(sb.HSX._srcBadge('sales'), /src-bak/);
   sb.HSX._srcSet('sales', [{ number: '100', date: '2026-02-01', total: 5000 }]);
+  /* v671 (أمر المالك 31/12): لما الملف مرفوع، البادج بيقول مصدره صريح —
+     «من ملف المبيعات — رفعة …» بدل ما يسكت، ومش «من الباك». */
   assert.equal(sb.HSX._srcBadgeText('sales'), '');
-  assert.equal(sb.HSX._srcBadge('sales'), '');
+  assert.match(sb.HSX._srcBadge('sales'), /من ملف المبيعات/);
+  assert.doesNotMatch(sb.HSX._srcBadge('sales'), /من الباك/);
 });
 
 test('R1: الحزمة المرفوعة فعليًا (zip) إصدارها 2 وفيها الأصل', async () => {

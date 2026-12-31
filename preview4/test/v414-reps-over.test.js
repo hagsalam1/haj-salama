@@ -7,7 +7,7 @@ const HSX = fs.readFileSync(path.join(__dirname, '..', 'hsx7.js'), 'utf8');
 
 test('v414: السالب بيتجمع في over مش في remaining', () => {
   const i = HSX.indexOf('function repFileAgg()');
-  const b = HSX.slice(i, i + 3500);
+  const b = HSX.slice(i, i + 6500);
   assert.match(b, /var __neg = rm < 0 \? -rm : 0;/);
   assert.match(b, /o\.remaining \+= \(rm > 0 \? rm : 0\); o\.over \+= __neg;/);
   assert.match(b, /all\.remaining \+= \(rm > 0 \? rm : 0\); all\.over \+= __neg;/);

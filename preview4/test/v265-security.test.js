@@ -6,7 +6,19 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { makeSandbox, ROOT } = require('./helpers/sandbox.js');
 
-const SRC = () => fs.readFileSync(path.join(ROOT, 'hsx7.js'), 'utf8');
+/* v686 (قرار المالك 29/12): الجذر = المنصة القديمة (ممنوع تتلمس)، والجديدة في preview4/.
+   الاختبارات لازم تقرا الجديدة: بنجرّب preview4/ الأول وبنرجع للجذر لو الملف مش موجود. */
+const __P_ROOT = path.join(__dirname, '..');
+const __P_NEW = path.join(__P_ROOT, 'preview4');
+function P() {
+  const parts = Array.prototype.slice.call(arguments);
+  const a = path.join.apply(path, [__P_NEW].concat(parts));
+  try { if (fs.existsSync(a)) return a; } catch (e) { }
+  return path.join.apply(path, [__P_ROOT].concat(parts));
+}
+
+
+const SRC = () => fs.readFileSync(P('hsx7.js'), 'utf8');
 
 function repSandbox(role, repId) {
   const sb = makeSandbox({ files: ['hsai-permissions-guard.js', 'hs-tools.js'] });
@@ -47,7 +59,7 @@ test('الحساب المحلي بيبحث عادي — مفيش اعتماد ع
 });
 
 test('وكيل المساعد بيمر على طبقة الأدوات المحكومة — مش على البيانات الخام', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'hsx-ai-agent.js'), 'utf8');
+  const src = fs.readFileSync(P('hsx-ai-agent.js'), 'utf8');
   assert.match(src, /root\.HSTOOLS/, 'البحث لازم ينادي طبقة الأدوات');
   assert.match(src, /T\.searchInvoices\(/, 'وبتستخدم أداة البحث المحكومة');
   assert.doesNotMatch(src, /var all = \(d\.invoices \|\| \[\]\)\.concat/, 'ممنوع يقرا الفواتير الخام مباشرة');
@@ -82,7 +94,8 @@ test('الرفع التلقائي مقفول على المالك/المدير و
   assert.match(block, /else if \(!hsxIsManager\(\)\)/, 'المندوب مش بيرفع');
   assert.match(block, /err: __why/, 'السبب بيتسجل في __lastPush');
   assert.match(block, /toast\('الرفع للسحابة ماحصلش: '/, 'والسبب بيوصل للمستخدم');
-  assert.match(block, /\}, 3000\);/, 'الرفع مؤجل بعد ما الرفع المحلي يخلص');
+  /* v694: التأجيل بقى 8000ms — أربع ملفات كانت بتعمل أربع حزم على السحابة. */
+  assert.match(block, /\}, 8000\);/, 'الرفع مؤجل بعد ما الرفع المحلي يخلص (ومجموعة ملفات = رفعة واحدة)');
 });
 
 test('فشل الرفع مابيمسحش الباك الخام ومابيستبدلش بيانات الجهاز', () => {
@@ -105,19 +118,19 @@ test('تحديث نسخة المنصة مابيعملش رفع بيانات (م�
   const src = SRC();
   const boot = src.slice(0, src.indexOf('function snapAutoPush'));
   assert.doesNotMatch(boot, /snapAutoPush\(/, 'مفيش رفع في أي كود إقلاع');
-  const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+  const sw = fs.readFileSync(P('sw.js'), 'utf8');
   assert.doesNotMatch(sw, /snapAutoPush|snapUpload|setDoc/, 'الـservice worker مابيرفعش بيانات');
 });
 
 test('الصفحة مابتجيبش أي سكربت من الإنترنت (مفيش CDN)', () => {
-  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const html = fs.readFileSync(P('index.html'), 'utf8');
   const external = html.match(/src="https?:\/\/[^"]+"/g) || [];
   assert.deepEqual(external, [], 'كل السكربتات محلية');
 });
 
 test('مفيش eval ولا new Function في كود المنصة', () => {
   for (const f of ['core.js', 'app.js', 'hsx7.js', 'bak-engine.js', 'hs-tools.js']) {
-    const src = fs.readFileSync(path.join(ROOT, f), 'utf8');
+    const src = fs.readFileSync(P(f), 'utf8');
     assert.doesNotMatch(src, /[^.\w]eval\s*\(/, f + ': ممنوع eval');
     assert.doesNotMatch(src, /new Function\s*\(/, f + ': ممنوع new Function');
   }
@@ -127,7 +140,7 @@ test('مفيش مفتاح ذكاء اصطناعي مكتوب في الكود (م
   /* مفتاح Firebase web config بيطلع في أي تطبيق ويب لـFirebase — الأمان من القواعد.
      الممنوع: مفتاح Gemini/AI متسجل في الكود بدل ما المالك يحطه من الإعدادات. */
   for (const f of ['index.html', 'core.js', 'hsx7.js', 'app-bundle.js', 'hsai-ai-provider.js']) {
-    let src = fs.readFileSync(path.join(ROOT, f), 'utf8');
+    let src = fs.readFileSync(P(f), 'utf8');
     /* إعداد Firebase المسموح: أي apiKey جوه إعداد Firebase web (معلن بالتصميم). */
     src = src.replace(/var FBCFG = \{[\s\S]*?\};/g, '');
     src = src.replace(/apiKey\s*:\s*['"]AIza[^'"]*['"]/g, '');
@@ -139,12 +152,12 @@ test('مفيش مفتاح ذكاء اصطناعي مكتوب في الكود (م
 test('كل ملفات JS بتعدي فحص الصياغة (node --check)', () => {
   const { execFileSync } = require('node:child_process');
   const files = fs.readdirSync(ROOT).filter(f => f.endsWith('.js'));
-  for (const f of files) execFileSync(process.execPath, ['--check', path.join(ROOT, f)]);
+  for (const f of files) execFileSync(process.execPath, ['--check', P(f)]);
   assert.ok(files.length >= 40, 'عدد ملفات JS المتوقع: ' + files.length);
 });
 
 test('إصدار المنصة مكتوب v266 في كل مكان', () => {
-  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const html = fs.readFileSync(P('index.html'), 'utf8');
   /* v277: الرقم بقى مقروء من الصفحة بدل ما يتثبّت — الرفعة كانت بتكسّر الاختبار
      من غير عيب حقيقي. الشرط الحقيقي: رقم واحد متسق في الصفحة والمصدر والـsw. */
   const __v = (html.match(/\?v=(\d+)/) || [])[1];
@@ -152,9 +165,9 @@ test('إصدار المنصة مكتوب v266 في كل مكان', () => {
   assert.doesNotMatch(html, /\?v=265/);
   const src = SRC();
   assert.match(src, new RegExp("_version: 'v" + __v + "'"), 'رقم الإصدار في المصدر لازم يطابق الصفحة');
-  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  const pkg = JSON.parse(fs.readFileSync(P('package.json'), 'utf8'));
   assert.equal(pkg.version.startsWith('1.'), true);
-  const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+  const sw = fs.readFileSync(P('sw.js'), 'utf8');
   /* v372 (قرار صاحب المنصة): اسم كاش الـSW ما بقاش مرتبط بإصدار الكود —
      ربطه بالإصدار كان بيخلي كل نشر يمسح الكاش. الشرط الجديد: الاسم ثابت
      ومفيهوش رقم إصدار، والكود الجديد بيوصل من ?v= في index.html. */
@@ -170,7 +183,7 @@ test('مفيش اسم عميل أو مورد أو صنف حقيقي في الك�
   const banned = ['\u0627\u0644\u0641\u064a\u0631\u0648\u0632'];  /* اسم صنف حقيقي */
   const files = fs.readdirSync(ROOT).filter(f => f.endsWith('.js'));
   for (const f of files) {
-    const src = fs.readFileSync(path.join(ROOT, f), 'utf8');
+    const src = fs.readFileSync(P(f), 'utf8');
     for (const n of banned) assert.ok(src.indexOf(n) === -1, f + ' فيه اسم صنف حقيقي');
   }
 });
@@ -180,31 +193,31 @@ test('مفيش اسم عميل أو مورد حقيقي في الكود والا
   const names = ['\u0627\u0644\u0634\u064a\u062e \u0631\u0645\u0636\u0627\u0646',
     '\u0645\u062c\u062f\u0649 \u0627\u0644\u0643\u064a\u0633',
     '\u0634\u064a\u062e \u0627\u0628\u0631\u0627\u0647\u064a\u0645'];
-  const files = fs.readdirSync(path.join(ROOT, 'test')).filter(f => f.endsWith('.js'));
+  const files = fs.readdirSync(P('test')).filter(f => f.endsWith('.js'));
   for (const f of files) {
-    const src = fs.readFileSync(path.join(ROOT, 'test', f), 'utf8');
+    const src = fs.readFileSync(P('test', f), 'utf8');
     for (const n of names) assert.ok(src.indexOf(n) === -1, f + ' فيه اسم حقيقي: ' + n);
   }
 });
 
 test('مفيش رقم شركة حقيقي في الاختبارات (مبالغ كبيرة غريبة)', () => {
-  const files = fs.readdirSync(path.join(ROOT, 'test')).filter(f => f.endsWith('.js'));
+  const files = fs.readdirSync(P('test')).filter(f => f.endsWith('.js'));
   for (const f of files) {
-    const src = fs.readFileSync(path.join(ROOT, 'test', f), 'utf8');
+    const src = fs.readFileSync(P('test', f), 'utf8');
     assert.doesNotMatch(src, /33[0-9]{6}\.[0-9]{2}/, f + ': مفيش إجمالي شركة حقيقي');
     assert.doesNotMatch(src, /35[0-9]{6}\.[0-9]{2}/, f + ': مفيش إجمالي شركة حقيقي');
   }
 });
 
 test('ملفات الأسرار (gitleaks) موجودة وبتستثني ملفات المكتبات', () => {
-  const cfg = fs.readFileSync(path.join(ROOT, 'gitleaks.toml'), 'utf8');
+  const cfg = fs.readFileSync(P('gitleaks.toml'), 'utf8');
   assert.ok(cfg.length > 50, 'ملف إعداد gitleaks موجود');
-  const ignore = fs.readFileSync(path.join(ROOT, '.gitleaksignore'), 'utf8');
+  const ignore = fs.readFileSync(P('.gitleaksignore'), 'utf8');
   assert.ok(ignore.length >= 0);
 });
 
 test('بازل تفقيط: 51 حالة موجودة كملف اختبار', () => {
-  const file = path.join(ROOT, 'tafqeet-51-cases.txt');
+  const file = P('tafqeet-51-cases.txt');
   assert.ok(fs.existsSync(file), 'ملف حالات التفقيط لازم يكون في الحزمة');
   const txt = fs.readFileSync(file, 'utf8');
   const lines = txt.split('\n').filter(l => l.trim() && !l.trim().startsWith('#'));

@@ -18,7 +18,8 @@ test('v403: الرفع بيقرا/يمسح بنفس معرّف الرفعة', ()
   assert.match(HSX, /snapChunkRefV2\(__uploadId, i\)/);
   assert.match(HSX, /function snapChunkRefV2\(uploadId, i\) \{ return snapUploadRef\('chunk', uploadId, i\); \}/);
   /* v491: المسح بقى في snapSweepOld بعد فترة السماح، وبيستخدم معرّف الرفعة السابقة */
-  assert.match(HSX, /snapChunkName\(\{ uploadId: keep\.id \}, k\+\+\)/);
+  /* v684: المسح بقى يمشي على مسارات الجزء (الجديد + القديم) بنفس معرّف الرفعة السابقة */
+  assert.match(HSX, /var refs = snapChunkRefs\(\{ uploadId: keep\.id \}, ix\);/);
 });
 
 test('v403: توافق مع الحزم القديمة (c{i})', () => {
