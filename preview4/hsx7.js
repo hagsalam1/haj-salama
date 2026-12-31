@@ -10286,6 +10286,11 @@
   function hsxPruneTech() {
     try {
       if (hsxIsManager()) return;
+      /* v716 (اللايف 31/12): زرار «رفع نسخة باك» رجع يظهر للمندوب في الرئيسية
+         (المدير الذكي) — مالوش id فالحارس القديم ماكانش بيمسكه. بنشيله بالتسمية. */
+      try {
+        Array.prototype.forEach.call(document.querySelectorAll('.hsai-home-actions button[data-hsai-nav="upload"]'), function (b) { try { b.remove(); } catch (eU) { } });
+      } catch (eHA) { }
       var g = document.getElementById('moreGrid');
       if (!g) return;
       Array.prototype.forEach.call(g.querySelectorAll('button'), function (b) {
@@ -10296,7 +10301,18 @@
       if (adv) { try { adv.remove(); } catch (eA) { } }
     } catch (e) { }
   }
+  function watchAiHome() {
+    try {
+      if (root.__hsxAiHomeWatch) return;
+      root.__hsxAiHomeWatch = true;
+      var mo = new MutationObserver(function () {
+        try { if (!hsxIsManager() && document.querySelector('.hsai-home-actions button[data-hsai-nav="upload"]')) hsxPruneTech(); } catch (eW) { }
+      });
+      mo.observe(document.documentElement, { childList: true, subtree: true });
+    } catch (e) { }
+  }
   function watchMoreGrid() {
+    try { watchAiHome(); } catch (eWH) { }
     try {
       var g = document.getElementById('moreGrid');
       if (!g || g.__hsxExtraWatch) return;
@@ -12708,6 +12724,26 @@
          فبيرجع يكتب تاني في لوب لا نهائي (اتقفل على v716). */
       root.__hsxCashEnsure = function () {
         var el = document.getElementById('hsxCashTag');
+        if (!el) {
+          /* v717 (بيانات DOM من اللايف 31/12): في الرئيسية التسمية «سداد نقدي» والقيمة
+             في خليتين منفصلتين جوه #hsaiHomeNums، فالبحث بالتسمية ماكانش بيلاقي حاجة.
+             النص «الحساب لسه ماجاش» مش موجود في أي مكان تاني — بنستبدله بالرقم. */
+          try {
+            var grid = document.getElementById('hsaiHomeNums');
+            if (grid) {
+              var vh = null;
+              try { vh = hsxCashVal(); } catch (e0h) { vh = null; }
+              if (vh != null) {
+                Array.prototype.forEach.call(grid.querySelectorAll('b, span, div'), function (x) {
+                  if (el || (x.children && x.children.length)) return;
+                  if (String(x.textContent || '').indexOf('الحساب لسه ماجاش') < 0) return;
+                  x.textContent = String(vh);
+                  el = x;
+                });
+              }
+            }
+          } catch (eGrab) { }
+        }
         if (!el) return false;
         var v = null;
         try { v = hsxCashVal(); } catch (e0) { v = null; }
