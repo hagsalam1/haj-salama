@@ -1901,9 +1901,12 @@
       e.device = (root.HSBI_MDF_EXT && root.HSBI_MDF_EXT._device) || null;
       e.mem = memNow();
       e.fileSize = (file && file.size) || 0;
-      e.arabic = 'فشل في مرحلة «' + stage + '»: ' + (e.name || 'Error') + ' — ' + (e.message || '') +
-        (e.mem ? ' · ذاكرة مستخدمة ' + Math.round(e.mem.used / 1048576) + ' ميجا من ' + Math.round(e.mem.limit / 1048576) : '') +
-        (e.fileSize ? ' · حجم الملف ' + Math.round(e.fileSize / 1048576) + ' ميجا' : '');
+      /* v584 (جولة 22 — 31/12): النص اللي بيوصل للمستخدم عربي مفهوم ومن غير أي اسم دالة
+         أو stack أو أرقام ذاكرة. التفاصيل التقنية بتفضل في e.detail للسجل والتشخيص بس. */
+      e.arabic = 'الملف تالف أو مش نسخة صالحة — جرّب نسخة تانية.';
+      e.detail = 'stage=' + stage + ' · ' + (e.name || 'Error') + ' — ' + (e.message || '') +
+        (e.mem ? ' · heap ' + Math.round(e.mem.used / 1048576) + '/' + Math.round(e.mem.limit / 1048576) + 'MB' : '') +
+        (e.fileSize ? ' · file ' + Math.round(e.fileSize / 1048576) + 'MB' : '');
       return e;
     }
     var ex;

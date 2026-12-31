@@ -2299,6 +2299,10 @@
   /* ===== طباعة فاتورة واحدة بشكل مرتب (ترويسة + سطور + إجمالي) ===== */
   function printInvoice(v) {
     if (!v) return;
+    /* v584: ننتظر تحميل مكتبة التفقيط قبل بناء الورقة عشان سطر «المبلغ كتابة» يطلع. */
+    return withTafqeet(function () { return printInvoiceNow(v); });
+  }
+  function printInvoiceNow(v) {
     var ki = docKind(v);
     var isBuy = ki.isBuy;
     var lines = v.lines || [];
@@ -3313,6 +3317,7 @@
     return css + out;
   }
   function plPrintRows(rows, title, opts) {
+    if (root.HSX_TFQ && !(root.HSX_TFQ.ready && root.HSX_TFQ.ready())) { try { root.HSX_TFQ.load && root.HSX_TFQ.load(); } catch (ePL) { } }
     printVia(plSheetHtml(rows, title, opts)).then(function (ok) {
       if (ok) { try { toast('معاينة الطباعة جاهزة — اضغط «طباعة» داخل النافذة'); } catch (e) {} }
     });
@@ -6750,15 +6755,13 @@
         }).catch(function (e) {
           if (root.HSX) root.HSX._reading = false;
           if (barWrap) barWrap.hidden = true;
-          logStep('فشل في مرحلة «' + ((root.HSX && root.HSX._stage) || 'القراءة') + '»: ' + file.name, false,
-            (e && (e.name || 'Error')) + ' — ' + (e && e.message || e) +
-            (e && e.mem ? ' · ذاكرة ' + Math.round(e.mem.used / 1048576) + '/' + Math.round(e.mem.limit / 1048576) + ' ميجا' : '') +
-            (e && e.fileSize ? ' · ملف ' + Math.round(e.fileSize / 1048576) + ' ميجا' : ''));
+          /* التفاصيل التقنية هنا للسجل بس — اللي بيتقال للمستخدم عربي مفهوم. */
+          logStep('فشل قراءة الملف: ' + file.name, false,
+            (e && (e.detail || ((e.name || 'Error') + ' — ' + (e.message || '')))) || String(e));
           var __act = null; try { var __ls = readState().lastLoad || {}; __act = __ls.file ? (__ls.file + (__ls.day ? (' · ' + __ls.day) : '')) : ''; } catch (eLS) { }
-          say('فشل في مرحلة «' + ((root.HSX && root.HSX._stage) || 'القراءة') + '»: ' + (e && (e.arabic || ((e.name || 'Error') + ' — ' + (e.message || ''))) || e) + ' — النسخة القديمة لسه شغالة زي ما هي، مفيش أي رقم اتغير.' +
-            (__act ? (' النسخة المعروضة دلوقتي: ' + __act + '.') : '') +
-            (e && e.mem ? ' · ذاكرة مستخدمة ' + Math.round(e.mem.used / 1048576) + ' ميجا' : '') +
-            (e && e.fileSize ? ' · الملف ' + Math.round(e.fileSize / 1048576) + ' ميجا' : ''), 'warn');
+          /* v584: ممنوع اسم دالة أو stack في وش المستخدم — رسالة واحدة مفهومة. */
+          say('الملف تالف أو مش نسخة صالحة — جرّب نسخة تانية. النسخة القديمة لسه شغالة زي ما هي، مفيش أي رقم اتغير.' +
+            (__act ? (' النسخة المعروضة دلوقتي: ' + __act + '.') : ''), 'warn');
           retryButton(file);
           /* v235: زرار «إعادة المحاولة» بيفضل موجود بعد أي إعادة رسم للشاشة. */
           try { root.__hsxRetryFile = file; } catch (eRF) { }
@@ -6910,6 +6913,18 @@
           if (!nd || !nd.meta || nd.meta.ok !== true) throw new Error('النسخة ناقصة أو مش مقروءة.');
           nd._raw = raw;
           root.HSBI_USE_DATA(nd, 'local-file');
+          /* v584: لو الملف من «تنزيل نسخة» فيه حالة المنصة — بترجع زي ما كانت. */
+          try {
+            var __pl = raw._platform;
+            if (__pl && __pl.local) {
+              var __n = 0;
+              Object.keys(__pl.local).forEach(function (k) {
+                if (k.indexOf('hsx.') !== 0 || __BK_SKIP_KEYS[k]) return;
+                try { root.localStorage.setItem(k, __pl.local[k]); __n++; } catch (eLS2) { }
+              });
+              if (__n) try { toast('رجعت ' + __n + ' إعداد من النسخة', 'ok'); } catch (eT) { }
+            }
+          } catch (ePL) { }
           try { impRecordImport(name, root.HSBI_GET_DATA() || nd, nd.report || null); } catch (e) { }
           try { computeOnce(true); } catch (e) {}
           var g = root.HSBI_GET_DATA();
@@ -6990,6 +7005,77 @@
     try { per = (PERIOD && PERIOD.to) ? ('حتى ' + PERIOD.to) : ('كل الفترة حتى ' + refDay()); } catch (e2) { }
     return (n == null || n === '' ? '' : (n + ' عميل · ')) + src + ' · ' + per;
   }
+  /* v584 (جولة 22 — 31/12): «تنزيل نسخة» كاملة للمالك/المدير — نفس شكل الملف اللي
+     «ارفع باك» بيقراه (سنابشوت BAK) + حالة المنصة المحلية (تعديلات الأسعار · المديونيات ·
+     القوائم · الاستبعادات) تحت مفتاح _platform. مفتاح المساعد ما بيتصدّرش. */
+  var __BK_SKIP_KEYS = { 'hsx.ai.cfg.v1': 1, 'hsx.ai.keys.v1': 1, 'hsx.auth.last.v1': 1, 'hsx.device.seen': 1, 'hsx.owner.device': 1, 'hsx.seen.user': 1 };
+  function hsxBackupLocalState() {
+    var out = {};
+    try {
+      var ls = root.localStorage;
+      for (var i = 0; i < ls.length; i++) {
+        var k = ls.key(i);
+        if (!k || k.indexOf('hsx.') !== 0) continue;
+        if (__BK_SKIP_KEYS[k]) continue;
+        var val = ls.getItem(k);
+        if (val != null && val.length < 2000000) out[k] = val;
+      }
+    } catch (e) { }
+    return out;
+  }
+  function hsxBackupRaw() {
+    var raw = rawSnapshot();
+    if (raw) return Promise.resolve(raw);
+    /* v584: مش كل الحالات فيها HSBI_LAST_RAW (جهاز اتفتح من النسخة المحلية) — بنجرّب
+       النسخة المحفوظة على الجهاز (تحميلها غير متزامن) قبل ما نقول مفيش نسخة. */
+    try {
+      return Promise.resolve(snapLocalLoad()).then(function (sl) { return (sl && sl.bak) || null; }, function () { return null; });
+    } catch (eSL) { return Promise.resolve(null); }
+  }
+  function hsxFullBackupObj() {
+    return hsxBackupRaw().then(function (raw) {
+      if (!raw) return null;
+      return hsxBuildBackup(raw);
+    });
+  }
+  function hsxBuildBackup(raw) {
+    var copy;
+    try { copy = JSON.parse(JSON.stringify(raw)); } catch (e) { copy = raw; }
+    try {
+      copy._platform = {
+        app: 'haj-salama', version: (root.HSX && root.HSX._version) || '', at: new Date().toISOString(),
+        local: hsxBackupLocalState()
+      };
+    } catch (e2) { }
+    return copy;
+  }
+  function hsxBackupFileName() {
+    var d = new Date(), p2 = function (n) { return (n < 10 ? '0' : '') + n; };
+    return 'haj-salama-backup-' + d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + '-' + p2(d.getHours()) + p2(d.getMinutes()) + '.json';
+  }
+  function hsxDownloadBackup() {
+    return Promise.resolve(hsxFullBackupObj()).then(function (obj) {
+    if (!obj) { try { toast('مفيش نسخة مفتوحة على الجهاز — افتح نسخة الأول.', 'warn'); } catch (e0) { } return false; }
+    var text = null;
+    try { text = JSON.stringify(obj); } catch (e) { try { toast('النسخة كبيرة على التنزيل كملف واحد.', 'warn'); } catch (e1) { } return false; }
+    var name = hsxBackupFileName();
+    try {
+      var blob = new Blob([text], { type: 'application/json' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url; a.download = name;
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1500);
+      try { toast('نزّلت النسخة: ' + name, 'ok'); } catch (e2) { }
+      return true;
+    } catch (e3) {
+      try { toast('مش قادر أنزّل الملف من المتصفح ده.', 'warn'); } catch (e4) { }
+      return false;
+    }
+    });
+  }
+  try { root.hsxDownloadBackup = hsxDownloadBackup; } catch (eHB) { }
+
   function renderBackup() {
     var v = ensureView('view-backup-x');
     var st = null;
@@ -6999,8 +7085,13 @@
     try { chk = (root.HSBI_POLICY && root.HSBI_POLICY.validateSnapshot) ? root.HSBI_POLICY.validateSnapshot(D()) : null; } catch (e) { chk = null; }
     /* v266 (قرار المدير 28/12): النسختين دول بيانات وصفية بس — مفيش بايتات، فمفيش
        زرار استرجاع عليهما. الاسترجاع من «النسخة المحفوظة» أو بإعادة رفع الباك. */
+    var __isMgr = false; try { __isMgr = hsxIsManager(); } catch (eMG) { __isMgr = false; }
     var __metaNote = '<div class="note" style="white-space:normal;margin:6px 0">دي بيانات وصفية بس (اسم · تاريخ · عدد سجلات · بصمة) — مفيش بايتات محفوظة هنا. للاسترجاع استخدم «النسخة المحفوظة» اللي بتحفظها بنفسك، أو ارفع ملف الباك.</div>' +
-      '<div class="chips"><button type="button" class="chip hsxBkUpBtn">ارفع باك</button></div>';
+      '<div class="chips"><button type="button" class="chip hsxBkUpBtn">ارفع باك</button>' +
+      (__isMgr
+        ? '<button type="button" class="chip" id="hsxBkDl">تنزيل نسخة</button>'
+        : '<span class="hint" style="margin-inline-start:8px">تنزيل النسخة للمالك أو المدير فقط.</span>') +
+      '</div>';
     function slot(title, s, note) {
       if (!s) return '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>' + esc(title) + '</h2></div><p class="hint">' + esc(note) + '</p>' + __metaNote + '</div>';
       return box(title, [
@@ -7029,6 +7120,8 @@
     activate('view-backup-x', 'النسخ الاحتياطي', 'النسخة الأساسية ونسخة التشغيل وفحص السلامة');
     try {
       Array.prototype.forEach.call(v.querySelectorAll('.hsxBkUpBtn'), function (b2) { b2.onclick = function () { showUpload(); }; });
+      var __dlb = v.querySelector('#hsxBkDl');
+      if (__dlb) __dlb.onclick = function () { try { hsxDownloadBackup(); } catch (eD) { } };
     } catch (eBk) { }
   }
 
@@ -7937,6 +8030,10 @@
   /* v287: نفس HTML الطباعة بيتستخدم في الطباعة وPDF والواتساب — مصدر واحد. */
   /* v410 — ورقة كشف الحساب: نفس أرقام الشاشة (قبل/بعد لكل حركة + الرصيد النهائي). */
   function statementPrintHtml(pp) {
+    /* v584: نفس الحكاية — السطر لازم يكون جاهز وقت بناء الورقة. */
+    if (root.HSX_TFQ && !(root.HSX_TFQ.ready && root.HSX_TFQ.ready())) {
+      try { root.HSX_TFQ.load && root.HSX_TFQ.load(); } catch (eSTL) { }
+    }
     var today = new Date(), dp = function (n) { return (n < 10 ? '0' : '') + n; };
     var todayTxt = dp(today.getDate()) + '/' + dp(today.getMonth() + 1) + '/' + today.getFullYear();
     var rows = (pp.rows || []).slice();
@@ -7968,6 +8065,17 @@
       '<thead><tr><th>التاريخ</th><th>النوع</th><th>رقم المستند</th><th>مدين</th><th>دائن</th><th>الرصيد قبل</th><th>الرصيد بعد</th></tr></thead>' +
       '<tbody>' + bodyRows + '</tbody></table>' +
       '<div style="margin-top:10px;font-size:14px;font-weight:800">الرصيد النهائي: ' + money(Math.abs(Number(pp.closing) || 0)) + '</div>' +
+      /* v584: المبلغ كتابة أسفل الرصيد النهائي — «— دائن» لو الرصيد سالب (لينا عنده). */
+      (function () {
+        var cl = Number(pp.closing) || 0;
+        if (!cl) return '';
+        try {
+          if (!root.HSX_TFQ || !root.HSX_TFQ.line) return '';
+          var ln = root.HSX_TFQ.line(cl);
+          if (!ln) return '';
+          return '<div style="margin-top:4px;font-size:12px;color:#334155">' + ln.replace(/<[^>]+>/g, '').replace(/^\s*/, '') + '</div>';
+        } catch (eCL) { return ''; }
+      })() +
       '</div>';
     return { html: html, title: 'كشف حساب · ' + pp.name, body: pp.name + ' — ' + rows.length + ' حركة' };
   }
@@ -12779,6 +12887,18 @@
     } catch (eW) { }
   }
   try { root.hsxWireDatePickers = wireNativeDatePickers; } catch (eWD) { }
+  /* v584 (جولة 22 — 31/12): أي مطبوعة فيها إجمالي مالي لازم تتولد ومكتبة التفقيط محمّلة.
+     قبل كده كانت بتنادي line() وهي لسه بتتحمّل فترجع فاضي — فالسطر كان بيسقط بصمت. */
+  function withTafqeet(fn) {
+    try {
+      var T = root.HSX_TFQ;
+      if (!T) return fn();
+      if (T.ready && T.ready()) return fn();
+      return Promise.resolve(T.load ? T.load() : false).then(function () { return fn(); }, function () { return fn(); });
+    } catch (eTF) { return fn(); }
+  }
+  try { root.hsxWithTafqeet = withTafqeet; } catch (eTW) { }
+
 
   /* v578 (جولة 16 — 31/12): الفشل مايتخزنش للأبد. كان __vendor بيسيب الـpromise الفاشلة،
      فالمستخدم يفتح النت ويكرر ويرجع نفس الفشل لحد reload — والرسالة كانت بتكذب. */
@@ -13088,7 +13208,11 @@
   root.HSX_WARM_INDEX = warmIndexIdle;
   /* v491 (عيب الإعدادات): إعدادات المساعد (مزوّد · endpoint · موديل · مفتاح) في
      مستند واحد مشترك company/ai/settings/main — مش في localStorage كل جهاز. */
-  var AI_CFG_PATH = ['ai', 'settings', 'main'];
+  /* v584 (جولة 22 — 31/12): المسار كان ['ai','settings','main'] = ai/settings/main،
+     والقواعد مفيهاش أي match /ai فالقاعدة العامة (allow if false) بترفضه — يعني أي
+     حفظ إعدادات على مشروع شغّال بالقواعد دي كان بيرجع Missing or insufficient permissions.
+     المسار الصح اللي الكومنت نفسه بيقوله: company/ai/settings/main. */
+  var AI_CFG_PATH = ['company', 'ai', 'settings', 'main'];
   function aiCfgRef() {
     try { var fb = snapFb(); if (!fb) return null; return fb.F.doc.apply(fb.F, [fb.db].concat(AI_CFG_PATH)); } catch (e) { return null; }
   }
@@ -24131,7 +24255,7 @@ function bakIngestAndApply(file, onProg) {
   /* v313: البذرة مطفية لحد ما المالك يأكد التاريخ/المستندات — تشغيلها بيغيّر أرقام
      الموردين (إجمالي المشتريات والافتتاحي)، ومش هشغّلها من غير تحقق كامل. */
   try { if (root.localStorage.getItem('hsx.excl.seed.enable') !== '0') exclDocsSeed(); } catch (eSeed) { }
-  root.HSX = { _version: 'v490', _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v490', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },

@@ -14,7 +14,7 @@ const SHELL_V = '490';
    (BUILD_TAG) بتتحسب من الملفات نفسها وقت البناء، وأي تغيير في أي ملف = اسم كاش
    جديد = تثبيت جديد + مسح القديم. البوابة (version-gate) بترفض أي حزمة البصمة
    فيها مش مطابقة للملفات. */
-const BUILD_TAG = 'f574f912b2';
+const BUILD_TAG = '4c8511471e';
 const V_RE = /[?&]v=(\d+)/;
 const CACHE = PREFIX + 'shell-v' + SHELL_V + '-' + BUILD_TAG;
 const INDEX = new URL('index.html', BASE).href;
@@ -69,7 +69,7 @@ const SHELL_FILES = [
 const LIB_PATH = /\/vendor\/(?!Cairo-)/;
 /* v577: الخفيفة (papaparse · jspdf · fflate) بتتكاش في الخلفية — تصدير أوفلاين من أول مرة.
    التقيلة (exceljs · pdf-lib · html2canvas) عند أول استخدام، ومفيش نت = رسالة عربية. */
-const VENDOR_LIGHT = ['vendor/papaparse.min.js', 'vendor/jspdf.umd.min.js', 'vendor/fflate.min.js'];
+const VENDOR_LIGHT = ['vendor/papaparse.min.js', 'vendor/jspdf.umd.min.js', 'vendor/fflate.min.js', 'vendor/tafqeet.min.js'];
 const SHELL_PATHS = new Set(SHELL_FILES.map(p => new URL(p, BASE).pathname));
 /* v576: مفتاح كاش واحد = pathname + ?v (الرابط فيه &b= كان بيعمل نسخة تانية). */
 const shellKey = (u) => {
