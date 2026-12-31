@@ -2,6 +2,68 @@
    1) الموردين زي العملاء  2) فتح عميل/مورد  3) أسعار البيع/الشراء من الفواتير  4) فتح الفاتورة
    قراءة فقط · أي رقم ناقص = «غير متاح» */
 (function (root) {
+  /* v703 (عيب النشر 31/12): GitHub Pages بيحدّث index.html وsw.js الأول والملفات
+     الثقيلة بعدهم بدقيقة أو اتنين، فبين اللحظتين الصفحة الجديدة بتشتغل بكود قديم
+     (أو العكس) — والمستخدم يشوف رقم غلط. الحارس ده بيقارن تاج الصفحة
+     (window.__HSX_BUILD المكتوب جوّه index.html) بتاج الكود (b= على سكربت hsx7)،
+     ولو مختلفين: مفيش أي أرقام، شريط «بيتم تحديث المنصة…»، وreload تلقائي بحد أقصى
+     6 محاولات، وبعدها زرار «تحديث». */
+  var __hsxBuildGuard = (function () {
+    try {
+      var me = null;
+      try { me = (root.document && root.document.currentScript) || null; } catch (eCS) { me = null; }
+      if (!me) {
+        try {
+          var ss = root.document ? root.document.querySelectorAll('script[src*="hsx7"]') : [];
+          if (ss && ss.length) me = ss[ss.length - 1];
+        } catch (eSS) { me = null; }
+      }
+      var src = String((me && me.src) || '');
+      var codeTag = (src.match(/[?&]b=([0-9a-f]{6,})/) || [])[1] || '';
+      var pageTag = '';
+      try {
+        var mt = root.document ? root.document.querySelector('meta[name="hsx-build"]') : null;
+        pageTag = mt ? String(mt.getAttribute('content') || '').trim() : '';
+      } catch (eMT) { pageTag = ''; }
+      if (!pageTag) pageTag = String(root.__HSX_BUILD || '').trim();
+      root.__HSX_CODE_TAG = codeTag; root.__HSX_PAGE_TAG = pageTag;
+      if (!codeTag || !pageTag || codeTag === pageTag) {
+        try { root.sessionStorage.removeItem('hsx.build.tries'); } catch (e0) { }
+        return false;
+      }
+      var tries = 0;
+      try { tries = Number(root.sessionStorage.getItem('hsx.build.tries') || '0') || 0; } catch (e1) { tries = 0; }
+      tries++;
+      try { root.sessionStorage.setItem('hsx.build.tries', String(tries)); } catch (e2) { }
+      var doc = root.document;
+      var bar = doc && doc.createElement('div');
+      if (bar) {
+        bar.id = 'hsxBuildBar';
+        bar.setAttribute('role', 'status');
+        bar.setAttribute('dir', 'rtl');
+        bar.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:2147483647;background:#0b1120;color:#fff;font:600 14px/1.6 system-ui;padding:12px 14px;text-align:center;box-shadow:0 2px 10px rgba(0,0,0,.45)';
+        if (tries <= 6) {
+          bar.textContent = 'بيتم تحديث المنصة… (' + tries + '/6)';
+          (doc.body || doc.documentElement).appendChild(bar);
+          setTimeout(function () { try { root.location.reload(); } catch (e3) { } }, 1200);
+        } else {
+          bar.textContent = 'النسخة لسه بتتحدّث — اضغط «تحديث».';
+          var btn = doc.createElement('button');
+          btn.id = 'hsxBuildReload';
+          btn.type = 'button';
+          btn.textContent = 'تحديث';
+          btn.style.cssText = 'margin-inline-start:10px;padding:6px 14px;border-radius:8px;border:0;background:#22c55e;color:#04210f;font:700 13px system-ui;cursor:pointer';
+          btn.onclick = function () { try { root.sessionStorage.removeItem('hsx.build.tries'); } catch (e4) { } try { root.location.reload(); } catch (e5) { } };
+          bar.appendChild(btn);
+          (doc.body || doc.documentElement).appendChild(bar);
+        }
+      }
+      root.__hsxBuildMismatch = true;
+      return true;
+    } catch (eG) { return false; }
+  })();
+  /* مفيش أرقام خالص لحد ما النسختين يتطابقوا */
+  if (__hsxBuildGuard) return;
   /* v266: قياس فتح الجهاز الحقيقي — بيتسجل تلقائيًا وبيتعرض في شاشة التشخيص،
      عشان نقيس على موبايل المالك نفسه بدل التخمين. مفيش أي أثر على الأرقام. */
   var __openT0 = (root.performance && root.performance.now) ? root.performance.now() : Date.now();
@@ -8900,7 +8962,7 @@
         matched: __fa.all.invoices, unmatched: __fa.all.noSeller, total: __fa.all.invoices,
         unknownCodes: [], salesTotal: Math.round(__fa.all.sales * 100) / 100
       };
-      /* v662 (عيب 31/12 — «محمد سلامة 0 فاتورة»): لما ملف المبيعات موجود، الأرقام
+      /* v662 (عيب 31/12 — «المندوب صفر فاتورة»): لما ملف المبيعات موجود، الأرقام
          كانت بتتحسب في repFileAgg وتتنسى — الصفوف كانت تفضل أصفار الموظفين.
          دلوقتي بنملأ صفوف المناديب من الملف نفسه: مطابقة الاسم الحرفي أولًا،
          وبعدها الاسم بعد التطبيع، وبعدها الكود — ومفيش دمج بين مندوبين. */
@@ -11225,7 +11287,7 @@
     if (!rows.length) rows = (srcFileRows('sales') || []).map(fileRowNorm).filter(Boolean);
     if (!rows.length) {
       /* v674: نفس المصفوفة اللي الشاشات بتعرضها — بدل مسار الباك اللي كان بيعدّ 58
-         لمحمد سلامة. اسم المندوب من كود المندوب على الفاتورة. */
+         للمندوب. اسم المندوب من كود المندوب على الفاتورة. */
       try {
         rows = ((D() || {}).invoices || []).filter(function (v) {
           if (!v || String(v.kind || 'sale') !== 'sale') return false;
@@ -11317,6 +11379,10 @@
            للمندوب المكتوب على المستند، ولو مفيش مندوب يبقى «بدون مندوب». */
         var __dcR = (v0.delegate_code != null && String(v0.delegate_code).trim() !== '') ? normCode(v0.delegate_code) : '';
         var nm = __dcR ? (__empName[__dcR] || '') : '';
+        /* v703 (عيب 31/12): المرتجعات كانت كلها على «بدون مندوب» فكل مندوب يطلع 0.00.
+           نفس منطق باقي الشاشة: الكود الأول، وبعده اسم البائع على المستند، وبعده الملاحظة. */
+        if (!nm) { try { nm = String(v0.delegate_name || v0.seller || v0.seller_name || '').trim(); } catch (eRN) { nm = ''; } }
+        if (!nm) { try { nm = String(repByNotes(v0) || '').trim(); } catch (eRN2) { nm = ''; } }
         if (!nm) nm = 'بدون مندوب';
         __repRet[nm] = (__repRet[nm] || 0) + amt; __retTotal += amt;
       });
@@ -12337,7 +12403,12 @@
       var ct = null;
       try {
         if (root.HSX && root.HSX._custTotals) ct = root.HSX._custTotals();
-        else if (root.HSX && root.HSX._custTotalsRaw) ct = root.HSX._custTotalsRaw();
+        /* v703: لو الدالة موجودة لكن لسه مارجّعتش السداد النقدي، بنقرا من المصدر الخام —
+           ده اللي بيخلي كارت الرئيسية يقول «غير متاح» وشاشة العملاء تقول 5,591,015.02. */
+        if ((!ct || ct.cash == null) && root.HSX && root.HSX._custTotalsRaw) {
+          var ctRaw = root.HSX._custTotalsRaw();
+          if (ctRaw && ctRaw.cash != null) ct = ctRaw;
+        }
       } catch (eCt) { ct = null; }
       if (ct && ct.cash != null) return money(ct.cash);
       var tt = root.HSX && root.HSX._totals ? root.HSX._totals() : null;
@@ -21038,7 +21109,9 @@ function bakIngestAndApply(file, onProg) {
           gross += (num(v.total) || 0) - (num(v.discount) || 0);
         } else {
           if (xS[no]) return;
-          ret += (num(v.total) || 0) - (num(v.discount) || 0);
+          /* v703 (قرار المالك 31/12): مرتجع البيع بالإجمالي t مش (الإجمالي − الخصم).
+             المستند 74: t=12,501.13 وخصم 1.13 → المسطرة 128,453.13 مش 128,452.00. */
+          ret += (num(v.total) || 0);
         }
       });
       return { gross: Math.round(gross * 100) / 100, returns: Math.round(ret * 100) / 100, net: Math.round((gross - ret) * 100) / 100 };
@@ -21104,7 +21177,8 @@ function bakIngestAndApply(file, onProg) {
     return '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>مشاركة البيانات مع باقي الحسابات</h2></div>' +
       '<div class="hint" style="white-space:normal;margin-bottom:8px">المالك يرفع الملفات مرة واحدة → بتتجهّز حزمة مضغوطة وتترفع على Firestore، وكل حساب معتمد بيشوف نفس الأرقام من غير ما يرفع حاجة. القواعد ما بتتغيّرش.</div>' +
       '<div class="item-sub" id="hsxSnapLine" style="white-space:normal">' + line + '</div>' + pushLine + sumLine + buildLine + auditLine +
-      '<button type="button" class="chip" id="hsxSnapUp" style="margin-top:8px;font-weight:800">ارفع البيانات للسحابة</button>' +
+      /* v703 (عيب السيناريو 31/12): زرار الرفع للسحابة كان بيظهر للمندوب. الرفع للمالك/المدير بس. */
+      (hsxIsManager() ? '<button type="button" class="chip" id="hsxSnapUp" style="margin-top:8px;font-weight:800">ارفع البيانات للسحابة</button>' : '') +
       '<button type="button" class="chip" id="hsxSnapDown" style="margin-top:8px">نزّل بيانات المنصة</button>' +
       '<span id="hsxRollbackSlot">' + rollbackBtnHtml(__snapMeta) + '</span>' +
       '<div class="hint" id="hsxSnapMsg" style="margin-top:6px"></div></div>' + savedCopyCardHtml();
@@ -21210,6 +21284,7 @@ function bakIngestAndApply(file, onProg) {
     try { hsxRollbackMount(v, __rbWire); } catch (eRbM) { }
     var b = v.querySelector('#hsxSnapUp');
     if (!b) return;
+    if (!hsxIsManager()) { try { b.remove(); } catch (eRm) { } return; }
     b.onclick = function () {
       var msg = v.querySelector('#hsxSnapMsg');
       b.disabled = true;
@@ -25469,7 +25544,7 @@ function bakIngestAndApply(file, onProg) {
   /* v625: تحميل ورقة الطباعة في الخلفية بعد إقلاع المحرك — أول ضغطة طباعة بتلاقيها جاهزة. */
   try { setTimeout(function () { try { printLoad(); } catch (ePL) { } }, 1800); } catch (ePLS) { }
   try { setTimeout(function () { try { diagLoad(); } catch (eDL) { } }, 2600); } catch (eDLS) { }
-  root.HSX = { _version: 'v490', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v491', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
