@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>probe</title>
+<style>body{font-family:system-ui;padding:16px;font-size:14px}pre{background:#f4f4f4;padding:10px;white-space:pre-wrap;direction:ltr;text-align:left}td,th{border:1px solid #ccc;padding:4px 8px;font-size:13px}</style>
+</head><body>
+<h3>Local storage probe</h3>
+<div id="out">…</div>
+<pre id="raw"></pre>
+<script>
+const lines=[];
+function log(s){lines.push(s);document.getElementById('raw').textContent=lines.join('\n');}
+function openDB(name){return new Promise((res,rej)=>{const r=indexedDB.open(name);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
+function txDone(tx){return new Promise(r=>{tx.oncomplete=r;tx.onabort=r;tx.onerror=r;});}
+async function countAll(db){
+  const out=[];
+  for(const store of Array.from(db.objectStoreNames)){
+    try{
+      const tx=db.transaction(store,'readonly');
+      const os=tx.objectStore(store);
+      const cnt=await new Promise(res=>{const r=os.count();r.onsuccess=()=>res(r.result);r.onerror=()=>res(-1);});
+      // estimate bytes by reading all values (guarded)
+      let bytes=0, err='';
+      try{
+        const tx2=db.transaction(store,'readonly');
+        const os2=tx2.objectStore(store);
+        const all=await new Promise(res=>{const r=os2.getAll();r.onsuccess=()=>res(r.result);r.onerror=()=>res(null);});
+        if(all){for(const v of all){try{bytes+= (typeof v==='string')? v.length : JSON.stringify(v).length;}catch(e){bytes+=0;}}}
+        await txDone(tx2);
+      }catch(e){err=String(e);}
+      out.push({store,count:cnt,chars:bytes,err});
+    }catch(e){out.push({store,count:-2,chars:0,err:String(e)});}
+  }
+  return out;
+}
+(async()=>{
+  const rows=[];
+  try{
+    const dbs = await indexedDB.databases();
+    log('databases: '+JSON.stringify(dbs));
+    for(const info of dbs){
+      if(!info.name) continue;
+      let db;
+      try{ db = await openDB(info.name); }catch(e){ log('open fail '+info.name+' '+e); continue; }
+      const res = await countAll(db);
+      for(const r of res){
+        rows.push({db:info.name, store:r.store, count:r.count, mb:(r.chars/1048576).toFixed(2), err:r.err});
+      }
+      db.close();
+    }
+  }catch(e){ log('databases() failed: '+e); }
+  // localStorage sizes
+  const ls=[]; let lsTotal=0;
+  for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);const v=localStorage.getItem(k)||'';lsTotal+=k.length+v.length;ls.push({k,chars:v.length});}
+  log('localStorage keys: '+localStorage.length+' total chars: '+lsTotal);
+  ls.sort((a,b)=>b.chars-a.chars);
+  const t=document.createElement('table');
+  t.innerHTML='<tr><th>db</th><th>store</th><th>count</th><th>MB(chars)</th><th>err</th></tr>'+
+    rows.sort((a,b)=>b.mb-a.mb).map(r=>`<tr><td>${r.db}</td><td>${r.store}</td><td>${r.count}</td><td>${r.mb}</td><td>${r.err||''}</td></tr>`).join('')+
+    ls.slice(0,15).map(r=>`<tr><td>localStorage</td><td>${r.k}</td><td>-</td><td>${(r.chars/1048576).toFixed(2)}</td><td></td></tr>`).join('');
+  document.getElementById('out').innerHTML='';
+  document.getElementById('out').appendChild(t);
+  log('DONE');
+})();
+</script></body></html>
