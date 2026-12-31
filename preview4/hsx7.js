@@ -5945,6 +5945,21 @@
         }
       } catch (eCT) { }
       if (!HSXA.deadline) hsxAuthDeadlineArm();   /* v277: مفيش أوفيرلاي انتظار من غير مؤقّت */
+      /* v724: لو الإقلاع طال، المستخدم يشوف حالة وتقدّم مش تاب ميت */
+      try {
+        setTimeout(function () {
+          try {
+            if (root.__hsxEngineReady || !document.getElementById('hsxAuthGate')) return;
+            if (document.getElementById('hsxBootBusy')) return;
+            var d = document.createElement('div');
+            d.id = 'hsxBootBusy'; d.dir = 'rtl'; d.setAttribute('role', 'status'); d.setAttribute('aria-live', 'polite');
+            d.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:99998;background:#0b1120;color:#e2e8f0;font:600 13px/1.6 system-ui;padding:10px 14px;text-align:center';
+            d.textContent = 'بنجهّز بياناتك… أول فتح بعد التحديث بياخد شوية وقت، استنى لحظة.';
+            document.body.appendChild(d);
+            setTimeout(function () { try { var x = document.getElementById('hsxBootBusy'); if (x && x.parentNode) x.parentNode.removeChild(x); } catch (eR) { } }, 60000);
+          } catch (eB) { }
+        }, 10000);
+      } catch (eBT) { }
       var waitText = HSXA.authStalled
         ? 'التحقق بياخد وقت أطول من المعتاد. سيكمل تلقائيًا لما الاتصال يرد.'
         : 'سيكمل التحقق تلقائيًا بعد ما الاتصال يرد.';
@@ -16751,6 +16766,8 @@ var REPORTS = [
   }
   function srcPackWrite(rows) {
     try {
+      /* v724: بنسجّل حجم البلوب عشان الإقلاع يقرر يقراه كتلة ولا سجل-سجل */
+      try { root.localStorage.setItem('hsx.pack.bytes', String(JSON.stringify(srcPackShape(rows)).length)); } catch (eSz) { }
       if (__srcDbPackWriter) { __srcPackWrites++; return Promise.resolve(__srcDbPackWriter(rows) !== false); }
       if (!PERSIST_LOCAL) return Promise.resolve(false);
       var body = srcPackShape(rows);
@@ -16833,7 +16850,12 @@ var REPORTS = [
     /* 1) blob واحد — إلا لو فيه كتابة لسه ما اتحفظتش (العلامة موجودة) */
     var __dirtyNow = false;
     try { __dirtyNow = srcPackIsDirty(); } catch (eD) { }
-    var __getRaw = __dirtyNow ? function () { return Promise.resolve(null); } : (__srcDbPackReader || srcDbGetRaw);
+    /* v724 (علوق الإقلاع 31/12): البلوب الواحد لما يكبر بيتفكّ في مهمة واحدة ويجمّد
+       التاب. بنكتب حجمه وقت الحفظ، ولو أكبر من 1.5MB بنقرا بالـcursor (سجل-سجل) بدل
+       ما نفكّ كتلة واحدة. */
+    var __packBig = false;
+    try { __packBig = (Number(root.localStorage.getItem('hsx.pack.bytes')) || 0) > 1500000; } catch (ePB) { }
+    var __getRaw = (__dirtyNow || __packBig) ? function () { return Promise.resolve(null); } : (__srcDbPackReader || srcDbGetRaw);
     var __readAll = __srcDbLegacyReader || srcDbReadAll;
     return __getRaw(SRC_PACK_KEY).then(function (pack) {
       var rows = srcPackValidate(pack);
@@ -25976,7 +25998,7 @@ function bakIngestAndApply(file, onProg) {
   /* v625: تحميل ورقة الطباعة في الخلفية بعد إقلاع المحرك — أول ضغطة طباعة بتلاقيها جاهزة. */
   try { setTimeout(function () { try { printLoad(); } catch (ePL) { } }, 1800); } catch (ePLS) { }
   try { setTimeout(function () { try { diagLoad(); } catch (eDL) { } }, 2600); } catch (eDLS) { }
-  root.HSX = { _version: 'v506', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v507', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
