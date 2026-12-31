@@ -11333,10 +11333,13 @@
       }
     }, true);
   }
-  function openRepDetail(name) {
+  function openRepDetail(name, fromArg, toArg) {
     var nm = String(name || '').trim();
     if (!nm) return;
-    var from = PERIOD.from, to = PERIOD.to;
+    /* v663 (طلب صاحب المنصة 31/12): اختيار التاريخ جوه شاشة المندوب نفسه.
+       من غير تمرير تاريخ، بنبدأ بفترة الشاشة. */
+    var from = (fromArg != null) ? String(fromArg) : PERIOD.from;
+    var to = (toArg != null) ? String(toArg) : PERIOD.to;
     var rows = (srcFileRows('sales') || []).filter(function (r) {
       if (!r) return false;
       if (String(r.seller || '').trim() !== nm) return false;
@@ -11375,22 +11378,38 @@
     var dayKeys = Object.keys(byDay).sort();
     var dayHtml = dayKeys.map(function (d) {
       var e = byDay[d];
-      return '<tr><td>' + esc(isoToDmy(d) || d) + '</td><td class="n">' + e.n + '</td><td class="n">' + money(e.s) + '</td><td class="n">' + money(e.p) + '</td></tr>';
+      return '<tr><td>' + esc(isoToDmy(d) || d) + '</td><td class="n">' + e.n + '</td><td class="n">' + money(e.s) + '</td><td class="n">' + money(e.p) + '</td><td class="n">' + money(Math.max(0, Math.round((e.s - e.p) * 100) / 100)) + '</td></tr>';
     }).join('');
     var invHtml = rows.slice(0, 200).map(function (r) {
-      return '<tr><td>' + esc(isoToDmy(dateOf(r.date) || normDate(r.date)) || '—') + '</td><td>' + esc(String(r.customer || '—')) + '</td>' +
-        '<td class="n">' + money(Number(r.total) || 0) + '</td><td class="n">' + money(Number(r.paid) || 0) + '</td></tr>';
+      var __t0 = Number(r.total) || 0, __p0 = Number(r.paid) || 0;
+      return '<tr><td>' + esc(String(r.number == null ? '' : r.number)) + '</td><td>' + esc(isoToDmy(dateOf(r.date) || normDate(r.date)) || '—') + '</td><td>' + esc(String(r.customer || '—')) + '</td>' +
+        '<td class="n">' + money(__t0) + '</td><td class="n">' + money(__p0) + '</td><td class="n">' + money(Math.max(0, Math.round((__t0 - __p0) * 100) / 100)) + '</td></tr>';
     }).join('');
     var per = (from || to) ? ('من ' + (isoToDmy(from) || 'البداية') + ' إلى ' + (isoToDmy(to) || 'آخر حركة')) : 'كل الفترة';
+    var __range = '<div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin:0 0 10px">' +
+      '<label style="flex:1;min-width:130px;font-size:12px">من<input type="date" id="hsxRepFrom" value="' + esc(from || '') + '" style="width:100%;padding:8px;border-radius:10px;border:1px solid #2b3b55;background:#0b1220;color:inherit"></label>' +
+      '<label style="flex:1;min-width:130px;font-size:12px">إلى<input type="date" id="hsxRepTo" value="' + esc(to || '') + '" style="width:100%;padding:8px;border-radius:10px;border:1px solid #2b3b55;background:#0b1220;color:inherit"></label>' +
+      '<button type="button" class="chip" id="hsxRepApply">تطبيق</button>' +
+      '<button type="button" class="chip chip-quiet" id="hsxRepAll">كل الفترة</button></div>';
     openDrawer('تفاصيل المندوب · ' + nm, per,
+      __range +
       '<div class="note" style="white-space:normal">' + rows.length + ' فاتورة (من ' + esc(__srcNote) + ') · مبيعات ' + money(Math.round(totS * 100) / 100) + ' · محصّل ' + money(Math.round(totP * 100) / 100) + '</div>' +
       '<h3 style="margin:12px 0 6px;font-size:15px">يوم بيوم</h3>' +
-      '<div class="hsx-tbl-wrap"><table class="hsx-tbl"><thead><tr><th>اليوم</th><th>فواتير</th><th>مبيعات</th><th>محصّل</th></tr></thead><tbody>' +
-      (dayHtml || '<tr><td colspan="4" class="empty">مفيش فواتير في الفترة.</td></tr>') + '</tbody></table></div>' +
+      '<div class="hsx-tbl-wrap"><table class="hsx-tbl"><thead><tr><th>اليوم</th><th>فواتير</th><th>مبيعات</th><th>محصّل</th><th>آجل</th></tr></thead><tbody>' +
+      (dayHtml || '<tr><td colspan="5" class="empty">مفيش فواتير في الفترة.</td></tr>') + '</tbody></table></div>' +
       '<h3 style="margin:14px 0 6px;font-size:15px">الفواتير</h3>' +
-      '<div class="hsx-tbl-wrap"><table class="hsx-tbl"><thead><tr><th>التاريخ</th><th>العميل</th><th>القيمة</th><th>المدفوع</th></tr></thead><tbody>' +
-      (invHtml || '<tr><td colspan="4" class="empty">مفيش فواتير.</td></tr>') + '</tbody></table></div>' +
+      '<div class="hsx-tbl-wrap"><table class="hsx-tbl"><thead><tr><th>فاتورة</th><th>التاريخ</th><th>العميل</th><th>القيمة</th><th>المدفوع</th><th>الباقي</th></tr></thead><tbody>' +
+      (invHtml || '<tr><td colspan="6" class="empty">مفيش فواتير.</td></tr>') + '</tbody></table></div>' +
       (rows.length > 200 ? '<div class="hint">معروض 200 من ' + rows.length + '.</div>' : ''));
+    try {
+      var __ap = document.getElementById('hsxRepApply'), __al = document.getElementById('hsxRepAll');
+      if (__ap) __ap.onclick = function () {
+        var f0 = (document.getElementById('hsxRepFrom') || {}).value || '';
+        var t0 = (document.getElementById('hsxRepTo') || {}).value || '';
+        openRepDetail(nm, f0, t0);
+      };
+      if (__al) __al.onclick = function () { openRepDetail(nm, '', ''); };
+    } catch (eRW) { }
   }
   function renderRepsFromFile() {
     var v = ensureView('view-reps-x');
