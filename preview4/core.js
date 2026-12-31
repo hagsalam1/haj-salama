@@ -147,12 +147,12 @@
     if (Dec) {
       try { r = new Dec(v).toDecimalPlaces(2, Dec.ROUND_HALF_UP).toNumber(); } catch (e) { r = Math.round(v * 100) / 100; }
     } else { r = Math.round(v * 100) / 100; }
-    if (r === 0) return '0';
     var parts = r.toFixed(2).split('.');
     var whole = Number(parts[0]).toLocaleString('en-US');
-    /* مبلغ فيه كسور بيتعرض بقرشين، والمبلغ الصحيح
-       بيتعرض من غير كسور. */
-    return (parts[1] === '00') ? whole : whole + '.' + parts[1];
+    /* v700 (قرار المالك 31/12): كل الأرقام المالية بخانتين عشريتين ثابتين في كل مكان.
+       قبل كده الأصفار الزايدة كانت بتتشال، فكان الرقم يظهر «3,192,531.3» في مكان
+       و«3,192,531.30» في مكان تاني — نفس الرقم بشكلين. */
+    return whole + '.' + parts[1];
   }
 
   /* شكل مختصر للأرقام الكبيرة: 35.0 مليون / 540 ألف */
