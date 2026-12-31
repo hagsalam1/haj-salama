@@ -2379,9 +2379,11 @@
       'body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;padding:22px;color:#111}' +
       '.h{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #111;padding-bottom:8px;margin-bottom:14px}' +
       '.h h1{font-size:18px;margin:0}.h .m{font-size:12px;color:#444}' +
-      '.meta{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;margin-bottom:12px}.meta b{font-weight:700}' +
-      '.note{margin:0 0 12px;padding:6px 10px;background:#fff8e1;border:1px solid #f0d58c;border-radius:6px;font-size:12.5px}' +
-      'table{width:100%;border-collapse:collapse;font-size:13px}th,td{border:1px solid #cbd5e1;padding:6px;text-align:right}' +
+      /* v590 (جولة 28): اسم/كود/صنف من غير مسافات أطول من عرض الورقة بيكسر A4
+         (scrollWidth 866 مقابل 794). نفس قاعدة المستند الكبير: الكلمة الطويلة تتقصّ. */
+      '.meta{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;margin-bottom:12px;overflow-wrap:anywhere;word-break:break-word}.meta b{font-weight:700}.meta span{overflow-wrap:anywhere;word-break:break-word}' +
+      '.note{margin:0 0 12px;padding:6px 10px;background:#fff8e1;border:1px solid #f0d58c;border-radius:6px;font-size:12.5px;overflow-wrap:anywhere;word-break:break-word}' +
+      'table{width:100%;border-collapse:collapse;font-size:13px}th,td{border:1px solid #cbd5e1;padding:6px;text-align:right;overflow-wrap:anywhere;word-break:break-word}' +
       'th{background:#f1f5f9}td:nth-child(1){width:34px;text-align:center}' +
       '.tot{margin-top:12px;font-size:14px}.tot div{display:flex;justify-content:space-between;border-top:1px solid #e2e8f0;padding:5px 0}' +
       '.tot .big{font-weight:800;font-size:16px;border-top:2px solid #111}' +
