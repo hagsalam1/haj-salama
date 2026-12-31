@@ -11532,15 +11532,22 @@
       (A.noSeller ? '<div class="hint" style="white-space:normal">' + A.noSeller + ' صف في الملف عمود «اسم البائع» فاضي — محسوبين تحت «بدون مندوب».</div>' : '') +
       (repSummary ? '<div class="hsx-list">' + repSummary + '</div>' : '<div class="empty">مفيش صفوف في الفترة المختارة.</div>') +
       (repSummary ? '<div class="hsx-card" id="repDetails" aria-live="polite">اختار مندوبًا لعرض تفاصيل اليوم والشهر.</div>' : '');
-    Array.prototype.forEach.call(v.querySelectorAll('[data-rep-index]'), function (b) {
-      b.onclick = function () {
-        var o = agg.list[Number(b.dataset.repIndex)], box = v.querySelector('#repDetails');
-        if (!o || !box) return;
-        Array.prototype.forEach.call(v.querySelectorAll('[data-rep-index]'), function (x) { x.classList.remove('selected'); x.setAttribute('aria-pressed', 'false'); });
-        b.classList.add('selected'); b.setAttribute('aria-pressed', 'true');
-        box.innerHTML = repDetails(o);
-      };
-    });
+    /* v665 (عيب 31/12 — «كارت المندوب مش بيستجيب»): الكارت كان بيكتب التفاصيل في
+       صندوق #repDetails، ولو الصندوق مش موجود (أو الشاشة اتعادت) الضغط يضيع.
+       بقى: تفويض حدث على الشاشة كلها + فتح شاشة المندوب (نفس درج openRepDetail)
+       اللي بيشتغل على الموبايل. */
+    var __openRepByIndex = function (ix) {
+      var o = agg.list[Number(ix)];
+      if (!o) return;
+      try { openRepDetail(o.name); } catch (eOD) { try { console.error('rep detail', eOD); } catch (e2) { } }
+    };
+    v.onclick = function (ev) {
+      var t = ev && ev.target;
+      var card = t && t.closest ? t.closest('[data-rep-index]') : null;
+      if (card) { __openRepByIndex(card.getAttribute('data-rep-index')); return; }
+      var rc = t && t.closest ? t.closest('[data-rep]') : null;
+      if (rc) { try { openRepDetail(rc.getAttribute('data-rep')); } catch (eRD) { } }
+    };
     wireRepPeriod(v);
     /* v500: كارت المندوب بيفتح تفاصيله (يوم بيوم + فواتير الفترة). */
     Array.prototype.forEach.call(v.querySelectorAll('[data-rep]'), function (c) {
@@ -24976,7 +24983,7 @@ function bakIngestAndApply(file, onProg) {
         var sum = out.reduce(function (a, x) { return a + x.bal; }, 0);
         return { rows: out, sum: Math.round(sum * 100) / 100 };
       } catch (e) { return null; }
-    }, _reconNow: reconcileNow, _hydrateBak: hydratePackedBak, _snapMeta: snapMeta, _renderCustomers: function () { try { renderCustomers(); return true; } catch (e) { return String(e && e.message || e); } }, _renderStock: function () { try { renderStockFile(); return true; } catch (e) { return String(e && e.message || e); } }, _custTotalsRaw: function () {
+    }, _reconNow: reconcileNow, _hydrateBak: hydratePackedBak, _snapMeta: snapMeta, _openRepDetail: function (n, f, t) { try { openRepDetail(n, f, t); return true; } catch (e) { return String(e && e.message || e); } }, _renderCustomers: function () { try { renderCustomers(); return true; } catch (e) { return String(e && e.message || e); } }, _renderStock: function () { try { renderStockFile(); return true; } catch (e) { return String(e && e.message || e); } }, _custTotalsRaw: function () {
     /* v189: إجماليات العملاء للرئيسية من نفس دالة الرصيد اللي الشاشة بتستخدمها — رقم واحد. */
     try {
       var d = D() || {}, cs = d.customers || [];
