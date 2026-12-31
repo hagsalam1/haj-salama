@@ -52,12 +52,14 @@ test('v491: الشريط معلن لقارئ الشاشة (progressbar + aria-li
   assert.match(hsx, /aria-valuetext/);
 });
 
-test('v491: مفيش skipWaiting جوه install — التبديل على رسالة SKIP_WAITING بس', () => {
+test('v703: skipWaiting بقى مطلوب جوه install — النسخة الجديدة تاخد مكان القديمة فورًا', () => {
   const sw = R('sw.js');
   const i = sw.indexOf("self.addEventListener('install'");
   const j = sw.indexOf("self.addEventListener('message'");
   assert.ok(i > 0 && j > i);
-  assert.ok(sw.slice(i, j).indexOf('self.skipWaiting()') < 0, 'لسه بيعمل skipWaiting في install');
+  /* v703 (قرار المالك 31/12): skipWaiting بقى مطلوب في install — النسخة الجديدة تاخد
+     المكان فورًا. لو الأصول لسه بتوصل، حارس النسخة في index.html بيمنع الأرقام ويعيد التحميل. */
+  assert.ok(sw.slice(i, j).indexOf('self.skipWaiting()') > 0, 'مفيش skipWaiting في install');
   assert.match(sw, /event\.data\.type === 'SKIP_WAITING'[\s\S]{0,80}self\.skipWaiting\(\)/);
   /* الصفحة بتطلب التبديل بعد التثبيت + reload واحد */
   assert.match(R('index.html'), /nw\.postMessage\(\{ type: 'SKIP_WAITING' \}\)/);
