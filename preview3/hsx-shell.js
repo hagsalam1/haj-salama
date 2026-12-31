@@ -431,7 +431,8 @@
         b.dir = 'rtl';
         b.setAttribute('role', 'status');
         b.setAttribute('aria-live', 'polite');
-        b.style.cssText = 'position:fixed;top:0;inset-inline:0;z-index:100001;background:#7c2d12;color:#fff7ed;font-family:Cairo,Arial,sans-serif;font-size:13px;font-weight:700;padding:9px 14px;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.35)';
+        /* v640: الشريط بقى جزء من التدفق (sticky) مش fixed — فمابيغطيش الهيدر ولا الأيقونات. */
+        b.style.cssText = 'position:sticky;top:0;inset-inline:0;z-index:100001;background:#7c2d12;color:#fff7ed;font-family:Cairo,Arial,sans-serif;font-size:12.5px;font-weight:700;padding:8px 12px;display:flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;overflow:hidden;box-shadow:0 4px 14px rgba(0,0,0,.35)';
         /* v624 (طلب المراجع 31/12): المؤشر لأي حد — مسجّل أو زائر. والنص بيقول
            الحقيقة: فيه بيانات محفوظة → بنعرضها؛ مفيش → الشبكة بس هي الناقصة. */
         var __hasLocal = false;
@@ -448,14 +449,15 @@
         /* v639 (طلب المراجع 31/12): زرار «حاول تاني» جوّه الشريط — محاولة شبكة
            حقيقية + تحديث البيانات، والشريط يختفي لما تنجح. */
         var __msg = document.createElement('span');
+        __msg.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0';
         __msg.textContent = __hasLocal
-          ? 'مفيش اتصال بالإنترنت — بنعرض آخر بيانات محفوظة'
-          : 'مفيش اتصال بالإنترنت — جرّب لما الشبكة ترجع';
+          ? 'مفيش اتصال — آخر بيانات محفوظة'
+          : 'مفيش اتصال — جرّب لما الشبكة ترجع';
         var __btn = document.createElement('button');
         __btn.type = 'button';
         __btn.id = 'hsxNetRetry';
         __btn.textContent = 'حاول تاني';
-        __btn.style.cssText = 'margin-inline-start:10px;padding:4px 12px;border-radius:8px;border:1px solid #fff7ed;background:#fff7ed;color:#7c2d12;font-family:inherit;font-size:12.5px;font-weight:800;cursor:pointer';
+        __btn.style.cssText = 'flex:0 0 auto;padding:4px 12px;border-radius:8px;border:1px solid #fff7ed;background:#fff7ed;color:#7c2d12;font-family:inherit;font-size:12.5px;font-weight:800;cursor:pointer;white-space:nowrap';
         __btn.onclick = function () {
           if (__btn.disabled) return;
           __btn.disabled = true; __btn.textContent = 'بنحاول…';
@@ -488,17 +490,36 @@
         };
         b.appendChild(__msg);
         b.appendChild(__btn);
-        document.body.appendChild(b);
+        /* v640: الشريط أول عنصر في body — عشان يبقى فوق الهيدر في التدفق مش تحت الصفحة. */
+        try { document.body.insertBefore(b, document.body.firstChild); } catch (eIB) { document.body.appendChild(b); }
       }
-      b.style.display = 'block';
-      try { document.body.style.paddingTop = '38px'; } catch (eP) { }
+      b.style.display = 'flex';
+      /* v640 (بلاغ المالك 31/12): الشريط fixed فوق .topbar الـsticky، فكان بيغطي
+         العنوان والأيقونات على الموبايل. بنحجز مساحة بارتفاع الشريط الفعلي في
+         متغيّر واحد، والهيدر والدرج بيتزحزحوا بنفس القيمة. */
+      try {
+        var __h = Math.round(b.getBoundingClientRect().height || 34) || 34;
+        root.document.documentElement.style.setProperty('--hsx-offline-h', __h + 'px');
+        root.document.documentElement.classList.add('hsx-offline');
+        if (!root.document.getElementById('hsxOfflineCss')) {
+          var __st = root.document.createElement('style');
+          __st.id = 'hsxOfflineCss';
+          __st.textContent = 'html.hsx-offline .topbar{top:var(--hsx-offline-h,34px)!important}'
+            + 'html.hsx-offline .sidebar{top:var(--hsx-offline-h,34px)!important;height:calc(100vh - var(--hsx-offline-h,34px))!important}';
+          (root.document.head || root.document.body).appendChild(__st);
+        }
+      } catch (eH) { }
     } catch (e) { }
   }
   function netBarHide() {
     try {
       var b = $('hsxNetBar');
       if (b) b.style.display = 'none';
-      document.body.style.paddingTop = '';
+      try { document.body.style.paddingTop = ''; } catch (eP0) { }
+      try {
+        document.documentElement.classList.remove('hsx-offline');
+        document.documentElement.style.removeProperty('--hsx-offline-h');
+      } catch (eH0) { }
     } catch (e) { }
   }
   function netRefresh() {
