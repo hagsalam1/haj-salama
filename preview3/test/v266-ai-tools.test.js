@@ -266,3 +266,43 @@ test('شريط التنقل: قفل ضد إعادة الرسم المتأخرة 
   assert.match(fv, /__hsxNavTarget = viewId/, 'forceView هو اللي بيحط هدف التنقل');
   assert.match(src, /function excelSlotFor/, 'ملف Excel في الحقل العام لازم يتوجّه لخانته');
 });
+
+/* v589 (جولة 27 — 31/12): مرتجع الشراء في الملف مش kind='purchaseback' — هو
+   kind='purchase' وبيانه «فاتورة مرتجع شراء» (type_raw='buyback'). كان فلتر الفترة
+   بيرجّع مرتجع الشراء 0.00 وهو موجود. الاختبار بيشوف السلوك مش النص. */
+function envBuyback() {
+  const sb = makeSandbox();
+  const vm = require('node:vm');
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'hs-ai-tools.js'), 'utf8'), sb, { filename: 'hs-ai-tools.js' });
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'hs-assistant.js'), 'utf8'), sb, { filename: 'hs-assistant.js' });
+  loadData(sb, rawData({
+    customers: [{ code: '1', name: 'عميل أول' }],
+    suppliers: [{ code: '7', name: 'مورد أول', balance: 0 }],
+    invoices: [
+      { kind: 'purchase', type_raw: 'buy', statement: 'فاتورة شراء رقم 500', number: '500', supplier_code: '7', date: '2026-12-05', total: 10000, discount: 0, debtor: 0, creditor: 10000, lines: [] },
+      { kind: 'purchase', type_raw: 'buyback', statement: 'فاتورة مرتجع شراء رقم  600', number: '600', supplier_code: '7', date: '2026-12-20', total: 1500, discount: 0, debtor: 1500, creditor: 0, lines: [] },
+      { kind: 'purchase', type_raw: 'payment', statement: 'سداد نقدي', number: 'سداد نقدي', supplier_code: '7', date: '2026-12-25', total: 0, discount: 0, debtor: 2000, creditor: 0, lines: [] },
+      { kind: 'sale', number: '1', customer_code: '1', date: '2026-12-10', total: 5000, discount: 0, debtor: 5000, creditor: 0, lines: [] }
+    ]
+  }));
+  sb.HSX._force();
+  return sb;
+}
+
+test('مرتجع الشراء بيتحسب في الشهر (kind=purchase + بيان «مرتجع شراء»)', async () => {
+  const sb = envBuyback();
+  const r = await sb.HSAI_ASSIST.ask('مرتجعات شهر 12/2026 كام؟');
+  const txt = String(r && r.text || '');
+  assert.match(txt, /1,500\.00/, 'مرتجع الشراء مش في الرد: ' + txt);
+  assert.equal(/مرتجع شراء \*\*0\.00/.test(txt), false, 'مرتجع الشراء طلع صفر: ' + txt);
+});
+
+test('كشف المورد بيعرض مرتجع الشراء بسطر «مرتجع شراء»', () => {
+  const sb = envBuyback();
+  const st = sb.HSTOOLS.getSupplierStatement('مورد أول', { period: { from: '2026-12-01', to: '2026-12-31' } });
+  assert.equal(st && st.ok, true, 'الكشف رجع خطأ');
+  const rows = (st.value && st.value.rows) || [];
+  const ret = rows.filter(x => /مرتجع/.test(String(x.type || '')));
+  assert.equal(ret.length, 1, 'سطر مرتجع الشراء مش موجود في الكشف: ' + JSON.stringify(rows));
+  assert.equal(Number(ret[0].credit) + Number(ret[0].debit), 1500, 'قيمة مرتجع الشراء غلط في الكشف');
+});
