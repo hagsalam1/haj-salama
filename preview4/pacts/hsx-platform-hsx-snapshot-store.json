@@ -1,0 +1,298 @@
+{
+  "consumer": {
+    "name": "hsx-platform"
+  },
+  "interactions": [
+    {
+      "description": "قراءة المؤشر النشط",
+      "providerStates": [
+        {
+          "name": "رفعة منشورة ومؤشر نشط"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/pointer"
+      },
+      "response": {
+        "body": {
+          "at": 1798725716275,
+          "chunks": 12,
+          "uploadId": "my8vkyqf8banf6"
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "matchingRules": {
+          "body": {
+            "$.at": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.chunks": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.uploadId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      }
+    },
+    {
+      "description": "قراءة جزء من الرفعة",
+      "providerStates": [
+        {
+          "name": "رفعة منشورة ومؤشر نشط"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/chunk/0"
+      },
+      "response": {
+        "body": {
+          "d": "H4sIAAA",
+          "i": 0,
+          "n": 12,
+          "u": "my8vkyqf8banf6"
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "matchingRules": {
+          "body": {
+            "$.d": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.i": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.n": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.u": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      }
+    },
+    {
+      "description": "قراءة ملخص الرفعة",
+      "providerStates": [
+        {
+          "name": "رفعة منشورة ومؤشر نشط"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/summary"
+      },
+      "response": {
+        "body": {
+          "bytes": 520000,
+          "chunks": 12,
+          "d": "H4sIAAA",
+          "sig": "sha|12",
+          "uploadId": "my8vkyqf8banf6"
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "matchingRules": {
+          "body": {
+            "$.bytes": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.chunks": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.d": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.sig": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.uploadId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      }
+    },
+    {
+      "description": "قراءة ميتا الرفعة",
+      "providerStates": [
+        {
+          "name": "رفعة منشورة ومؤشر نشط"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/meta"
+      },
+      "response": {
+        "body": {
+          "at": 1798725716275,
+          "bytes": 3600000,
+          "chunks": 12,
+          "day": "2026-12-28",
+          "mixed": false,
+          "payloadSha": "3b4e30cae6",
+          "sha256": "d7064c6fb2359c3f",
+          "uploadId": "my8vkyqf8banf6"
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "matchingRules": {
+          "body": {
+            "$.at": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.bytes": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.chunks": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.day": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.mixed": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payloadSha": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.sha256": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.uploadId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      }
+    }
+  ],
+  "metadata": {
+    "pact-js": {
+      "version": "17.1.6"
+    },
+    "pactRust": {
+      "ffi": "0.5.14",
+      "models": "1.3.18"
+    },
+    "pactSpecification": {
+      "version": "3.0.0"
+    }
+  },
+  "provider": {
+    "name": "hsx-snapshot-store"
+  }
+}
