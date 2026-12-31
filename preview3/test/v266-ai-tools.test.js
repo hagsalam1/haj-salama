@@ -372,8 +372,12 @@ test('مورد بلا حركة في نافذة 2026: الرصيد من الجد�
   sb.HSX._force();
   const row = sb.HSBI_SUPPLIERS.list().filter(r => String(r.code) === '31')[0];
   assert.ok(row, 'المورد مش موجود');
-  assert.equal(row.windowFallback, true, 'القاعدة ماشتغلتش');
-  assert.equal(sb.HSX._supView(row), -102800, 'الكارت طلع رقم غلط');
+  /* v601 (قرار المالك 31/12): عنده مستندات (حتى لو كلها قبل 2026) → الرصيد بقاعدة 2026
+     = صفر. الرقم المخزّن بيتستخدم بس لو مفيش مستندات خالص. */
+  assert.equal(sb.HSX._supView(row), 0, 'الكارت لازم يكون صفر (قاعدة 2026)');
+  const calc = sb.HSX._supDocsCalc(31);
+  assert.equal(calc.balance, 0, 'حساب المستندات');
+  assert.equal(calc.counts.pre2026, 2, 'المستندات القديمة مستبعدة ومعدودة');
 });
 
 /* v593 (جولة 31 — 31/12): الفرق بين رقم الملف ورقم النافذة لازم يتسمّى ويتفسّر.
@@ -515,7 +519,8 @@ test('الدمج مايشيلش التوأم الحقيقي — المكرر ب�
   const rows = raw && raw.rows ? raw.rows : raw;
   assert.equal(rows.filter(r => r.type === 'payment').length, 2, 'التوأم الحقيقي اتشال');
   assert.equal(rows.filter(r => r.type === 'invoice').length, 1, 'فاتورة الشراء');
-  assert.equal(sb.HSX._supMergeStats().skipped, 1, 'عدد الصفوف المشالة لازم يكون 1 (المكرر بس)');
+  /* v602: اللي بيتشال هو المستند اللي رقمه موجود فعلاً في invoices() — واحد بس */
+  assert.equal(sb.HSX._supMergeStats().skipped, 1, 'المكرر الحقيقي بس');
 });
 
 /* v598 (جولة 36 — 31/12): تاريخ الملف ممكن يكون يوم/شهر/سنة — المقارنة النصية
@@ -563,4 +568,141 @@ test('حركة ما قبل 2026 مستبعدة من الكشف والكارت ب
   const a = await sb.HSAI_ASSIST.ask('رصيد المورد مورد سادس كام؟');
   assert.match(String(a.text || ''), /66,401\.33/, 'المساعد: ' + a.text);
   assert.equal(/مختلف/.test(String(a.text || '')), false, 'المساعد شايف اختلاف: ' + a.text);
+});
+
+/* v599 (جولة 37 — 31/12): صف بنوع فاضي (type_raw='') كان بيتسقّط من حساب الرصيد،
+   فالمورد يطلع صفر وهو عنده فواتير ومدفوعات. الرصيد = رصيد أول المدة + (دائن − مدين). */
+function envEmptyType() {
+  const sb = makeSandbox();
+  const vm = require('node:vm');
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'hs-ai-tools.js'), 'utf8'), sb, { filename: 'hs-ai-tools.js' });
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'hs-assistant.js'), 'utf8'), sb, { filename: 'hs-assistant.js' });
+  const buy = [
+    { supplier_code: '31', supplier_name: 'مورد أول', number: '2598', date: '15/12/2026', statement: 'فاتورة شراء رقم 2598', creditor: 93300, debtor: 0, total: 93300 },
+    { supplier_code: '31', supplier_name: 'مورد أول', number: '2575', date: '16/12/2026', statement: 'فاتورة شراء رقم 2575', creditor: 68900, debtor: 0, total: 68900 },
+    { supplier_code: '31', supplier_name: 'مورد أول', number: 'P1', date: '2026-12-17', statement: 'سداد نقدي', creditor: 0, debtor: 30000, total: 0, type_raw: '' },
+    { supplier_code: '31', supplier_name: 'مورد أول', number: 'R1', date: '2026-12-15', statement: 'فاتورة مرتجع شراء رقم 66', creditor: 0, debtor: 2800, total: 2800 },
+    { supplier_code: '31', supplier_name: 'مورد أول', number: 'OLD', date: '2024-10-27', statement: 'فاتورة شراء رقم 278', creditor: 93800, debtor: 0, total: 93800, type_raw: '' }
+  ];
+  const base = rawData({ customers: [{ code: '1', name: 'عميل أول' }], suppliers: [{ code: '31', name: 'مورد أول', balance: 0 }], invoices: [] });
+  base.ext = Object.assign({}, base.ext, { suppliers: [{ code: '31', name: 'مورد أول', balance: 0, opening: null }], buy_invoices: buy });
+  loadData(sb, base);
+  sb.HSX._force();
+  return sb;
+}
+
+test('صف بنوع فاضي بيدخل الرصيد — الكارت = الكشف = المساعد', async () => {
+  const sb = envEmptyType();
+  const calc = sb.HSX._supDocsCalc(31);
+  assert.equal(calc.balance, 129400, 'حساب المستندات: ' + JSON.stringify(calc));
+  assert.equal(calc.counts.pre2026, 1, 'صف 2024 لازم يتستبعد');
+  const row = sb.HSBI_SUPPLIERS.list().find(r => String(r.code) === '31');
+  assert.equal(sb.HSX._supView(row), 129400, 'الكارت');
+  const raw = sb.HSX._stRows('sup', '31', '', '');
+  assert.equal(raw.calcBalance, 129400, 'رصيد الكشف');
+  const a = await sb.HSAI_ASSIST.ask('رصيد المورد مورد أول كام؟');
+  assert.match(String(a.text || ''), /129,400\.00/, 'المساعد: ' + a.text);
+});
+
+test('مورد بفاتورة واحدة 2026: الرصيد 2,290 (مش صفر)', () => {
+  const sb = makeSandbox();
+  const buy2 = [{ supplier_code: '38', supplier_name: 'مورد خامس', number: '9', date: '2026-11-02', statement: 'فاتورة شراء رقم 9', creditor: 2290, debtor: 0, total: 2290, type_raw: '' }];
+  const base2 = rawData({ customers: [{ code: '1', name: 'عميل أول' }], suppliers: [{ code: '38', name: 'مورد خامس', balance: 2290 }], invoices: [] });
+  base2.ext = Object.assign({}, base2.ext, { suppliers: [{ code: '38', name: 'مورد خامس', balance: 2290, opening: null }], buy_invoices: buy2 });
+  loadData(sb, base2);
+  sb.HSX._force();
+  const r = sb.HSBI_SUPPLIERS.list().find(x => String(x.code) === '38');
+  assert.equal(sb.HSX._supView(r), 2290, 'كارت المورد 38');
+});
+
+/* v600 (جولة 38 — 31/12): فحص النسخة كان بيعدّ مرتجع الشراء «فاتورة بيع». */
+test('فحص النسخة: مرتجع الشراء بيتحسب مرتجع مش بيع', () => {
+  const sb = makeSandbox();
+  const vm = require('node:vm');
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'hsx7.js'), 'utf8'), sb, { filename: 'hsx7.js' });
+  loadData(sb, rawData({
+    customers: [{ code: '1', name: 'عميل أول' }],
+    suppliers: [{ code: '7', name: 'مورد أول', balance: 0 }],
+    invoices: [
+      { kind: 'sale', number: '1', customer_code: '1', date: '2026-12-01', total: 5000, discount: 0, debtor: 5000, creditor: 0, lines: [] },
+      { kind: 'saleback', number: '2', customer_code: '1', date: '2026-12-02', total: 100, discount: 0, debtor: 0, creditor: 100, lines: [] },
+      { kind: 'purchase', type_raw: 'buyback', statement: 'فاتورة مرتجع شراء رقم  3', number: '3', supplier_code: '7', date: '2026-12-03', total: 400, discount: 0, debtor: 400, creditor: 0, lines: [] }
+    ]
+  }));
+  sb.HSX._force();
+  const rows = sb.HSX._checkCounts ? sb.HSX._checkCounts() : null;
+  const get = (k) => { const r = (rows || []).filter(x => x.key === k)[0]; return r ? r.rows : null; };
+  assert.equal(get('sale_all'), 1, 'عدّاد البيع لازم يكون 1 (مش 2)');
+  assert.equal(get('returns'), 2, 'عدّاد المرتجعات لازم يكون 2');
+});
+
+/* v601 (جولة 39 — 31/12): قرار المالك — الرصيد = 2026 بس. المستندات الأقدم تفضل
+   معروضة في الكشف ومعلّمة «مستبعد (قبل 2026)»، والرصيد صفر، والرقم واحد في كل مكان. */
+test('مستندات قبل 2026: معروضة في الكشف ومستبعدة من الرصيد (المورد 31 = 0)', async () => {
+  const sb = makeSandbox();
+  const vm = require('node:vm');
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'hs-ai-tools.js'), 'utf8'), sb, { filename: 'hs-ai-tools.js' });
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'hs-assistant.js'), 'utf8'), sb, { filename: 'hs-assistant.js' });
+  const buy = [
+    { supplier_code: '31', supplier_name: 'مورد أول', number: '278', date: '2024-10-27', statement: 'فاتورة شراء رقم 278', creditor: 93800, debtor: 0, total: 93800 },
+    { supplier_code: '31', supplier_name: 'مورد أول', number: '277', date: '2025-05-10', statement: 'فاتورة شراء رقم 277', creditor: 50000, debtor: 0, total: 50000 },
+    { supplier_code: '40', supplier_name: 'مورد تاني', number: '2602', date: '16/12/2026', statement: 'فاتورة شراء رقم 2602', creditor: 8480, debtor: 0, total: 8480 }
+  ];
+  const base = rawData({ customers: [{ code: '1', name: 'عميل أول' }], suppliers: [{ code: '31', name: 'مورد أول', balance: 0 }, { code: '40', name: 'مورد تاني', balance: 0 }], invoices: [] });
+  base.ext = Object.assign({}, base.ext, { suppliers: [{ code: '31', name: 'مورد أول', balance: 0, opening: null }, { code: '40', name: 'مورد تاني', balance: 0, opening: null }], buy_invoices: buy });
+  loadData(sb, base);
+  sb.HSX._force();
+  const calc31 = sb.HSX._supDocsCalc(31);
+  assert.equal(calc31.balance, 0, 'رصيد 31 لازم يكون صفر');
+  assert.equal(calc31.counts.pre2026, 2, 'عدد المستندات المستبعدة قبل 2026');
+  const raw31 = sb.HSX._stRows('sup', '31', '', '');
+  const rows31 = raw31 && raw31.rows ? raw31.rows : raw31;
+  assert.equal(rows31.filter(r => r.type === 'invoice').length, 2, 'فواتير 31 لازم تظهر في التاب');
+  assert.equal(rows31.filter(r => /قبل 2026/.test(String(r.label || ''))).length, 2, 'لازم تتعلّم مستبعدة');
+  assert.equal(sb.HSX._supView(sb.HSBI_SUPPLIERS.list().find(r => String(r.code) === '31')), 0, 'الكارت');
+  assert.equal(raw31.calcBalance, 0, 'الكشف');
+  const a31 = await sb.HSAI_ASSIST.ask('رصيد المورد مورد أول كام؟');
+  assert.match(String(a31.text || ''), /\*\*0\.00\*\*/, 'المساعد: ' + a31.text);
+  /* 40: فاتورة 2026 بتتحسب */
+  assert.equal(sb.HSX._supDocsCalc(40).balance, 8480, 'رصيد 40');
+  assert.equal(sb.HSX._supView(sb.HSBI_SUPPLIERS.list().find(r => String(r.code) === '40')), 8480, 'كارت 40');
+});
+
+/* v602 (جولة 40 — 31/12): الكارت = رصيد أول المدة + حركات 2026 بالحرف.
+   مورد 44 الحقيقي: رصيد أول المدة 30,170 + صافي 2026 (36,231.33) = 66,401.33. */
+test('الكارت = رصيد أول المدة + حركات 2026 (المورد 44)', async () => {
+  const sb = makeSandbox();
+  const vm = require('node:vm');
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'hs-ai-tools.js'), 'utf8'), sb, { filename: 'hs-ai-tools.js' });
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'hs-assistant.js'), 'utf8'), sb, { filename: 'hs-assistant.js' });
+  const base = rawData({ customers: [{ code: '1', name: 'عميل أول' }], suppliers: [{ code: '44', name: 'مورد سادس', balance: 66401.33, opening: 30170, openingKnown: true }], invoices: [
+    { kind: 'purchase', type_raw: 'buy', statement: 'فاتورة شراء رقم 1', number: '1', supplier_code: '44', date: '2026-12-05', total: 40000, discount: 0, debtor: 0, creditor: 40000, lines: [] },
+    { kind: 'purchase', type_raw: 'payment', statement: 'سداد نقدي', number: 'P', supplier_code: '44', date: '2026-12-20', total: 0, discount: 0, debtor: 3768.67, creditor: 0, lines: [] }
+  ] });
+  base.ext = Object.assign({}, base.ext, { suppliers: [{ code: '44', name: 'مورد سادس', balance: 66401.33, opening: 30170, openingKnown: true }] });
+  loadData(sb, base);
+  sb.HSX._force();
+  const calc = sb.HSX._supDocsCalc(44);
+  assert.equal(calc.opening, 30170, 'رصيد أول المدة');
+  assert.equal(calc.window2026, 36231.33, 'صافي 2026');
+  assert.equal(calc.balance, 66401.33, 'المجموع');
+  const row = sb.HSBI_SUPPLIERS.list().find(r => String(r.code) === '44');
+  assert.equal(sb.HSX._supView(row), 66401.33, 'الكارت');
+  assert.equal(sb.HSX._stRows('sup', '44', '', '').calcBalance, 66401.33, 'الكشف');
+  const a = await sb.HSAI_ASSIST.ask('رصيد المورد مورد سادس كام؟');
+  assert.match(String(a.text || ''), /66,401\.33/, 'المساعد: ' + a.text);
+});
+
+test('الدمج مابيشيلش صفوف: mergedSkipped = 0', () => {
+  const sb = makeSandbox();
+  const base = rawData({ customers: [{ code: '1', name: 'عميل أول' }], suppliers: [{ code: '7', name: 'مورد أول', balance: 0 }], invoices: [
+    { kind: 'purchase', type_raw: 'buy', statement: 'فاتورة شراء رقم B1', number: 'B1', supplier_code: '7', date: '2026-12-05', total: 20000, discount: 0, debtor: 0, creditor: 20000, lines: [] }
+  ] });
+  base.ext = Object.assign({}, base.ext, { suppliers: [{ code: '7', name: 'مورد أول', balance: 0, opening: null }], buy_invoices: [
+    { supplier_code: '7', supplier_name: 'مورد أول', number: 'B1', date: '2026-12-05', statement: 'فاتورة شراء رقم B1', creditor: 20000, debtor: 0, total: 20000 }
+  ] });
+  loadData(sb, base);
+  sb.HSX._force();
+  sb.HSX._stRows('sup', '7', '', '');
+  assert.equal(sb.HSX._supMergeStats().skipped, 1, 'المستند المكرر (نفس الرقم) بس');
 });

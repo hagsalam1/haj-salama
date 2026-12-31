@@ -31,7 +31,8 @@ test('v396: سؤال رصيد مورد بالاسم يرد برصيد المور
   const list = sb.HSBI_SUPPLIERS.list();
   const sup = list.filter(s => String(s.name).indexOf('مورد أول') >= 0)[0];
   assert.ok(sup, 'المورد مش في ليستة الشاشة');
-  const screen = Math.round(Number(sup.balance) * 100) / 100;
+  /* v599: المقارنة مع الرقم اللي الشاشة بتعرضه فعلًا (supBalView) مش الحقل الداخلي */
+  const screen = Math.round(Number(sb.HSX._supView(sup)) * 100) / 100;
   const a = await sb.HSAI_ASSIST.ask('رصيد المورد شركة مورد أول كام؟');
   assert.equal(num(a.text), screen, 'رد المساعد مش زي رقم الشاشة: ' + a.text);
 });
