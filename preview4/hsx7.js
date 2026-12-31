@@ -11930,7 +11930,25 @@
           '<div><span>إجمالي المبيعات</span><b>' + money(o.sales) + '</b></div>' +
 
           '<div><span>قبض</span><b class="c-ok">' + money(o.paid) + '</b></div>' +
-          '<div><span>مرتجعات</span><b class="c-bad">' + money(o.returns) + '</b></div>' +
+          (function () {
+            /* v716: مرتجعات الكارت من المصدر الواحد وقت الرسم — مش من قيمة محسوبة قبله */
+            var __rv = null;
+            try {
+              var __map = figAll().repReturns || {};
+              if (__map[o.name] != null) __rv = Number(__map[o.name]);
+              else {
+                var __k = Object.keys(__map).filter(function (k) { return normName(k) === normName(o.name); })[0];
+                if (__k) __rv = Number(__map[__k]);
+              }
+            } catch (eRV) { __rv = null; }
+            /* v716 (قاعدة المالك 31/12): الرقم اللي مالوش مصدر يظهر «غير متاح» مش صفر.
+               لو مفيش صف مرتجع مربوط بالمندوب ده، مش بنكتب 0.00. */
+            if (__rv == null) {
+              if (Number(o.returns) > 0) __rv = Number(o.returns);
+              else return '<div><span>مرتجعات</span><b class="c-bad" title="مفيش صف مرتجع مربوط باسم المندوب ده في الملف">غير متاح</b></div>';
+            }
+            return '<div><span>مرتجعات</span><b class="c-bad">' + money(__rv) + '</b></div>';
+          })() +
           '<div><span>صافي المبيعات</span><b>' + money(o.net) + '</b></div>' +
           '<div><span>متبقي على العملاء</span><b class="c-bad">' + money(o.remaining) + '</b>' +
             (o.over > 0 ? '<i style="display:block;font-size:11px;color:#15803d;font-style:normal">دفع زيادة عن المطلوب ' + money(o.over) + '</i>' : '') + '</div>' +
@@ -12678,6 +12696,27 @@
     ['hsbi-local-data', 'hsbi-refresh', 'hsx-engine-ready'].forEach(function (ev) {
       root.addEventListener(ev, function () { try { hsxCashPaint(); } catch (e) { } });
     });
+    /* v716 (البند المتكرر 31/12): كارت السداد بيتولد من HTML (وممكن من كاش) بعد ما
+       الأحداث تكون عدّت، فكان يفضل «غير متاح». بنراقب ظهوره ونرسمه فورًا كل مرة. */
+    try {
+      /* مراقب خفيف: بيكتب بس لو النص مش مطابق — من غير كده الكتابة نفسها بتعمل mutation
+         فبيرجع يكتب تاني في لوب لا نهائي (اتقفل على v716). */
+      root.__hsxCashEnsure = function () {
+        var el = document.getElementById('hsxCashTag');
+        if (!el) return false;
+        var v = null;
+        try { v = hsxCashVal(); } catch (e0) { v = null; }
+        var cur = String(el.textContent || '');
+        if (v != null) { if (cur === 'سداد نقدي: ' + v) return true; return hsxCashPaint(); }
+        if (cur.indexOf('غير متاح') === 0) return false;
+        return hsxCashPaint();
+      };
+      var __cashMo = new MutationObserver(function () {
+        try { root.__hsxCashEnsure(); } catch (e0) { }
+      });
+      __cashMo.observe(document.documentElement, { childList: true, subtree: true });
+      setInterval(function () { try { root.__hsxCashEnsure(); } catch (e1) { } }, 2000);
+    } catch (eMo) { }
   } catch (eCashEv) { }
 
   function paySplit() {
@@ -24984,7 +25023,7 @@ function bakIngestAndApply(file, onProg) {
       });
     } catch (e) { __linked = linesN; __orphan = 0; }
     var body = rows.slice(0, 300).map(function (r) {
-      return '<tr data-ret="' + esc(r.number) + '" data-ret-kind="' + esc(r.kind) + '" style="cursor:pointer">' +
+      return '<tr data-ret="' + esc(r.number) + '" data-ret-kind="' + esc(r.kind) + '" onclick="try{window.HSX._openInv(this.getAttribute(&quot;data-ret&quot;),this.getAttribute(&quot;data-ret-kind&quot;))}catch(e){}" style="cursor:pointer">' +
         '<td>' + esc(r.number || 'غير متاح (رقم المستند غير مسجل)') + '</td><td>' + esc(r.date || 'غير متاح (التاريخ غير مسجل)') + '</td>' +
         '<td>' + esc(r.party) + (r.partyCode ? ' <span class="tag tag-mute">' + esc(r.partyCode) + '</span>' : '') + '</td>' +
         '<td>' + esc(r.type) + '</td><td class="n"><b>' + money(r.total) + '</b></td>' +
