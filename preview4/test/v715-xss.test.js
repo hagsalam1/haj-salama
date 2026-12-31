@@ -20,7 +20,10 @@ test('v715: كاش كروت الرئيسية بيهرّب كل قيمة قبل �
 test('v715: اسم الملف والأيقونات وأسماء الموديلات', () => {
   assert.ok(R('hsx7.js').indexOf("esc(String(file.name || ''))") > 0, 'file.name مش مهروب');
   assert.ok(R('hsx7.js').indexOf("replace(/[^A-Za-z0-9_\\- ]/g, '')") > 0, 'class الأيقونة مش منظّف');
-  assert.ok(R('hsx-ai-agent.js').indexOf('list.slice(0, 8).map(esc2)') > 0, 'أسماء الموديلات مش مهروبة');
+  /* v717: أسماء الموديلات بقت عناصر option بـDOM بدل سلسلة HTML، والحالة بـtextContent */
+  assert.ok(R('hsx-ai-agent.js').indexOf("document.createElement('option')") > 0, 'أسماء الموديلات مش مبنية بـDOM');
+  assert.ok(R('hsx-ai-agent.js').indexOf('dl.innerHTML') < 0, 'لسه بتحقن HTML في قايمة الموديلات');
+  assert.ok(R('hsx-ai-agent.js').indexOf("st.textContent = 'المتاح ('") > 0, 'حالة الموديلات مش textContent');
 });
 
 test('v715: فحص الأوريجين في الـSW والوركر', () => {
