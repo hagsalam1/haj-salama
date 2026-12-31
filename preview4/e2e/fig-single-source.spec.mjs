@@ -30,10 +30,10 @@ test('v706: fig returns/ net / repReturns من مصدر واحد', async ({ page
     return { sales: f.sales, returns: f.returns, net: f.net, field: window.HSX.fig.returnsField(), rep: window.HSX.fig.repReturns(), synced, log: (window.__figSyncLog || []).slice(0, 3) };
   });
   console.log('FIG', JSON.stringify(r));
-  expect(r.field).toBe('t');
+  expect(r.field).toBe('cr');
   expect(r.sales).toBe(2900);           /* 900 + 2000 */
-  expect(r.returns).toBe(12501.13);     /* t مش cr */
-  expect(r.net).toBe(2900 - 12501.13);
-  expect(r.rep['محمد سلامة']).toBe(12501.13);
+  expect(r.returns).toBe(12500);        /* cr المُرحَّل (قرار المالك 31/12) */
+  expect(r.net).toBe(2900 - 12500);
+  expect(r.rep['محمد سلامة']).toBe(12500);
   expect(r.synced).toBeGreaterThanOrEqual(0);
 });
