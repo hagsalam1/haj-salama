@@ -438,8 +438,14 @@
         if (!dup) __srcInv.push(b);
       });
     } catch (eBi) { }
+    var __sNameNorm = String(String(s && s.name || '')).replace(/\s+/g, ' ').trim();
     var allMoves = __srcInv.filter(function (v) {
-      if (!v || code(v.supplier_code) !== sCode) return false;
+      if (!v) return false;
+      /* v596: صف من غير كود مورد بيتطابق بالاسم */
+      if (code(v.supplier_code) !== sCode) {
+        var __nm0 = String(v.supplier_name || '').replace(/\s+/g, ' ').trim();
+        if (!(code(v.supplier_code) === '' && __sNameNorm && __nm0 === __sNameNorm)) return false;
+      }
       var st = String(v.statement || '').trim();
       if (/رصيد\s*سابق/.test(st)) return false;
       var kd = String(v.kind || '');

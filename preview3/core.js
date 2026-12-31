@@ -1790,6 +1790,18 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
     function add(code, name, src) {
       name = String(name || '').replace(/\(مورد\)/g, '').trim();
       var k = key(code, name);
+      /* v596 (جولة 34): صف شراء من غير كود مورد كان بيعمل بطاقة مورد تانية بالاسم،
+         فالمورد بالكود يفضل صفر وفواتيره (19 فاتورة للمورد 31) تتوه في بطاقة تانية.
+         بنربط الصف بالاسم بالبطاقة الموجودة لو الاسم مطابق. */
+      if ((code == null || String(code).trim() === '') && name) {
+        var __nmN = name.replace(/\s+/g, ' ').trim();
+        var __foundK = null;
+        map.forEach(function (v, kk) {
+          if (__foundK) return;
+          if (String(v.name || '').replace(/\s+/g, ' ').trim() === __nmN) __foundK = kk;
+        });
+        if (__foundK) k = __foundK;
+      }
       var it = map.get(k);
       if (!it) { it = { code: code == null ? '' : String(code).trim(), name: name || ('مورد ' + (code || '')), opening: null, purchases: 0, paid: 0, discount: 0, rows: 0, purchaseDocs: 0, sources: {} }; map.set(k, it); }
       if (!it.name && name) it.name = name;
