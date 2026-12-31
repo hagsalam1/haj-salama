@@ -6154,17 +6154,24 @@
            ليها مؤقّت 12 ثانية: لو الخدمة ما ردّتش، الزرار يرجع والرسالة تظهر.
            وأي فشل بيصفّر أعلام «بيتحقق» قبل إعادة الرسم — مفيش حالة عالقة. */
         var __settled = false;
+        /* v720 (عيب 31/12: الدخول بيفشل بعد مسح البيانات المحلية): الخدمة بعد المسح
+           بتاخد وقت أطول من 12 ثانية (تحميل موديولات + أول اتصال). المهلة بقت 45 ثانية،
+           ورسالتها «بيدخل…» مش فشل — والزرار بيرجع لوحده لو الاتصال ما ردّش خالص. */
         var __wd = setTimeout(function () {
           if (__settled) return;
           __settled = true;
           try { HSXA.checking = false; HSXA.loadingMe = false; HSXA.busy = false; HSXA.authStalled = false; HSXA.checkingSince = 0; } catch (eW0) { }
           HSXA.loginEmail = email;
-          HSXA.loginMsg = 'الدخول بياخد وقت أطول من المعتاد — جرّب تاني.';
-          HSXA.loginKind = 'warn';
-          try { renderAuthGate(); } catch (eW1) { say(HSXA.loginMsg, 'warn'); }
-        }, 12000);
+          HSXA.loginMsg = 'الدخول لسه شغال — لو مادخلش بعد شوية اضغط «جرّب تاني».';
+          HSXA.loginKind = 'info';
+          try { renderAuthGate(); } catch (eW1) { say(HSXA.loginMsg, 'info'); }
+          try { if (go) go.disabled = false; } catch (eW3) { }
+        }, 45000);
         A.signInWithEmailAndPassword(HSXA.fb.auth, email, pw).then(function () {
           __settled = true; try { clearTimeout(__wd); } catch (eWc) { }
+          /* v720: نجح بعد المهلة؟ بنمسح رسالة الانتظار ونكمّل عادي — مش بنسيب المستخدم برّه. */
+          try { HSXA.loginMsg = ''; HSXA.loginKind = ''; HSXA.err = ''; HSXA.loginEmail = email; } catch (eOk) { }
+          try { renderAuthGate(); } catch (eOk2) { }
         }).catch(function (e) {
           __settled = true; try { clearTimeout(__wd); } catch (eWc2) { }
           go.disabled = false;
@@ -12752,8 +12759,15 @@
         if (cur.indexOf('غير متاح') === 0) return false;
         return hsxCashPaint();
       };
+      /* v720 (تقرير 31/12: تاب بيعلّق على جهاز بكاش قديم): المراقب على كل الـDOM كان
+         بيشتغل مع كل دفعة تغييرات وقت الرسم الثقيل. بقى بيتجمّع في نداء واحد بعد 250ms
+         وبيوقف خالص أول ما القيمة تتكتب — فمفيش حمل على الخيط الرئيسي. */
       var __cashMo = new MutationObserver(function () {
-        try { root.__hsxCashEnsure(); } catch (e0) { }
+        try {
+          if (root.__cashMoPending) return;
+          root.__cashMoPending = true;
+          setTimeout(function () { root.__cashMoPending = false; try { root.__hsxCashEnsure(); } catch (e0) { } }, 250);
+        } catch (eM) { }
       });
       __cashMo.observe(document.documentElement, { childList: true, subtree: true });
       setInterval(function () { try { root.__hsxCashEnsure(); } catch (e1) { } }, 2000);
@@ -25917,7 +25931,7 @@ function bakIngestAndApply(file, onProg) {
   /* v625: تحميل ورقة الطباعة في الخلفية بعد إقلاع المحرك — أول ضغطة طباعة بتلاقيها جاهزة. */
   try { setTimeout(function () { try { printLoad(); } catch (ePL) { } }, 1800); } catch (ePLS) { }
   try { setTimeout(function () { try { diagLoad(); } catch (eDL) { } }, 2600); } catch (eDLS) { }
-  root.HSX = { _version: 'v502', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v503', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
