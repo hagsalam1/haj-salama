@@ -8,7 +8,10 @@ const path = require('node:path');
 const { ROOT } = require('./helpers/sandbox.js');
 
 const FILES = ['hsx7.js', 'app.js', 'core.js', 'index.html', 'hs-assistant.js'];
-const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+/* v625: أوراق الطباعة (الفاتورة/الكشف) اتنقلت لـhsx-print.js — قراءة hsx7 بقت
+   بتحط الملفين مع بعض عشان فحوص النصوص العربية تفضل شغالة. */
+const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8') +
+  (f === 'hsx7.js' ? ('\n' + fs.readFileSync(path.join(ROOT, 'hsx-print.js'), 'utf8')) : '');
 
 test('مفيش أي <input type="number"> في الحزمة', () => {
   FILES.forEach((f) => {
@@ -56,7 +59,8 @@ test('سطر «المبلغ كتابة» موجود في الدرج وعلى ا�
 /* v590 (جولة 28): مسار الفاتورة البسيطة لازم يمنع كسر عرض A4 بكلمة طويلة من غير مسافات،
    ولازم يكون فيه سطر «قيمة الفاتورة كتابة» و«الباقي كتابة» زي المستند الكبير. */
 test('الفاتورة البسيطة: قصّ الكلمات الطويلة + سطرا التفقيط', () => {
-  const src = read('hsx7.js');
+  /* v625: الدالة اتنقلت لـhsx-print.js. */
+  const src = fs.readFileSync(path.join(ROOT, 'hsx-print.js'), 'utf8');
   const start = src.indexOf('function invoiceDocHtml(v)');
   assert.ok(start > 0, 'مش لاقي دالة الفاتورة البسيطة');
   const seg = src.slice(start, src.indexOf('\n  function ', start + 10));

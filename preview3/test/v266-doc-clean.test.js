@@ -8,10 +8,18 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { ROOT } = require('./helpers/sandbox.js');
 
-const SRC = fs.readFileSync(path.join(ROOT, 'hsx7.js'), 'utf8');
+/* v625: دوال الطباعة اتنقلت لـhsx-print.js — بنقرا الملفين مع بعض. */
+const SRC = fs.readFileSync(path.join(ROOT, 'hsx7.js'), 'utf8') + '\n' + fs.readFileSync(path.join(ROOT, 'hsx-print.js'), 'utf8');
 
 const CODE = SRC.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+const PRINT = fs.readFileSync(path.join(ROOT, 'hsx-print.js'), 'utf8');
+/* v625: دوال الطباعة بقت في hsx-print.js — بنجيب جسمها من هناك (المحرك فيه غلاف رقيق). */
 function body(name) {
+  const inPrint = PRINT.indexOf('function ' + name + '(');
+  if (inPrint > 0) {
+    const jp = PRINT.indexOf('\n  function ', inPrint + 10);
+    return PRINT.slice(inPrint, jp > 0 ? jp : inPrint + 20000);
+  }
   const i = SRC.indexOf('function ' + name + '(');
   assert.ok(i > 0, 'الدالة ' + name + ' موجودة');
   const j = SRC.indexOf('\n  function ', i + 10);
@@ -38,7 +46,7 @@ test('ورقة الفاتورة العادية نظيفة', () => {
 test('حاجز التنظيف بيتنفذ على أي ورقة طباعة وأي PDF', () => {
   assert.match(SRC, /function docSanitize\(html\)/, 'دالة التنظيف موجودة');
   const ps = body('openPrintSheet');
-  assert.match(ps, /html = docSanitize\(html\)/, 'أي ورقة طباعة بتتنضف');
+  assert.match(ps, /html = (?:api\.)?docSanitize\(html\)/, 'أي ورقة طباعة بتتنضف');
   assert.match(SRC, /__clone\.innerHTML = docSanitize\(__clone\.innerHTML\)/, 'أي PDF بيتنضف');
 });
 
