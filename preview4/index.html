@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <!-- v609 (فحص أمان 31/12): الصفحة كانت قابلة للتأطير — GitHub Pages مابيبعتش
+       X-Frame-Options وCSP في الميتا مابتقبلش frame-ancestors. أقوى بديل متاح:
+       كشف التأطير قبل أي حاجة. الحد معروف: ده بيوقف التأطير العادي، والحماية
+       الكاملة محتاجة هيدرات من الاستضافة (مسجّلة في 07-warnings-and-version-notes). -->
+  <script>(function(){try{if(window.self!==window.top){try{window.top.location=window.self.location}catch(e){try{document.documentElement.innerHTML=''}catch(e2){}}try{window.stop&&window.stop()}catch(e3){}}}catch(e4){}})();</script>
+  <meta name="referrer" content="no-referrer">
+<meta charset="utf-8">
+  <meta name="robots" content="noindex, nofollow">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://www.gstatic.com https://api.aethercomputee.com https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://haj-salama-trial.firebaseapp.com https://haj-salama-accounts.firebaseapp.com https://generativelanguage.googleapis.com; worker-src 'self' blob:; frame-src https://haj-salama-trial.firebaseapp.com https://haj-salama-accounts.firebaseapp.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'; media-src 'self' blob:">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1120">
+  <meta name="description" content="منصة الحاج سلامة: مبيعات ومشتريات ومخزون وكشوف حساب العملاء والموردين — تقارير وأرقام متحققة من نسختك.">
+  <title>الحاج سلامة للمجمدات — HAJ SALAMA AI</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%276%27 fill=%27%230b1120%27/%3E%3Ctext x=%2716%27 y=%2722%27 font-size=%2714%27 text-anchor=%27middle%27 fill=%27%2338bdf8%27%3E%D8%AD%3C/text%3E%3C/svg%3E">
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=490&b=e0d24cc583">
+  <link rel="manifest" href="manifest.webmanifest?v=490&b=e0d24cc583">
+  <script>/* v199: قفل العرض — مفيش أي بيانات في الصفحة قبل ما الجلسة تتأكد */
+  window.__HSX_LOCKED = true;</script>
+  <!-- v266: تسريع التحقق — الاتصال بـgstatic وتحميل موديولات Firebase بالتوازي مع الصفحة -->
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+  <!-- v266: موديولات Firebase للدخول بس — مش بتتنافس على الشبكة قبل أول رسم -->
+  <link rel="preconnect" href="https://hagsalam1.github.io" crossorigin>
+  <!-- v331 (فصل الشل/المحرك): مفيش preload للمحرك ولا للحزمة — الشل الصغير
+       بياخد الأولوية، والحزمة والمحرك بيتحمّلوا بعده. -->
+  <!-- v266: الستايلات مش بتوقف أول رسم — شاشة البداية مرسومة بأنماط inline،
+       فالملفات بتتحمّل بالتوازي وبتتطبّق أول ما توصل. -->
+  <!-- v266 (الأداء): ملف CSS واحد بدل أربعة — أربع رحلات شبكة أقل قبل أول رسم. -->
+  <!-- v331: الشل مضمّن هنا بقصد — مفيش رحلة شبكة زيادة قبل ما window.HSX يتعرّف.
+       الشل مضمّن هنا نفسه · بيتولد بالبناء: node build-shell.mjs -->
+  <script id="hsxBuildStamp">window.__HSX_BUILD="e0d24cc583";</script>
+  <script id="hsxShellInline">
+/*HSX-SHELL:START*/
+!function(t){try{if(t.self!==t.top){try{t.top.location=t.self.location}catch(t){try{document.documentElement.innerHTML=""}catch(t){}}try{t.stop&&t.stop()}catch(t){}}}catch(t){}var e="v490",n="غير متاح",o=t.performance&&t.performance.now?t.performance.now():Date.now();function r(t){return document.getElementById(t)}function i(t){return String(null==t?"":t).replace(/[&<>"']/g,function(t){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[t]})}function a(t){return null!=t&&isFinite(Number(t))?Number(t).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}):n}function s(t){return null!=t&&isFinite(Number(t))?Number(t).toLocaleString("en-US"):n}var l={totals:null,custTotals:null,dataDate:"",stockRows:null},c="rows";function d(e){if(!e)return!1;var n=!1;e.totals&&(l.totals=e.totals,n=!0),e.custTotals&&(l.custTotals=e.custTotals,n=!0),e.dataDate&&(l.dataDate=String(e.dataDate));var o=function(){try{return JSON.parse(t.localStorage.getItem("hsx-src-v1")||null)}catch(t){return null}}();return o&&o.stock&&null!=o.stock.rows&&(l.stockRows=Number(o.stock.rows)||0),n}var u={_version:e,_shell:!0,_shellAt:0,_totals:function(){return l.totals||null},_custTotals:function(){return l.custTotals||null},_custTotalsRaw:function(){return l.custTotals||null},_custTotalsClear:function(){},_force:function(){return null},_refreshCurrent:function(){},_reload:function(){return!1},_srcGet:function(){return{rows:{}}},_exclDocs:{list:function(){return[]},save:function(){return!1},has:function(){return!1}},_exclImpact:function(){return null},_cutoff:{get:function(){return""},set:function(){},skip:function(){return!1}},_errLog:function(){return[]},say:function(t){try{!function(t){try{var e=document.getElementById("hsxToastHost");e||((e=document.createElement("div")).id="hsxToastHost",e.setAttribute("style","position:fixed;bottom:76px;left:50%;transform:translateX(-50%);z-index:99999;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none"),document.body.appendChild(e));var n=document.createElement("div");n.textContent=t,n.setAttribute("style","background:#16324f;color:#fff;padding:9px 16px;border-radius:10px;font-size:13px;font-family:Cairo,Arial,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.3);max-width:80vw;text-align:center"),e.appendChild(n),setTimeout(function(){try{n.parentNode&&n.parentNode.removeChild(n)}catch(t){}},2800)}catch(t){}}(String(null==t?"":t))}catch(t){}}};t.HSX=u;try{t.__hsxShellAt=Math.round(o)}catch(t){}var h={home:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 10v10h14V10"/></svg>',sales:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',purchases:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>',prices:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>',inventory:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 16-9 5-9-5V8l9-5 9 5v8z"/><path d="M3.27 6.96 12 12.01l8.73-5.05"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>',more:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>'},p=[{id:"home",label:"الرئيسية",short:"الرئيسية"},{id:"sales",label:"المبيعات والعملاء",short:"المبيعات"},{id:"purchases",label:"المشتريات والموردون",short:"المشتريات"},{id:"prices",label:"قائمة الأسعار",short:"الأسعار"},{id:"inventory",label:"المخازن والأصناف",short:"المخازن"},{id:"control",label:"الرقابة والنسخ",short:"الرقابة"},{id:"followup",label:"متابعة التحصيل",short:"المتابعة"}],f=["home","inventory","sales","purchases"];function y(e){if(t.HSX&&!t.HSX._shell)try{if(t.HSBI_UI&&t.HSBI_UI.go)return t.HSBI_UI.go(e)}catch(t){}Array.prototype.forEach.call(document.querySelectorAll("[data-shell-go]"),function(t){t.classList.toggle("active",t.getAttribute("data-shell-go")===e)}),Array.prototype.forEach.call(document.querySelectorAll(".view"),function(t){t.classList.toggle("active",t.id==="view-"+e)});var n=p.filter(function(t){return t.id===e})[0];if(n){var o=r("pageTitle");o&&(o.textContent=n.label)}var i=r("view-"+e);i&&!i.innerHTML&&(i.innerHTML='<div role="status" aria-live="polite" style="margin:12px 0;padding:24px 14px;text-align:center;border-radius:12px;background:var(--hsx-card,#111a2b);font-weight:700">الشاشة بتجهّز…</div>')}function v(){var t=r("view-home");if(t&&!t.innerHTML){var e=l.totals||{},o=l.custTotals||{},c=e.salesN?s(e.salesN)+" فاتورة":"إجمالي المبيعات";t.innerHTML='<div data-shell-home="1"><div class="hero-stat"><div class="hero-label">إجمالي المبيعات قبل المرتجعات</div><div class="hero-value"><span class="num">'+i(a(e.sales))+'</span></div><div class="hero-row"><div class="hero-sub"><span>التحصيل</span><b>'+i(a(e.paidInvoices))+'</b></div><div class="hero-sub"><span>صافي المديونيات</span><b>'+i(a(o.net))+"</b>"+(o.count?'<i style="font-style:normal;font-size:11px;opacity:.75">'+i(s(o.debtors)+" عليه · "+s(o.count)+" عميل")+"</i>":"")+'</div><div class="hero-sub"><span>عدد الفواتير</span><b>'+i(c)+'</b></div><div class="hero-sub"><span>المخزون</span><b>'+(null!=l.stockRows?i(s(l.stockRows)):n)+'</b></div></div></div><div class="quick-grid"><button type="button" class="quick-btn" data-shell-go="sales"><strong>المبيعات والعملاء</strong><span>بحث وكشوف حساب</span></button><button type="button" class="quick-btn" data-shell-go="purchases"><strong>المشتريات والموردون</strong><span>بحث وكشوف حساب</span></button><button type="button" class="quick-btn" data-shell-go="prices"><strong>قائمة الأسعار</strong><span>شراء / بيع وبحث فوري</span></button><button type="button" class="quick-btn" data-shell-go="inventory"><strong>المخازن</strong><span>الأصناف والحركة</span></button></div><div class="ledger-box" id="shellWaitLine" role="status" aria-live="polite"><div class="ledger-row"><span>الأرقام من الكاش المحفوظ على الجهاز</span><b class="c-info">'+i(l.dataDate||"")+"</b></div></div></div>",Array.prototype.forEach.call(t.querySelectorAll("[data-shell-go]"),function(t){t.onclick=function(){y(t.getAttribute("data-shell-go"))}})}}function m(){if(!r("hsxAuthGate")){try{if(t.HSX&&!t.HSX._shell)return}catch(t){}var e=document.createElement("div");e.id="hsxAuthGate",e.dir="rtl",e.style.cssText="position:fixed;inset:0;z-index:99999;background:#0b1220;color:#e2e8f0;display:flex;align-items:center;justify-content:center;padding:18px;overflow:auto",e.setAttribute("role","dialog"),e.setAttribute("aria-modal","true"),e.setAttribute("aria-label","الدخول إلى المنصة"),e.innerHTML='<section aria-label="تسجيل الدخول" style="width:100%;max-width:420px;background:#111c2e;border:1px solid #24344d;border-radius:16px;padding:22px;box-shadow:0 18px 50px rgba(0,0,0,.45)"><div style="text-align:center;margin-bottom:14px"><div style="width:46px;height:46px;line-height:46px;margin:0 auto 6px;border-radius:14px;background:#10b981;color:#04140d;font-weight:900;font-size:17px">ح س</div><h1 style="margin:6px 0 2px;font-size:19px">الحاج سلامة للمجمدات</h1><div style="color:#94a3b8;font-size:12.5px">ادخل بحسابك في المنصة</div></div><div id="shellAuthMsg" class="note" style="display:none;margin:0 0 10px;white-space:normal"></div><form id="shellAuthForm" method="post" autocomplete="on" novalidate><label for="shellAuthEmail" style="display:block;font-size:12px;color:#94a3b8;margin-bottom:4px">البريد الإلكتروني</label><input id="shellAuthEmail" aria-label="البريد الإلكتروني" type="email" inputmode="email" autocomplete="username" style="width:100%;padding:12px;border-radius:10px;border:1px solid #2b3b55;background:#0b1220;color:#e2e8f0;margin-bottom:10px;font-size:15px"><label for="shellAuthPw" style="display:block;font-size:12px;color:#94a3b8;margin-bottom:4px">كلمة السر</label><input id="shellAuthPw" aria-label="كلمة السر" type="password" autocomplete="current-password" style="width:100%;padding:12px;border-radius:10px;border:1px solid #2b3b55;background:#0b1220;color:#e2e8f0;margin-bottom:10px;font-size:15px"><button type="submit" id="shellAuthGo" style="width:100%;padding:13px;border-radius:10px;border:0;background:#10b981;color:#04140d;font-weight:800;font-size:15px">دخول</button></form><button type="button" id="shellAuthForgot" style="width:100%;margin-top:8px;padding:8px;border-radius:9px;border:0;background:transparent;color:#93c5fd;font-size:12.5px;text-decoration:underline">نسيت كلمة السر؟</button><div style="margin-top:10px;font-size:12px;color:#a8b6c9;text-align:center" role="status" aria-live="polite" id="shellAuthHint">جاري تجهيز خدمة الدخول…</div></section>',document.body.appendChild(e);var n=!1,o=function(){if(!n){n=!0;try{t.__hsxNeedEngine&&t.__hsxNeedEngine()}catch(t){}}};try{["pointerdown","focusin","keydown","input"].forEach(function(t){e.addEventListener(t,o,!0)})}catch(t){}var i="",a="";try{e.addEventListener("input",function(t){var e=t&&t.target;e&&e.id&&("shellAuthEmail"===e.id?i=String(e.value||""):"shellAuthPw"===e.id&&(a=String(e.value||"")))},!0)}catch(t){}try{t.addEventListener("hsx-engine-ready",function(){var t=function(){try{var t=r("hsxAuthGate");if(!t)return;var e=t.querySelector("input[type=email]"),n=t.querySelector("input[type=password]");e&&!e.value&&i&&(e.value=i),n&&!n.value&&a&&(n.value=a)}catch(t){}};t(),setTimeout(t,200),setTimeout(t,600)})}catch(t){}var s=r("shellAuthGo");s&&(s.disabled=!0,s.style.opacity=".6",function e(n){if(t.HSX_AUTH&&t.HSX_AUTH.signIn)return s.disabled=!1,s.style.opacity="1",void x("جاهز — اكتب بريدك وكلمة السر");try{if(_)return s&&(s.disabled=!1,s.style.opacity="1"),void x("مفيش اتصال بالإنترنت — جرّب لما الشبكة ترجع")}catch(t){}n>60?x("اكتب بريدك وكلمة السر للدخول"):setTimeout(function(){e(n+1)},300)}(0));try{var l=r("shellAuthForm");l&&l.addEventListener("submit",function(t){try{t.preventDefault()}catch(t){}try{s&&s.onclick&&s.onclick(t)}catch(t){}})}catch(t){}var c=r("shellAuthForgot");c&&(c.onclick=function(){var e=r("shellAuthMsg"),n=String((r("shellAuthEmail")||{}).value||"").trim();o();var i=function(){try{return t.HSX_AUTH&&t.HSX_AUTH.reset?(t.HSX_AUTH.reset(n).then(function(t){e&&(e.style.display="block",e.className="note",e.textContent=t)}).catch(function(t){e&&(e.style.display="block",e.className="note note-warn",e.textContent=String(t&&t.message||"مش قادر أبعت اللينك دلوقتي — جرّب تاني."))}),!0):(e&&(e.style.display="block",e.className="note note-info",e.textContent="بنحمّل خدمة الدخول… ثانية ونكمّل لوحدنا."),!1)}catch(t){return!1}};if(!i()){var a=function(){try{t.removeEventListener("hsx-engine-ready",a)}catch(t){}setTimeout(function(){try{i()}catch(t){}},80)};try{t.addEventListener("hsx-engine-ready",a)}catch(t){}}}),s&&(s.onclick=function(){var e=r("shellAuthMsg"),n=String((r("shellAuthEmail")||{}).value||"").trim(),i=String((r("shellAuthPw")||{}).value||"");try{if(_||t.navigator&&!1===t.navigator.onLine)return e&&(e.style.display="block",e.className="note note-warn",e.textContent="مفيش اتصال بالإنترنت — جرّب لما الشبكة ترجع."),void k()}catch(t){}if(t.HSX_AUTH&&t.HSX_AUTH.signIn)return s.disabled=!0,s.textContent="بيدخل…",void t.HSX_AUTH.signIn(n,i).then(function(){try{var t=r("hsxAuthGate");t&&t.parentNode&&t.parentNode.removeChild(t)}catch(t){}}).catch(function(t){s.disabled=!1,s.textContent="دخول",e&&(e.style.display="block",e.className="note note-warn",e.textContent=String(t&&t.message||"الدخول ما تمّش — راجع البريد وكلمة السر."))});o(),e&&(e.style.display="block",e.className="note note-info",e.textContent="بنحمّل خدمة الدخول… ثانية ونكمّل لوحدنا.");var a=0;!function n(){if(a++,t.HSX_AUTH&&t.HSX_AUTH.signIn)try{s&&s.onclick&&s.onclick()}catch(t){}else{if(a>60)return s.disabled=!1,s.textContent="دخول",void(e&&(e.style.display="block",e.className="note note-warn",e.textContent="خدمة الدخول ماجابتش — اضغط تحديث الصفحة وجرّب تاني."));setTimeout(n,300)}}()})}}function x(t){var e=r("shellAuthHint");e&&(e.textContent=t)}function b(){var t=r("hsxBoot");if(t)try{t.style.transition="opacity .2s",t.style.opacity="0",setTimeout(function(){try{t.style.display="none"}catch(t){}},220)}catch(e){try{t.style.display="none"}catch(t){}}}function g(){if(!t.__hsxShellBooted){t.__hsxShellBooted=!0;try{u._shellAt=Math.round((t.performance&&performance.now?performance.now():Date.now())-o)}catch(t){}try{if(function(){var t=r("sideNav");t&&!t.children.length&&(t.innerHTML=p.map(function(t,e){return'<button type="button" class="snav-btn'+(0===e?" active":"")+'" data-shell-go="'+t.id+'">'+(h[t.id]||"")+"<span>"+i(t.label)+"</span></button>"}).join(""));var e=r("bottomNav");e&&!e.children.length&&(e.innerHTML=f.map(function(t){var e=p.filter(function(e){return e.id===t})[0];return'<button type="button" class="bnav-btn'+("home"===t?" active":"")+'" data-shell-go="'+t+'">'+(h[t]||"")+"<span>"+i(e?e.short:t)+"</span></button>"}).join("")+'<button type="button" class="bnav-btn" id="shellMoreBtn">'+h.more+"<span>المزيد</span></button>"),Array.prototype.forEach.call(document.querySelectorAll("[data-shell-go]"),function(t){t.onclick=function(){y(t.getAttribute("data-shell-go"))}});var n=r("shellMoreBtn");n&&(n.onclick=function(){try{var t=r("moreSheet"),e=r("moreBackdrop");t&&(t.hidden=!1),e&&(e.hidden=!1)}catch(t){}})}(),!function(){try{return"1"===t.localStorage.getItem("hsx.device.seen")}catch(t){return!1}}())return m(),b(),void(t.__hsxShellOk=!0);!function(e){try{var n=t.indexedDB;if(!n)return e(null);var o=n.open("hsx-src-v1",1);o.onupgradeneeded=function(){try{o.transaction.abort()}catch(t){}},o.onerror=function(){e(null)},o.onsuccess=function(){var t=o.result,n=null;try{if(!t.objectStoreNames.contains(c))return t.close(),e(null);var r=t.transaction(c,"readonly"),i=r.objectStore(c);try{var a=i.get("__summary");a.onsuccess=function(){n=a.result||null}}catch(t){}r.oncomplete=function(){try{t.close()}catch(t){}e(n)},r.onerror=function(){try{t.close()}catch(t){}e(n)}}catch(n){try{t.close()}catch(t){}e(null)}}}catch(t){e(null)}}(function(e){if(d(e),v(),b(),t.__hsxShellOk=!0,null==t.__hsxBootNums)try{t.__hsxBootNums=Math.round(t.performance&&performance.now?performance.now():Date.now())}catch(t){}}),setTimeout(function(){t.__hsxShellOk||(v(),b(),t.__hsxShellOk=!0)},400)}catch(e){try{t.__hsxShellOk=!1}catch(t){}}}}try{t.addEventListener("hsx-engine-ready",function(){try{t.__hsxEngineReady=!0}catch(t){}try{var e=r("shellWaitLine");e&&e.parentNode&&e.parentNode.removeChild(e),x("")}catch(t){}})}catch(t){}var w,_=!1;function k(){try{var e=r("hsxNetBar");if(!e){(e=document.createElement("div")).id="hsxNetBar",e.dir="rtl",e.setAttribute("role","status"),e.setAttribute("aria-live","polite"),e.style.cssText="position:sticky;top:0;inset-inline:0;z-index:100001;background:#7c2d12;color:#fff7ed;font-family:Cairo,Arial,sans-serif;font-size:12.5px;font-weight:700;padding:8px 12px;display:flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;overflow:hidden;box-shadow:0 4px 14px rgba(0,0,0,.35)";var n=!1;try{var o=t.HSBI_GET_DATA?t.HSBI_GET_DATA():null;o&&o.meta&&(n=!0)}catch(t){}if(!n)try{var i=JSON.parse(t.localStorage.getItem("hsx-src-v1")||"null");i&&(i.totals||i.dataDate)&&(n=!0)}catch(t){}var a=document.createElement("span");a.style.cssText="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0",a.textContent=n?"مفيش اتصال — آخر بيانات محفوظة":"مفيش اتصال — جرّب لما الشبكة ترجع";var s=document.createElement("button");s.type="button",s.id="hsxNetRetry",s.textContent="حاول تاني",s.style.cssText="flex:0 0 auto;padding:4px 12px;border-radius:8px;border:1px solid #fff7ed;background:#fff7ed;color:#7c2d12;font-family:inherit;font-size:12.5px;font-weight:800;cursor:pointer;white-space:nowrap",s.onclick=function(){if(!s.disabled){s.disabled=!0,s.textContent="بنحاول…";var e=!1,n=function(n){if(!e)if(e=!0,s.disabled=!1,n){s.textContent="حاول تاني",_=!1,A();try{t.HSX_AUTH&&t.HSX_AUTH.retry&&t.HSX_AUTH.retry()}catch(t){}try{t.dispatchEvent(new Event("hsbi-refresh"))}catch(t){}try{t.HSX&&t.HSX._force&&t.HSX._force()}catch(t){}}else s.textContent="لسه مفيش اتصال",setTimeout(function(){try{s.textContent="حاول تاني"}catch(t){}},2200)};try{var o=String(t.location.origin||"")+"/manifest.webmanifest?ping="+Date.now(),r=t.AbortController?new t.AbortController:null,i=setTimeout(function(){try{r&&r.abort()}catch(t){}},8e3);t.fetch(o,{cache:"no-store",signal:r?r.signal:void 0}).then(function(e){clearTimeout(i);var o=!0;try{o=!(t.navigator&&!1===t.navigator.onLine)}catch(t){}n(!(!e||!e.ok)&&o)}).catch(function(){clearTimeout(i),n(!1)})}catch(t){n(!1)}}},e.appendChild(a),e.appendChild(s);try{document.body.insertBefore(e,document.body.firstChild)}catch(t){document.body.appendChild(e)}}e.style.display="flex";try{var l=Math.round(e.getBoundingClientRect().height||34)||34;if(t.document.documentElement.style.setProperty("--hsx-offline-h",l+"px"),t.document.documentElement.classList.add("hsx-offline"),!t.document.getElementById("hsxOfflineCss")){var c=t.document.createElement("style");c.id="hsxOfflineCss",c.textContent="html.hsx-offline .topbar{top:var(--hsx-offline-h,34px)!important}html.hsx-offline .sidebar{top:var(--hsx-offline-h,34px)!important;height:calc(100vh - var(--hsx-offline-h,34px))!important}",(t.document.head||t.document.body).appendChild(c)}}catch(t){}S()}catch(t){}}function S(){try{var e=document.querySelector(".drawer");if(!e)return;var n=!1;try{n=t.document.documentElement.classList.contains("hsx-offline")}catch(t){}var o=e.querySelector("#hsxDrawerOffline");if(!n)return void(o&&o.parentNode&&o.parentNode.removeChild(o));if(o)return;var r=t.document.createElement("div");r.id="hsxDrawerOffline",r.dir="rtl",r.setAttribute("role","status"),r.textContent="آخر بيانات محفوظة — مفيش اتصال",r.style.cssText="position:sticky;top:0;z-index:7;margin:0 0 8px;padding:6px 10px;border-radius:8px;background:#7c2d12;color:#fff7ed;font-family:Cairo,Arial,sans-serif;font-size:12px;font-weight:700;text-align:center;box-shadow:0 3px 10px rgba(0,0,0,.25)";try{e.insertBefore(r,e.firstChild)}catch(t){e.appendChild(r)}}catch(t){}}try{if(t.MutationObserver&&t.document&&t.document.body)new t.MutationObserver(function(){S()}).observe(t.document.body,{childList:!0,subtree:!0})}catch(t){}function A(){try{var t=r("hsxNetBar");t&&(t.style.display="none");try{document.body.style.paddingTop=""}catch(t){}try{document.documentElement.classList.remove("hsx-offline"),document.documentElement.style.removeProperty("--hsx-offline-h")}catch(t){}S()}catch(t){}}function H(){try{return t.navigator&&!1===t.navigator.onLine?(k(),!1):(A(),!0)}catch(t){return!0}}try{_=!(!t.navigator||!1!==t.navigator.onLine)}catch(t){}try{t.addEventListener("offline",function(){_=!0,k()}),t.addEventListener("online",function(){_=!1,A();try{t.HSX_AUTH&&t.HSX_AUTH.retry&&t.HSX_AUTH.retry()}catch(t){}try{t.dispatchEvent(new Event("hsbi-refresh"))}catch(t){}try{t.HSX&&t.HSX._force&&t.HSX._force()}catch(t){}}),t.addEventListener("load",H),setTimeout(H,300)}catch(t){}t.HSX_NET={refresh:H,show:k,hide:A},t.HSX_SHELL={version:e,_booted:function(){return!!t.__hsxShellBooted},_ok:function(){return!0===t.__hsxShellOk},boot:g,gate:m,hideBoot:b,_cache:l},w=0,function t(){document.getElementById("bottomNav")&&document.getElementById("sideNav")||"loading"!==document.readyState||++w>400?g():setTimeout(t,10)}()}(window);
+/*HSX-SHELL:END*/
+  </script>
+  <link rel="stylesheet" href="bundle.css?v=490&b=e0d24cc583">
+  <!-- v552 (تقرير Lighthouse موبايل 30/12): الـpreload كان بينزّل hsx7.min.js (888KB)
+       بالتوازي مع أول رسم، فشاشة الدخول كانت بتستنى المحرك كله (LCP 4.8 ثانية).
+       اتشال: المحرك بينزل بعد ما الجلسة تتأكد. -->
+</head>
+<body>
+  <script>
+  /* v305 (موافقة المالك 28/12): أرقام مجمعة من الكاش المحلي قبل تحميل hsx7.
+     الشرط الوحيد: علامة hsx.owner.device اللي بتتكتب بعد دخول ناجح للمالك بس.
+     جهاز نضيف = مفيش علامة = مفيش رقم واحد (شاشة الدخول زي ما هي). */
+  (function () {
+    try {
+      if (!window.localStorage || localStorage.getItem('hsx.device.seen') !== '1') return;
+      var idb = window.indexedDB; if (!idb) return;
+      function fmt(v) { if (v == null || !isFinite(Number(v))) return '—'; return Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+      function setTxt(id, txt) { try { var el = document.getElementById(id); if (el && txt != null) el.textContent = txt; } catch (e) { } }
+      function paint(got) {
+        /* السكربت بيبدأ قبل ما الهيكل يرسم، فلو الكروت لسه مش موجودة بنستنى لحظة. */
+        if (!document.getElementById('hsxB_sales')) {
+          var tries = 0;
+          (function wait() {
+            if (document.getElementById('hsxB_sales')) { paint(got); return; }
+            if (++tries > 120) return;
+            setTimeout(wait, 8);
+          })();
+          return;
+        }
+        try {
+          var rec = got['__summary']; if (!rec || !rec.totals) return;
+          var t = rec.totals, ct = rec.custTotals || {};
+          setTxt('hsxB_sales', fmt(t.sales));
+          setTxt('hsxB_salesN', (t.salesN || 0) ? (Number(t.salesN).toLocaleString('en-US') + ' فاتورة') : 'إجمالي المبيعات');
+          setTxt('hsxB_debts', fmt(ct.net));
+          setTxt('hsxB_paid', fmt(t.paidInvoices));
+          var stk = null;
+          try { var __st = JSON.parse(localStorage.getItem('hsx-src-v1') || 'null'); if (__st && __st.stock && __st.stock.rows != null) stk = Number(__st.stock.rows) || 0; } catch (eS) { }
+          setTxt('hsxB_stock', stk != null ? stk.toLocaleString('en-US') : '—');
+          /* v308 (ملاحظة المراجع 28/12): شارة التاريخ اتشالت من شاشة البداية — كانت
+             بتقرأ من الكاش فتقول 28 بينما meta بتقول 27. الشارة بقت مكان واحد بس
+             (شارة التطبيق) ومصدرها meta الحالية. */
+          var bd = document.getElementById('hsxB_date');
+          if (bd) { bd.textContent = ''; bd.style.display = 'none'; }
+          try { window.__hsxBootNums = Math.round(performance.now()); } catch (e0) { }
+        } catch (e) { }
+      }
+      var rq;
+      try { rq = idb.open('hsx-src-v1', 1); } catch (e) { return; }
+      rq.onupgradeneeded = function () { try { rq.transaction.abort(); } catch (e) { } };
+      rq.onerror = function () { };
+      rq.onsuccess = function () {
+        var db = rq.result;
+        try {
+          if (!db.objectStoreNames.contains('rows')) { db.close(); return; }
+          var tx = db.transaction('rows', 'readonly'), st = tx.objectStore('rows'), got = {};
+          try { var q = st.get('__summary'); q.onsuccess = function () { got['__summary'] = q.result; }; } catch (e) { }
+          tx.oncomplete = function () { try { db.close(); } catch (e) { } paint(got); };
+          tx.onerror = function () { try { db.close(); } catch (e) { } };
+        } catch (e) { try { db.close(); } catch (x) { } }
+      };
+    } catch (e) { }
+  })();
+  </script>
+  <!-- v265: شاشة تحميل واضحة — ممنوع أي حالة توقف من غير رسالة -->
+  <!-- v304: هيكل فوري — الهيدر وشريط التنقل وإطارات الكروت بترسم مع أول HTML،
+       قبل أي سكربت وقبل تحميل hsx7. الأرقام بتيجي بعد التحقق (قفل v199 كما هو). -->
+  <div id="hsxBoot" dir="rtl" role="status" aria-live="polite" style="position:fixed;inset:0;z-index:99999;background:#0b1120;color:#e2e8f0;overflow:auto;padding:18px 16px;font-family:Cairo,Arial,sans-serif">
+    <div style="width:100%;max-width:420px;margin:0 auto">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px">
+        <div style="width:44px;height:44px;border-radius:13px;background:#10b981;color:#04140d;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px">ح س</div>
+        <div style="line-height:1.25">
+          <div style="font-weight:800;font-size:17px">الحاج سلامة</div>
+          <div style="font-size:11.5px;opacity:.75">للمجمدات · مبيعات · مخزون · كشوف حساب</div>
+          <div id="hsxB_date" style="display:none;font-size:10.5px;margin-top:2px;padding:2px 7px;border-radius:999px;background:#16233a;color:#93c5fd;display:none"></div>
+        </div>
+      </div>
+      <div style="display:flex;gap:6px;overflow:hidden;margin-bottom:14px">
+        <span style="flex:0 0 auto;padding:6px 11px;border-radius:999px;background:#10b981;color:#04140d;font-size:12px;font-weight:800">الرئيسية</span>
+        <span style="flex:0 0 auto;padding:6px 11px;border-radius:999px;background:#16233a;color:#cbd5e1;font-size:12px">المبيعات</span>
+        <span style="flex:0 0 auto;padding:6px 11px;border-radius:999px;background:#16233a;color:#cbd5e1;font-size:12px">العملاء</span>
+        <span style="flex:0 0 auto;padding:6px 11px;border-radius:999px;background:#16233a;color:#cbd5e1;font-size:12px">الموردين</span>
+        <span style="flex:0 0 auto;padding:6px 11px;border-radius:999px;background:#16233a;color:#cbd5e1;font-size:12px">المخزون</span>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px">
+        <div style="background:#111d31;border:1px solid #1e293b;border-radius:14px;padding:11px 12px">
+          <div style="font-size:11px;opacity:.7;margin-bottom:4px">مبيعات</div>
+          <div id="hsxB_sales" style="font-size:20px;font-weight:800;letter-spacing:.5px">—</div>
+          <div id="hsxB_salesN" style="font-size:10.5px;opacity:.5">بيتحدّث بعد التحقق</div>
+        </div>
+        <div style="background:#111d31;border:1px solid #1e293b;border-radius:14px;padding:11px 12px">
+          <div style="font-size:11px;opacity:.7;margin-bottom:4px">مديونات العملاء</div>
+          <div id="hsxB_debts" style="font-size:20px;font-weight:800;letter-spacing:.5px">—</div>
+          <div style="font-size:10.5px;opacity:.5">بيتحدّث بعد التحقق</div>
+        </div>
+        <div style="background:#111d31;border:1px solid #1e293b;border-radius:14px;padding:11px 12px">
+          <div style="font-size:11px;opacity:.7;margin-bottom:4px">المدفوع</div>
+          <div id="hsxB_paid" style="font-size:20px;font-weight:800;letter-spacing:.5px">—</div>
+          <div style="font-size:10.5px;opacity:.5">بيتحدّث بعد التحقق</div>
+        </div>
+        <div style="background:#111d31;border:1px solid #1e293b;border-radius:14px;padding:11px 12px">
+          <div style="font-size:11px;opacity:.7;margin-bottom:4px">مخزون</div>
+          <div id="hsxB_stock" style="font-size:20px;font-weight:800;letter-spacing:.5px">—</div>
+          <div style="font-size:10.5px;opacity:.5">بيتحدّث بعد التحقق</div>
+        </div>
+      </div>
+      <div style="font-weight:800;font-size:14px;margin-bottom:5px">بنجهّز المنصة</div>
+      <div id="hsxBootStage" style="font-size:12px;opacity:.8;margin-bottom:10px">بنفتح الشاشات…</div>
+      <div style="height:5px;border-radius:99px;background:#1e293b;overflow:hidden"><div id="hsxBootBar" style="height:100%;width:15%;background:#10b981;transition:width .35s"></div></div>
+      <div id="hsxBootErr" style="display:none;margin-top:12px;font-size:12px;line-height:1.8;color:#fecaca"></div>
+      <button type="button" id="hsxBootRetry" style="display:none;margin-top:10px;padding:9px 16px;border:0;border-radius:10px;background:#10b981;color:#04140d;font-weight:800">جرّب تاني</button>
+    </div>
+  </div>
+  <div class="shell">
+    <!-- القائمة الجانبية (ديسكتوب) -->
+    <aside class="sidebar" aria-label="الأقسام">
+      <div class="brand">
+        <div class="mark" aria-hidden="true">ح س</div>
+        <div>
+          <strong>الحاج سلامة</strong>
+          <span>للمجمدات</span>
+        </div>
+      </div>
+      <nav class="side-nav" id="sideNav" aria-label="التنقل الرئيسي"></nav>
+      <div class="side-meta" id="sideMeta">
+        <span class="dot dot-idle"></span>
+        <span>بانتظار النسخة</span>
+      </div>
+    </aside>
+
+    <!-- المحتوى -->
+    <div class="workspace">
+      <header class="topbar">
+        <div class="topbar-start">
+          <div class="mark mark-sm mobile-only" aria-hidden="true">ح س</div>
+          <div>
+            <h1 id="pageTitle">الرئيسية</h1>
+            <p id="pageSub">المدير الذكي · العملاء · الموردون · الأسعار</p>
+          </div>
+        </div>
+        <div class="topbar-end">
+          <span class="pill-role" id="rolePill">عرض محلي</span>
+          <button type="button" class="icon-btn" id="btnRefresh" aria-label="تحديث" title="تحديث">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+          </button>
+          <button type="button" class="icon-btn" id="btnPrint" aria-label="طباعة" title="طباعة">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="offline-bar" id="offlineBar" hidden>بتشوف آخر نسخة محفوظة — بيانات حتى <span id="offlineDay">تاريخ البيانات غير معروف</span></div>
+      <div class="update-bar" id="updateBar" hidden role="status" aria-live="polite">
+        <span>يتوفر تحديث جديد للمنصة — أعد التحميل بأمان بعد حفظ عملك.</span>
+        <button type="button" id="btnApplyUpdate" class="btn-apply-update">تحديث الآن</button>
+      </div>
+
+      <main class="container">
+        <section class="view active" id="view-home" data-view="home"></section>
+        <section class="view" id="view-sales" data-view="sales"></section>
+        <section class="view" id="view-purchases" data-view="purchases"></section>
+        <section class="view" id="view-prices" data-view="prices"></section>
+        <section class="view" id="view-inventory" data-view="inventory"></section>
+        <section class="view" id="view-profit" data-view="profit"></section>
+        <section class="view" id="view-control" data-view="control"></section>
+        <section class="view" id="view-followup" data-view="followup"></section>
+      </main>
+      <footer id="buildBadge" aria-label="إصدار المنصة" style="padding:10px 16px 14px;text-align:center;font-size:11px;opacity:.68;direction:ltr;min-height:35px;contain:layout style">v490</footer>
+    </div>
+
+    <!-- شريط التنقل السفلي (موبايل 390px: 5 عناصر نظيفة فقط) -->
+    <nav class="bottom-nav" id="bottomNav" aria-label="التنقل السفلي"></nav>
+  </div>
+
+  <!-- قائمة «المزيد» للموبايل -->
+  <div class="backdrop" id="moreBackdrop" hidden></div>
+  <div class="sheet" id="moreSheet" role="dialog" aria-modal="true" aria-labelledby="moreSheetTitle" hidden>
+    <div class="sheet-handle"></div>
+    <div class="sheet-title" id="moreSheetTitle">باقي الأقسام</div>
+    <div class="more-grid" id="moreGrid"></div>
+  </div>
+
+  <!-- صفحة تفاصيل (كشف عميل / مورد / صنف) -->
+  <div class="backdrop" id="drawerBackdrop" hidden></div>
+  <aside class="drawer" id="drawer" role="dialog" aria-modal="true" hidden>
+    <div class="drawer-head">
+      <div>
+        <h2 id="drawerTitle">التفاصيل</h2>
+        <p id="drawerSub"></p>
+      </div>
+      <button type="button" class="icon-btn icon-btn-light" id="drawerClose" aria-label="إغلاق">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="drawer-body" id="drawerBody"></div>
+  </aside>
+
+  <script src="flags.js?v=490&b=e0d24cc583"></script>
+  <script src="store.js?v=490&b=e0d24cc583"></script>
+  <script src="calc.js?v=490&b=e0d24cc583"></script>
+  <script src="migrate.js?v=490&b=e0d24cc583"></script>
+  <script src="store-cache.js?v=490&b=e0d24cc583"></script>
+  <script src="hs-provider.js?v=490&b=e0d24cc583"></script>
+  <!-- v607: الحزمة الأساسية (281KB) مابتتحمّلش للزائر الجديد قبل شاشة الدخول — أول لمسة على الفورم. -->
+  <script>(function(){var seen=false;try{seen=localStorage.getItem('hsx.device.seen')==='1'}catch(e){}
+var st=0,q=[];window.__hsxCoreReady=function(cb){if(st===2){try{cb()}catch(e){}return}q.push(cb)};
+window.__hsxLoadCore=function(cb){if(cb)window.__hsxCoreReady(cb);if(st)return;st=1;
+var s=document.createElement('script');s.src='app-bundle.js?v=490&b=e0d24cc583';s.async=false;
+s.onload=function(){st=2;if(!window.__hsxLateDCL&&document.readyState!=='loading'){window.__hsxLateDCL=1;try{document.dispatchEvent(new Event('DOMContentLoaded'))}catch(e){}}
+var w=q;q=[];for(var i=0;i<w.length;i++){try{w[i]()}catch(e){}}};
+s.onerror=function(){st=0;var w=q;q=[];for(var i=0;i<w.length;i++){try{w[i]()}catch(e){}}};
+document.head.appendChild(s)};
+/* v617: مفيش تحميل للحزمة ولا للمحرك قبل أول رسم — الاتنين بعدين مع بعض. */
+})();</script>
+  <script>
+  /* v331 (فصل الشل/المحرك): الشل بيعرّف window.HSX ويرسم الهيكل (أو شاشة الدخول)
+     لوحده. السكربت ده بيسأل بس على المحرك: لو وصل، الشاشات بتبقى حية؛ لو فشل،
+     بنحاول تاني، وبعدها بنقول للمستخدم بصراحة — والشل بيفضل شغال (مفيش شاشة فاضية).
+     ولو الشل نفسه ما اشتغلش في أي متصفح، بنرجع لمسار الباندل الواحد القديم. */
+  (function () {
+    var boot = document.getElementById('hsxBoot');
+    var stage = document.getElementById('hsxBootStage');
+    var bar = document.getElementById('hsxBootBar');
+    var errBox = document.getElementById('hsxBootErr');
+    var retry = document.getElementById('hsxBootRetry');
+    var done = false, tries = 0;
+    function setStage(t, pct) { if (stage) stage.textContent = t; if (bar && pct) bar.style.width = pct + '%'; }
+    function finish() {
+      if (done) return; done = true;
+      setStage('جاهزة', 100);
+      if (boot) { boot.style.transition = 'opacity .25s'; boot.style.opacity = '0'; setTimeout(function () { boot.style.display = 'none'; }, 260); }
+    }
+    function fail(msg) {
+      /* v618 (بلاغ الأداء 31/12): البانر الأحمر كان بيظهر لوحده على نت بطيء قبل
+         ما المستخدم يعمل أي حاجة. بقى مايظهرش طالما الشل شغال وفيه بيانات
+         محفوظة — رسالة خفيفة بس. */
+      try {
+        if (window.HSX_SHELL && window.HSX_SHELL._ok && window.HSX_SHELL._ok()) {
+          try { window.HSX.say(msg); } catch (eS0) { }
+          setStage('بنحاول تاني…', 40);
+          return;
+        }
+      } catch (eSh) { }
+      if (errBox) { errBox.style.display = 'block'; errBox.textContent = msg; }
+      if (retry) retry.style.display = 'inline-block';
+      setStage('التحميل وقف', 15);
+      /* الشل شغال؟ يبقى مفيش داعي نخفي اللي هو مرسوم — رسالة بس. */
+      if (window.HSX_SHELL && window.HSX_SHELL._ok && window.HSX_SHELL._ok()) { try { window.HSX.say(msg); } catch (e) {} }
+    }
+    /* المحرك = hsx7.min.js. بيتحمّل بعد الهيكل، ومابيمنعش أي رسم. */
+    function loadEngine() {
+      tries++;
+      setStage(tries === 1 ? 'بنحمّل الشاشات…' : 'بنحاول تاني…', tries === 1 ? 60 : 75);
+      var s = document.createElement('script');
+      s.src = 'hsx7.min.js?v=490&b=e0d24cc583' + (tries > 1 ? '&r=' + tries : '');
+      s.async = true;
+      s.onload = function () {
+        /* المحرك لازم يستبدل كائن الشل. لو ماعملش، ده فشل تقسيم مش نجاح. */
+        if (window.HSX && !window.HSX._shell) {
+          finish();
+          try { window.dispatchEvent(new Event('hsx-engine-ready')); } catch (e) {}
+          return;
+        }
+        if (tries < 2) { loadEngine(); return; }
+        fail('اتحمّل المحرك بس مابدأش. جرّب تحديث الصفحة.');
+      };
+      s.onerror = function () {
+        if (tries < 2) { loadEngine(); return; }
+        fail('تعذّر تحميل شاشات المنصة (الشبكة أو الملف hsx7.min.js). جرّب تاني.');
+      };
+      document.head.appendChild(s);
+    }
+    /* رجوع كامل لمسار الباندل الواحد لو الشل ما اشتغلش (متصفح قديم/خطأ):
+       نفس السلوك القديم — الأوفرلاي بيفضل لحد ما window.HSX يتعرّف. */
+    function legacyWait() {
+      var waited = 0;
+      (function check() {
+        if (window.HSX && !window.HSX._shell) { finish(); return; }
+        waited += 100;
+        if (waited > 12000) { fail('الشاشات اتحمّلت بس مابدأتش. جرّب تحديث الصفحة.'); return; }
+        setTimeout(check, 100);
+      })();
+    }
+    /* v607 (طلب صاحب المنصة 31/12): تأجيل المحرك رجع — بس المرة دي شاشة الدخول
+       نفسها هي اللي بتطلبه (hsx-shell: أول لمسة على الفورم أو زرار الدخول)،
+       فمفيش زائر بيقف قدام بوابة ميتة. الجهاز اللي سجل دخول قبل كده زي ما هو. */
+    function seenDevice() { try { return localStorage.getItem('hsx.device.seen') === '1'; } catch (e) { return false; } }
+    window.__hsxNeedEngine = function () {
+      if (window.__hsxEngineAsked) return;
+      window.__hsxEngineAsked = true;
+      try { if (window.__hsxLoadCore) window.__hsxLoadCore(loadEngine); else loadEngine(); } catch (e) { loadEngine(); }
+    };
+    /* v611 (عطل الحي 31/12 — المستخدم الراجع وقف على «بانتظار النسخة الرئيسية»):
+       المحرك كان مستني لمسة على فورم مش ظاهر. بقى:
+       1) أي جلسة محفوظة (device.seen أو جلسة Firebase) = حمّل المحرك فورًا.
+       2) شبكة أمان مطلقة: بعد 1500 مللي لو لسه على الشل ومفيش فورم ظاهر → إجبار.
+       3) البوابة الظاهرة (فورم الدخول) هي الحالة الوحيدة اللي تمنع الإجبار. */
+    function gateVisible() { try { return !!document.getElementById('hsxAuthGate'); } catch (e) { return false; } }
+    function hasSession() {
+      if (seenDevice()) return true;
+      try {
+        var ks = Object.keys(localStorage || {});
+        for (var i = 0; i < ks.length; i++) { if (ks[i].indexOf('firebase:authUser') === 0) return true; }
+      } catch (e) { }
+      return false;
+    }
+    function forceEngine() { try { window.__hsxNeedEngine(); } catch (e) { try { loadEngine(); } catch (e2) { } } }
+    function afterFirstPaint(fn) {
+      /* v617 (قياس الأداء 31/12): المحرك (913KB) كان بيتحمّل مع أول سطر — فالمستخدم
+         بيدفع 683KB وLCP 4.74s قبل ما يشوف حاجة. بقى بعد أول رسم فعلي. */
+      var done = false;
+      function once() { if (done) return; done = true; try { fn(); } catch (e) { } }
+      try {
+        if (document.readyState === 'complete') {
+          if (window.requestIdleCallback) requestIdleCallback(once, { timeout: 1200 }); else setTimeout(once, 300);
+          return;
+        }
+        window.addEventListener('load', function () {
+          if (window.requestIdleCallback) requestIdleCallback(once, { timeout: 1200 }); else setTimeout(once, 250);
+        }, { once: true });
+        setTimeout(once, 2500);   /* أسوأ حالة: 2.5 ثانية */
+      } catch (e) { once(); }
+    }
+    function start() {
+      if (hasSession()) { setStage('بنحمّل الشاشات…', 40); afterFirstPaint(function () { forceEngine(); legacyWait(); }); return; }
+      /* زائر جديد: شاشة الدخول. المحرك بيتحمّل أول لمسة على الفورم. */
+      setStage('ادخل بحسابك', 30);
+      setTimeout(function () { if (!gateVisible()) forceEngine(); }, 1500);
+    }
+    /* شبكة الأمان المطلقة — مستقلة عن الشل وعن الأحداث. */
+    setTimeout(function () {
+      try { if (window.HSX && window.HSX._shell && !gateVisible()) forceEngine(); } catch (e) { }
+    }, 1500);
+    if (retry) retry.onclick = function () { if (errBox) errBox.style.display = 'none'; retry.style.display = 'none'; window.__hsxEngineAsked = false; window.__hsxNeedEngine(); };
+    if (document.readyState === 'complete' || document.readyState === 'interactive') start();
+    else document.addEventListener('DOMContentLoaded', start, { once: true });
+  })();
+  </script>
+  <script>
+  (function () {
+    function loadAssistantBundle() {
+      var script = document.createElement('script');
+      script.src = 'assistant-bundle.js?v=490&b=e0d24cc583';
+      document.head.appendChild(script);
+    }
+    /* v288 (طلب المستخدم: الوزن والسرعة): حزمة المساعد مابتتحمّلش غير لما حد يفتح المساعد
+       فعلًا — مش مع كل فتح للصفحة. أي لمسة/كتابة/فوكس جوه واجهة المساعد بتشغّلها. */
+    /* v292: حزمة الأدوات/المحركات (app-lazy) بتتحمّل بعد أول رسم — مش في المسار الحرج.
+       أي استخدام للمساعد أو الأدوات بيضمن تحميلها الأول. */
+    window.__hsxEnsureLazy = function () {
+      if (window.__hsxLazyLoaded) return window.__hsxLazyLoaded;
+      window.__hsxLazyLoaded = new Promise(function (res) {
+        var sc = document.createElement('script');
+        sc.src = 'app-lazy.js?v=490&b=e0d24cc583';
+        sc.onload = function () { res(true); };
+        sc.onerror = function () { res(false); };
+        document.head.appendChild(sc);
+      });
+      return window.__hsxLazyLoaded;
+    };
+    /* v293 (ملاحظة الناشر: app-lazy اتحمّل بعد app-bundle بـ52ms): مفيش أي تحميل تلقائي.
+       الحزمة بتتحمّل عند أول تفاعل حقيقي من المستخدم (لمسة/كتابة/فوكس) أو عند أول استخدام
+       لشاشة محتاجاها — يعني بعد ما الشاشة تكون ظاهرة ومستقرة. */
+    var __lazyArmed = false;
+    function __armLazy() {
+      if (__lazyArmed) return;
+      __lazyArmed = true;
+      try { window.__hsxEnsureLazy(); } catch (e) { }
+    }
+    ['pointerdown', 'keydown', 'touchstart', 'focusin'].forEach(function (ev) {
+      document.addEventListener(ev, __armLazy, { capture: true, passive: true });
+    });
+    window.__hsxArmLazy = __armLazy;
+    /* v295: ألغينا أي تحميل تلقائي لـapp-lazy. Firebase init مكانه hsx7.min.js (الأساسي)
+       مش app-lazy، والدخول اشتغل على v293 من غير أي طلب لـapp-lazy. القياس على v294:
+       app-lazy اتطلب عند 1482ms من غير أي لمس (214KB · 61KB مضغوط) على كل فتحة. */
+
+    window.__hsxEnsureAssistant = function () {
+      try { window.__hsxEnsureLazy(); } catch (e0) { }
+      if (window.__hsxAsstLoaded) return;
+      window.__hsxAsstLoaded = 1;
+      loadAssistantBundle();
+    };
+    /* v310 (ملاحظة المراجع 28/12): خانة سؤال الرئيسية (#hsaiHomeQ) وأزرار الاقتراحات
+       مكانوش في القائمة، فحزمة المساعد مكانت بتتحمّل عند الكتابة فيها. */
+    var sel = '#hsxChatForm,#hsxChatSend,#hsxChatInput,#hsaiChatForm,#hsaiHomeQ,#hsaiHomeSend,#hsxChat,[data-hsx-chat],[data-ai-open],[data-hsai-q],[data-hsai-aikey],#hsxAskAi,#btnAi,.hsai-open,#hsxAssistant';
+    var fire = function (e) {
+      try { if (e.target && e.target.closest && e.target.closest(sel)) window.__hsxEnsureAssistant(); } catch (x) { }
+    };
+    document.addEventListener('pointerdown', fire, true);
+    document.addEventListener('keydown', fire, true);
+    document.addEventListener('focusin', fire, true);
+  })();
+  </script>
+  <script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      /* v306 (عيب المستخدم 28/12): زرار «تحديث الآن» كان بيربط onclick جوه showUpdate
+         بس — فلو الشريط ظهر من مسار تاني الزرار يبقى ميت. بقى ليه معالج دائم:
+         يطلب من الـSW الجديد ياخد السيطرة، يمسح الكاش القديم، ويعيد التحميل.
+         وبيفشل برسالة لو حصل خطأ، مش بيسيب الزرار كأنه ميت. */
+      (function () {
+        var bar0 = document.getElementById('updateBar'), btn0 = document.getElementById('btnApplyUpdate');
+        if (!bar0 || !btn0) return;
+        btn0.onclick = function () {
+          if (btn0.disabled) return;
+          var label = btn0.textContent;
+          btn0.disabled = true;
+          btn0.textContent = 'بيحدّث…';
+          var finished = false;
+          function fail(msg) {
+            if (finished) return; finished = true;
+            btn0.disabled = false; btn0.textContent = label;
+            var sp = bar0.querySelector('span');
+            if (sp) sp.textContent = 'تعذّر التحديث' + (msg ? ': ' + msg : '') + ' — اقفل الصفحة وافتحها تاني.';
+          }
+          function go() {
+            if (finished) return; finished = true;
+            try { sessionStorage.removeItem('hsx-sw-reloaded'); sessionStorage.removeItem('hsx.reload.once'); } catch (e) {}
+            var done = false;
+            function reload() { if (done) return; done = true; try { location.reload(); } catch (e) { } }
+            try {
+              navigator.serviceWorker.getRegistration().then(function (reg) {
+                try { var w = reg && (reg.waiting || reg.installing || reg.active); if (w) w.postMessage({ type: 'SKIP_WAITING' }); } catch (e) {}
+                var clear = (window.caches && caches.keys) ? caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }).catch(function () { }) : Promise.resolve();
+                clear.then(function () { setTimeout(reload, 350); });
+              }).catch(function () { reload(); });
+            } catch (e) { reload(); }
+            setTimeout(reload, 3000);
+          }
+          try {
+            navigator.serviceWorker.getRegistration().then(function (reg) {
+              if (reg && reg.update) reg.update().then(go).catch(function (e) { go(); });
+              else go();
+            }).catch(function (e) { go(); });
+          } catch (e) { go(); }
+          setTimeout(function () { if (!finished) fail('مفيش استجابة'); }, 12000);
+        };
+      })();
+
+      /* v639: بوابة إعادة تحميل واحدة لكل جلسة — أي مسار تاني بيتسجّل وبيرجع. */
+      function __hsxReloadOnce(w){try{if(sessionStorage.getItem('hsx.reload.once')==='1'){try{console.warn('[hsx] reload skipped:',w)}catch(e){}return false}sessionStorage.setItem('hsx.reload.once','1')}catch(e){}try{location.reload()}catch(e){}return true}
+      try{window.__hsxReloadOnce=__hsxReloadOnce}catch(e){}
+      var bar = document.getElementById('updateBar');
+      var btn = document.getElementById('btnApplyUpdate');
+      var refreshing = false;
+      function showUpdate(worker) {
+        if (!bar || !btn || !worker) return;
+        bar.hidden = false;
+        bar.style.display = 'flex';
+        /* v306: مفيش ربط onclick هنا — المعالج الدائم تحت هو اللي بينفذ التحديث
+           (تحديث الـSW + مسح الكاش + إعادة تحميل). الربط هنا كان بيستبدله
+           بنداء واحد من غير reload، فالشريط يفضل ظاهر والزرار يبان ميت. */
+      }
+      /* v473: أول تثبيت للـSW مابيعملش reload — كان بيسبب تحميل مزدوج (32 طلب بدل 17). */
+      var __hadController = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        if (refreshing) return;
+        if (!__hadController) { try { localStorage.setItem(SW_APPLIED, SWVER); } catch (eHC) { } return; }
+        /* v202: إعادة تحميل واحدة بس في الجلسة — عشان أي تحديث service worker
+           ما يعملش حلقة إعادة تحميل تسيب الشاشة على «بنتحقق من الجلسة» للأبد. */
+        try {
+          if (sessionStorage.getItem('hsx-sw-reloaded') === '1') return;
+          sessionStorage.setItem('hsx-sw-reloaded', '1');
+          try { localStorage.setItem(SW_APPLIED, SWVER); } catch (eSA) { }
+        } catch (eSS) {}
+        refreshing = true;
+        __hsxReloadOnce('controllerchange');
+      });
+      /* v401 — البانر يظهر بس لو فعلاً فيه نسخة مختلفة عن اللي شغالة.
+         كان بيظهر مع أي worker في حالة waiting ولو نفس النسخة. */
+      /* رقم النسخة بيتقرا من شارة الفوتر — مفيش رقم مكتوب بالإيد يتنسى يتحدّث. */
+      var SWVER = String((document.getElementById('buildBadge') || {}).textContent || '').trim() || 'v401';
+      var SW_APPLIED = 'hsx.sw.applied.v1';
+      function swIsNewer() { try { return String(localStorage.getItem(SW_APPLIED) || '') !== SWVER; } catch (e) { return false; } }
+      function swMarkApplied() { try { localStorage.setItem(SW_APPLIED, SWVER); } catch (e) { } }
+      /* v490: تحديث إجباري — الـSW الجديد بيبعت HSX_SW_ACTIVATED، والصفحة اللي
+         نسختها أقدم بتعمل reload مرة واحدة. جهاز فيه SW قديم كان يفضل شغال على
+         نسخة قديمة لحد ما حد يمسحه بإيده. */
+      try {
+        navigator.serviceWorker.addEventListener('message', function (ev) {
+          var d = ev && ev.data || {};
+          if (d.type !== 'HSX_SW_ACTIVATED' || !d.v) return;
+          if (String(d.v) === String(SWVER)) { swMarkApplied(); return; }
+          try {
+            var g = 'hsx.sw.forced.' + String(d.v);
+            if (sessionStorage.getItem(g) === '1') return;
+            sessionStorage.setItem(g, '1');
+          } catch (eG) { }
+          try { localStorage.setItem(SW_APPLIED, String(d.v)); } catch (eL) { }
+          refreshing = true;
+          __hsxReloadOnce('sw-activated:' + String(d.v));
+        });
+      } catch (eMsgL) { }
+      navigator.serviceWorker.register('sw.js?v=490&b=e0d24cc583', { updateViaCache: 'none' }).then(function (reg) {
+        /* فحص تحديث صريح في كل فتح — الـSW بيتجاب من الشبكة (updateViaCache: none)
+           فمش هيستنى دورة المتصفح. */
+        try { setTimeout(function () { try { reg.update(); } catch (eU) { } }, 1200); } catch (eUT) { }
+        if (reg.waiting) {
+          if (swIsNewer()) showUpdate(reg.waiting);
+          /* v490: حتى لو البانر ظاهر، بنطلب من الـSW الجديد ياخد المكان — والتحديث
+             الإجباري بيتم لما يبعت HSX_SW_ACTIVATED. */
+          try { reg.waiting.postMessage({ type: 'SKIP_WAITING' }); } catch (eSW2) { }
+        } else if (!reg.installing) { swMarkApplied(); }
+        reg.addEventListener('updatefound', function () {
+          var nw = reg.installing;
+          if (!nw) return;
+          nw.addEventListener('statechange', function () {
+            if (nw.state !== 'installed') return;
+            if (!navigator.serviceWorker.controller) return;   /* أول تثبيت: مفيش reload */
+            if (swIsNewer()) showUpdate(nw);
+            /* v491: الـSW مابقاش بيعمل skipWaiting في install — بنطلبه هنا بعد ما
+               يخلص تثبيت، والتبديل بيحصل بـreload واحد من controllerchange. */
+            try { nw.postMessage({ type: 'SKIP_WAITING' }); } catch (eSW3) { }
+          });
+        });
+      }).catch(function () {});
+    });
+  }
+  </script>
+</body>
+</html>
