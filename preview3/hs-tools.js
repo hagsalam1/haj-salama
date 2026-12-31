@@ -434,15 +434,13 @@
           Math.round((Number(v.creditor) || 0) * 100) / 100, Math.round((Number(v.debtor) || 0) * 100) / 100,
           String(v.statement || '').trim()].join('|');
       };
-      /* v602: من ملف المشتريات بنضم بس اللي رقمه مش موجود عند المورد — مفتاح = رقم المستند */
-      var __haveN = {};
-      __srcInv.forEach(function (v) { if (v && code(v.supplier_code) === sCode) __haveN[String(v.number == null ? '' : v.number).trim()] = 1; });
+      var __bud = {};
+      __srcInv.forEach(function (v) { var k0 = __fp(v); __bud[k0] = (__bud[k0] || 0) + 1; });
       var __ext0 = (D() && D().ext) || {};
       (Array.isArray(__ext0.buy_invoices) ? __ext0.buy_invoices : []).forEach(function (b) {
         if (!b) return;
-        if (code(b.supplier_code) !== sCode) return;
-        var bn = String(b.number == null ? '' : b.number).trim();
-        if (__haveN[bn]) return;
+        var bk = __fp(b);
+        if (__bud[bk] > 0) { __bud[bk] -= 1; return; }
         __srcInv.push(b);
       });
     } catch (eBi) { }

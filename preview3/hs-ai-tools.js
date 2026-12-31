@@ -602,12 +602,7 @@
               steps: steps, data: { card: __bal0, statement: __stBal0, docs: __docN0 }
             };
           }
-          /* v601: لو الرصيد صفر وفيه مستندات قبل 2026 — بنقولها صريحة (قاعدة المالك) */
-          var __pre0 = 0;
-          try { if (root.HSX && root.HSX._supDocsCalc) { var __cc1 = root.HSX._supDocsCalc(__sb0.code); __pre0 = (__cc1 && __cc1.counts) ? Number(__cc1.counts.pre2026) || 0 : 0; } } catch (ePr0) { __pre0 = 0; }
-          var __dir0 = (__bal0 > 0) ? 'علينا له'
-            : (__bal0 < 0 ? 'لينا عنده'
-              : ('صفر — مفيش حركة في 2026' + (__pre0 ? (' (فيه ' + __pre0 + ' مستند قبل 2026 مستبعد من الرصيد بقاعدة المالك)') : (__docN0 ? (' (' + __docN0 + ' مستند مسجّل)') : ''))));
+          var __dir0 = (__bal0 > 0) ? 'علينا له' : (__bal0 < 0 ? 'لينا عنده' : ('صفر — مفيش مستحقات' + (__docN0 ? (' (' + __docN0 + ' مستند مسجّل)') : '')));
           return {
             text: 'رصيد المورد «' + __sb0.name + '» (كود ' + __sb0.code + '): **' + m2(__bal0) + '** — ' + __dir0 + '.',
             steps: steps, data: __sb0
