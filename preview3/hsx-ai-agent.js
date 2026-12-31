@@ -738,6 +738,7 @@
       '</select>' +
       '<label style="display:block;margin:6px 0 2px">عنوان الـAPI (للمزود المتوافق مع OpenAI — اختياري لجيميناي)</label>' +
       '<input type="text" id="hsxAPEndpoint" dir="ltr" placeholder="https://api.example.com/v1" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line,#cbd5e1);background:var(--bg,#f8fafc);color:inherit" value="' + esc2((root.HSX_PROVIDER && root.HSX_PROVIDER.settings ? root.HSX_PROVIDER.settings().endpoint : '') || '') + '">' +
+      '<div style="margin:2px 0 6px;font-size:11.5px;color:#b45309;white-space:normal">⚠ أي حساب معتمد يقدر يقرا المفتاح — اقصره عند جوجل على عنوان المنصة.</div>' +
       '<label style="display:block;margin:6px 0 2px">مفتاح المزوّد (بيتخزن في السحابة لحساب المدير — كل الحسابات بتستخدمه)</label>' +
       '<input type="password" id="hsxAPKey" placeholder="AIza..." style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line,#cbd5e1);background:var(--bg,#f8fafc);color:inherit" value="' + (getKey() ? '••••••••' : '') + '">' +
       '<label style="display:block;margin:8px 0 2px">الموديل (تكتبه أو تختاره من الليستة)</label>' +
@@ -901,7 +902,7 @@
      بيرفضه: «Invalid document reference … must have an even number of segments» —
      فالحفظ في السحابة كان مستحيل والمفتاح بيتحفظ على الجهاز بس. المسار الصحيح زوجي. */
   var AI_PATH = ['company', 'ai', 'settings', 'main'];
-  var NO_KEY_MSG = 'مفيش مفتاح Gemini متسجل في السحابة ولا على الجهاز — سجّله من «إعدادات المساعد».';
+  var NO_KEY_MSG = 'المفتاح مش متسجّل — كلّم المدير';
   /* v266 (عيب المراجع 28/12): رسالة المفتاح كانت بتطلع كإجابة على أي سؤال بره النوايا
      («عدد الدفعات كام؟» · «لون السما ايه؟») — ده كان بيخلي المنصة تبان معطلة وهي شغالة.
      المفتاح مالوش لازمة إلا لما مزوّد خارجي يكون مطلوب فعلًا، فبدل الرسالة بنوجّه للنوايا. */
@@ -981,6 +982,12 @@
     if (AIMEM.loaded && !force) return Promise.resolve({ key: AIMEM.key, model: AIMEM.model, source: AIMEM.source, err: AIMEM.err });
     var ref = aiDocRef();
     var local = { key: String(lsGet(K_KEY) || '').trim(), model: String(lsGet(K_MODEL) || '').trim() };
+    /* v644 (طلب المالك 31/12): الترتيب بقى مفتاح الجهاز أولًا، وبعده مفتاح المنصة
+       من Firestore. المندوب اللي على جهازه مفتاح بيشتغل بيه من غير ما يستنى السحابة. */
+    if (local.key) {
+      AIMEM = { key: local.key, model: local.model, loaded: true, source: 'device', err: '' };
+      return Promise.resolve({ key: AIMEM.key, model: AIMEM.model, source: 'device', err: '' });
+    }
     if (!ref) {
       /* v319: aiDocRef() بيرجع null طالما HSXA.ready = false. الكود القديم كان بيحط
          loaded:true هنا، فلو المساعد نادى aiLoad قبل ما الجلسة تجهز، النتيجة «مفيش مفتاح»
