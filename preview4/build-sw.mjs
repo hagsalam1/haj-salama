@@ -69,6 +69,19 @@ if (import.meta.url === 'file://' + process.argv[1]) {
       .replace(/([?&])b=[0-9a-f]{10}/g, '')
       .replace(/(\?v=[0-9]+)(?!&b=)/g, '$1&b=' + tag);
     if (nhtml !== html) fs.writeFileSync('index.html', nhtml);
+    /* v718 (موافقة المالك 31/12): بصمة الصفحة — ميتا + ستامب inline، والحارس بيقارنهم
+       بالصفحة اللي على الشبكة. التاج نفسه (بصمة المحرّك) ما اتغيّرش. */
+    try {
+      const h2 = fs.readFileSync('index.html', 'utf8');
+      const norm = h2
+        .replace(/(<meta name="hsx-build-index" content=")[^"]*(")/, '$1$2')
+        .replace(/(window\.__HSX_INDEX\s*=\s*")[^"]*(")/, '$1$2');
+      const idxTag = crypto.createHash('sha256').update(Buffer.from(norm, 'utf8')).digest('hex').slice(0, 10);
+      const h3 = h2
+        .replace(/(<meta name="hsx-build-index" content=")[^"]*(")/, '$1' + idxTag + '$2')
+        .replace(/(window\.__HSX_INDEX\s*=\s*")[^"]*(")/, '$1' + idxTag + '$2');
+      if (h3 !== h2) fs.writeFileSync('index.html', h3);
+    } catch (eI) { console.error('✖ مش قادر أكتب بصمة الصفحة'); process.exit(1); }
   } catch (e) { console.error('✖ مش قادر أكتب بصمة البناء في index.html'); process.exit(1); }
   /* v710: تحقق نهائي بعد كتابة الميتا والروابط — التاج في الملف = الميتا = sw */
   try {
