@@ -50,12 +50,29 @@
   /* v499 (بلاغ المستخدم 30/12): خيار العملة في المكتبة بيكسر الأرقام فوق 100 ألف
      (198,085 كانت بتطلع «تسعة وتسعين ألفًا وثمانمائة وخمسة وثمانون»). بنستخدم
      tafqeet بدون خيارات — الصياغة الصح — وبنضيف العملة هنا. */
-  function currencyWords(n, cur) {
+  /* v582 (جولة 20 — 31/12): مطابقة العدد والمعدود. قبل كده كانت كلمة العملة بتتحط
+     لوحدها: «واحد جنيه» · «اثنان جنيهان» · «أحد عشر جنيه». القواعد:
+     ١ = المعدود + «واحد» (جنيه واحد) · ٢ = «جنيهان» بس · ٣–١٠ = جمع (جنيهات) ·
+     ١١–٩٩ = مفرد منصوب (جنيهًا) · ١٠٠+ = حسب آخر رقمين (مائة جنيه · مائة وواحد جنيهًا). */
+  var CUR = { one: 'جنيه', two: 'جنيهان', few: 'جنيهات', many: 'جنيهًا' };
+  var PIA = { one: 'قرش', two: 'قرشان', few: 'قروش', many: 'قرشًا' };
+  function nounFor(n, f) {
+    if (n >= 3 && n <= 10) return f.few;
+    if (n >= 11 && n <= 99) return f.many;
+    var l2 = n % 100;
+    if (l2 === 0) return f.one;
+    if (l2 >= 3 && l2 <= 10) return f.few;
+    if (l2 >= 11) return f.many;
+    return f.many;   /* ١٠١ · ١٠٢ · ٢٠١ … = مفرد منصوب */
+  }
+  function currencyWords(n, f) {
+    if (n === 1) return f.one + ' واحد';
+    if (n === 2) return f.two;
     var w = root.Tafqeet.tafqeet(n);
     w = w.replace(/مائتان$/, 'مائتا');
     w = w.replace(/ألفًا$/, 'ألف').replace(/مليونًا$/, 'مليون').replace(/مليارًا$/, 'مليار');
     w = w.replace(/ألفان$/, 'ألفا').replace(/مليونان$/, 'مليونا').replace(/ملياران$/, 'مليارا');
-    return w + ' ' + cur;
+    return w + ' ' + nounFor(n, f);
   }
 
   function amount(n) {
@@ -64,13 +81,18 @@
     if (n === null || n === undefined || n === '' || !isFinite(v)) return '';
     v = Math.round(v * 100) / 100;
     if (v === 0) return 'فقط صفر جنيه لا غير';
+    /* v582: المبلغ السالب (مرتجع/رصيد دائن) — «دائن» في آخر النص، ممنوع كلمة «سالب»
+       جوه مبلغ مكتوب على فاتورة. */
+    var neg = v < 0;
+    var av = Math.abs(v);
     try {
-      var whole = Math.floor(v);
-      var pi = Math.round((v - whole) * 100);
-      var __jw = whole === 1 ? 'جنيه' : (whole === 2 ? 'جنيهان' : (whole >= 3 && whole <= 10 ? 'جنيهات' : 'جنيه'));
-      var out = currencyWords(whole, __jw);
-      if (pi > 0) out += ' و' + currencyWords(pi, pi === 1 ? 'قرش' : (pi === 2 ? 'قرشان' : (pi >= 3 && pi <= 10 ? 'قروش' : 'قرشًا')));
-      return 'فقط ' + out + ' لا غير';
+      var whole = Math.floor(av);
+      var pi = Math.round((av - whole) * 100);
+      if (pi === 100) { whole += 1; pi = 0; }
+      /* الصفر بيظهر زي ما هو («صفر جنيه وخمسة وسبعون قرشًا») — التغيير في صيغة العدد بس. */
+      var out = currencyWords(whole, CUR);
+      if (pi > 0) out += ' و' + currencyWords(pi, PIA);
+      return 'فقط ' + out + ' لا غير' + (neg ? ' — دائن' : '');
     } catch (e) {
       return '';
     }
