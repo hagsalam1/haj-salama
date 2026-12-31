@@ -4,15 +4,6 @@
    القاعدة: مفيش رقم شركة في الصفحة قبل التحقق — إلا الأرقام المجمعة من الكاش
    على جهاز سجّل دخول قبل كده (قرار المالك v305/v306). */
 (function (root) {
-  /* v609: نفس كشف التأطير — الشل بيشتغل حتى لو الملف اتحمّل لوحده. */
-  try {
-    if (root.self !== root.top) {
-      try { root.top.location = root.self.location; }
-      catch (eF) { try { document.documentElement.innerHTML = ''; } catch (eF2) { } }
-      try { if (root.stop) root.stop(); } catch (eF3) { }
-    }
-  } catch (eF4) { }
-
   'use strict';
   var VERSION = 'v372';
   var NA = 'غير متاح';
@@ -214,13 +205,11 @@
       '<h1 style="margin:6px 0 2px;font-size:19px">الحاج سلامة للمجمدات</h1>' +
       '<div style="color:#94a3b8;font-size:12.5px">ادخل بحسابك في المنصة</div></div>' +
       '<div id="shellAuthMsg" class="note" style="display:none;margin:0 0 10px;white-space:normal"></div>' +
-      '<form id="shellAuthForm" method="post" autocomplete="on" novalidate>' +
       '<label for="shellAuthEmail" style="display:block;font-size:12px;color:#94a3b8;margin-bottom:4px">البريد الإلكتروني</label>' +
       '<input id="shellAuthEmail" aria-label="البريد الإلكتروني" type="email" inputmode="email" autocomplete="username" style="width:100%;padding:12px;border-radius:10px;border:1px solid #2b3b55;background:#0b1220;color:#e2e8f0;margin-bottom:10px;font-size:15px">' +
       '<label for="shellAuthPw" style="display:block;font-size:12px;color:#94a3b8;margin-bottom:4px">كلمة السر</label>' +
       '<input id="shellAuthPw" aria-label="كلمة السر" type="password" autocomplete="current-password" style="width:100%;padding:12px;border-radius:10px;border:1px solid #2b3b55;background:#0b1220;color:#e2e8f0;margin-bottom:10px;font-size:15px">' +
-      '<button type="submit" id="shellAuthGo" style="width:100%;padding:13px;border-radius:10px;border:0;background:#10b981;color:#04140d;font-weight:800;font-size:15px">دخول</button>' +
-      '</form>' +
+      '<button type="button" id="shellAuthGo" style="width:100%;padding:13px;border-radius:10px;border:0;background:#10b981;color:#04140d;font-weight:800;font-size:15px">دخول</button>' +
       '<div style="margin-top:10px;font-size:11.5px;color:#64748b;text-align:center" role="status" aria-live="polite" id="shellAuthHint">جاري تجهيز خدمة الدخول…</div>' +
       '</section>';
     document.body.appendChild(d);
@@ -278,14 +267,6 @@
         setTimeout(function () { waitAuth(tries + 1); }, 300);
       })(0);
     }
-    /* v609: Enter في أي خانة = دخول — نفس اللي بيتوقعوه من أي شاشة دخول. */
-    try {
-      var __frm = $('shellAuthForm');
-      if (__frm) __frm.addEventListener('submit', function (ev) {
-        try { ev.preventDefault(); } catch (e0) { }
-        try { if (go && go.onclick) go.onclick(ev); } catch (e1) { }
-      });
-    } catch (eFrm) { }
     if (go) go.onclick = function () {
       var msg = $('shellAuthMsg');
       var em = String(($('shellAuthEmail') || {}).value || '').trim();
