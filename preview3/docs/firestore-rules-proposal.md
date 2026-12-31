@@ -41,10 +41,10 @@ service cloud.firestore {
 `match /company/{document=**} { allow read: if isApproved(); }` — و`isApproved()` = «أي حساب
 حالته approved» بأي دور. المسارات اللي الكود بيستخدمها فعلًا:
 
-| المسار في الكود | إيه اللي جواه |
-|---|---|
-| `company/snapshot/chunks/{name}` (`SNAP_DOC_PATH`) | **السنابشوت الكامل** — الباك كله وصفوف كل المصادر |
-| `company/snapshot/summary/main` (`SUMMARY_DOC`) | ملخص الشركة (مبيعات · عملاء · مديونيات · مخزون) |
+| المسار في الكود | الأجزاء | إيه اللي جواه |
+|---|---|---|
+| `company/snapshot/chunks/{name}` (`SNAP_DOC_PATH`) | **٤** | **السنابشوت الكامل** — الباك كله وصفوف كل المصادر |
+| `company/snapshot/summary/main` (`SUMMARY_DOC`) | **٤** | **ملخص الشركة — وده بيانات الشركة كلها** (التفصيل تحت) |
 | `company/config/exclusions` | مستندات الاستبعاد |
 | `company/ai/settings/main` | إعدادات المساعد + **المفتاح** |
 | `company/data/visits/{id}` | سجل الدخول |
@@ -52,6 +52,22 @@ service cloud.firestore {
 
 يعني **مندوب** يقدر يقرأ `company/snapshot/chunks/*` ويفكّها، ويقرأ المفتاح من
 `company/ai/settings/main` — الواجهة بس هي اللي بتخفي الشاشات، والحجب في العميل مش أمان.
+
+> ⚠️ **فخ المسارات — لازم تُكتب بأربع أجزاء**:
+> `company/snapshot/summary` (٣ أجزاء) و`company/snapshot/{doc}` (٣ أجزاء) **مش** نفس
+> `company/snapshot/summary/main` و`company/snapshot/chunks/{name}` (٤ أجزاء). قاعدة مكتوبة
+> للمسار الثلاثي مش بتطابق المسار الحقيقي — يعني المندوب هياخد **permission-denied على الملخص
+> كمان** (مش بس اللقطة)، والمنصة هتفتح عنده على صفر بيانات. أي قاعدة في المستند ده مكتوبة
+> `{document=**}` تحت `company` أو بأربع أجزاء صريحة.
+
+### 🔴 حقيقة الملخص — ممنوع تجميلها
+الملخص الحالي اللي بيتولّد من `buildSummary` **هو بيانات الشركة كلها**:
+كل العملاء بأسمائهم وأرصدتهم · كل الموردين بمشترياتهم وأرصدتهم · كل الأصناف بمخزونها ·
+والإجماليات (مبيعات · مشتريات · مديونيات · مخزون).
+
+**مفيش «نسخة قراءة فقط للمندوب»** — الملخص نسخة واحدة كاملة. فأي قاعدة تسمح للمندوب بقراءة
+`company/snapshot/summary/main` = **سماح له بقراءة كل بيانات الشركة**. لحد ما يتعمل تقسيم
+لكل مندوب (البديل ب تحت)، القاعدة الآمنة الوحيدة هي: **الملخص للمدير بس**.
 
 ---
 
@@ -142,17 +158,45 @@ service cloud.firestore {
 نفس اللي فوق + مسار واحد زيادة، ولقطة الشركة تفضل للمدير بس:
 
 ```javascript
-    /* لقطة كل مندوب: المدير بيولّدها، والمندوب بيقرا اللي باسمه بس. */
-    match /company/snapshot/reps/{repId}/{doc} {
-      allow read: if isManager() || (isApproved() && meData().repId == repId);
-      allow write: if isManager();
+    /* لقطة كل مندوب: المدير بيولّدها وينزّلها، والمندوب بيقرا اللي بكوده هو بس. */
+    match /company/snapshot/reps/{repCode}/{document=**} {
+      allow read: if isManager()
+        || (isApproved()
+            && meData().repCode is string
+            && meData().repCode.size() > 0
+            && meData().repCode == repCode);
+      allow write: if isManager();      /* المندوب مايكتبش في ملفه — يزوّر أرقامه */
     }
+    /* لقطة الشركة والملخص: مدير بس (٤ أجزاء، مفيش قاعدة ثلاثية هنا). */
     match /company/snapshot/{document=**} {
-      allow read, write: if isManager();   /* لقطة الشركة — مدير بس */
+      allow read, write: if isManager();
     }
 ```
-> **ملاحظة**: `meData().repId == repId` بتفترض وجود حقل `repId` في مستند `users/{uid}`.
-> الحقل ده مش موجود دلوقتي — لازم يتضاف في كود إدارة المستخدمين قبل نشر البديل ب.
+
+**شروط لازم تتحقق مع البديل ب (وإلا العزل شكلي):**
+- **(أ) `repCode` في مستند المستخدم**: مش موجود دلوقتي. لازم يتضاف، والقواعد الحالية تمنع حتى
+  المدير من كتابته (تحديث المدير مسموح بـ`status` و`decidedAt` بس). لازم تتوسّع قاعدة تحديث
+  المدير كده:
+
+```javascript
+      allow update: if isManager()
+        && userId != 'ADMIN_UID'
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['status', 'decidedAt', 'repCode'])
+        && (!('repCode' in request.resource.data)
+            || (request.resource.data.repCode is string
+                && request.resource.data.repCode.size() <= 20
+                && request.resource.data.repCode.matches('^[A-Za-z0-9_-]+$')));
+```
+- **(ب) شرط القراءة نفسه**: `isApproved() && meData().repCode == repCode` — من غيره أي مندوب
+  يقرا لقطة أي مندوب تاني بمجرد ما يعرف الكود. الشرط في القاعدة فوق بيقارن الكود اللي في
+  المسار بكود المستخدم نفسه.
+- **(ج) الكتابة للمدير بس** (`allow write: if isManager();`) — لو المندوب يكتب في ملفه يبقى
+  بيزوّر أرقامه وأرقام غيره.
+- **(د) `repCode` فاضي = رفض**: الشرط `size() > 0` بيمنع حساب معتمد من غير كود من قراءة أي
+  لقطة (وإلا `'' == ''` كانت هتفتح أول مسار يخبط فيه).
+- **(هـ)** كود المندوب اللي بيتولّد لازم يكون من كود المنصة (`repCode`)، مش اسمه — عشان
+  المسار مايتخمّنش من الاسم.
 
 ---
 
@@ -169,7 +213,7 @@ service cloud.firestore {
 2. حط القواعد الجديدة في `firestore.rules` في الريبو (مش في الحزمة دي).
 3. `firebase deploy --only firestore:rules`.
 4. تحقق بعد النشر:
-   - **مندوب**: قراءة `company/snapshot/chunks/*` **ترفض** · قراءة `company/ai/settings/main`
+   - **مندوب**: قراءة `company/snapshot/chunks/{name}` **ترفض** · قراءة `company/ai/settings/main`
      **ترفض** · كتابة زيارة لنفسه **تنجح** · قراءة زيارته **ترفض**.
    - **مدير**: كل المسارات تنجح.
    - رفع نسخة من شاشة «رفع نسخة» + فتحها على جهاز مندوب بالملف.
