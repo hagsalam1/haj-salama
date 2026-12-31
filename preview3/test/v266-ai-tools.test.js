@@ -461,3 +461,38 @@ test('المساعد مايقولش «مطابق» على صفر وفيه مست
   assert.match(txt, /113,234\.00/, 'الرقم مش في الرد: ' + txt);
   assert.equal(/مطابق/.test(txt), false, 'ردّ «مطابق» على رصيد مش صفر: ' + txt);
 });
+
+/* v596 (جولة 34 — 31/12): فواتير الشراء اللي من غير كود مورد (اسم بس) كانت بتعمل
+   بطاقة مورد تانية بالاسم، فالمورد بالكود يفضل صفر وفواتيره تتوه. المورد 31 عنده 19. */
+function envNoCode19() {
+  const sb = makeSandbox();
+  const vm = require('node:vm');
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'hs-ai-tools.js'), 'utf8'), sb, { filename: 'hs-ai-tools.js' });
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'hs-assistant.js'), 'utf8'), sb, { filename: 'hs-assistant.js' });
+  const base = rawData({ customers: [{ code: '1', name: 'عميل أول' }], suppliers: [{ code: '31', name: 'شركة الجهاد', balance: 0 }], invoices: [] });
+  const buy = [];
+  for (let i = 1; i <= 19; i++) buy.push({ supplier_name: 'شركة الجهاد', number: String(2500 + i), date: '2026-12-' + String(10 + (i % 18)).padStart(2, '0'), statement: 'فاتورة شراء رقم ' + (2500 + i), creditor: 100000, debtor: 0, total: 100000 });
+  buy.push({ supplier_name: 'شركة الجهاد', number: 'R1', date: '2026-12-15', statement: 'فاتورة مرتجع شراء رقم  66', creditor: 0, debtor: 66, total: 66 });
+  buy.push({ supplier_name: 'شركة الجهاد', number: 'سداد نقدي', date: '2026-12-17', statement: 'سداد نقدي', creditor: 0, debtor: 30000, total: 0 });
+  base.ext = Object.assign({}, base.ext, { suppliers: [{ code: '31', name: 'شركة الجهاد', balance: 0, opening: null }], buy_invoices: buy });
+  loadData(sb, base);
+  sb.HSX._force();
+  return sb;
+}
+
+test('19 فاتورة شراء من غير كود مورد: الكشف والكارت والمساعد رقم واحد', async () => {
+  const sb = envNoCode19();
+  const raw = sb.HSX._stRows('sup', '31', '', '');
+  const rows = raw && raw.rows ? raw.rows : raw;
+  const inv = rows.filter(r => r.type === 'invoice');
+  assert.equal(inv.length, 19, 'عدد فواتير الشراء في الكشف: ' + inv.length);
+  const last = rows[rows.length - 1];
+  const stBal = Number(last && last.bal);
+  assert.equal(stBal, 1869934, 'رصيد آخر سطر في الكشف');
+  const card = sb.HSX._supView(sb.HSBI_SUPPLIERS.list().filter(r => String(r.code) === '31')[0]);
+  assert.equal(card, 1869934, 'الكارت');
+  const a = await sb.HSAI_ASSIST.ask('رصيد المورد شركة الجهاد كام؟');
+  assert.match(String(a.text || ''), /1,869,934\.00/, 'المساعد: ' + a.text);
+  const dump = sb.HSX._supRowsDump(31);
+  assert.equal(dump.matched, 21, 'صفوف المورد المطابقة في التشخيص');
+});
