@@ -20717,38 +20717,54 @@ var REPORTS = [
              المعالجة نفسها فقط: apply:done + root.__applyMs. */
           var __nowMs = function () { try { return (root.performance && performance.now) ? performance.now() : Date.now(); } catch (eN) { return Date.now(); } };
           var __tApply0 = __nowMs();
+          try { hsxTrace('dl2:start', Math.round(__tApply0)); } catch (eD2a) { }
+          try { hsxTrace('dl2:bytes', Math.round(__tApply0), String((m && m.bytes) || 0) + ' bytes / ' + String(m && m.chunks || 0) + ' parts'); } catch (eD2b) { }
+          try { hsxTrace('dl2:parsed', Math.round(__nowMs())); } catch (eD2c) { }
           try { dlStep('بيطبّق البيانات…', 88); } catch (eS0) { }
+          /* v735 (آخر بلوكر 31/12): التطبيق بقى على دفعات بـsetTimeout(0) — مش rAF ومش
+             أي لمس للـDOM. الخيط الرئيسي بيرد بين كل مفتاح والتاني. */
+          var __applySeq2 = Promise.resolve();
           __applyKeys.forEach(function (k) {
-            __srcRows[k] = payload.rows[k];
-            __srcLines[k] = (payload.lines || {})[k] || [];
-            try { void srcDbPut(k, { rows: payload.rows[k], lines: (payload.lines || {})[k] || [], at: (st[k] || {}).at, file: (st[k] || {}).file }); } catch (e) {}
-          });
-          try { root.__applyMs = Math.round(__nowMs() - __tApply0); } catch (eAM) { }
-          /* v729 (بلاغ 31/12: البصمة كانت بتتحسب بقراءة الـ72 ميجا): البصمة بتتخزن وقت
-             الكتابة (هاش الحزمة) مع ميتا صغيرة، والإقلاع بيقرا المفتاح الصغير ده بس. */
-          try {
-            var __fp = String((m && m.sha256) || '') || ('sz' + String(m && m.bytes || 0) + '-' + String(m && m.chunks || 0));
-            root.localStorage.setItem('hsx.src.fp.v1', __fp);
-            root.localStorage.setItem('hsx.src.meta.v1', JSON.stringify({ docs: __totalDocs, at: Date.now(), chunks: Number(m && m.chunks) || 0, bytes: Number(m && m.bytes) || 0 }));
-          } catch (eFp3) { }
-          try { openMark('apply:done'); } catch (eMk4) { }
-          /* v728 (طلب 31/12): قياس الحجم لكل مفتاح — عدد الصفوف دايماً، وبالبايت لو
-             HSX._measureOn() اتندست (القياس بالبايت بيكلّف، فمش بيشتغل تلقائي). */
-          try {
-            var __sz = {};
-            __applyKeys.forEach(function (k) {
-              var rr2 = payload.rows[k] || [];
-              __sz[k] = { rows: rr2.length, bytes: (root.__hsxMeasure ? JSON.stringify(rr2).length : null) };
+            __applySeq2 = __applySeq2.then(function () {
+              return new Promise(function (res) {
+                setTimeout(function () {
+                  try {
+                    __srcRows[k] = payload.rows[k];
+                    __srcLines[k] = (payload.lines || {})[k] || [];
+                    try { void srcDbPut(k, { rows: payload.rows[k], lines: (payload.lines || {})[k] || [], at: (st[k] || {}).at, file: (st[k] || {}).file }); } catch (e) {}
+                  } catch (eAp) { }
+                  res(true);
+                }, 0);
+              });
             });
-            root.__srcSizes = __sz;
-          } catch (eSz2) { }
-          try {
-            var __keep = {};
-            __applyKeys.forEach(function (k) { __keep[k] = 1; });
-            (root.__srcKnownKeys || []).forEach(function (k3) { if (!__keep[k3]) { try { void srcDbDel(k3); } catch (eDk) { } } });
-            root.__srcKnownKeys = __applyKeys.slice();
-          } catch (eCln) { }
-          return payload;
+          });
+          return __applySeq2.then(function () {
+            try { hsxTrace('dl2:applied', Math.round(__nowMs())); } catch (eD2d) { }
+            try { root.__applyMs = Math.round(__nowMs() - __tApply0); } catch (eAM0) { }
+            /* v729 (البصمة بتتخزن وقت الكتابة مش وقت القراءة) */
+            try {
+              var __fp = String((m && m.sha256) || '') || ('sz' + String(m && m.bytes || 0) + '-' + String(m && m.chunks || 0));
+              root.localStorage.setItem('hsx.src.fp.v1', __fp);
+              root.localStorage.setItem('hsx.src.meta.v1', JSON.stringify({ docs: __totalDocs, at: Date.now(), chunks: Number(m && m.chunks) || 0, bytes: Number(m && m.bytes) || 0 }));
+            } catch (eFp3) { }
+            try { hsxTrace('dl2:saved', Math.round(__nowMs())); } catch (eD2e) { }
+            try { openMark('apply:done'); } catch (eMk4) { }
+            try {
+              var __sz = {};
+              __applyKeys.forEach(function (k) {
+                var rr2 = payload.rows[k] || [];
+                __sz[k] = { rows: rr2.length, bytes: (root.__hsxMeasure ? JSON.stringify(rr2).length : null) };
+              });
+              root.__srcSizes = __sz;
+            } catch (eSz2) { }
+            try {
+              var __keep = {};
+              __applyKeys.forEach(function (k) { __keep[k] = 1; });
+              (root.__srcKnownKeys || []).forEach(function (k3) { if (!__keep[k3]) { try { void srcDbDel(k3); } catch (eDk) { } } });
+              root.__srcKnownKeys = __applyKeys.slice();
+            } catch (eCln) { }
+            return payload;
+          });
         }).then(function (payload) {
           Object.keys(payload.lines || {}).forEach(function (k) { __srcLines[k] = payload.lines[k]; });
           try { dlStep('بيحسب الأرقام…', 92); } catch (eSt2) { }
@@ -26266,7 +26282,7 @@ function bakIngestAndApply(file, onProg) {
   /* v625: تحميل ورقة الطباعة في الخلفية بعد إقلاع المحرك — أول ضغطة طباعة بتلاقيها جاهزة. */
   try { setTimeout(function () { try { printLoad(); } catch (ePL) { } }, 1800); } catch (ePLS) { }
   try { setTimeout(function () { try { diagLoad(); } catch (eDL) { } }, 2600); } catch (eDLS) { }
-  root.HSX = { _version: 'v523', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v524', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
