@@ -5,14 +5,32 @@ const fs = require('node:fs');
 const path = require('node:path');
 const R = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 
-test('v485 الـSW بيخزّن مكتبات الطباعة/PDF/Excel للاستخدام أوفلاين', () => {
+/* v576 (جولة 14 — 31/12): المكتبات التقيلة (exceljs · pdf-lib · jspdf · html2canvas)
+   كانت بتتنزّل مع أول فتحة (~2MB قبل ما الشاشة تظهر). بقت تتكاش عند أول استخدام بس. */
+test('v576: المكتبات التقيلة مش بتتنزّل على أول فتحة — تتكاش عند أول استخدام', () => {
   const s = R('sw.js');
-  assert.match(s, /const VENDOR_OFFLINE = \[/);
-  ['exceljs.min.js', 'pdf-lib.min.js', 'jspdf.umd.min.js', 'html2canvas.min.js', 'fflate.min.js'].forEach(function (f) {
-    assert.ok(s.indexOf(f) >= 0, 'مكتبة ' + f + ' في قائمة الأوفلاين');
-  });
-  assert.match(s, /\.concat\(VENDOR_OFFLINE\)/);
+  assert.ok(s.indexOf('VENDOR_OFFLINE') < 0, 'لسه فيه precache للمكتبات التقيلة');
+  assert.ok(!/exceljs\.min\.js|pdf-lib\.min\.js|jspdf\.umd\.min\.js|html2canvas\.min\.js/.test(s.split('const LIB_PATH')[0]),
+    'مكتبة تقيلة لسه في قوائم التثبيت');
+  assert.match(s, /const LIB_PATH = /);
+  assert.match(s, /c\.put\(req, res\.clone\(\)\)/, 'الكاش عند أول استخدام مش موجود');
   assert.ok(/HARDEN_HEADERS/.test(s), 'الحماية لسه موجودة');
+});
+
+test('v576: مفتاح كاش واحد لكل ملف (مفيش نسخة بـ&b= جنب نسخة ?v=)', () => {
+  const s = R('sw.js');
+  assert.match(s, /const shellKey = \(u\) =>/, 'مفيش مفتاح موحّد');
+  const i = s.indexOf('const __vm = V_RE.exec');
+  const seg = s.slice(i, i + 700);
+  assert.match(seg, /const key = shellKey\(url\)/, 'فرع ?v= لسه بيخزّن بالرابط الخام');
+  assert.match(seg, /c\.put\(key, res\.clone\(\)\)/);
+});
+
+test('v576: صيغ الجمع العربية في أسماء الفترات', () => {
+  const h = R('hsx7.js');
+  assert.match(h, /var __perPhrase = function \(n, u\)/);
+  assert.match(h, /if \(nn === 2\) return two;/);
+  assert.ok(h.indexOf("'آخر ' + n2 + ' ' + __unitWord") < 0, 'لسه بيقول «آخر 3 أسبوع»');
 });
 
 test('v485 persist بعد أول تنزيل ناجح', () => {
