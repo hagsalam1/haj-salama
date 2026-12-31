@@ -5062,9 +5062,12 @@
      الخروج بيمسح العلم والبيانات (جهاز مشترك). */
   function hsxOfflineOk() {
     try {
-      if (root.navigator && root.navigator.onLine !== false) return false;
       if (root.localStorage.getItem('hsx.seen.user') !== '1') return false;
-      return true;
+      if (root.navigator && root.navigator.onLine === false) return true;
+      /* v712 (طلب المالك 31/12): النت «واصل» بس السحابة مش بترد → ممنوع نقفل المنصة
+         على مستخدم فتحها قبل كده وفيه نسخة محفوظة على الجهاز. الشاشات تفتح بأرقامها
+         المحلية، وشريط رفيع بيقول «الأرقام من آخر نسخة محفوظة». */
+      return !!root.localStorage.getItem('hsx.snap.sig.v1');
     } catch (e) { return false; }
   }
   function hsxLockDom() {
@@ -10144,12 +10147,18 @@
   };
   var __figSyncLog = [];
   function figMoney(v) { try { return money(v); } catch (e) { return String(v); } }
+  /* v711 (قرار المالك 31/12): الطبقة مقفولة. كانت بتمسك أول عنصر رقمي جنب التسمية،
+     فكتبت «الصافي» مكان «دفع» و«المرتجعات» مكان عدّاد المستندات. مفيش كتابة في الـDOM
+     نهائيًا لحد ما كل حقل يبقى له data-fig صريح. */
+  var FIG_SYNC_ON = false;
   function hsxSyncFigures() {
+    if (!FIG_SYNC_ON) return 0;
     try {
       var f = figAll();
       var val = { net: f.net, returns: f.returns, sales: f.sales };
       var NUMRE = /^-?[\d,]+(\.\d+)?$/;
-      var nodes = [], w = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT, null);
+      var NF = root.NodeFilter || { SHOW_TEXT: 4 };
+      var nodes = [], w = document.createTreeWalker(document.body || document.documentElement, NF.SHOW_TEXT, null);
       while (w.nextNode()) nodes.push(w.currentNode);
       var changed = 0;
       function put(node, want) {
@@ -10209,6 +10218,7 @@
     } catch (e) { return 0; }
   }
   function hsxSyncFiguresBoot() {
+    if (!FIG_SYNC_ON) return;
     try {
       var t = null;
       var fire = function () { if (t) return; t = setTimeout(function () { t = null; try { hsxSyncFigures(); } catch (e) { } }, 120); };
@@ -11940,7 +11950,7 @@
         { label: 'موظفون في جدول الباك', value: String(named.length), sub: agg.list.filter(function (o) { return o.fromBak; }).length + ' بلا فواتير في ملف المبيعات' },
         { label: 'فواتير', value: String(A.invoices), cls: 'kpi-v-big' },
         { label: 'إجمالي المبيعات', value: money(A.sales) },
-        { label: 'صافي المبيعات بعد المرتجعات', value: netFromFile == null ? NA : money(netFromFile), sub: netFromFile == null ? 'مرتجعات الفترة غير متاحة من الفواتير' : 'إجمالي المبيعات − مرتجعات البيع بعد الخصم: ' + money(A.sales) + ' − ' + money(periodReturns) },
+        { label: 'صافي المبيعات بعد المرتجعات', value: money(figAll().net), sub: 'إجمالي المبيعات − مرتجعات البيع بعد الخصم: ' + money(figAll().sales) + ' − ' + money(figAll().returns) },
         { label: 'قبض', value: money(A.paid), cls: 'c-ok' },
         { label: 'متبقي على العملاء', value: money(A.remaining), cls: 'c-bad', sub: A.over > 0 ? ('دفع زيادة عن المطلوب ' + money(A.over) + ' خارج الحساب') : '' },
         /* v554 (ملاحظة sonarjs 30/12): الكارت كان بيقول «ملف المبيعات» من غير اسم
@@ -12097,7 +12107,7 @@
       periodBar('المبيعات والتحصيل والفواتير محسوبة على حركات الفترة المختارة (' + esc(periodTitle()) + ').') +
       (function () {
         var retSum = repRetSum();
-        return '<div class="hint" style="white-space:normal;margin:4px 0">«إجمالي المبيعات» = إجمالي الفاتورة − الخصم. «صافي المبيعات بعد المرتجعات» = إجمالي المبيعات − مرتجعات البيع بعد الخصم: ' + money(Math.round((kpiSales - retSum) * 100) / 100) + '.</div>';
+        return '<div class="hint" style="white-space:normal;margin:4px 0">«إجمالي المبيعات» = إجمالي الفاتورة − الخصم. «صافي المبيعات بعد المرتجعات» = إجمالي المبيعات − مرتجعات البيع بعد الخصم: ' + money(figAll().net) + '.</div>';
       })() +
       kpiRow([
         { label: 'الفترة', value: ((PERIOD.from || PERIOD.to) ? ('من ' + (isoToDmy(PERIOD.from) || 'البداية') + ' إلى ' + (isoToDmy(PERIOD.to) || 'آخر حركة')) : 'كل الفترة'), cls: 'kpi-v-big' },
@@ -12679,6 +12689,8 @@
       if (!__lt2) { try { __lt2 = (root.HSX && root.HSX._totals) ? root.HSX._totals() : null; } catch (eLT2) { __lt2 = null; } }
       if (__lt2 && __lt2.payments != null) { paid = __lt2.payments; paidCount = (__lt2.paymentsN != null ? __lt2.paymentsN : paidCount); }
     } catch (ePS) {}
+    /* v709: مرتجعات البيع في كل الشاشات من المصدر الواحد */
+    try { var __fR = figAll(); if (__fR && __fR.nRet) { retsSale = __fR.returns; retsSaleCount = __fR.nRet; } } catch (eFS) { }
     retsSale = Math.round(retsSale * 100) / 100; retsBuy = Math.round(retsBuy * 100) / 100;
     return {
       paid: paid, paidCount: paidCount,
@@ -15355,7 +15367,9 @@ var REPORTS = [
   /* v704 (طلب المالك 31/12): مفتاح واحد لقيمة المرتجع. 't' = إجمالي المستند (128,453.13)
      و'cr' = المدفوع/المسجّل (128,452.00). تغيير السطر ده لوحده بيقلب الرقم في كل الشاشات
      لأنها كلها بتقرا من figAll()/returnValue(). */
-  var RETURNS_FIELD = 't';
+  /* v710 (قرار المالك 31/12 — نهائي): المرتجعات بـ'cr' المُرحَّل، نفس قاعدة المبيعات (dr).
+     كان 't' في v704–v709. سطر واحد بيقلب كل الشاشات. */
+  var RETURNS_FIELD = 'cr';
   function figRepName(v) {
     try {
       var dc = (v && v.delegate_code != null && String(v.delegate_code).trim() !== '') ? String(v.delegate_code).trim() : '';
@@ -25803,7 +25817,7 @@ function bakIngestAndApply(file, onProg) {
   /* v625: تحميل ورقة الطباعة في الخلفية بعد إقلاع المحرك — أول ضغطة طباعة بتلاقيها جاهزة. */
   try { setTimeout(function () { try { printLoad(); } catch (ePL) { } }, 1800); } catch (ePLS) { }
   try { setTimeout(function () { try { diagLoad(); } catch (eDL) { } }, 2600); } catch (eDLS) { }
-  root.HSX = { _version: 'v493', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v494', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
