@@ -221,6 +221,7 @@
       '<input id="shellAuthPw" aria-label="كلمة السر" type="password" autocomplete="current-password" style="width:100%;padding:12px;border-radius:10px;border:1px solid #2b3b55;background:#0b1220;color:#e2e8f0;margin-bottom:10px;font-size:15px">' +
       '<button type="submit" id="shellAuthGo" style="width:100%;padding:13px;border-radius:10px;border:0;background:#10b981;color:#04140d;font-weight:800;font-size:15px">دخول</button>' +
       '</form>' +
+      '<button type="button" id="shellAuthForgot" style="width:100%;margin-top:8px;padding:8px;border-radius:9px;border:0;background:transparent;color:#93c5fd;font-size:12.5px;text-decoration:underline">نسيت كلمة السر؟</button>' +
       '<div style="margin-top:10px;font-size:12px;color:#a8b6c9;text-align:center" role="status" aria-live="polite" id="shellAuthHint">جاري تجهيز خدمة الدخول…</div>' +
       '</section>';
     document.body.appendChild(d);
@@ -274,7 +275,9 @@
           gateHint('جاهز — اكتب بريدك وكلمة السر');
           return;
         }
-        if (tries > 60) { gateHint('خدمة الدخول ما وصلتش — اضغط تحديث الصفحة'); return; }
+        /* v621 (بلاغ الحي 31/12): الرسالة كانت بتظهر عند 18 ثانية بدون أي لمس
+           وتقول «اضغط تحديث الصفحة» كأن المنصة بايظة. قبل أي محاولة: نص محايد بس. */
+        if (tries > 60) { gateHint('اكتب بريدك وكلمة السر للدخول'); return; }
         setTimeout(function () { waitAuth(tries + 1); }, 300);
       })(0);
     }
@@ -286,6 +289,26 @@
         try { if (go && go.onclick) go.onclick(ev); } catch (e1) { }
       });
     } catch (eFrm) { }
+    var __fg = $('shellAuthForgot');
+    if (__fg) __fg.onclick = function () {
+      var msg = $('shellAuthMsg');
+      var em = String(($('shellAuthEmail') || {}).value || '').trim();
+      __ask();
+      var run = function () {
+        try {
+          if (!(root.HSX_AUTH && root.HSX_AUTH.reset)) { if (msg) { msg.style.display = 'block'; msg.className = 'note note-info'; msg.textContent = 'بنحمّل خدمة الدخول… ثانية ونكمّل لوحدنا.'; } return false; }
+          root.HSX_AUTH.reset(em).then(function (txt) {
+            if (msg) { msg.style.display = 'block'; msg.className = 'note'; msg.textContent = txt; }
+          }).catch(function (e) {
+            if (msg) { msg.style.display = 'block'; msg.className = 'note note-warn'; msg.textContent = String((e && e.message) || 'مش قادر أبعت اللينك دلوقتي — جرّب تاني.'); }
+          });
+          return true;
+        } catch (e) { return false; }
+      };
+      if (run()) return;
+      var once = function () { try { root.removeEventListener('hsx-engine-ready', once); } catch (eO) { } setTimeout(function () { try { run(); } catch (e) { } }, 80); };
+      try { root.addEventListener('hsx-engine-ready', once); } catch (eE) { }
+    };
     if (go) go.onclick = function () {
       var msg = $('shellAuthMsg');
       var em = String(($('shellAuthEmail') || {}).value || '').trim();

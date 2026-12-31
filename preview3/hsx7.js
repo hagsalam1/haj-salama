@@ -6399,6 +6399,24 @@
     try { hsxOnce(root, 'hsbi-refresh', 'quickSearch', function () { try { renderQuickSearch(); } catch (e) { } }); } catch (eQs3) {}
   }
   root.HSX_AUTH = {
+    /* v621 (طلب المراجع 31/12): «نسيت كلمة السر» — لينك إعادة تعيين من Firebase.
+       رسالة واحدة في الحالتين (مسجل/غير مسجل) — ممنوع نكشف إذا البريد موجود. */
+    reset: function (emailArg) {
+      return new Promise(function (res, rej) {
+        var em = String(emailArg || '').trim();
+        if (!em || em.indexOf('@') < 1) { rej(new Error('اكتب بريد إلكتروني صح')); return; }
+        if (!HSXA.fb || !HSXA.fb.A || !HSXA.fb.A.sendPasswordResetEmail) { rej(new Error('خدمة الدخول لسه بتحمّل — استنى لحظة وجرّب تاني')); return; }
+        HSXA.fb.A.sendPasswordResetEmail(HSXA.fb.auth, em).then(function () {
+          res('بعتنالك لينك على البريد — افتحه وغيّر كلمة السر.');
+        }).catch(function (e) {
+          var c = String((e && e.code) || '');
+          if (c === 'auth/too-many-requests') { rej(new Error('محاولات كتير — استنى شوية وجرّب تاني')); return; }
+          if (c === 'auth/invalid-email') { rej(new Error('اكتب بريد إلكتروني صح')); return; }
+          /* أي سبب تاني: نفس رسالة النجاح — ممنوع نقول إذا البريد مسجل ولا لأ */
+          res('بعتنالك لينك على البريد — افتحه وغيّر كلمة السر.');
+        });
+      });
+    },
     state: function () { return { ready: HSXA.ready, role: authRole(), email: HSXA.user && HSXA.user.email, me: HSXA.me }; },
     _ownerProbe: function (u) { return { isOwner: isOwnerUser(u || {}), role: (function () { var p = HSXA.user; try { HSXA.user = u; var r = authRole(); HSXA.user = p; return r; } catch (e) { return 'ERR'; } })() }; },
     _simUser: function (u, fbStub) { try { HSXA.fb = fbStub || HSXA.fb; hsxAuthUser(u); return true; } catch (e) { return String(e.message); } },
@@ -19594,6 +19612,24 @@ function snapErrText(e) {
   }
 
 function snapProblem(msg, canRetry) {
+    /* v620 (قياس الأداء 31/12): البانر الأحمر كان بيظهر لوحده على نت بطيء قبل ما
+       المستخدم يعمل أي حاجة — وأكبر عنصر في الصفحة، فبيسحب LCP لـ4.7s. ممنوع
+       يظهر طالما فيه بيانات محفوظة على الجهاز: المنصة شغالة، والتحميل بيكمل في
+       الخلفية. */
+    try {
+      var __hasLocal = false;
+      try { __hasLocal = !!(root.HSBI_GET_DATA && root.HSBI_GET_DATA() && root.HSBI_GET_DATA().meta); } catch (eHL) { __hasLocal = false; }
+      if (!__hasLocal) {
+        try {
+          var __sum = JSON.parse(root.localStorage.getItem('hsx-src-v1') || 'null');
+          if (__sum && (__sum.totals || __sum.dataDate)) __hasLocal = true;
+        } catch (eHS) { }
+      }
+      if (__hasLocal) {
+        try { console.info('[HSX-SNAP] محاولة تحميل فشلت والبيانات المحفوظة موجودة — مفيش بانر: ' + String(msg || '')); } catch (eL) { }
+        return;
+      }
+    } catch (eGate) { }
     var old = $('hsxSnapBar');
     if (old && old.parentNode) old.parentNode.removeChild(old);
     var d = document.createElement('div');

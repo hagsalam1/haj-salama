@@ -1058,3 +1058,9 @@ body {
 input[type="date"]::-webkit-calendar-picker-indicator{opacity:1;cursor:pointer;filter:invert(.75)}
 input[type="date"]{min-height:40px;cursor:pointer}
 @media (max-width:430px){input[type="date"]{min-height:44px;font-size:13px}}
+
+/* v620 (قياس CLS 31/12): الرئيسية كانت بتتحرك 0.089 لما الكروت ترسم — بنحجز
+   مساحة الهيرو والكروت قبل الرسم عشان الصفحة ماتقفزش تحت إيد المستخدم. */
+#view-home { min-height: 320px; contain: layout style; }
+#view-home .hero-stat { min-height: 132px; }
+#view-home .quick-grid { min-height: 168px; }

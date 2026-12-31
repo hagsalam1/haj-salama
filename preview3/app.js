@@ -1863,6 +1863,21 @@
     ['hsbi-local-data', 'hsbi-refresh', 'hsbi-core-ready'].forEach(function (ev) {
       window.addEventListener(ev, function () { try { updateSideMeta(null); } catch (e) { } });
     });
+    /* v619 (بلاغ الحي 31/12): الأحداث مش مضمونة توصل (بتتنشر قبل ما المستمع
+       يتعرّف، أو مش بتتنشر خالص). شبكة أمان: أول ما البيانات الحيّة تبقى موجودة
+       بنعيد الرسم — استطلاع خفيف 10 مرات في أول 15 ثانية، وبعد كده عند التنقّل. */
+    var __smTries = 0;
+    var __smPoll = setInterval(function () {
+      __smTries++;
+      var live = null;
+      try { live = (window.HSBI_GET_DATA ? window.HSBI_GET_DATA() : null); } catch (e) { live = null; }
+      if (live && live.meta) {
+        try { updateSideMeta(null); } catch (e2) { }
+        clearInterval(__smPoll);
+        return;
+      }
+      if (__smTries >= 10) clearInterval(__smPoll);
+    }, 1500);
   } catch (eEv) { }
   function updateSideMeta(s) {
     var sm = $('sideMeta');

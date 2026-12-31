@@ -686,3 +686,9 @@ html[data-theme="light"] .bnav-btn.is-active, html[data-theme="light"] .bnav-btn
 input[type="date"]::-webkit-calendar-picker-indicator { opacity: 1; cursor: pointer; filter: invert(.75); }
 input[type="date"] { min-height: 40px; cursor: pointer; }
 @media (max-width: 430px) { input[type="date"] { min-height: 44px; font-size: 13px; } }
+
+/* v620 (فحص ألوان 31/12): الوضع الفاتح — نصوص المؤشرات ورؤوس الجداول لازم تبقى
+   مقروءة على الخلفية البيضاء، ومتغيّر كارت مرتفع للثيم الفاتح. */
+html[data-theme=light] { --hsx-card-elev: #ffffff; }
+html[data-theme=light] .hsx-kpi span { color: #475569; }
+html[data-theme=light] thead th { color: #334155; }
