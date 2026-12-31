@@ -21357,6 +21357,19 @@ function bakIngestAndApply(file, onProg) {
     /* 5) نسبي: آخر N يوم/أسبوع/شهر — بالمثنى والجمع كمان (آخر شهرين · آخر 3 أسابيع) */
     var __unitDays = function (u) { return /شهر|شهور/.test(u) ? 30 : (/اسبوع|اسابيع/.test(u) ? 7 : 1); };
     var __unitWord = function (u, n) { return /شهر|شهور/.test(u) ? 'شهر' : (/اسبوع|اسابيع/.test(u) ? 'أسبوع' : 'يوم'); };
+    /* v576 (جولة 14): صيغ الجمع العربية — «آخر 3 أسبوع» بقت «آخر 3 أسابيع»، و«آخر 2 شهر» بقت «آخر شهرين». */
+    var __perPhrase = function (n, u) {
+      var k = /شهر|شهور/.test(u) ? 'm' : (/اسبوع|اسابيع/.test(u) ? 'w' : 'd');
+      var one = k === 'm' ? 'شهر واحد' : (k === 'w' ? 'أسبوع واحد' : 'يوم واحد');
+      var two = k === 'm' ? 'شهرين' : (k === 'w' ? 'أسبوعين' : 'يومين');
+      var few = k === 'm' ? 'شهور' : (k === 'w' ? 'أسابيع' : 'أيام');
+      var many = k === 'm' ? 'شهر' : (k === 'w' ? 'أسبوع' : 'يوم');
+      var nn = Number(n) || 0;
+      if (nn === 1) return one;
+      if (nn === 2) return two;
+      if (nn >= 3 && nn <= 10) return nn + ' ' + few;
+      return nn + ' ' + many;
+    };
     /* «قبل 3 شهور» = الشهر اللي قبل آخر يوم في البيانات بـ3 شهور (والاسم بيقولها). */
     var __before = t.match(/قبل\s*(\d{1,3})?\s*(يوم|ايام|اسبوع|اسابيع|شهر|شهور)/);
     if (__before) {
@@ -21365,11 +21378,11 @@ function bakIngestAndApply(file, onProg) {
       if (/شهر|شهور/.test(__bu)) {
         var __bm = m - __bn, __by = y;
         while (__bm < 1) { __bm += 12; __by -= 1; }
-        return { from: ok(__by, __bm, 1), to: monthEndDay(__by, __bm), label: 'شهر ' + __bm + '/' + __by + ' (قبل ' + __bn + ' شهر من آخر يوم في البيانات)', y: __by, m: __bm };
+        return { from: ok(__by, __bm, 1), to: monthEndDay(__by, __bm), label: 'شهر ' + __bm + '/' + __by + ' (قبل ' + __perPhrase(__bn, 'شهر') + ' من آخر يوم في البيانات)', y: __by, m: __bm };
       }
       var __bd = new Date(ref + 'T00:00:00Z'); __bd.setUTCDate(__bd.getUTCDate() - (__bn * __unitDays(__bu)));
       var __bf = __bd.toISOString().slice(0, 10);
-      return { from: __bf, to: __bf, label: 'يوم ' + __bf + ' (قبل ' + __bn + ' ' + __unitWord(__bu, __bn) + ')' };
+      return { from: __bf, to: __bf, label: 'يوم ' + __bf + ' (قبل ' + __perPhrase(__bn, __bu) + ')' };
     }
     /* «آخر N …» أو «N …» (رقم صريح) أو المثنى («شهرين») — ممنوع «شهر» لوحده
        يتحسب، عشان «الشهر ده» مش «آخر شهر». */
@@ -21387,14 +21400,14 @@ function bakIngestAndApply(file, onProg) {
       if (yq) {
         if (/شهر|شهور/.test(unit)) {
           var __em = 12, __sm = 12 - n2 + 1;
-          return { from: ok(yq, __sm, 1), to: monthEndDay(yq, __em), label: 'آخر ' + n2 + ' شهر من سنة ' + yq, y: yq };
+          return { from: ok(yq, __sm, 1), to: monthEndDay(yq, __em), label: 'آخر ' + __perPhrase(n2, 'شهر') + ' من سنة ' + yq, y: yq };
         }
         var __yEnd = yq + '-12-31', __dY = new Date(__yEnd + 'T00:00:00Z'); __dY.setUTCDate(__dY.getUTCDate() - (n2 * __unitDays(unit)) + 1);
-        return { from: __dY.toISOString().slice(0, 10), to: __yEnd, label: 'آخر ' + n2 + ' ' + __unitWord(unit, n2) + ' من سنة ' + yq };
+        return { from: __dY.toISOString().slice(0, 10), to: __yEnd, label: 'آخر ' + __perPhrase(n2, unit) + ' من سنة ' + yq };
       }
       var days = n2 * __unitDays(unit);
       var d0 = new Date(ref + 'T00:00:00Z'); d0.setUTCDate(d0.getUTCDate() - days + 1);
-      return { from: d0.toISOString().slice(0, 10), to: ref, label: 'آخر ' + n2 + ' ' + __unitWord(unit, n2) + ' (لحد ' + ref + ')' };
+      return { from: d0.toISOString().slice(0, 10), to: ref, label: 'آخر ' + __perPhrase(n2, unit) + ' (لحد ' + ref + ')' };
     }
     /* الأسبوع التقويمي اللي فات (بداية الأسبوع السبت) */
     if (/الاسبوع اللي فات|الاسبوع الماضي|الاسبوع اللى فات/.test(t)) {

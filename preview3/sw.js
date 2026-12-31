@@ -14,7 +14,7 @@ const SHELL_V = '490';
    (BUILD_TAG) بتتحسب من الملفات نفسها وقت البناء، وأي تغيير في أي ملف = اسم كاش
    جديد = تثبيت جديد + مسح القديم. البوابة (version-gate) بترفض أي حزمة البصمة
    فيها مش مطابقة للملفات. */
-const BUILD_TAG = '878307fe6f';
+const BUILD_TAG = 'c104aabf8a';
 const V_RE = /[?&]v=(\d+)/;
 const CACHE = PREFIX + 'shell-v' + SHELL_V + '-' + BUILD_TAG;
 const INDEX = new URL('index.html', BASE).href;
@@ -46,7 +46,7 @@ async function cachedIndexComplete(c) {
     for (const raw of need) {
       let u; try { u = new URL(raw, BASE); } catch (eU) { return null; }
       if (u.origin !== BASE.origin) continue;
-      const got = await c.match(u.href, { ignoreSearch: false });
+      const got = (await c.match(shellKey(u), { ignoreSearch: false })) || (await c.match(u.href, { ignoreSearch: false }));
       if (!got) return null;   /* أصل حرج مش موجود بنفس الرقم = مانسلّمهاش من الكاش */
     }
     return hit;
@@ -67,14 +67,14 @@ const SHELL_FILES = [
 ];
 /* أي ملف تحت vendor/ غير الخطوط = مكتبة: تتكاش عند أول استخدام بس. */
 const LIB_PATH = /\/vendor\/(?!Cairo-)/;
-/* v485: مكتبات الطباعة/PDF/Excel للاستخدام أوفلاين — بتتكاش في الخلفية بعد التثبيت
-   (مش في المسار الحرج، عشان الإقلاع مايتأثرش). */
-const VENDOR_OFFLINE = [
-  'vendor/exceljs.min.js', 'vendor/pdf-lib.min.js', 'vendor/jspdf.umd.min.js',
-  'vendor/html2canvas.min.js', 'vendor/fflate.min.js', 'vendor/papaparse.min.js',
-  'vendor/print.min.js'
-];
+/* v576: مفيش precache للمكتبات التقيلة (exceljs · pdf-lib · jspdf · html2canvas) —
+   كانت بتتنزّل قبل أول شاشة. بتتكاش عند أول استخدام من فرع LIB_PATH تحت. */
 const SHELL_PATHS = new Set(SHELL_FILES.map(p => new URL(p, BASE).pathname));
+/* v576: مفتاح كاش واحد لكل ملف = pathname + ?v (الرابط فيه &b= وكان بيعمل نسخة تانية). */
+const shellKey = (u) => {
+  const m = String(u.search || '').match(/[?&]v=(\d+)/);
+  return new Request(u.origin + u.pathname + '?v=' + (m ? m[1] : SHELL_V), { method: 'GET' });
+};
 
 /* الملف الأساسي يتكاش قبل التفعيل. حزمة المساعد الاختيارية تتكاش في الخلفية. */
 const CORE_FILES = ['index.html', 'bundle.css', 'styles.css', 'hsx.min.css', 'hsx-followup.css', 'hsx-prices.css', 'app-bundle.js', 'logo.jpg', 'manifest.webmanifest'];
@@ -91,6 +91,7 @@ self.addEventListener('install', event => {
     try {
       await c.add(new Request(INDEX, { cache: 'reload', credentials: 'omit' }));
       const idx = await c.match(INDEX);
+      try { await c.delete(INDEX); } catch (eDI) { }
       if (idx) {
         await c.put(INDEX_V, idx.clone());
         const html = await idx.text();
@@ -102,6 +103,10 @@ self.addEventListener('install', event => {
           if (u.origin !== BASE.origin || u.pathname.endsWith('/sw.js')) continue;
           refPaths.add(u.pathname);
           try { await c.add(new Request(u.href, { credentials: 'omit' })); } catch (eV2) { }
+          try {
+            const got = await c.match(u.href, { ignoreSearch: false });
+            if (got) { await c.put(shellKey(u), got.clone()); if (u.search.indexOf('&b=') >= 0) await c.delete(u.href); }
+          } catch (eV3) { }
         }
       }
     } catch (eV) { }
@@ -109,7 +114,13 @@ self.addEventListener('install', event => {
       if (p === 'index.html') return false;
       try { return !refPaths.has(new URL(p, BASE).pathname); } catch (eP) { return true; }
     });
-    await c.addAll(restCore.map(p => new Request(new URL(p, BASE).href, { cache: 'reload', credentials: 'omit' })));
+    for (const p of restCore) {
+      const u = new URL(p, BASE);
+      try {
+        const res = await fetch(u.href, { cache: 'reload', credentials: 'omit' });
+        if (res && res.ok) await c.put(shellKey(u), res);
+      } catch (eRC) { }
+    }
   })());
   /* الباقي في الخلفية: مش بيعطّل التفعيل، ولو فشل مش بيكسر حاجة. */
   event.waitUntil((async () => {
@@ -117,9 +128,13 @@ self.addEventListener('install', event => {
     const rest = SHELL_FILES.filter(function (p) {
       if (p === 'index.html' || CORE_FILES.indexOf(p) >= 0) return false;
       try { return !refPaths.has(new URL(p, BASE).pathname); } catch (eP) { return true; }
-    }).concat(VENDOR_OFFLINE);
+    });
     for (const p of rest) {
-      try { await c.add(new Request(new URL(p, BASE).href, { cache: 'reload', credentials: 'omit' })); } catch (e) {}
+      const u = new URL(p, BASE);
+      try {
+        const res = await fetch(u.href, { cache: 'reload', credentials: 'omit' });
+        if (res && res.ok) await c.put(shellKey(u), res);
+      } catch (e) {}
     }
   })());
 });
@@ -233,11 +248,12 @@ self.addEventListener('fetch', event => {
   if (__vm) {
     event.respondWith((async () => {
       const c = await caches.open(CACHE);
-      const hit = await c.match(req, { ignoreSearch: false });
+      const key = shellKey(url);
+      const hit = (await c.match(key, { ignoreSearch: false })) || (await c.match(req, { ignoreSearch: true }));
       if (hit) return hit;
       try {
         const res = await fetch(req);
-        if (res && res.ok) { try { c.put(req, res.clone()); } catch (eP2) { } }
+        if (res && res.ok) { try { c.put(key, res.clone()); } catch (eP2) { } }
         return res;
       } catch (eNet2) {
         const any = await c.match(req, { ignoreSearch: true });
@@ -253,10 +269,6 @@ self.addEventListener('fetch', event => {
   /* v497 (طلب صاحب المنصة 30/12: «ما يكبرش مع كل تحديث»): نفس الملف كان بيتخزن
      بأكتر من رابط (بدون ?v · ?v=490 · ?v=490&b=BUILD) فالكاش بيتضاعف. المفتاح بقى
      موحّد: pathname + ?v فقط، واسم الكاش نفسه فيه بصمة البناء. */
-  const shellKey = (u) => {
-    const m = String(u.search || '').match(/[?&]v=(\d+)/);
-    return new Request(u.origin + u.pathname + '?v=' + (m ? m[1] : SHELL_V), { method: 'GET' });
-  };
   const isImage = /\.(png|jpg|jpeg|webp|svg|ico)$/i.test(url.pathname);
   if (isShell && !isImage) {
     event.respondWith((async () => {
