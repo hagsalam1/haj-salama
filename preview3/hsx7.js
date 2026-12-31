@@ -294,9 +294,20 @@
     root.HSX_STORE_TEST = {
       all: function () { return srcDbAll(); },
       forget: function () { try { __srcDbCache = null; } catch (e) { } lsBump(); },
-      stats: function () { return { reads: __srcDbReads, hits: __srcDbHits, gen: __lsGen }; },
       setReader: function (fn) { __srcDbReader = fn || null; },
-      reset: function () { __srcDbCache = null; __srcDbReads = 0; __srcDbHits = 0; __srcDbReader = null; }
+      scheduleWrite: function (rows) { srcPackScheduleWrite(rows); },
+      flushNow: function () { return srcPackFlushNow(); },
+      killTimer: function () { try { if (__srcPackTimer) clearTimeout(__srcPackTimer); __srcPackTimer = null; } catch (e) { } },
+      isDirty: function () { return srcPackIsDirty(); },
+      markDirty: function () { srcPackMarkDirty(); },
+      setIo: function (io) {
+        io = io || {};
+        __srcDbPackReader = io.pack || null;
+        __srcDbLegacyReader = io.legacy || null;
+        __srcDbPackWriter = io.writer || null;
+      },
+      stats: function () { return { reads: __srcDbReads, hits: __srcDbHits, gen: __lsGen, packHits: __srcPackHits, packWrites: __srcPackWrites }; },
+      reset: function () { __srcDbCache = null; __srcDbReads = 0; __srcDbHits = 0; __srcDbReader = null; __srcPackHits = 0; __srcPackWrites = 0; __srcDbPackReader = null; __srcDbLegacyReader = null; __srcDbPackWriter = null; }
     };
   } catch (eST) { }
   var CUST_EXCL_KEY = 'hsx.cust.excl.v1';
@@ -15736,7 +15747,7 @@ var REPORTS = [
         try {
           var t = db.transaction(SRC_STORE, 'readwrite');
           t.objectStore(SRC_STORE).put(rec, String(id));
-          t.oncomplete = function () { try { db.close(); } catch (e) { } __srcDbWriteSeq++; __srcDbCache = null; ok(true); };
+          t.oncomplete = function () { try { db.close(); } catch (e) { } __srcDbWriteSeq++; try { var __c = __srcDbCache && __srcDbCache.data; if (__c) { __c[String(id)] = rec; srcPackScheduleWrite(__c); } } catch (eP) { } __srcDbCache = null; ok(true); };
           t.onerror = function () { try { db.close(); } catch (e) { } no(t.error || new Error('الحفظ فشل')); };
           t.onabort = function () { try { db.close(); } catch (e) { } no(t.error || new Error('الحفظ اتلغى')); };
         } catch (e) { no(e); }
@@ -15750,7 +15761,7 @@ var REPORTS = [
         try {
           var t = db.transaction(SRC_STORE, 'readwrite');
           t.objectStore(SRC_STORE).delete(String(id));
-          t.oncomplete = function () { try { db.close(); } catch (e) { } __srcDbWriteSeq++; __srcDbCache = null; ok(true); };
+          t.oncomplete = function () { try { db.close(); } catch (e) { } __srcDbWriteSeq++; try { var __c2 = __srcDbCache && __srcDbCache.data; if (__c2) { delete __c2[String(id)]; srcPackScheduleWrite(__c2); } } catch (eP2) { } __srcDbCache = null; ok(true); };
           t.onerror = function () { try { db.close(); } catch (e) { } ok(false); };
         } catch (e) { ok(false); }
       });
@@ -15789,17 +15800,132 @@ var REPORTS = [
       root.addEventListener(ev, function () { srcHydrateForget(); });
     });
   } catch (eHF) { }
+  /* v637 (خطة التخزين — الخيار أ، قرار المراجع 31/12): الصفوف بتتخزن كـblob واحد
+     تحت مفتاح واحد، فقراءة الفتحة بتبقى get واحد بدل cursor على مئات المفاتيح
+     (المقيس: 2,772 مللي). مسار مزدوج: لو الـblob مش موجود أو تالف أو عدده أقل من
+     المتوقع، بنرجع للقراءة القديمة (cursor) ونكتب الـblob مرة واحدة بعدها. */
+  var SRC_PACK_KEY = '__src_pack_v1__';
+  var __srcPackDirty = null, __srcPackTimer = null;
+  function srcPackShape(rows) {
+    var out = {};
+    if (!rows || typeof rows !== 'object') return out;
+    Object.keys(rows).forEach(function (k) { if (k !== SRC_PACK_KEY) out[k] = rows[k]; });
+    return out;
+  }
+  function srcPackValidate(pack) {
+    /* أي شكل غلط = غير صالح (بنرجع للقديم، ممنوع شاشة فاضية). */
+    try {
+      if (!pack || typeof pack !== 'object') return null;
+      if (pack.v !== 1) return null;
+      if (!pack.rows || typeof pack.rows !== 'object') return null;
+      var n = Object.keys(pack.rows).length;
+      if (!n) return null;
+      if (Number(pack.count) !== n) return null;   /* العدد مش مطابق = blob ناقص */
+      return pack.rows;
+    } catch (e) { return null; }
+  }
+  function srcPackWrite(rows) {
+    try {
+      if (__srcDbPackWriter) { __srcPackWrites++; return Promise.resolve(__srcDbPackWriter(rows) !== false); }
+      if (!PERSIST_LOCAL) return Promise.resolve(false);
+      var body = srcPackShape(rows);
+      var n = Object.keys(body).length;
+      if (!n) return Promise.resolve(false);
+      return srcDbPutRaw(SRC_PACK_KEY, { v: 1, count: n, at: Date.now(), rows: body });
+    } catch (e) { return Promise.resolve(false); }
+  }
+  var SRC_PACK_DIRTY_KEY = 'hsx.src.pack.dirty';
+  function srcPackMarkDirty() { try { root.localStorage.setItem(SRC_PACK_DIRTY_KEY, '1'); } catch (e) { } }
+  function srcPackClearDirty() { try { root.localStorage.removeItem(SRC_PACK_DIRTY_KEY); } catch (e) { } }
+  function srcPackIsDirty() { try { return root.localStorage.getItem(SRC_PACK_DIRTY_KEY) === '1'; } catch (e) { return false; } }
+  /* v638 (ملاحظة المراجع): الكتابة المؤجلة كانت ممكن تضيع لو التاب اتقفل في الـ400
+     مللي، فالـblob يفضل قديم والمفاتيح جديدة. بقى فيه علامة متزامنة في localStorage
+     بتتكتب قبل الجدولة، وبتتمسح بعد نجاح الكتابة — وأي قراءة وهي موجودة بتتجاهل
+     الـblob خالص وترجع للطريقة القديمة. */
+  function srcPackScheduleWrite(rows) {
+    try {
+      __srcPackDirty = rows || null;
+      srcPackMarkDirty();
+      if (__srcPackTimer) clearTimeout(__srcPackTimer);
+      __srcPackTimer = setTimeout(function () {
+        __srcPackTimer = null;
+        srcPackFlushNow();
+      }, 400);
+    } catch (e) { }
+  }
+  function srcPackFlushNow() {
+    try {
+      var r = __srcPackDirty; __srcPackDirty = null;
+      if (!r) { srcPackClearDirty(); return Promise.resolve(false); }
+      return srcPackWrite(r).then(function (ok) { if (ok !== false) srcPackClearDirty(); return ok; });
+    } catch (e) { return Promise.resolve(false); }
+  }
+  try {
+    root.addEventListener('pagehide', function () { try { srcPackFlushNow(); } catch (e) { } });
+    document.addEventListener('visibilitychange', function () {
+      try { if (document.visibilityState === 'hidden') srcPackFlushNow(); } catch (e) { }
+    });
+  } catch (ePH) { }
+  function srcDbPutRaw(key, rec) {
+    if (!PERSIST_LOCAL) return Promise.resolve(false);
+    return srcDbOpen().then(function (db) {
+      return new Promise(function (ok) {
+        try {
+          var t = db.transaction(SRC_STORE, 'readwrite');
+          t.objectStore(SRC_STORE).put(rec, String(key));
+          t.oncomplete = function () { try { db.close(); } catch (e) { } ok(true); };
+          t.onerror = function () { try { db.close(); } catch (e) { } ok(false); };
+          t.onabort = function () { try { db.close(); } catch (e) { } ok(false); };
+        } catch (e) { ok(false); }
+      });
+    }).catch(function () { return false; });
+  }
+  function srcDbGetRaw(key) {
+    if (!PERSIST_LOCAL) return Promise.resolve(null);
+    return srcDbOpen().then(function (db) {
+      return new Promise(function (ok) {
+        try {
+          var t = db.transaction(SRC_STORE, 'readonly');
+          var req = t.objectStore(SRC_STORE).get(String(key));
+          req.onsuccess = function () { var v = req.result; try { db.close(); } catch (e) { } ok(v == null ? null : v); };
+          req.onerror = function () { try { db.close(); } catch (e) { } ok(null); };
+        } catch (e) { ok(null); }
+      });
+    }).catch(function () { return null; });
+  }
   /* v636: كاش قراءة المخزن — البصمة = جيل التخزين + رقم الكتابة. لو البصمة مختلفة
      بنقرا من جديد (نفس السلوك القديم)، ولو مطابقة بنرجّع نفس الكائن من الذاكرة. */
   var __srcDbCache = null, __srcDbReads = 0, __srcDbHits = 0, __srcDbWriteSeq = 0, __srcDbReader = null;
+  var __srcPackHits = 0, __srcPackWrites = 0, __srcPackFallbacks = 0;
+  var __srcDbPackReader = null, __srcDbLegacyReader = null, __srcDbPackWriter = null;
   function srcDbAll() {
     var __key = __lsGen + '|' + __srcDbWriteSeq;
     if (__srcDbCache && __srcDbCache.key === __key) { __srcDbHits++; return Promise.resolve(__srcDbCache.data); }
     __srcDbReads++;
-    var __read = __srcDbReader || srcDbReadAll;
-    return __read().then(function (out) {
-      __srcDbCache = { key: __key, data: out };
-      return out;
+    if (__srcDbReader) {
+      return __srcDbReader().then(function (out) { __srcDbCache = { key: __key, data: out }; return out; });
+    }
+    /* 1) blob واحد — إلا لو فيه كتابة لسه ما اتحفظتش (العلامة موجودة) */
+    var __dirtyNow = false;
+    try { __dirtyNow = srcPackIsDirty(); } catch (eD) { }
+    var __getRaw = __dirtyNow ? function () { return Promise.resolve(null); } : (__srcDbPackReader || srcDbGetRaw);
+    var __readAll = __srcDbLegacyReader || srcDbReadAll;
+    return __getRaw(SRC_PACK_KEY).then(function (pack) {
+      var rows = srcPackValidate(pack);
+      if (rows) { __srcPackHits++; __srcDbCache = { key: __key, data: rows }; return rows; }
+      /* 2) المسار القديم (cursor) + ترقية لمرة واحدة */
+      return __readAll().then(function (out) {
+        __srcDbCache = { key: __key, data: out };
+        try {
+          if (out && Object.keys(srcPackShape(out)).length) {
+            __srcPackWrites++;
+            srcPackWrite(out).then(function (okw) { if (okw !== false) { srcPackClearDirty(); } });
+          }
+        } catch (e) { }
+        return out;
+      });
+    }).catch(function () {
+      return __readAll().then(function (out) { __srcDbCache = { key: __key, data: out }; return out; });
     });
   }
   function srcDbReadAll() {
