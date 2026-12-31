@@ -1721,8 +1721,9 @@
     return d < c;
   }
   var __supMergeSkipped = 0, __supMergeByCode = Object.create(null);
-  function supMergeStats() { return { skipped: __supMergeSkipped, byCode: Object.assign({}, __supMergeByCode) }; }
-  function supMergeReset() { __supMergeSkipped = 0; __supMergeByCode = Object.create(null); }
+  var __supMergedList = [];
+  function supMergeStats() { return { skipped: __supMergeSkipped, byCode: Object.assign({}, __supMergeByCode), docs: __supMergedList.slice(0, 50) }; }
+  function supMergeReset() { __supMergeSkipped = 0; __supMergeByCode = Object.create(null); __supMergedList = []; }
   function partyMoves(kind, code) {
     var isSup = kind === 'supplier';
     var want = normCode(code);
@@ -1762,6 +1763,7 @@
             __supMergeSkipped++;
             var __ck = String(code == null ? '' : code);
             __supMergeByCode[__ck] = (__supMergeByCode[__ck] || 0) + 1;
+            if (__supMergedList.length < 50) __supMergedList.push({ code: __ck, number: String(b.number == null ? '' : b.number).trim(), date: normDate(b.date), credit: num(b.creditor), debit: num(b.debtor) });
             return;
           }
           __srcMoves.push(b);
@@ -1825,9 +1827,9 @@
       var __keep = [];
       out.forEach(function (m) {
         var dm = String(m.date || '');
-        /* قاعدة صاحب المنصة: رصيد أول المدة = صف «رصيد سابق» بس — مستندات 2025
-           مش بتتحسب ولا بتتحوّل افتتاحي. */
-        if (dm && dm < '2026-01-01' && m.type !== 'opening') { __preNet += (Number(m.amount) || 0) - (Number(m.paid) || 0); return; }
+        /* v603 (جولة 41): قاعدة المالك للرصيد = 2026 بس. المستندات الأقدم بتفضل
+           معروضة في الكشف ومعلّمة «قبل 2026 — مستبعد من الرصيد» (تأثيرها صفر). */
+        if (dm && dm < '2026-01-01' && m.type !== 'opening') { __preNet += (Number(m.amount) || 0) - (Number(m.paid) || 0); m.pre = true; }
         __keep.push(m);
       });
       out = __keep;
@@ -5916,6 +5918,14 @@
   }
   function authGateShell(inner) {
     var old = $('hsxAuthGate');
+    /* v607: الشل بيرسم شاشة دخول بسيطة، والمحرك بيرسم مكانها لما يوصل. اللي
+       المستخدم كتبه في الشل بيتنقل للمحرك — ممنوع يمسح إيميله وهو بيكتب. */
+    var __keepEmail = '', __keepPw = '';
+    try {
+      var __oe = document.getElementById('shellAuthEmail'), __op = document.getElementById('shellAuthPw');
+      if (__oe) __keepEmail = String(__oe.value || '');
+      if (__op) __keepPw = String(__op.value || '');
+    } catch (eKV) { }
     if (old) old.parentNode.removeChild(old);
     var d = document.createElement('div');
     d.id = 'hsxAuthGate';
@@ -5929,6 +5939,12 @@
     /* v524 (تقرير axe 30/12): <main> واحد بس في الصفحة — كارت الدخول بقى section معلّم. */
     d.innerHTML = '<section aria-label="تسجيل الدخول" style="width:100%;max-width:420px;background:#111c2e;border:1px solid #24344d;border-radius:16px;padding:22px;box-shadow:0 18px 50px rgba(0,0,0,.45)">' + inner + '</section>';
     document.body.appendChild(d);
+    try {
+      var __ne = document.getElementById('hsxAuthEmail') || document.querySelector('#hsxAuthGate input[type=email]');
+      var __np = document.getElementById('hsxAuthPw') || document.querySelector('#hsxAuthGate input[type=password]');
+      if (__ne && !__ne.value && __keepEmail) __ne.value = __keepEmail;
+      if (__np && !__np.value && __keepPw) __np.value = __keepPw;
+    } catch (eKR) { }
     try { hsxGateA11y(); } catch (eA11y) { }
     return d;
   }
@@ -6099,6 +6115,14 @@
     });
     if (swap) swap.onclick = function () {
       mode = mode === 'in' ? 'up' : 'in';
+      /* v605 (جولة 43): رسالة خطأ الدخول كانت بتفضل ظاهرة فوق فورم «حساب جديد»
+         كأنها خطأ في التسجيل. بنمسح الرسالة القديمة عند أي تبديل. */
+      try {
+        HSXA.err = ''; HSXA.lastErr = null; HSXA.slow = false;
+        HSXA.loginMsg = ''; HSXA.loginKind = '';
+        var __msg = $('hsxAuthMsg');
+        if (__msg) { __msg.textContent = ''; __msg.style.display = 'none'; }
+      } catch (eClr) { }
       if (nameWrap) nameWrap.style.display = mode === 'up' ? 'block' : 'none';
       swap.textContent = mode === 'up' ? 'رجوع للدخول' : 'طلب حساب جديد';
       go.textContent = mode === 'up' ? 'تسجيل' : 'دخول';
@@ -13799,7 +13823,11 @@ var REPORTS = [
     allInv.forEach(function (v) {
       var k = String(v.kind || 'sale');
       var garbage = (Number(v.total) || 0) === 0 && !(v.lines && v.lines.length) && !isCashRow(v) && !v.is_opening_row;
-      if (k === 'purchase') { buy++; if (garbage) garbageBuy++; }
+      if (k === 'purchase' || k === 'purchaseback' || k === 'buyback') {
+        buy++; if (garbage) garbageBuy++;
+        /* v600 (جولة 38): مرتجع الشراء مش فاتورة بيع — بيتحسب مرتجع كمان. */
+        if (k !== 'purchase' || isBuyReturn(v)) rets++;
+      }
       else if (k === 'saleback') { rets++; }
       else {
         sale++; if (garbage) garbageSale++;
@@ -15161,7 +15189,14 @@ var REPORTS = [
         else { if (isSup) debit = Math.abs(m.amount || 0); else credit = Math.abs(m.amount || 0); }
         lbl = 'رصيد سابق';
       } else return;
+      /* v603: مستند قبل 2026 — بيتعرض بس مش بيدخل الرصيد */
+      if (m.pre) { debit = 0; credit = 0; lbl = (lbl || 'مستند') + ' — قبل 2026 (مستبعد من الرصيد)'; }
       var inR = (!from || !d || d >= from) && (!to || !d || d <= to);
+      /* v607 (طلب صاحب المنصة 31/12): مستند قبل 2026 بيتعرض في الكشف وفي تاب
+         «الفواتير» دايمًا ومعلّم، حتى لو فيه «من تاريخ» — تأثيره صفر على الرصيد
+         (دائن ومدين = 0 فوق). قبل كده المورد اللي مستنداته كلها قبل 2026 كان
+         التاب بيقول «الفواتير (0)» كأن مفيش مستندات. */
+      if (m.pre) inR = true;
       /* نفس القاعدة: الافتتاحي قبل الفترة بيتجمع في الرصيد اللي قبل الفترة. */
       if (m.type === 'opening' && from) inR = false;
       if (!inR) { open = Math.round((open + (isSup ? credit - debit : debit - credit)) * 100) / 100; return; }
@@ -15319,7 +15354,19 @@ var REPORTS = [
       if (onProgress) { try { onProgress(snap()); } catch (eP) { } }
       if (i < jobs.length) return new Promise(function (res) { setTimeout(function () { res(step()); }, 0); });
       out.ms = Date.now() - out.startedAt;
-      try { out.mergedSkipped = supMergeStats().skipped; out.mergedByCode = supMergeStats().byCode; } catch (eMS) { out.mergedSkipped = null; }
+      try {
+        out.mergedSkipped = supMergeStats().skipped;
+        out.mergedByCode = supMergeStats().byCode;
+        /* v605: الفحص بيعلن مصادر الأرقام — ممنوع رقم يتغير في صمت */
+        var __d0 = (typeof D === 'function') ? (D() || {}) : {};
+        try { out.mergedDocs = supMergeStats().docs; } catch (eMD) { out.mergedDocs = null; }
+        out.sources = {
+          invoices: (__d0.invoices || []).length,
+          buyFile: ((__d0.ext && __d0.ext.buy_invoices) || []).length,
+          mergedSkipped: out.mergedSkipped,
+          finalDocs: out.docs
+        };
+      } catch (eMS) { out.mergedSkipped = null; }
       out.summary = out.customersOk + '/' + out.customers + ' عميل · ' + out.suppliersOk + '/' + out.suppliers + ' مورد · ' + out.docsOk + '/' + out.docs + ' حركة · ' + out.mismatches.length + ' فرق';
       return out;
     }
@@ -15347,7 +15394,21 @@ var REPORTS = [
       });
     } catch (eS) { }
     out.ms = Date.now() - out.startedAt;
-      try { out.mergedSkipped = supMergeStats().skipped; } catch (eMS2) { out.mergedSkipped = null; }
+    /* v607 (طلب صاحب المنصة 31/12): الفحص بيعلن مصادر الأرقام بالحرف —
+       صفوف invoices() · صفوف ملف المشتريات · المدمج · قايمة المستندات المشالة. */
+    try {
+      var __d1 = (typeof D === 'function') ? (D() || {}) : {};
+      var __ms1 = supMergeStats();
+      out.mergedSkipped = __ms1.skipped;
+      out.mergedByCode = __ms1.byCode;
+      out.mergedDocs = __ms1.docs;
+      out.sources = {
+        invoices: (__d1.invoices || []).length,
+        buyFile: ((__d1.ext && __d1.ext.buy_invoices) || []).length,
+        mergedSkipped: __ms1.skipped,
+        finalDocs: out.docs
+      };
+    } catch (eMS2) { out.mergedSkipped = null; }
     out.summary = out.customersOk + '/' + out.customers + ' عميل · ' + out.suppliersOk + '/' + out.suppliers + ' مورد · ' + out.docsOk + '/' + out.docs + ' حركة · ' + out.mismatches.length + ' فرق';
     return out;
   }
@@ -24670,8 +24731,19 @@ function bakIngestAndApply(file, onProg) {
             matchedBy: byCode ? 'code' : (byName ? 'name' : 'none')
           });
         };
-        try { (invoices() || []).forEach(function (v) { add0(v, 'invoices'); }); } catch (eA0) { }
-        try { var __e9 = (ext() || {}); (Array.isArray(__e9.buy_invoices) ? __e9.buy_invoices : []).forEach(function (b) { add0(b, 'buy_invoices'); }); } catch (eB0) { }
+        /* v606 (جولة 44): نفس المستند موجود في invoices() وفي ملف المشتريات —
+           العدّاد كان بيعده مرتين (97 لـ44 و63 لـ31). البصمة: رقم + تاريخ + دائن + مدين. */
+        var __seenD = Object.create(null);
+        var add1 = function (v, src0) {
+          if (!v) return;
+          var k1 = [String(v.number == null ? '' : v.number).trim(), normDate(v.date),
+            Math.round((num(v.creditor) || 0) * 100) / 100, Math.round((num(v.debtor) || 0) * 100) / 100].join('|');
+          if (__seenD[k1]) return;
+          __seenD[k1] = 1;
+          add0(v, src0);
+        };
+        try { (invoices() || []).forEach(function (v) { add1(v, 'invoices'); }); } catch (eA0) { }
+        try { var __e9 = (ext() || {}); (Array.isArray(__e9.buy_invoices) ? __e9.buy_invoices : []).forEach(function (b) { add1(b, 'buy_invoices'); }); } catch (eB0) { }
         var mine = out0.filter(function (x) { return x.matchedBy !== 'none'; });
         var st0 = null; try { st0 = stRows('sup', codeArg, '', ''); } catch (eSt9) { st0 = null; }
         var rws0 = st0 && st0.rows ? st0.rows : (st0 || []);

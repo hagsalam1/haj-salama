@@ -213,6 +213,43 @@
       '<div style="margin-top:10px;font-size:11.5px;color:#64748b;text-align:center" role="status" aria-live="polite" id="shellAuthHint">جاري تجهيز خدمة الدخول…</div>' +
       '</section>';
     document.body.appendChild(d);
+    /* v607 (طلب صاحب المنصة 31/12): المحرك (hsx7 900KB) مابيتحمّلش قبل شاشة
+       الدخول — بيتحمّل أول ما المستخدم يلمس الفورم، وخدمة الدخول بتفضل هنا في
+       الشل لحد ما توصل. */
+    var __asked = false;
+    var __ask = function () {
+      if (__asked) return;
+      __asked = true;
+      try { if (root.__hsxNeedEngine) root.__hsxNeedEngine(); } catch (eA) { }
+    };
+    try {
+      ['pointerdown', 'focusin', 'keydown', 'input'].forEach(function (ev) { d.addEventListener(ev, __ask, true); });
+    } catch (eL) { }
+    /* v607: المحرك بيرسم شاشة الدخول مكان شاشة الشل لما يوصل. بنحفظ اللي المستخدم
+       كتبه هنا ونرجّعه في الشاشة الجديدة — ممنوع يكتب إيميله تاني. */
+    var __lastE = '', __lastP = '';
+    try {
+      d.addEventListener('input', function (ev) {
+        var t = ev && ev.target;
+        if (!t || !t.id) return;
+        if (t.id === 'shellAuthEmail') __lastE = String(t.value || '');
+        else if (t.id === 'shellAuthPw') __lastP = String(t.value || '');
+      }, true);
+    } catch (eI) { }
+    try {
+      root.addEventListener('hsx-engine-ready', function () {
+        var put = function () {
+          try {
+            var g = $('hsxAuthGate');
+            if (!g) return;
+            var e1 = g.querySelector('input[type=email]'), p1 = g.querySelector('input[type=password]');
+            if (e1 && !e1.value && __lastE) { e1.value = __lastE; }
+            if (p1 && !p1.value && __lastP) { p1.value = __lastP; }
+          } catch (eP) { }
+        };
+        put(); setTimeout(put, 200); setTimeout(put, 600);
+      });
+    } catch (eR) { }
     var go = $('shellAuthGo');
     /* v467 (عيب الدخول): البوابة بتتبني قبل ما موديول الدخول يوصل (hsx7 بيتحمّل
        بعد أول رسم)، فكان الزر بيقول «لسه بتتحمّل» ويفضل كده لحد ما المستخدم يدوس
@@ -246,7 +283,15 @@
         });
         return;
       }
-      if (msg) { msg.style.display = 'block'; msg.className = 'note note-warn'; msg.textContent = 'خدمة الدخول لسه بتتحمّل — استنى ثانية وجرّب تاني.'; }
+      /* المحرك لسه ما وصلش: بنطلب تحميله فورًا، وأول ما يوصل بنبعت نفس المدخلات
+         تلقائي — المستخدم مابيكتبش تاني ولا يدوس مرتين. */
+      __ask();
+      if (msg) { msg.style.display = 'block'; msg.className = 'note note-info'; msg.textContent = 'بنحمّل خدمة الدخول… ثانية ونكمّل لوحدنا.'; }
+      var __once = function () {
+        try { root.removeEventListener('hsx-engine-ready', __once); } catch (eO) { }
+        setTimeout(function () { try { if (go && root.HSX_AUTH && root.HSX_AUTH.signIn) go.onclick(); } catch (eC2) { } }, 60);
+      };
+      try { root.addEventListener('hsx-engine-ready', __once); } catch (eE) { }
     };
   }
   function gateHint(txt) { var h = $('shellAuthHint'); if (h) h.textContent = txt; }

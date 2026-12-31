@@ -429,10 +429,22 @@
     var __srcInv = invoices().slice();
     /* v597: دمج «بالعدّ المتعدد» — المكرر الحقيقي بيتشال مرة، والتوأم الحقيقي بيفضل. */
     try {
+      /* v604 (جولة 42): بصمة التكرار لازم تطبّع التاريخ — الملف ممكن يكون فيه
+         «05/12/2026» وinvoices() فيها «2026-12-05»، فالبصمة كانت تختلف والمستند
+         يتحسب مرتين (المساعد قال 132,802.66 = 2 × 66,401.33 و94 = 2 × 47). */
+      var __fpDate = function (d0) {
+        var d = String(d0 || '').trim();
+        var m1 = d.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+        if (m1) return m1[1] + '-' + ('0' + m1[2]).slice(-2) + '-' + ('0' + m1[3]).slice(-2);
+        var m2 = d.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+        if (m2) return m2[3] + '-' + ('0' + m2[2]).slice(-2) + '-' + ('0' + m2[1]).slice(-2);
+        return d.slice(0, 10);
+      };
       var __fp = function (v) {
-        return [String(v.number == null ? '' : v.number).trim(), String(v.date || '').slice(0, 10),
-          Math.round((Number(v.creditor) || 0) * 100) / 100, Math.round((Number(v.debtor) || 0) * 100) / 100,
-          String(v.statement || '').trim()].join('|');
+        var amt = Math.max(Number(v.creditor) || 0, Number(v.debtor) || 0);
+        /* من غير النوع: نفس المستند ممكن ييجي من المصدرين بنوع مختلف/فاضي */
+        return [String(v.number == null ? '' : v.number).trim(), __fpDate(v.date),
+          Math.round(amt * 100) / 100].join('|');
       };
       var __bud = {};
       __srcInv.forEach(function (v) { var k0 = __fp(v); __bud[k0] = (__bud[k0] || 0) + 1; });
