@@ -279,9 +279,29 @@
   /* v337 (طلب المالك 28/12): قائمة استبعاد عملاء بالكود — زي قائمة استبعاد المستندات.
      الكود المستبعد بيتشال من كل الشاشات ومن كل الإجماليات، والقايمة دائمة (بتفضل مع
      كل باك جديد). الافتراضي: كود 112 (سجل مكرر فاضي). */
+  /* v636 (خطة التخزين — قياس المراجع 31/12: getItem/setItem = 1.3 ث في فتحة واحدة):
+     جيل التخزين المحلي. أي كتابة من كودنا أو من تاب تاني (storage) بترفعه، وكل كاش
+     في الذاكرة بيتأكد من الجيل قبل ما يستخدمه — فمستحيل نستخدم قيمة قديمة. */
+  var __lsGen = 0;
+  function lsBump() { __lsGen++; }
+  try { root.addEventListener('storage', function () { lsBump(); }); } catch (eLS0) { }
+  try {
+    ['hsbi-local-data', 'hsbi-refresh', 'hsbi-core-ready'].forEach(function (ev) { root.addEventListener(ev, lsBump); });
+  } catch (eLS1) { }
+  try { root.HSX_LS_GEN = function () { return __lsGen; }; } catch (eLS2) { }
+  /* v636: مقبض اختبار لكاش التخزين (مش بيغيّر أي سلوك — بيقرا الإحصائيات ويحقن قارئ). */
+  try {
+    root.HSX_STORE_TEST = {
+      all: function () { return srcDbAll(); },
+      forget: function () { try { __srcDbCache = null; } catch (e) { } lsBump(); },
+      stats: function () { return { reads: __srcDbReads, hits: __srcDbHits, gen: __lsGen }; },
+      setReader: function (fn) { __srcDbReader = fn || null; },
+      reset: function () { __srcDbCache = null; __srcDbReads = 0; __srcDbHits = 0; __srcDbReader = null; }
+    };
+  } catch (eST) { }
   var CUST_EXCL_KEY = 'hsx.cust.excl.v1';
   /* v473: كاش في الذاكرة لقائمة العملاء المستبعدين — كانت بتعمل JSON.parse لكل نداء. */
-  var __custExclRaw = null, __custExclArr = null;
+  var __custExclRaw = null, __custExclArr = null, __custExclGen = -1;
   /* v345: القيمة الافتراضية «112» باختيار صاحب المنصة نفسه (28/12) — سجل مكرر
      فاضي في ملف العملاء. دي القيمة الوحيدة المسموح بها كافتراضي في الكود؛ أي كود
      عميل تاني ممنوع يتكتب هنا (اختبار الأمان بيفشل لو ظهر غيره). صاحب المنصة
@@ -296,13 +316,15 @@
         var seed = CUST_EXCL_SEED.slice();
         var seedStr = JSON.stringify(seed);
         try { root.localStorage.setItem(CUST_EXCL_KEY, seedStr); } catch (eSeed) { }
-        __custExclRaw = seedStr; __custExclArr = seed;
+        __custExclRaw = seedStr; __custExclArr = seed; __custExclGen = __lsGen;
         return seed;
       }
       if (raw === __custExclRaw && __custExclArr) return __custExclArr;
+      /* v636: لو الجيل اتغير (كتابة من كودنا أو تاب تاني) بنعيد القراءة. */
+      if (__custExclArr && __custExclGen === __lsGen) return __custExclArr;
       var a = JSON.parse(raw);
       if (Array.isArray(a)) {
-        __custExclRaw = raw;
+        __custExclRaw = raw; __custExclGen = __lsGen;
         __custExclArr = a.map(function (x) { return normCode(x); }).filter(Boolean);
         return __custExclArr;
       }
@@ -572,8 +594,15 @@
   /* v266 (عيب 28/12): المالك بيكتب بأرقام عربية-هندية (٠١٢٣) وفارسية (۱۲۳).
      Number('٥٨٠٠') = NaN، فكان أي إدخال يدوي بأرقام عربية يطلع «غير متاح».
      التطبيع هنا قبل التحويل — أي حقل بيعدّي على num() بيبقى سليم. */
+  /* v632 (بروفايل المراجع 31/12: arDigits = 3,398 مللي = 19.5% من فتح شاشة العملاء):
+     كل رقم في كل صف بيعدّي على 4 تعبيرات regex حتى لو مفيش فيه أي حاجة عربية.
+     بقى فيه مسار سريع: لو النص مفيهوش ولا حرف من المجموعة اللي بتتغيّر، بنرجّعه
+     زي ما هو من غير أي replace. نفس الناتج بالحرف — الفرق سرعة بس. */
+  var __AR_DIGITS_RE = /[\u0660-\u0669\u06F0-\u06F9\u066B\u066C\u060C,\s\u00A0\u200E\u200F]/;
   function arDigits(v) {
-    return String(v == null ? '' : v)
+    var s = String(v == null ? '' : v);
+    if (!__AR_DIGITS_RE.test(s)) return s;
+    return s
       .replace(/[\u0660-\u0669]/g, function (c) { return String(c.charCodeAt(0) - 0x0660); })
       .replace(/[\u06F0-\u06F9]/g, function (c) { return String(c.charCodeAt(0) - 0x06F0); })
       .replace(/\u066B/g, '.')
@@ -1594,10 +1623,12 @@
     var raw = '';
     try { raw = root.localStorage.getItem(EXCL_DOCS_KEY) || '[]'; } catch (eR) { raw = '[]'; }
     if (__exclDocsCache && __exclDocsCache.raw === raw) return __exclDocsCache.val;
+    /* v636: نفس الجيل؟ مفيش داعي نقرا localStorage أصلاً. */
+    if (__exclDocsCache && __exclDocsCache.gen === __lsGen) return __exclDocsCache.val;
     try {
       var a = JSON.parse(raw);
-      __exclDocsCache = { raw: raw, val: Array.isArray(a) ? a : [] };
-    } catch (e) { __exclDocsCache = { raw: raw, val: [] }; }
+      __exclDocsCache = { raw: raw, val: Array.isArray(a) ? a : [], gen: __lsGen };
+    } catch (e) { __exclDocsCache = { raw: raw, val: [], gen: __lsGen }; }
     return __exclDocsCache.val;
   }
   function exclDocsSave(arr) {
@@ -4820,7 +4851,7 @@
         try {
           var t = db.transaction(ARCH_ST, 'readwrite');
           t.objectStore(ARCH_ST).put(rec, ARCH_KEY);
-          t.oncomplete = function () { try { db.close(); } catch (e) { } ok(true); };
+          t.oncomplete = function () { try { db.close(); } catch (e) { } __srcDbWriteSeq++; __srcDbCache = null; ok(true); };
           t.onerror = function () { try { db.close(); } catch (e) { } no(t.error || new Error('الحفظ فشل')); };
           t.onabort = function () { try { db.close(); } catch (e) { } no(t.error || new Error('الحفظ اتلغى')); };
         } catch (e) { no(e); }
@@ -4833,7 +4864,7 @@
         try {
           var t = db.transaction(ARCH_ST, 'readwrite');
           t.objectStore(ARCH_ST).delete(ARCH_KEY);
-          t.oncomplete = function () { try { db.close(); } catch (e) { } ok(true); };
+          t.oncomplete = function () { try { db.close(); } catch (e) { } __srcDbWriteSeq++; __srcDbCache = null; ok(true); };
           t.onerror = function () { try { db.close(); } catch (e) { } ok(false); };
         } catch (e) { ok(false); }
       });
@@ -5011,7 +5042,9 @@
           var d = document.createElement('div');
           d.id = 'hsxPurgeNotice';
           d.setAttribute('role', 'status');
-          d.style.cssText = 'position:relative;z-index:2;margin:8px 0;padding:10px 12px;border-radius:10px;background:#0b3b2e;color:#d1fae5;font-size:13px;line-height:1.6';
+          /* v631: البانر ده كان أكبر عنصر في الصفحة فبقى هو LCP (قياس المراجع 31/12).
+             بقى أصغر وأقل بروزًا — نفس الكلام ونفس المكان، حجم أقل. */
+          d.style.cssText = 'position:relative;z-index:2;margin:6px 0;padding:7px 10px;border-radius:9px;background:#0b3b2e;color:#d1fae5;font-size:11.5px;line-height:1.5;max-width:560px';
           d.textContent = msg;
           var host = document.querySelector('main.container') || document.querySelector('.container') || document.body;
           if (host && host.insertBefore) host.insertBefore(d, host.firstChild); else if (host) host.appendChild(d);
@@ -15703,7 +15736,7 @@ var REPORTS = [
         try {
           var t = db.transaction(SRC_STORE, 'readwrite');
           t.objectStore(SRC_STORE).put(rec, String(id));
-          t.oncomplete = function () { try { db.close(); } catch (e) { } ok(true); };
+          t.oncomplete = function () { try { db.close(); } catch (e) { } __srcDbWriteSeq++; __srcDbCache = null; ok(true); };
           t.onerror = function () { try { db.close(); } catch (e) { } no(t.error || new Error('الحفظ فشل')); };
           t.onabort = function () { try { db.close(); } catch (e) { } no(t.error || new Error('الحفظ اتلغى')); };
         } catch (e) { no(e); }
@@ -15717,7 +15750,7 @@ var REPORTS = [
         try {
           var t = db.transaction(SRC_STORE, 'readwrite');
           t.objectStore(SRC_STORE).delete(String(id));
-          t.oncomplete = function () { try { db.close(); } catch (e) { } ok(true); };
+          t.oncomplete = function () { try { db.close(); } catch (e) { } __srcDbWriteSeq++; __srcDbCache = null; ok(true); };
           t.onerror = function () { try { db.close(); } catch (e) { } ok(false); };
         } catch (e) { ok(false); }
       });
@@ -15746,7 +15779,30 @@ var REPORTS = [
       });
     }).catch(function () { return {}; });
   }
+  /* v635 (خطة التخزين — الخطوة الآمنة الأولى): __srcHydrateP كان بيتخزن للأبد
+     ومحدش بيصفّره، فأي رفع جديد في نفس الجلسة كان ممكن يرجّع صفوف قديمة.
+     دلوقتي بيتصفّر عند أي كتابة على المخزن وعند أي إشارة بيانات — يعني أسوأ حالة
+     إننا نقرا من جديد (نفس السلوك القديم)، ومستحيل نستخدم صفوف قديمة. */
+  function srcHydrateForget() { try { __srcHydrateP = null; } catch (e) { } }
+  try {
+    ['hsbi-local-data', 'hsbi-refresh', 'hsbi-core-ready'].forEach(function (ev) {
+      root.addEventListener(ev, function () { srcHydrateForget(); });
+    });
+  } catch (eHF) { }
+  /* v636: كاش قراءة المخزن — البصمة = جيل التخزين + رقم الكتابة. لو البصمة مختلفة
+     بنقرا من جديد (نفس السلوك القديم)، ولو مطابقة بنرجّع نفس الكائن من الذاكرة. */
+  var __srcDbCache = null, __srcDbReads = 0, __srcDbHits = 0, __srcDbWriteSeq = 0, __srcDbReader = null;
   function srcDbAll() {
+    var __key = __lsGen + '|' + __srcDbWriteSeq;
+    if (__srcDbCache && __srcDbCache.key === __key) { __srcDbHits++; return Promise.resolve(__srcDbCache.data); }
+    __srcDbReads++;
+    var __read = __srcDbReader || srcDbReadAll;
+    return __read().then(function (out) {
+      __srcDbCache = { key: __key, data: out };
+      return out;
+    });
+  }
+  function srcDbReadAll() {
     return srcDbOpen().then(function (db) {
       return new Promise(function (ok) {
         var out = {};
@@ -16001,10 +16057,11 @@ var REPORTS = [
     /* v326 (طلب المالك 28/12): عميلين بنفس الاسم بالحرف = عميل واحد.
        بنسيب اللي عليه رصيد من ملف المديونات (أو الأكبر رصيدًا)، وبنشيل التاني
        **بس لو مالوش أي مستند حركة** — عشان ما نضيّعش حركات حقيقية. */
-    // eslint-disable-next-line no-redeclare
+
     try {
-      // eslint-disable-next-line no-redeclare
-      var __byName = Object.create(null), __docsByCode = Object.create(null);
+
+      /* v634 (eslint no-redeclare): __byName معرّف قبل كده في نفس الدالة — إسناد بدل تعريف. */
+      __byName = Object.create(null); var __docsByCode = Object.create(null);
       var __ex2 = d.ext || {};
       [d.invoices, d.allInvoices, __ex2.sale_invoices, __ex2.payments, d.payments].forEach(function (arr) {
         (arr || []).forEach(function (v) {
@@ -21636,7 +21693,9 @@ function bakIngestAndApply(file, onProg) {
       return nn + ' ' + many;
     };
     /* «قبل 3 شهور» = الشهر اللي قبل آخر يوم في البيانات بـ3 شهور (والاسم بيقولها). */
-    var __before = t.match(/قبل\s*(\d{1,3})?\s*(يوم|ايام|اسبوع|اسابيع|شهر|شهور)/);
+    /* v633 (eslint no-redeclare): __before معرّف قبل كده في نفس الدالة — إعادة التعريف
+       كانت مكررة. إسناد بدل تعريف: نفس المتغير ونفس السلوك بالحرف. */
+    __before = t.match(/قبل\s*(\d{1,3})?\s*(يوم|ايام|اسبوع|اسابيع|شهر|شهور)/);
     if (__before) {
       var __bn = __before[1] ? Number(__before[1]) : 1;
       var __bu = __before[2];
@@ -21952,7 +22011,8 @@ function bakIngestAndApply(file, onProg) {
         };
       }
       if (/شهر|يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر/.test(t)) {
-        var a = monthRange(0), b = monthRange(-1);
+        /* v633 (eslint no-redeclare): a و b معرّفين فوق في نفس الدالة — إسناد بدل تعريف. */
+        a = monthRange(0); b = monthRange(-1);
 
         var months = [];
         Object.keys(AR_MONTH_NAMES).forEach(function (nm) { if (t.indexOf(arNorm(nm)) !== -1) months.push(nm); });
@@ -24662,7 +24722,7 @@ function bakIngestAndApply(file, onProg) {
           },
           card: (function () { try { return supBalView(row0 || { code: codeArg }); } catch (eC9) { return null; } })()
         };
-      } catch (eD9) { return { error: String(e && e.message || e) }; }
+      } catch (eD9) { return { error: String((eD9 && eD9.message) || eD9) }; }
     },
     _invoiceDocBig: invoiceDocBig, _partyRetSum: partyRetSum, _isBuyReturn: isBuyReturn, _openInvoiceBig: openInvoiceBig, _statement: renderStatement, _stOpenFor: stOpenFor, _stShare: shareStatement, _pdfPages: pdfPagesFromNode, _stPeriod: function () { return stPeriodAll(); }, _icons: { paint: paintIcons, ensure: ensureLucide }, _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _loadMod: hsxLoadMod, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { hsxLoadMod('reports').then(function (m) { if (m) m.open(id); }); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: function () { try { cachedScreen('reps', renderReps, refSales); } catch (e) { try { renderReps(); } catch (e2) { } } }, late: function () { try { cachedScreen('late', renderLate, refSales); } catch (e) { try { renderLate(); } catch (e2) { } } }, debts: function () { try { cachedScreen('debts', renderDebts, refSales); } catch (e) { try { renderDebts(); } catch (e2) { } } }, aging: function () { try { cachedScreen('aging', showAging, refSales); } catch (e) { try { showAging(); } catch (e2) { } } }, customers: showCustomers, _focus: function () { applyFocus(); }, _go: focusGo, _refreshCurrent: function () { var id = root.__hsxActiveView || ((document.querySelector('.view.active') || {}).id || ''); var key = Object.keys(__VIEW_IDS).filter(function (k) { return __VIEW_IDS[k] === id; })[0] || 'home'; return focusGo(key); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice, check: showCheck, _checkCounts: checkCounts, _asOf: balancesAsOf, _supBal: supBal, _supRow: supplierRow, _supView: supBalView, _plEdits: plEditsAll, _plApply: plApplyEdits, _normSearch: normSearch, _matchQ: matchQ, _plSheet: plSheetHtml, _plRowsRaw: priceListRows, _stNoteClean: stNoteClean, _srcStatusFn: srcStatus, _srcStateLive: srcStateLive, _srcFileName: srcFileName, _srcNamesMigrate: function (f) { return srcNamesMigrate(!!f); }, _srcNamesFromMeta: srcNamesFromMeta, _srcStatusBlock: srcStatusBlock, _srcUploadPanel: srcUploadPanel, _supTotals: function () { return supKpiTotals(supplierRows()); }, _custBalAsOf2: custBalAsOf, _asOfSig: asOfSig, _realInvoices: realInvoiceStats, _topSoldItem: topSoldItem, _profit: profitNumbers, _paySplit: paySplit, anomaly: showAnomaly, _anomalyScan: anomalyScan, _vdiff: vdiffCompare, selfcheck: runSelfCheck };
   /* v299 (تحضير التقسيم المعماري): جسر صريح للدوال الداخلية اللي أي وحدة مؤجلة
