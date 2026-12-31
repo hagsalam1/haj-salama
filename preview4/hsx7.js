@@ -16753,19 +16753,33 @@ var REPORTS = [
   /* ---------- تخزين صفوف الملفات على الجهاز (IndexedDB) ----------
      قبل كده الصفوف كانت في الذاكرة بس: أول إعادة تحميل تمسحها، فقائمة الأسعار
      والمناديب يرجعوا فاضيين والملف يبان كأنه ماترفعش. */
-  var SRC_DB = 'hsx-src-v1', SRC_STORE = 'rows';
+  /* v732 (تشخيص 31/12: فتح hsx-src-v1 بياخد 107 ثانية على جهاز فيه 72 ميجا في 7 سجلات):
+     قاعدة جديدة باسم جديد، وسجلات صغيرة (≤2000 صف للسجل). القديمة مابتتفتحش خالص. */
+  var SRC_DB = 'hsx-src-v2', SRC_STORE = 'rows';
   function srcDbOpen() {
+    /* v732 (37 محاولة فتح في حلقة): محاولة واحدة بمهلة 3 ثواني. لو عدّت المهلة أو اتبلوك
+       → المخزن «ميت» للجلسة كلها، والبرنامج يكمّل من المرآة. ممنوع أي مسار يعلّق أكتر. */
+    try { if (root.__hsxSrcDead) return Promise.reject(new Error('مخزن الجهاز اتقفل في الجلسة دي')); } catch (eDead0) { }
     return new Promise(function (ok, no) {
+      var __settled = false;
+      var __kill = setTimeout(function () {
+        if (__settled) return;
+        __settled = true;
+        try { root.__hsxSrcDead = true; } catch (eD1) { }
+        try { openMark('boot:src-dead'); } catch (eD2) { }
+        try { hsxTrace('timeout:open:' + SRC_DB, (root.performance && performance.now) ? Math.round(performance.now()) : Date.now()); } catch (eD3) { }
+        no(new Error('فتح مخزن الجهاز خد أكتر من 3 ثواني'));
+      }, 3000);
       try {
-        if (!root.indexedDB) { no(new Error('التخزين على الجهاز غير متاح')); return; }
-        /* v729: علامة إن الإقلاع لمس المخزن الثقيل — لو ظهرت على جهاز بطيء يبقى لسه فيه لمس */
+        if (!root.indexedDB) { clearTimeout(__kill); no(new Error('التخزين على الجهاز غير متاح')); return; }
         try { openMark('boot:src-touched'); } catch (eTch) { }
         try { hsxTrace('start:open:' + SRC_DB, (root.performance && performance.now) ? Math.round(performance.now()) : Date.now()); } catch (eT0) { }
         var r = root.indexedDB.open(SRC_DB, 1);
         r.onupgradeneeded = function () { try { if (!r.result.objectStoreNames.contains(SRC_STORE)) r.result.createObjectStore(SRC_STORE); } catch (e) { } };
-        r.onsuccess = function () { ok(r.result); };
-        r.onerror = function () { no(r.error || new Error('التخزين على الجهاز غير متاح')); };
-      } catch (e) { no(e); }
+        r.onsuccess = function () { clearTimeout(__kill); if (__settled) { try { r.result.close(); } catch (eC) { } return; } __settled = true; ok(r.result); };
+        r.onerror = function () { clearTimeout(__kill); __settled = true; try { root.__hsxSrcDead = true; } catch (eD4) { } no(r.error || new Error('التخزين على الجهاز غير متاح')); };
+        r.onblocked = function () { clearTimeout(__kill); __settled = true; try { root.__hsxSrcDead = true; } catch (eD5) { } try { openMark('boot:src-dead'); } catch (eD6) { } no(new Error('المخزن مبلوك')); };
+      } catch (e) { clearTimeout(__kill); no(e); }
     });
   }
   /* v556 (ملاحظة المراجع 30/12): أسماء الملفات كانت بتتحفظ وقت الرفع بس، فالأجهزة
@@ -16820,7 +16834,22 @@ var REPORTS = [
       return new Promise(function (ok, no) {
         try {
           var t = db.transaction(SRC_STORE, 'readwrite');
-          t.objectStore(SRC_STORE).put(rec, String(id));
+          var st3 = t.objectStore(SRC_STORE);
+          /* v732: تقسيم السجل لسجلات صغيرة — مفيش سجل 10 ميجا تاني */
+          var __rowsAll = (rec && Array.isArray(rec.rows)) ? rec.rows : [];
+          var __linesAll = (rec && Array.isArray(rec.lines)) ? rec.lines : [];
+          var __CH = 2000;
+          var __parts = Math.max(1, Math.ceil(__rowsAll.length / __CH));
+          for (var __pi = 0; __pi < __parts; __pi++) {
+            st3.put({
+              rows: __rowsAll.slice(__pi * __CH, (__pi + 1) * __CH),
+              lines: (__pi === 0 ? __linesAll : []),
+              at: rec && rec.at, file: rec && rec.file,
+              part: __pi, parts: __parts
+            }, String(id) + '#' + __pi);
+          }
+          try { st3.delete(String(id)); } catch (eDelOld) { }
+          for (var __pj = __parts; __pj < __parts + 40; __pj++) { try { st3.delete(String(id) + '#' + __pj); } catch (eDelOld2) { } }
           t.oncomplete = function () { try { db.close(); } catch (e) { } __srcDbWriteSeq++; try { var __c = __srcDbCache && __srcDbCache.data; if (__c) { __c[String(id)] = rec; srcPackScheduleWrite(__c); } } catch (eP) { } __srcDbCache = null; ok(true); };
           t.onerror = function () { try { db.close(); } catch (e) { } no(t.error || new Error('الحفظ فشل')); };
           t.onabort = function () { try { db.close(); } catch (e) { } no(t.error || new Error('الحفظ اتلغى')); };
@@ -16899,14 +16928,19 @@ var REPORTS = [
     } catch (e) { return null; }
   }
   function srcPackWrite(rows) {
+    /* v732: البلوب الواحد الكبير هو اللي كان بيعمل سجل 10 ميجا في المخزن (وكان بيجمّد
+       الإقلاع). بقى بيتكتب بس للبيانات الصغيرة (تحت 1 ميجا) — الكبيرة بتتخزن سجلات
+       صغيرة بس، ومفيش داعي لتجميعها في سجل واحد. */
     try {
-      /* v724: بنسجّل حجم البلوب عشان الإقلاع يقرر يقراه كتلة ولا سجل-سجل */
-      try { root.localStorage.setItem('hsx.pack.bytes', String(JSON.stringify(srcPackShape(rows)).length)); } catch (eSz) { }
       if (__srcDbPackWriter) { __srcPackWrites++; return Promise.resolve(__srcDbPackWriter(rows) !== false); }
       if (!PERSIST_LOCAL) return Promise.resolve(false);
       var body = srcPackShape(rows);
       var n = Object.keys(body).length;
       if (!n) return Promise.resolve(false);
+      var __len = 0;
+      try { __len = JSON.stringify(body).length; } catch (eLen) { __len = 0; }
+      try { root.localStorage.setItem('hsx.pack.bytes', String(__len)); } catch (eSz) { }
+      if (__len > 1000000) return Promise.resolve(false);
       return srcDbPutRaw(SRC_PACK_KEY, { v: 1, count: n, at: Date.now(), rows: body });
     } catch (e) { return Promise.resolve(false); }
   }
@@ -17019,8 +17053,32 @@ var REPORTS = [
         try {
           var t = db.transaction(SRC_STORE, 'readonly');
           try { hsxTrace('start:cursor:' + SRC_STORE, (root.performance && performance.now) ? Math.round(performance.now()) : Date.now()); } catch (eT2) { }
+          var __acc = {};
           var cur = t.objectStore(SRC_STORE).openCursor();
-          cur.onsuccess = function () { var c = cur.result; if (c) { out[String(c.key)] = c.value; c.continue(); } else { try { hsxTrace('end:cursor:' + SRC_STORE, (root.performance && performance.now) ? Math.round(performance.now()) : Date.now(), Object.keys(out).length + ' keys'); } catch (eT3) { } } };
+          cur.onsuccess = function () {
+            var c = cur.result;
+            if (c) {
+              var kRaw = String(c.key);
+              var v = c.value;
+              if (kRaw.indexOf('#') > 0) {
+                /* v732: تجميع الأجزاء بالترتيب */
+                var kBase = kRaw.slice(0, kRaw.lastIndexOf('#'));
+                var acc = __acc[kBase] || (__acc[kBase] = { rows: [], lines: [], at: null, file: null, parts: 0, got: 0 });
+                acc.parts = Math.max(acc.parts, Number(v && v.parts) || 1);
+                if (Array.isArray(v && v.rows)) acc.rows = acc.rows.concat(v.rows);
+                if (Array.isArray(v && v.lines) && v.lines.length) acc.lines = acc.lines.concat(v.lines);
+                if (v && v.at != null) acc.at = v.at;
+                if (v && v.file) acc.file = v.file;
+                acc.got++;
+              } else {
+                out[kRaw] = v;
+              }
+              c.continue();
+            } else {
+              Object.keys(__acc).forEach(function (k2) { var a2 = __acc[k2]; out[k2] = { rows: a2.rows, lines: a2.lines, at: a2.at, file: a2.file }; });
+              try { hsxTrace('end:cursor:' + SRC_STORE, (root.performance && performance.now) ? Math.round(performance.now()) : Date.now(), Object.keys(out).length + ' keys'); } catch (eT3) { }
+            }
+          };
           t.oncomplete = function () { try { db.close(); } catch (e) { } ok(out); };
           t.onerror = function () { try { db.close(); } catch (e) { } ok(out); };
           t.onabort = function () { try { db.close(); } catch (e) { } ok(out); };
@@ -26188,7 +26246,7 @@ function bakIngestAndApply(file, onProg) {
   /* v625: تحميل ورقة الطباعة في الخلفية بعد إقلاع المحرك — أول ضغطة طباعة بتلاقيها جاهزة. */
   try { setTimeout(function () { try { printLoad(); } catch (ePL) { } }, 1800); } catch (ePLS) { }
   try { setTimeout(function () { try { diagLoad(); } catch (eDL) { } }, 2600); } catch (eDLS) { }
-  root.HSX = { _version: 'v518', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v520', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
