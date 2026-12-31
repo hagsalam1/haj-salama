@@ -421,6 +421,7 @@
   /* ---------- v622 (قياس أوفلاين 31/12): مفيش كان أي رسالة عربية بتقول إنك
      أوفلاين، ومفيش تعافي تلقائي. الشريط ده في الشل، فبيظهر على شاشة الدخول
      كمان، وبيتشال لوحده أول ما الشبكة ترجع. ---------- */
+  var __netOfflineFlag = false;
   function netBarShow() {
     try {
       var b = $('hsxNetBar');
@@ -444,9 +445,49 @@
             if (__sm && (__sm.totals || __sm.dataDate)) __hasLocal = true;
           } catch (eHL1) { }
         }
-        b.textContent = __hasLocal
+        /* v639 (طلب المراجع 31/12): زرار «حاول تاني» جوّه الشريط — محاولة شبكة
+           حقيقية + تحديث البيانات، والشريط يختفي لما تنجح. */
+        var __msg = document.createElement('span');
+        __msg.textContent = __hasLocal
           ? 'مفيش اتصال بالإنترنت — بنعرض آخر بيانات محفوظة'
           : 'مفيش اتصال بالإنترنت — جرّب لما الشبكة ترجع';
+        var __btn = document.createElement('button');
+        __btn.type = 'button';
+        __btn.id = 'hsxNetRetry';
+        __btn.textContent = 'حاول تاني';
+        __btn.style.cssText = 'margin-inline-start:10px;padding:4px 12px;border-radius:8px;border:1px solid #fff7ed;background:#fff7ed;color:#7c2d12;font-family:inherit;font-size:12.5px;font-weight:800;cursor:pointer';
+        __btn.onclick = function () {
+          if (__btn.disabled) return;
+          __btn.disabled = true; __btn.textContent = 'بنحاول…';
+          var done = false;
+          var finish = function (ok) {
+            if (done) return; done = true;
+            __btn.disabled = false;
+            if (ok) {
+              __btn.textContent = 'حاول تاني';
+              __netOfflineFlag = false;
+              netBarHide();
+              try { if (root.HSX_AUTH && root.HSX_AUTH.retry) root.HSX_AUTH.retry(); } catch (eRT) { }
+              try { root.dispatchEvent(new Event('hsbi-refresh')); } catch (eRF) { }
+              try { if (root.HSX && root.HSX._force) root.HSX._force(); } catch (eRO) { }
+              return;
+            }
+            __btn.textContent = 'لسه مفيش اتصال';
+            setTimeout(function () { try { __btn.textContent = 'حاول تاني'; } catch (eB2) { } }, 2200);
+          };
+          try {
+            var url = String(root.location.origin || '') + '/manifest.webmanifest?ping=' + Date.now();
+            var ctl = root.AbortController ? new root.AbortController() : null;
+            var to = setTimeout(function () { try { ctl && ctl.abort(); } catch (eA) { } }, 8000);
+            root.fetch(url, { cache: 'no-store', signal: ctl ? ctl.signal : undefined })
+              /* الشبكة بتفضل «شغالة» عند الـSW (بيرد من الكاش) — فبنسأل المتصفح كمان.
+                 لو المتصفح نفسه بيقول أوفلاين، المحاولة تعتبر فاشلة والشريط يفضل. */
+              .then(function (r) { clearTimeout(to); var on = true; try { on = !(root.navigator && root.navigator.onLine === false); } catch (eOn) { } finish(!!(r && r.ok) && on); })
+              .catch(function () { clearTimeout(to); finish(false); });
+          } catch (eF) { finish(false); }
+        };
+        b.appendChild(__msg);
+        b.appendChild(__btn);
         document.body.appendChild(b);
       }
       b.style.display = 'block';
@@ -467,7 +508,6 @@
       return true;
     } catch (e) { return true; }
   }
-  var __netOfflineFlag = false;
   try { __netOfflineFlag = !!(root.navigator && root.navigator.onLine === false); } catch (eOF) { }
   try {
     root.addEventListener('offline', function () { __netOfflineFlag = true; netBarShow(); });
