@@ -848,7 +848,7 @@
       try { root.__HSX_CACHE = null; root.__HSX_SUMMARY = null; } catch (e6) { }
     } catch (eClr) { try { hsxLogErr('signOutClear', eClr); } catch (x) { } }
     try { if (root.HSX_AUTH && root.HSX_AUTH.out) { root.HSX_AUTH.out(); } } catch (e) { }
-    setTimeout(function () { try { root.location.reload(); } catch (e2) { } }, 400);
+    setTimeout(function () { try { root.location.reload(); } catch (eRL) { } }, 400);
   }
   function mountSignOut() {
     try {
@@ -9700,7 +9700,7 @@
     p.then(function () {
       if (done) return; done = true; try { clearTimeout(timer); } catch (eT2) { }
       say('خلص التنزيل — بنعيد تحميل الصفحة.', false);
-      setTimeout(function () { try { root.location.reload(); } catch (eL) { } }, 800);
+      setTimeout(function () { try { root.location.reload(); } catch (eRL) { } }, 800);
     }, function (eX) {
       if (done) return; done = true; try { clearTimeout(timer); } catch (eT3) { }
       say('التنزيل فشل — ' + reason(eX) + ' جرّب تاني.', true, true);
