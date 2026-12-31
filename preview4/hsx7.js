@@ -884,7 +884,16 @@
       var sh = document.getElementById('moreSheet'), bd = document.getElementById('moreBackdrop');
       if (sh) sh.hidden = true; if (bd) bd.hidden = true;
     } catch (e2) { }
-    try { Array.prototype.forEach.call(document.querySelectorAll('[data-hsx-overlay="1"], #hsxInvOv'), function (x) { if (x && x.parentNode) x.parentNode.removeChild(x); }); } catch (e3) { }
+    /* v713 (عيب 31/12): أي إعادة رسم بعد فتح الفاتورة كانت بتقفلها فورًا (الفاتورة
+       كانت بتفتح وتختفي). بنسيب الفاتورة المفتوحة حوالين لحظة الفتح، وبنقفلها بالتنقل. */
+    try {
+      var __fresh = (Date.now() - (Number(root.__hsxInvOpenAt) || 0)) < 2500;
+      Array.prototype.forEach.call(document.querySelectorAll('[data-hsx-overlay="1"], #hsxInvOv'), function (x) {
+        if (!x || !x.parentNode) return;
+        if (__fresh && x.id === 'hsxInvOv') return;
+        x.parentNode.removeChild(x);
+      });
+    } catch (e3) { }
     try { document.body.style.overflow = ''; } catch (e4) { }
   }
   try {
@@ -2403,6 +2412,8 @@
 
   /* ---------- 4) فتح فاتورة (عرض فقط) ---------- */
   function openInvoice(number, kind, opts) {
+    /* v713: أثر تشخيصي — بنعرف منّه بالظبط الفاتورة بتفتح ولا لأ */
+    try { root.__invTrace = { no: String(number == null ? '' : number), kind: String(kind || ''), stage: 'start', at: Date.now() }; } catch (eT0) { }
     if (!(opts && opts.noPush)) pushLevel({ level: 'invoice', number: String(number), kind: String(kind || ''), scroll: 0 });
     var wantKind = String(kind || '');
     var _wantNo = String(number == null ? '' : number).trim();
@@ -2412,6 +2423,7 @@
       if (wantKind === 'sale') return v.kind === 'sale' || v.kind === 'saleback';
       return v.kind === wantKind;
     });
+    try { root.__invTrace.list = list.length; } catch (eT1) { }
     if (!list.length) list = invoices().filter(function (v) { return String(v.number == null ? '' : v.number).trim() === _wantNo; });
     /* v700 (اللايف 31/12): صفوف الملف بترسل رقم بصيغة مختلفة («18729.0» / مسافات /
        أرقام عربية)، فالبحث الحرفي كان بيرجع فاضي والضغط مابيعملش حاجة. بقى البحث
@@ -2533,8 +2545,9 @@
     var v = list[0];
     root.__hsxLastInv = v;
     var lines = v.lines || [];
+    try { root.__invTrace.stage = 'found'; root.__invTrace.lines = lines.length; root.__invTrace.isRet = !!docKind(v).isRet; } catch (eT2) { }
     /* المرتجع بيفتح في نفس نافذة الفاتورة بنفس الترتيب حتى لو سطوره مش متاحة. */
-    if (lines.length || docKind(v).isRet) { openInvoiceBig(v); return; }
+    if (lines.length || docKind(v).isRet) { try { root.__invTrace.stage = 'big'; } catch (eT3) { } openInvoiceBig(v); return; }
     /* المرتجعات بتفتح بنفس الدرج والطباعة، بس بشارة نوع مختلفة وواضحة عشان
        ماتتلخبطش مع فاتورة عادية: بيع · شراء · مرتجع بيع · مرتجع شراء. */
     var __kind = String(v.kind || 'sale');
@@ -15602,6 +15615,7 @@ var REPORTS = [
   }
   function openInvoiceBig(v, __noTfqRetry) {
     bigDocCss();
+    try { root.__hsxInvOpenAt = Date.now(); } catch (eOA) { }
     var old = document.getElementById('hsxInvOv'); if (old) old.remove();
     var ov = document.createElement('div');
     ov.id = 'hsxInvOv';
