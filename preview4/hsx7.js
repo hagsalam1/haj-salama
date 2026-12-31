@@ -14457,7 +14457,16 @@
           return bootYield();
         }).then(function () {
           __mk('boot:compute-start');
-          try { if (typeof computeOnce === 'function') computeOnce(true); } catch (e2) {}
+          /* v727 (بلاغ 31/12: 60 ثانية في كل فتح): الإقلاع كان بيفرض حساب كامل كل مرة
+             (`computeOnce(true)`) فبيلغي المرآة المحفوظة. بقى بيسأل المرآة الأول —
+             الحساب الكامل بيحصل بس لو الداتا/الصيغة/الاستبعادات اتغيّرت. */
+          var __cachedHit = false;
+          try {
+            var __mr0 = (typeof computeMirrorRead === 'function') ? computeMirrorRead() : null;
+            __cachedHit = !!__mr0;
+          } catch (eMr) { }
+          try { if (typeof computeOnce === 'function') computeOnce(__cachedHit ? false : true); } catch (e2) {}
+          __mk(__cachedHit ? 'boot:compute-mirror' : 'boot:compute-full');
           __mk('boot:compute-done');
           return bootYield();
         }).then(function () {
@@ -16965,7 +16974,12 @@ var REPORTS = [
         /* v189: الملفات اللي راجعة من التخزين لازم تطبّق أرصدتها فورًا — وإلا بعد إعادة
            التحميل الشاشات ترجع لأرصدة الباك والرقم يختلف عن رقم الشاشة التانية. */
         try { root.__HSX_CACHE = null; } catch (e1) {}
-        try { if (typeof computeOnce === 'function') computeOnce(true); } catch (e2) {}
+        /* v727: نفس المنطق — المرآة الأول، والحساب الكامل بس لو مفيش مرآة مطابقة */
+        try {
+          var __mrH = (typeof computeMirrorRead === 'function') ? computeMirrorRead() : null;
+          if (typeof computeOnce === 'function') computeOnce(__mrH ? false : true);
+          try { openMark(__mrH ? 'hydrate:compute-mirror' : 'hydrate:compute-full'); } catch (eMH) { }
+        } catch (e2) {}
         try { if (typeof applyDebtsBalances === 'function') applyDebtsBalances(); } catch (e3) {}
         try { root.__hsDashDone = false; root.__hsDashHtml = null; root.__hsDashData = null; } catch (e0) { }
         try { root.dispatchEvent(new Event('hsbi-local-data')); } catch (e) { }
@@ -26076,7 +26090,7 @@ function bakIngestAndApply(file, onProg) {
   /* v625: تحميل ورقة الطباعة في الخلفية بعد إقلاع المحرك — أول ضغطة طباعة بتلاقيها جاهزة. */
   try { setTimeout(function () { try { printLoad(); } catch (ePL) { } }, 1800); } catch (ePLS) { }
   try { setTimeout(function () { try { diagLoad(); } catch (eDL) { } }, 2600); } catch (eDLS) { }
-  root.HSX = { _version: 'v511', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v512', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
