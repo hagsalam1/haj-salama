@@ -3,7 +3,8 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
-const HSX = fs.readFileSync(path.join(__dirname, '..', 'hsx7.js'), 'utf8');
+/* v625: أوراق الطباعة (الكشف) بقت في hsx-print.js — الاختبار بيقرا الملفين. */
+const HSX = fs.readFileSync(path.join(__dirname, '..', 'hsx7.js'), 'utf8') + '\n' + fs.readFileSync(path.join(__dirname, '..', 'hsx-print.js'), 'utf8');
 
 test('v410: الطباعة بتتحول لورقة الكشف لو درج الطرف مفتوح', () => {
   assert.match(HSX, /function statementPrintHtml\(pp\)/);
@@ -12,8 +13,10 @@ test('v410: الطباعة بتتحول لورقة الكشف لو درج الط
 });
 
 test('v410: ورقة الكشف فيها الأعمدة السبعة والرصيد النهائي', () => {
-  const i = HSX.indexOf('function statementPrintHtml(pp)');
-  const body = HSX.slice(i, i + 3000);
+  /* v625: جسم الدالة بقى في hsx-print.js. */
+  const PRINT = fs.readFileSync(path.join(__dirname, '..', 'hsx-print.js'), 'utf8');
+  const i = PRINT.indexOf('function statementPrintHtml(pp)');
+  const body = PRINT.slice(i, i + 3000);
   for (const h of ['التاريخ', 'النوع', 'رقم المستند', 'مدين', 'دائن', 'الرصيد قبل', 'الرصيد بعد', 'الرصيد النهائي']) {
     assert.ok(body.includes(h), 'ناقص: ' + h);
   }

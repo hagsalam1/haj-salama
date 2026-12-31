@@ -11,6 +11,9 @@ function env() {
   const sb = makeSandbox();
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'core.js'), 'utf8'), sb, { filename: 'core.js' });
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'hsx7.js'), 'utf8'), sb, { filename: 'hsx7.js' });
+  /* v625: أوراق الطباعة اتنقلت لـhsx-print.js — بنحمّلها وبنهيّئها زي المتصفح. */
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'hsx-print.js'), 'utf8'), sb, { filename: 'hsx-print.js' });
+  try { sb.HSX_PRINT.init(sb.HSX_PRINT_BAG()); } catch (eP) { }
   loadData(sb, rawData({
     customers: [{ code: '900', name: 'عميل تجريبي' }],
     invoices: [
@@ -43,7 +46,8 @@ test('v407: مفيش باقي سالب لما السداد أكبر من الف�
 });
 
 test('v407: الورقة بتستخدم نفس دالة الحساب (invMath) ومفيش total-paid', () => {
-  const SRC = fs.readFileSync(path.join(ROOT, 'hsx7.js'), 'utf8');
+  /* v625: جسم الدالة بقى في hsx-print.js. */
+  const SRC = fs.readFileSync(path.join(ROOT, 'hsx-print.js'), 'utf8');
   const i = SRC.indexOf('function invoiceDocHtml(v)');
   const body = SRC.slice(i, i + 6000);
   assert.match(body, /invMath\(total, paid, __prior\)/);
