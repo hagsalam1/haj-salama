@@ -8543,6 +8543,9 @@
     return names.filter(isRealTable);
   }
   function impRecordImport(fileName, d, report) {
+    /* v716 (CodeQL xss-through-dom): اسم الملف مصدره DOM وبيتحفظ خام ويرجع يترسم في
+       renderUpload/renderSchema. بننضّفه قبل الحفظ — مش عند الرسم بس. */
+    try { fileName = String(fileName == null ? '' : fileName).replace(/[<>&"'`]/g, '').slice(0, 160); } catch (eFn) { fileName = ''; }
     d = d || (root.HSBI_GET_DATA ? root.HSBI_GET_DATA() : null) || {};
     var meta = impComputeMeta(d);
     if (!meta.names.length) return null;   /* لسه ما اتحسبش — منسجلش صفر */
@@ -12341,12 +12344,14 @@
   function periodLabel() { return periodIsAll() ? 'كل الفترة' : periodLabelText(PERIOD.from, PERIOD.to); }
   /* v504 (طلب المستخدم 30/12): يوم واحد يتكتب «12/12/2026» مرة واحدة، مش «من … إلى …». */
   function periodLabelText(from, to) {
+    /* v716 (CodeQL xss-through-dom): المدخلات بتيجي من <input type=date> ومن الستوريدج،
+       فالمخرجات بتتهرّب هنا — الدوال دي بترجّع HTML بيتحط في العنوان والطباعة. */
     if (!from && !to) return 'كل الفترة';
-    if (from && to && from === to) return isoToDmy(from);
-    return 'من ' + (isoToDmy(from) || 'البداية') + ' إلى ' + (isoToDmy(to) || 'آخر حركة');
+    if (from && to && from === to) return esc(isoToDmy(from));
+    return 'من ' + esc(isoToDmy(from) || 'البداية') + ' إلى ' + esc(isoToDmy(to) || 'آخر حركة');
   }
   /* اسم الفترة زي ما هيظهر في العنوان والطباعة والواتساب */
-  function periodTitle() { return periodIsAll() ? 'كل الفترة' : periodLabel(); }
+  function periodTitle() { return periodIsAll() ? 'كل الفترة' : esc(periodLabel()); }
   var PRESETS = [['today', 'النهاردة'], ['d7', 'آخر 7 أيام'], ['month', 'الشهر ده'], ['prev', 'الشهر اللي فات'], ['q3', 'آخر 3 شهور'], ['year', 'السنة'], ['all', 'كل الفترة']];
   function presetRange(id) {
     var ref = refDay();
@@ -13662,6 +13667,9 @@
       var svg = (root.HSX_ICONS || {})[n];
       if (!svg) { __libNeeded = true; continue; }
       var extra = String(el.getAttribute('class') || '').replace(/\bico\b/g, '').replace(/[^A-Za-z0-9_\- ]/g, '').replace(/\s+/g, ' ').trim();
+      /* v716 (CodeQL): اسم الأيقونة بيتقرا من data-lucide — نسمح بحروف وأرقام وشرطة بس */
+      var nSafe = String(n || '').replace(/[^a-z0-9-]/gi, '');
+      if (nSafe !== n) n = nSafe;
       var html = svg.replace('class="lucide lucide-' + n + '"', 'class="lucide lucide-' + n + ' ico' + (extra ? ' ' + extra : '') + '"');
       try {
         var box = document.createElement('div');
