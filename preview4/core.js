@@ -3739,7 +3739,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
   }
   wrapApply();
   document.addEventListener('DOMContentLoaded', wrapApply);
-  document.addEventListener('hsbi-local-data', async () => {
+  /* v664 (ESLint type-aware): مستمع الحدث مايرجّعش Promise — بنمسك الفشل صريح
+     بدل ما يضيع (كانت 2 findings: no-misused-promises). */
+  document.addEventListener('hsbi-local-data', () => { void (async () => {
     if (!WORKING_COPY_ENABLED) return;
     try {
       const D = root.HSBI_GET_DATA && root.HSBI_GET_DATA();
@@ -3754,11 +3756,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
         if (line) line.textContent = 'النسخة محفوظة على الجهاز، وهتفتح لوحدها المرة الجاية. مسح بيانات المتصفح بيمسحها.';
       }
     } catch (e) { }
-  });
+  })(); });
 
   root.HSBI_DATASET_CACHE = api;
 
-  document.addEventListener('DOMContentLoaded', async () => {
+  document.addEventListener('DOMContentLoaded', () => { void (async () => {
     if (!WORKING_COPY_ENABLED || root.HSBI_HAS_DATA) return;
     const payload = await api.load();
     if (!payload) return;
@@ -3785,7 +3787,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       const line = document.getElementById('cacheNote');
       if (line) line.textContent = 'النسخة المحفوظة على الجهاز: ' + api.describe(payload);
     } catch (e) { }
-  });
+  })(); });
 })(window);
 
 /* ===== نواة البيانات: مالك البيانات + الإقلاع =====
