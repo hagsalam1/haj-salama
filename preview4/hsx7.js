@@ -68,6 +68,21 @@
      عشان نقيس على موبايل المالك نفسه بدل التخمين. مفيش أي أثر على الأرقام. */
   var __openT0 = (root.performance && root.performance.now) ? root.performance.now() : Date.now();
   try { root.__hsxOpen = { t0: Math.round(__openT0), marks: {} }; } catch (eO0) { }
+  /* v731: تتبع فوري — كل علامة سطر في localStorage. آخر start من غير end = مكان التجميد. */
+  function hsxTrace(name, at, extra) {
+    try {
+      var KEY = 'hsx.boot.trace.v1';
+      var arr = [];
+      try { arr = JSON.parse(root.localStorage.getItem(KEY) || '[]') || []; } catch (eP) { arr = []; }
+      if (!Array.isArray(arr)) arr = [];
+      if (arr.length > 400) arr = arr.slice(-200);
+      var row = { n: String(name), at: (at == null ? 0 : at) };
+      if (extra != null) { try { row.x = String(extra).slice(0, 120); } catch (eX) { } }
+      arr.push(row);
+      root.localStorage.setItem(KEY, JSON.stringify(arr));
+      return true;
+    } catch (e) { return false; }
+  }
   function openMark(name) {
     try {
       if (!root.__hsxOpen) root.__hsxOpen = { t0: 0, marks: {} };
@@ -76,6 +91,8 @@
       root.__hsxOpen.marks[name] = Math.round(now - __openT0);
       /* v345: علامة حقيقية في performance كمان — قبل كده _profile() كانت بترجع []. */
       try { if (root.performance && root.performance.mark) root.performance.mark(name); } catch (ePM) { }
+      /* v731: العلامة بتتكتب فورًا في localStorage — مصفوفة الذاكرة مش بتتقرأ لو التاب علّق */
+      try { hsxTrace(name, Math.round(now - __openT0)); } catch (eTr) { }
       root.__hsxOpen.at = new Date().toISOString();
       try { root.localStorage.setItem('hsx.open.last.v1', JSON.stringify(root.__hsxOpen)); } catch (eS) { }
     } catch (e) { }
@@ -4990,7 +5007,7 @@
       try {
         var r = root.indexedDB.open(ARCH_DB, 1);
         r.onupgradeneeded = function () { try { if (!r.result.objectStoreNames.contains(ARCH_ST)) r.result.createObjectStore(ARCH_ST); } catch (e) { hsxLogErr('archOpen', e); } };
-        r.onsuccess = function () { ok(r.result); };
+        r.onsuccess = function () { try { hsxTrace('end:open:' + SRC_DB, (root.performance && performance.now) ? Math.round(performance.now()) : Date.now()); } catch (eT1) { } ok(r.result); };
         r.onerror = function () { no(r.error || new Error('التخزين على الجهاز غير متاح')); };
       } catch (e) { no(e); }
     });
@@ -14490,7 +14507,14 @@
         try { __mirrorBoot = (typeof computeMirrorRead === 'function') ? computeMirrorRead() : null; } catch (eMB) { }
         var __srcFpBoot = '';
         try { __srcFpBoot = String(root.localStorage.getItem('hsx.src.fp.v1') || ''); } catch (eFpb) { }
+        /* v731 (قاطع العلوق): داتا محلية أكبر من 20 ميجا = ممنوع فتح المخزن في الإقلاع
+           خالص. الأرقام من المرآة، والتنزيل في الخلفية يستبدل التخزين. */
+        var __metaBytes = 0;
+        try { __metaBytes = Number((JSON.parse(root.localStorage.getItem('hsx.src.meta.v1') || '{}') || {}).bytes) || 0; } catch (eMb) { }
+        var __tooBig = __metaBytes > (20 * 1024 * 1024);
+        if (__tooBig) { try { root.__hsxSkipSrc = true; } catch (eSk) { } }
         var __lazyOk = !!(__mirrorBoot && __mirrorBoot.totals && __srcFpBoot && String(__mirrorBoot.__srcFp || '') === __srcFpBoot);
+        if (__tooBig && __mirrorBoot && __mirrorBoot.totals) { __lazyOk = true; try { openMark('boot:lazy-big'); } catch (eLb) { } }
         /* v730 (طلب 31/12): التبنّي — لو مفتاح البصمة لسه مش مكتوب (جهاز قديم) لكن المرآة
            وبصمة الحزمة المطبقة موجودين، بنعتبرهم متطابقين ونكتب المفتاح من غير أي قراءة
            للمخزن الثقيل. الأمان: المرآة دي اتبنت من نفس الداتا اللي بصمتها مسجّلة. */
@@ -16736,6 +16760,7 @@ var REPORTS = [
         if (!root.indexedDB) { no(new Error('التخزين على الجهاز غير متاح')); return; }
         /* v729: علامة إن الإقلاع لمس المخزن الثقيل — لو ظهرت على جهاز بطيء يبقى لسه فيه لمس */
         try { openMark('boot:src-touched'); } catch (eTch) { }
+        try { hsxTrace('start:open:' + SRC_DB, (root.performance && performance.now) ? Math.round(performance.now()) : Date.now()); } catch (eT0) { }
         var r = root.indexedDB.open(SRC_DB, 1);
         r.onupgradeneeded = function () { try { if (!r.result.objectStoreNames.contains(SRC_STORE)) r.result.createObjectStore(SRC_STORE); } catch (e) { } };
         r.onsuccess = function () { ok(r.result); };
@@ -16937,8 +16962,9 @@ var REPORTS = [
       return new Promise(function (ok) {
         try {
           var t = db.transaction(SRC_STORE, 'readonly');
+          try { hsxTrace('start:get:' + key, (root.performance && performance.now) ? Math.round(performance.now()) : Date.now()); } catch (eT4) { }
           var req = t.objectStore(SRC_STORE).get(String(key));
-          req.onsuccess = function () { var v = req.result; try { db.close(); } catch (e) { } ok(v == null ? null : v); };
+          req.onsuccess = function () { var v = req.result; try { hsxTrace('end:get:' + key, (root.performance && performance.now) ? Math.round(performance.now()) : Date.now(), v == null ? 'null' : 'val'); } catch (eT5) { } try { db.close(); } catch (e) { } ok(v == null ? null : v); };
           req.onerror = function () { try { db.close(); } catch (e) { } ok(null); };
         } catch (e) { ok(null); }
       });
@@ -16950,6 +16976,8 @@ var REPORTS = [
   var __srcPackHits = 0, __srcPackWrites = 0, __srcPackFallbacks = 0;
   var __srcDbPackReader = null, __srcDbLegacyReader = null, __srcDbPackWriter = null;
   function srcDbAll() {
+    /* v731: علم «الداتا كبيرة» = مفيش أي فتح للمخزن في الإقلاع */
+    try { if (root.__hsxSkipSrc) { __srcDbHits++; return Promise.resolve({}); } } catch (eSk2) { }
     var __key = __lsGen + '|' + __srcDbWriteSeq;
     if (__srcDbCache && __srcDbCache.key === __key) { __srcDbHits++; return Promise.resolve(__srcDbCache.data); }
     __srcDbReads++;
@@ -16990,8 +17018,9 @@ var REPORTS = [
         var out = {};
         try {
           var t = db.transaction(SRC_STORE, 'readonly');
+          try { hsxTrace('start:cursor:' + SRC_STORE, (root.performance && performance.now) ? Math.round(performance.now()) : Date.now()); } catch (eT2) { }
           var cur = t.objectStore(SRC_STORE).openCursor();
-          cur.onsuccess = function () { var c = cur.result; if (c) { out[String(c.key)] = c.value; c.continue(); } };
+          cur.onsuccess = function () { var c = cur.result; if (c) { out[String(c.key)] = c.value; c.continue(); } else { try { hsxTrace('end:cursor:' + SRC_STORE, (root.performance && performance.now) ? Math.round(performance.now()) : Date.now(), Object.keys(out).length + ' keys'); } catch (eT3) { } } };
           t.oncomplete = function () { try { db.close(); } catch (e) { } ok(out); };
           t.onerror = function () { try { db.close(); } catch (e) { } ok(out); };
           t.onabort = function () { try { db.close(); } catch (e) { } ok(out); };
@@ -17002,6 +17031,7 @@ var REPORTS = [
   /* استرجاع صفوف الملفات بعد إعادة التحميل — والصفوف بترجع للذاكرة قبل أي رسم. */
   var __srcHydrateP = null;
   function srcHydrate() {
+    try { if (root.__hsxSkipSrc) { __srcHydrateP = Promise.resolve(false); return __srcHydrateP; } } catch (eSk3) { }
     /* v297: كل النداءات بتستنى نفس الوعد. قبل كده أي نداء تاني كان بيرجع false فورًا
        وهو لسه بيقرا، فـbootApp وsnapUpload كانوا يكمّلوا و__srcRows فاضي. */
     if (__srcHydrateP) return __srcHydrateP;
@@ -26158,7 +26188,7 @@ function bakIngestAndApply(file, onProg) {
   /* v625: تحميل ورقة الطباعة في الخلفية بعد إقلاع المحرك — أول ضغطة طباعة بتلاقيها جاهزة. */
   try { setTimeout(function () { try { printLoad(); } catch (ePL) { } }, 1800); } catch (ePLS) { }
   try { setTimeout(function () { try { diagLoad(); } catch (eDL) { } }, 2600); } catch (eDLS) { }
-  root.HSX = { _version: 'v517', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v518', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
@@ -26336,7 +26366,7 @@ function bakIngestAndApply(file, onProg) {
     var seen = {}, divUniq = [];
     divided.forEach(function (d) { if (!seen[d.code]) { seen[d.code] = 1; divUniq.push(d); } });
     return { dividedCodes: divUniq.length, dividedSample: divUniq.slice(0, 6), multiUnitCodes: multi.length, multiUnitSample: multi.slice(0, 6).map(function (c) { return { code: c, units: Object.keys(unitsByCode[c]), name: raw[c] ? raw[c].name : '' }; }) };
-  }, _srcCounts: function () { try { return root.__srcCounts || null; } catch (eSC2) { return null; } }, _applyMs: function () { try { return root.__applyMs == null ? null : root.__applyMs; } catch (eAM2) { return null; } }, _srcSizes: function () { try { return root.__srcSizes || null; } catch (eSS) { return null; } }, _measureOn: function () { try { root.__hsxMeasure = true; return true; } catch (eMO) { return false; } }, _bootMarks: function () {
+  }, _srcCounts: function () { try { return root.__srcCounts || null; } catch (eSC2) { return null; } }, _applyMs: function () { try { return root.__applyMs == null ? null : root.__applyMs; } catch (eAM2) { return null; } }, _trace: function () { try { return JSON.parse(root.localStorage.getItem('hsx.boot.trace.v1') || '[]'); } catch (eTr2) { return []; } }, _traceClear: function () { try { root.localStorage.removeItem('hsx.boot.trace.v1'); return true; } catch (eTr3) { return false; } }, _srcSizes: function () { try { return root.__srcSizes || null; } catch (eSS) { return null; } }, _measureOn: function () { try { root.__hsxMeasure = true; return true; } catch (eMO) { return false; } }, _bootMarks: function () {
     try {
       return (root.performance && performance.getEntriesByType ? performance.getEntriesByType('mark') : [])
         .filter(function (m) {
