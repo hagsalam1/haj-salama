@@ -1722,7 +1722,7 @@
   }
   var __supMergeSkipped = 0, __supMergeByCode = Object.create(null);
   var __supMergedList = [];
-  function supMergeStats() { return { skipped: __supMergeSkipped, byCode: Object.assign({}, __supMergeByCode), docs: __supMergedList.slice(0, 5000) }; }
+  function supMergeStats() { return { skipped: __supMergeSkipped, byCode: Object.assign({}, __supMergeByCode), docs: __supMergedList.slice(0, 50) }; }
   function supMergeReset() { __supMergeSkipped = 0; __supMergeByCode = Object.create(null); __supMergedList = []; }
   function partyMoves(kind, code) {
     var isSup = kind === 'supplier';
@@ -1763,78 +1763,11 @@
             __supMergeSkipped++;
             var __ck = String(code == null ? '' : code);
             __supMergeByCode[__ck] = (__supMergeByCode[__ck] || 0) + 1;
-            if (__supMergedList.length < 5000) __supMergedList.push({ code: __ck, number: String(b.number == null ? '' : b.number).trim(), date: normDate(b.date), credit: num(b.creditor), debit: num(b.debtor) });
+            if (__supMergedList.length < 50) __supMergedList.push({ code: __ck, number: String(b.number == null ? '' : b.number).trim(), date: normDate(b.date), credit: num(b.creditor), debit: num(b.debtor) });
             return;
           }
           __srcMoves.push(b);
         });
-        /* v608 (جولة 45 — بلاغ المراجع على الحي): المستندات اللي اتشالت بقاعدة
-           الاستبعاد/الفترة مش موجودة في buy_invoices خالص، فكشف المورد 31 كان
-           «الفواتير (0)» رغم إن عنده 19 فاتورة شراء. الأصل محفوظ في
-           `__exclOrig.buy` — بنعرض القديم (قبل 2026) منه معلّم، وتأثيره صفر. */
-        try {
-          /* v608: أسماء بديلة للمصدر — المالك ممكن يكون ملفه تحت مفتاح تاني.
-             بنلمّ القديم (قبل 2026) من كل الأسماء ومن غير تكرار. */
-          var __e6 = (ext() || {});
-          var __origB = [];
-          try {
-            var __o6 = ((D() || {}).__exclOrig || {}).buy;
-            if (Array.isArray(__o6)) __origB = __origB.concat(__o6);
-            ['buy', 'purchases', 'purchase_invoices', 'buyInvoices', 'purchaseInvoices'].forEach(function (kk6) {
-              if (Array.isArray(__e6[kk6])) __origB = __origB.concat(__e6[kk6]);
-            });
-          } catch (eG6) { }
-          if (Array.isArray(__origB) && __origB.length) {
-            var __have = Object.create(null);
-            __srcMoves.forEach(function (v) { try { __have[__mvKey(v)] = 1; } catch (eH0) { } });
-            __origB.forEach(function (b) {
-              if (!b) return;
-              var __dd0 = normDate(b.date);
-              if (!__dd0 || __dd0 >= '2026-01-01') return;
-              var __byC1 = normCode(b.supplier_code) === want;
-              var __byN1 = !normCode(b.supplier_code) && __nmWant && arNorm(String(b.supplier_name || '')) === __nmWant;
-              if (!__byC1 && !__byN1) return;
-              var __k1 = __mvKey(b);
-              if (__have[__k1]) return;
-              __have[__k1] = 1;
-              __srcMoves.push(b);
-            });
-          }
-        } catch (ePre0) { }
-        /* v608 (بلاغ المراجع على الحي: 14 مورد عندهم مستندات قبل 2026 ووسم واحد
-           مش ظاهر): مستندات الشراء في «ملفات حساباتي» بتتحفظ في صفوف ملف
-           المشتريات (srcFileRows('purch')) — مش في buy_invoices ولا في __exclOrig.
-           بنضم القديم منها (قبل 2026) معلّم، وتأثيره على الرصيد صفر. */
-        try {
-          var __pr = (typeof srcFileRows === 'function') ? (srcFileRows('purch') || []) : [];
-          if (__pr.length) {
-            var __have2 = Object.create(null);
-            __srcMoves.forEach(function (v) { try { __have2[__mvKey(v)] = 1; } catch (eH2) { } });
-            __pr.forEach(function (b) {
-              if (!b) return;
-              var __d2 = normDate(b.date);
-              if (!__d2 || __d2 >= '2026-01-01') return;
-              var __cd2 = normCode(b.supplier_code);
-              var __nm2 = arNorm(String(b.supplier_name || b.supplier || b.name || ''));
-              var __okCode = __cd2 && __cd2 === want;
-              var __okName = !__cd2 && __nmWant && __nm2 && __nm2 === __nmWant;
-              if (!__okCode && !__okName) return;
-              var __amt2 = num(b.total != null ? b.total : (b.amount != null ? b.amount : b.value));
-              var __paid2 = num(b.paid != null ? b.paid : b.debtor);
-              var __rec = {
-                number: b.number, date: b.date,
-                statement: 'فاتورة شراء رقم ' + String(b.number == null ? '' : b.number),
-                creditor: __amt2, debtor: __paid2,
-                supplier_code: b.supplier_code || code,
-                supplier_name: b.supplier_name || b.supplier || b.name || ''
-              };
-              var __k2 = __mvKey(__rec);
-              if (__have2[__k2]) return;
-              __have2[__k2] = 1;
-              __srcMoves.push(__rec);
-            });
-          }
-        } catch (ePr0) { }
       }
     } catch (eMv5) { __srcMoves = invoices(); }
     __srcMoves.forEach(function (v) {
@@ -15256,17 +15189,14 @@ var REPORTS = [
         else { if (isSup) debit = Math.abs(m.amount || 0); else credit = Math.abs(m.amount || 0); }
         lbl = 'رصيد سابق';
       } else return;
-      /* v603/v608: مستند قبل 2026 — بيتعرض بس مش بيدخل الرصيد. العلامة بتيجي من
-         التاريخ نفسه كمان، مش من partyMoves بس، فأي مسار (ملفات · مشتريات · أصل
-         مستبعد) بياخد نفس العلامة ونفس التأثير الصفر. */
-      var __preRow = m.type !== 'opening' && !!d && d < '2026-01-01';
-      if (m.pre || __preRow) { debit = 0; credit = 0; lbl = (lbl || 'مستند') + ' — قبل 2026 (مستبعد من الرصيد)'; }
+      /* v603: مستند قبل 2026 — بيتعرض بس مش بيدخل الرصيد */
+      if (m.pre) { debit = 0; credit = 0; lbl = (lbl || 'مستند') + ' — قبل 2026 (مستبعد من الرصيد)'; }
       var inR = (!from || !d || d >= from) && (!to || !d || d <= to);
       /* v607 (طلب صاحب المنصة 31/12): مستند قبل 2026 بيتعرض في الكشف وفي تاب
          «الفواتير» دايمًا ومعلّم، حتى لو فيه «من تاريخ» — تأثيره صفر على الرصيد
          (دائن ومدين = 0 فوق). قبل كده المورد اللي مستنداته كلها قبل 2026 كان
          التاب بيقول «الفواتير (0)» كأن مفيش مستندات. */
-      if (m.pre || __preRow) inR = true;
+      if (m.pre) inR = true;
       /* نفس القاعدة: الافتتاحي قبل الفترة بيتجمع في الرصيد اللي قبل الفترة. */
       if (m.type === 'opening' && from) inR = false;
       if (!inR) { open = Math.round((open + (isSup ? credit - debit : debit - credit)) * 100) / 100; return; }
@@ -24779,7 +24709,7 @@ function bakIngestAndApply(file, onProg) {
     _openParty: function (kind, code) { try { openParty(kind, code); return true; } catch (e) { return false; } },
     _reads: function () { try { return fbReadsInfo(); } catch (e) { return null; } }, _readsReset: function () { try { fbReadsReset(); return true; } catch (e) { return false; } },
     _priorBalance: function (v) { try { return priorBalance(v); } catch (e) { return 0; } }, _checkBuild: function () { try { hsxCheckBuildFresh(); return true; } catch (e) { return false; } }, _build: function () { try { return String(root.__HSX_BUILD || ''); } catch (e) { return ''; } },
-    _supHeaderCheck: function () { try { var rows = supplierRows() || []; var cards = rows.map(function (s) { var b = supBalView(s); return (b === null ? null : Math.round(Number(b) * 100) / 100); }); var cardsSum = Math.round(cards.reduce(function (a, b) { return a + (b === null ? 0 : b); }, 0) * 100) / 100; var t = supKpiTotals(rows, cards); return { header: t.after, cardsSum: cardsSum, diff: Math.round((t.after - cardsSum) * 100) / 100, pre: t.pre, excl: t.excl, hits: t.hits, positives: cards.filter(function (b) { return b != null && b > 0; }).length, rows: rows.length, mismatch: root.__hsxSupMismatch || null }; } catch (e) { return { error: String(e && e.message || e) }; } }, _mark: function (n) { try { openMark(String(n)); return true; } catch (e) { return false; } }, _snapSilentSync: snapSilentSync, _snapNotifyState: function () { return { allowed: __notifyAllowed, afterMs: __notifyAfterMs, applied: __snapApplied && __snapApplied.sig || '' }; }, _snapMigrate: snapMigrate, _maybeMigrate: maybeMigrateLocal, _migResult: function () { return __migResult; }, _localStamp: localStamp, _localClear: localStoresClear, _archInfo: function () { return archGet().then(function (r) { return r ? { name: r.name, size: r.size, hasBlob: !!r.blob, blobSize: r.blob ? r.blob.size : 0, at: r.at, rawDroppedAt: r.rawDroppedAt || 0 } : null; }); }, _store: function () { return (root.navigator && root.navigator.storage && root.navigator.storage.estimate) ? root.navigator.storage.estimate() : Promise.resolve(null); }, _snapMetaRef: function () { try { var r = snapMetaDoc(); return { path: r.path, segs: String(r.path || '').split('/').filter(Boolean).length }; } catch (e) { return { err: String(e && e.message || e) }; } }, _snapChunkRef: function (n) { try { var r = snapDocRef(n); return { path: r.path, segs: String(r.path || '').split('/').filter(Boolean).length }; } catch (e) { return { err: String(e && e.message || e) }; } }, _fileKind: fileKind, _stmtAsk: askStatement, _pack: packSources, _unpack: unpackSources, _compare: askCompare, _alerts: askAlerts, _ask: askData, _askPeriod: askPeriod, _findEntity: findEntity, _invMath: invMath, _stmtMath: stmtMath, _stockMath: stockMath, _sql: sqlQuery, _sqlInit: sqlInit, _sqlDispose: sqlDispose, _pdf: pdfFromNode, _fuse: fuseSuggest, _readXlsx: readXlsxFast, match: renderMatch, _reconcile: reconcileNow, _waShort: waShortText, _pdfName: pdfName, _pdfBlob: pdfMakeBlob, _printHtml: screenPrintHtml, _pdfFrom: pdfFromHtml, _srcIngest: srcIngest, _srcApply: srcApplyRows, _matchKey: matchKey, _srcState: srcState, _stRows: stRows, _auditAll: auditAll, _auditAllBatched: auditAllBatched, _stDoc: stDoc, _bigCss: function(){return BIGDOC_CSS;}, _stResolve: stResolve, _supMergeStats: supMergeStats, _supMergeReset: supMergeReset,
+    _supHeaderCheck: function () { try { var rows = supplierRows() || []; var cards = rows.map(function (s) { var b = supBalView(s); return (b === null ? null : Math.round(Number(b) * 100) / 100); }); var cardsSum = Math.round(cards.reduce(function (a, b) { return a + (b === null ? 0 : b); }, 0) * 100) / 100; var t = supKpiTotals(rows, cards); return { header: t.after, cardsSum: cardsSum, diff: Math.round((t.after - cardsSum) * 100) / 100, pre: t.pre, excl: t.excl, hits: t.hits, positives: cards.filter(function (b) { return b != null && b > 0; }).length, rows: rows.length, mismatch: root.__hsxSupMismatch || null }; } catch (e) { return { error: String(e && e.message || e) }; } }, _mark: function (n) { try { openMark(String(n)); return true; } catch (e) { return false; } }, _snapSilentSync: snapSilentSync, _snapNotifyState: function () { return { allowed: __notifyAllowed, afterMs: __notifyAfterMs, applied: __snapApplied && __snapApplied.sig || '' }; }, _snapMigrate: snapMigrate, _maybeMigrate: maybeMigrateLocal, _migResult: function () { return __migResult; }, _localStamp: localStamp, _localClear: localStoresClear, _archInfo: function () { return archGet().then(function (r) { return r ? { name: r.name, size: r.size, hasBlob: !!r.blob, blobSize: r.blob ? r.blob.size : 0, at: r.at, rawDroppedAt: r.rawDroppedAt || 0 } : null; }); }, _store: function () { return (root.navigator && root.navigator.storage && root.navigator.storage.estimate) ? root.navigator.storage.estimate() : Promise.resolve(null); }, _snapMetaRef: function () { try { var r = snapMetaDoc(); return { path: r.path, segs: String(r.path || '').split('/').filter(Boolean).length }; } catch (e) { return { err: String(e && e.message || e) }; } }, _snapChunkRef: function (n) { try { var r = snapDocRef(n); return { path: r.path, segs: String(r.path || '').split('/').filter(Boolean).length }; } catch (e) { return { err: String(e && e.message || e) }; } }, _fileKind: fileKind, _stmtAsk: askStatement, _pack: packSources, _unpack: unpackSources, _compare: askCompare, _alerts: askAlerts, _ask: askData, _askPeriod: askPeriod, _findEntity: findEntity, _invMath: invMath, _stmtMath: stmtMath, _stockMath: stockMath, _sql: sqlQuery, _sqlInit: sqlInit, _sqlDispose: sqlDispose, _pdf: pdfFromNode, _fuse: fuseSuggest, _readXlsx: readXlsxFast, match: renderMatch, _reconcile: reconcileNow, _waShort: waShortText, _pdfName: pdfName, _pdfBlob: pdfMakeBlob, _printHtml: screenPrintHtml, _pdfFrom: pdfFromHtml, _srcIngest: srcIngest, _matchKey: matchKey, _srcState: srcState, _stRows: stRows, _auditAll: auditAll, _auditAllBatched: auditAllBatched, _stDoc: stDoc, _bigCss: function(){return BIGDOC_CSS;}, _stResolve: stResolve, _supMergeStats: supMergeStats, _supMergeReset: supMergeReset,
     _supRowsDump: function (codeArg) {
       /* v596 (جولة 34): تشخيص لكل صفوف مورد واحد — كل صف بكل حقوله وبسبب
          الدخول/الخروج من الكشف. بيتنادى من الكونسول: HSX._supRowsDump(31) */
