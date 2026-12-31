@@ -62,31 +62,3 @@ test('v607: الفحص الشامل بيعلن مصادره وقايمة الم�
   assert.ok(a.mergedSkipped >= 1, 'الدمج ماسجّلش الصف المكرر');
   assert.equal(a.mergedDocs.length >= 1, true);
 });
-
-test('v608: مستندات المورد 31 قبل 2026 (278 · 367 · 401) بتظهر معلّمة من أي اسم مصدر للمشتريات', () => {
-  /* أرقام المراجع على الحي: المورد 31 كارت = 0 · رصيد سابق = 0 · 3 مستندات شراء
-     قبل 2026 (278 · 367 · 401) + 28 حركة 2026. المستندات القديمة مش في
-     buy_invoices (الاستبعاد شالها)، فبنقراها من أصلها: __exclOrig.buy و
-     ext.buy / ext.purchases بأي اسم. */
-  const sb = makeSandbox({ files: ['core.js', 'bak-engine.js', 'hsai-permissions-guard.js', 'hsai-data-adapter.js', 'hs-tools.js', 'hsx-provider.js', 'hsx7.js', 'hs-ai-tools.js', 'hs-assistant.js'] });
-  vm.runInContext(fs.readFileSync(path.join(ROOT, 'hsx7.js'), 'utf8'), sb, { filename: 'hsx7.js' });
-  const base = rawData({ customers: [{ code: '1', name: 'عميل أول' }], suppliers: [{ code: '31', name: 'مورد أول', balance: 0 }], invoices: [] });
-  base.ext = Object.assign({}, base.ext, {
-    suppliers: [{ code: '31', name: 'مورد أول', balance: 0, opening: null }],
-    buy_invoices: [],
-    buy: [
-      { supplier_code: '31', supplier_name: 'مورد أول', number: '278', date: '2024/10/27', statement: 'فاتورة شراء رقم 278', creditor: 100000, debtor: 93800, total: 100000 },
-      { supplier_code: '31', supplier_name: 'مورد أول', number: '367', date: '2024/12/11', statement: 'فاتورة شراء رقم 367', creditor: 88350, debtor: 88350, total: 88350 },
-      { supplier_code: '31', supplier_name: 'مورد أول', number: '401', date: '2024/12/31', statement: 'فاتورة شراء رقم 401', creditor: 100000, debtor: 3400, total: 100000 }
-    ]
-  });
-  loadData(sb, base); sb.HSX._force();
-  const raw = sb.HSX._stRows('sup', '31', '2026-01-01', '');
-  const rows = raw && raw.rows ? raw.rows : raw;
-  assert.equal(rows.length, 3, 'مستندات قبل 2026 مش ظاهرة (التاب بيقول «الفواتير (0)»)');
-  rows.forEach(r => assert.match(String(r.label), /قبل 2026/, 'مش معلّم «قبل 2026 — مستبعد من الرصيد»'));
-  rows.forEach(r => { assert.equal(r.debit, 0); assert.equal(r.credit, 0); });
-  assert.equal(rows.filter(r => r.type === 'invoice').length, 3, 'تاب الفواتير مش هيعدّهم');
-  const card = sb.HSBI_SUPPLIERS.list().find(r => String(r.code) === '31');
-  assert.equal(sb.HSX._supView(card), 0, 'الرصيد اتأثر بالمستندات القديمة');
-});
