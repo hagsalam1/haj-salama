@@ -306,3 +306,23 @@ test('كشف المورد بيعرض مرتجع الشراء بسطر «مرتج
   assert.equal(ret.length, 1, 'سطر مرتجع الشراء مش موجود في الكشف: ' + JSON.stringify(rows));
   assert.equal(Number(ret[0].credit) + Number(ret[0].debit), 1500, 'قيمة مرتجع الشراء غلط في الكشف');
 });
+
+/* v591 (جولة 29 — 31/12): كود العميل وكود المورد مساحتين مختلفين. عميل 44 ومورد 44
+   مش نفس الطرف — تاب المرتجعات في كشف العميل كان بيجمع مرتجع المورد اللي بنفس الكود. */
+test('تاب المرتجعات في كشف العميل مابيجمعش مرتجع مورد بنفس الكود', () => {
+  const sb = makeSandbox();
+  const vm = require('node:vm');
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'hsx7.js'), 'utf8'), sb, { filename: 'hsx7.js' });
+  loadData(sb, rawData({
+    customers: [{ code: '44', name: 'عميل أول' }],
+    suppliers: [{ code: '44', name: 'مورد أول', balance: 0 }],
+    invoices: [
+      { kind: 'sale', number: '1', customer_code: '44', date: '2026-12-10', total: 5000, discount: 0, debtor: 5000, creditor: 0, lines: [] },
+      { kind: 'purchase', type_raw: 'buyback', statement: 'فاتورة مرتجع شراء رقم  72', number: '72', supplier_code: '44', date: '2026-12-29', total: 283.67, discount: 0, debtor: 283.67, creditor: 0, lines: [] },
+      { kind: 'saleback', statement: 'فاتورة مرتجع بيع رقم  90', number: '90', customer_code: '44', date: '2026-12-30', total: 100, discount: 0, debtor: 0, creditor: 100, lines: [] }
+    ]
+  }));
+  sb.HSX._force();
+  assert.equal(sb.HSX._partyRetSum('44', 'cust'), 100, 'كشف العميل أخد مرتجع المورد');
+  assert.equal(sb.HSX._partyRetSum('44', 'sup'), 283.67, 'كشف المورد أخد مرتجع العميل أو ضاع');
+});
