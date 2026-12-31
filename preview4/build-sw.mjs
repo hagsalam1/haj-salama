@@ -20,27 +20,16 @@ function allFiles(dir, base, out) {
   }
   return out;
 }
-export function buildTag(root) {
-  const dir = root || '.';
-  const h = crypto.createHash('sha256');
-  const list = allFiles(dir, '', []).sort();
-  for (const f of list) {
-    try {
-      h.update(f + ':');
-      let buf = fs.readFileSync(dir + '/' + f);
-      /* v491: بصمة البناء مكتوبة جوه index.html — بنحيّدها من الحساب عشان البصمة
-         ماتبقاش بتغيّر نفسها كل بناء. */
-      /* sw.js فيه بصمة البناء نفسها — بنحيّدها وإلا البصمة بتغيّر نفسها كل بناء. */
-      if (f === 'sw.js') buf = Buffer.from(String(buf).replace(/const BUILD_TAG = '[^']*';/, "const BUILD_TAG = '';"), 'utf8');
-      if (f === 'index.html') buf = Buffer.from(String(buf)
-        .replace(/window\.__HSX_BUILD\s*=\s*"[^"]*"/, 'window.__HSX_BUILD=""')
-        /* v491: بصمة الـcache-busting في روابط الملفات مش جزء من البصمة، وإلا البصمة
-           بتغيّر نفسها كل بناء. */
-        .replace(/([?&])b=[0-9a-f]{10}/g, ''), 'utf8');
-      h.update(buf);
-    } catch (e) { h.update(f + ':missing'); }
-  }
-  return h.digest('hex').slice(0, 10);
+export function buildTag(dir) {
+  /* v703 (قرار المالك 31/12): التاج = أول 10 حروف من sha256 بتاع hsx7.min.js نفسه.
+     قبل كده كان بصمة على كل الملفات، وحصل إن كوميتين طلعوا بنفس التاج والملف مختلف —
+     فأجهزة المندوبين تفضل على كود قديم بنفس رقم النسخة. كده مستحيل يتكرر: أي تغيير
+     في الكود = تاج جديد، ونفس الملف = نفس التاج بالحرف. */
+  const f = dir + '/hsx7.min.js';
+  try {
+    const h = crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex').slice(0, 10);
+    return h;
+  } catch (e) { console.error('✖ مش لاقي hsx7.min.js لحساب التاج'); process.exit(1); }
 }
 
 if (import.meta.url === 'file://' + process.argv[1]) {
@@ -57,6 +46,8 @@ if (import.meta.url === 'file://' + process.argv[1]) {
        بنضيف بصمة البناء لكل رابط، فكل بناء بيجيب ملفاته من الشبكة. */
     const nhtml = html
       .replace(/window\.__HSX_BUILD\s*=\s*"[^"]*"/, 'window.__HSX_BUILD="' + tag + '"')
+      /* v703: الميتا دي هي مصدر الحارس — مكتوبة في الهيد ومابتتمسحش بالبناء. */
+      .replace(/(<meta name="hsx-build" content=")[^"]*(")/, '$1' + tag + '$2')
       .replace(/([?&])b=[0-9a-f]{10}/g, '')
       .replace(/(\?v=[0-9]+)(?!&b=)/g, '$1&b=' + tag);
     if (nhtml !== html) fs.writeFileSync('index.html', nhtml);

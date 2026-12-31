@@ -8,13 +8,13 @@ const PREFIX = 'hsbi-shell:' + BASE.pathname + ':';
 /* v466: رقم نسخة الشل — **لازم يساوي** `?v=` في index.html (فيه اختبار آلي بيتأكد).
    الملفات اللي عليها ?v= متخزنة بالرابط الكامل، فأي نشر جديد بيسيب نسخة قديمة
    جنب الجديدة، والتنظيف هنا بيعتمد على الرقم ده. */
-const SHELL_V = '490';
+const SHELL_V = '491';
 /* v490 (ملاحظة النشر): الرقم لوحده مش كفاية — أكتر من حزمة بتطلع بنفس الرقم،
    فاسم الكاش يفضل زي ما هو والأصول القديمة تفضل. بقى اسم الكاش فيه بصمة بناء
    (BUILD_TAG) بتتحسب من الملفات نفسها وقت البناء، وأي تغيير في أي ملف = اسم كاش
    جديد = تثبيت جديد + مسح القديم. البوابة (version-gate) بترفض أي حزمة البصمة
    فيها مش مطابقة للملفات. */
-const BUILD_TAG = 'a163e38d0a';
+const BUILD_TAG = '9a93e62c0e';
 const V_RE = /[?&]v=(\d+)/;
 const CACHE = PREFIX + 'shell-v' + SHELL_V + '-' + BUILD_TAG;
 const INDEX = new URL('index.html', BASE).href;
@@ -83,6 +83,9 @@ const shellKey = (u) => {
 /* الملف الأساسي يتكاش قبل التفعيل. حزمة المساعد الاختيارية تتكاش في الخلفية. */
 const CORE_FILES = ['index.html', 'bundle.css', 'styles.css', 'hsx.min.css', 'hsx-followup.css', 'hsx-prices.css', 'app-bundle.js', 'logo.jpg', 'manifest.webmanifest'];
 self.addEventListener('install', event => {
+  /* v703 (طلب المالك 31/12): النسخة الجديدة تاخد مكان القديمة فورًا. */
+  try { self.skipWaiting(); } catch (eSK) { }
+
   /* v491 (مراجعة): ممنوع skipWaiting هنا. الـSW الجديد كان بياخد الصفحة وهي شغالة،
      فصفحة مبنية على نسخة قديمة تطلب أصل من النسخة الجديدة في نص الشغل (وعامل
      البيانات/الحساب بروتوكولهم بيتغير). التبديل بقى على رسالة SKIP_WAITING من
