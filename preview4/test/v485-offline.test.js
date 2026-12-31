@@ -64,9 +64,12 @@ test('v485 الدخول أوفلاين لمستخدم سبق دخوله', () => 
   const h = R('hsx7.js');
   assert.match(h, /function hsxOfflineOk\(\)/);
   const i = h.indexOf('function hsxOfflineOk()');
-  const seg = h.slice(i, i + 400);
-  assert.match(seg, /onLine !== false/);
+  const seg = h.slice(i, i + 800);
+  /* v712 (قرار المالك 31/12): المنصة ماتتقفلش على مستخدم شافها قبل كده وفيه نسخة محلية —
+     سواء النت مقطوع أو واصل والسحابة مش بترد. */
+  assert.match(seg, /onLine === false/);
   assert.match(seg, /hsx\.seen\.user/);
+  assert.match(seg, /hsx\.snap\.sig\.v1/);
   const l = h.indexOf('function hsxLockDom()');
   assert.match(h.slice(l, l + 400), /if \(hsxOfflineOk\(\)\)/);
 });
