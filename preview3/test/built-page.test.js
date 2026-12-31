@@ -39,6 +39,10 @@ test('الصفحة المبنية (min) بتفتح من غير أي خطأ كو�
     page.on('pageerror', e => errors.push('pageerror: ' + String(e && e.message || e)));
     page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
     await page.goto(LIVE_URL || ('http://127.0.0.1:' + port + '/index.html'), { waitUntil: 'networkidle2', timeout: 60000 });
+    /* v607: الزائر الجديد بيشوف شاشة الدخول الأول، والمحرك بيتحمّل بعد أول لمسة
+       على الفورم — الاختبار بيعمل نفس اللي بيعمله المستخدم. */
+    try { await page.waitForSelector('#shellAuthEmail', { timeout: 4000 }); await page.click('#shellAuthEmail'); } catch (e) { }
+    await page.evaluate(() => { try { if (window.__hsxNeedEngine) window.__hsxNeedEngine(); } catch (e) { } });
     await page.waitForFunction('window.HSX && window.HSBI_DATASET', { timeout: 30000 });
     /* الشاشات الأساسية لازم تفتح من غير أخطاء */
     const ok = await page.evaluate(() => {

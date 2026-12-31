@@ -564,3 +564,88 @@ test('حركة ما قبل 2026 مستبعدة من الكشف والكارت ب
   assert.match(String(a.text || ''), /66,401\.33/, 'المساعد: ' + a.text);
   assert.equal(/مختلف/.test(String(a.text || '')), false, 'المساعد شايف اختلاف: ' + a.text);
 });
+
+/* ===== v605 (جولة 43 — 31/12): اختبارات بتقتل المتحوّلات الحيّة ===== */
+
+/* ١) salesNetVerified: الخصم لازم ينزل من الصافي */
+test('صافي المبيعات بينزّل خصم الفاتورة (1,000 − 50 = 950)', () => {
+  const sb = makeSandbox();
+  const vm = require('node:vm');
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'hsx7.js'), 'utf8'), sb, { filename: 'hsx7.js' });
+  loadData(sb, rawData({
+    customers: [{ code: '1', name: 'عميل أول' }],
+    invoices: [{ kind: 'sale', number: '1', customer_code: '1', date: '2026-02-01', total: 1000, discount: 50, debtor: 950, creditor: 0, lines: [] }]
+  }));
+  sb.HSX._force();
+  assert.equal(sb.HSX._salesNet(), 950, 'الصافي لازم يكون 950 بعد الخصم');
+});
+
+/* ٢) supBalView: مورد عنده tableBalance بس من غير حركات → الكارت = tableBalance */
+test('كارت المورد بيرجع لـtableBalance لما مفيش حركات', () => {
+  const sb = makeSandbox();
+  const base = rawData({ customers: [{ code: '1', name: 'عميل أول' }], suppliers: [], invoices: [] });
+  base.ext = Object.assign({}, base.ext, { suppliers: [{ code: '77', name: 'مورد بلا حركة', balance: null, tableBalance: 4321.5, opening: null }], buy_invoices: [] });
+  loadData(sb, base);
+  sb.HSX._force();
+  /* الصف جاي من ليستة الشاشة وفيها tableBalance بس (مفيش رصيد مخزّن) */
+  assert.equal(sb.HSX._supView({ code: '77', tableBalance: 4321.5 }), 4321.5, 'الكارت لازم ياخد tableBalance');
+  assert.equal(sb.HSX._supView({ code: '77' }), 0, 'من غير أي رصيد = صفر');
+});
+
+/* ٣) canonUnit: «كرتونه» بأشكالها وحدة واحدة، و«كيس» وحدة تانية */
+test('canonUnit: كرتونه/كرتونة/كرتونه 20ك نفس الوحدة، وكيس مختلفة', () => {
+  const sb = makeSandbox({ files: ['hs-units.js'] });
+  const U = sb.HSUNITS || sb.HSX_UNITS || null;
+  assert.ok(U && typeof U.canonUnit === 'function', 'مكتبة الوحدات مش محمّلة');
+  const a = U.canonUnit('كرتونه'), b = U.canonUnit('كرتونة'), c = U.canonUnit('كرتونه 20ك');
+  assert.equal(a, b, 'كرتونه ≠ كرتونة');
+  assert.equal(a, c, 'كرتونه ≠ كرتونه 20ك');
+  assert.notEqual(a, U.canonUnit('كيس'), 'كيس اتساوت بكرتونه');
+});
+
+/* ٤) custBalAsOf: تاريخ «حتى» لازم يفرق */
+test('رصيد العميل حتى تاريخ بيفرق عن الرصيد النهائي', () => {
+  const sb = makeSandbox();
+  const vm = require('node:vm');
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'hsx7.js'), 'utf8'), sb, { filename: 'hsx7.js' });
+  loadData(sb, rawData({
+    customers: [{ code: '1', name: 'عميل أول' }],
+    invoices: [
+      { kind: 'sale', number: '1', customer_code: '1', date: '2026-11-10', total: 1000, discount: 0, debtor: 1000, creditor: 0, lines: [] },
+      { kind: 'sale', number: '2', customer_code: '1', date: '2026-12-10', total: 500, discount: 0, debtor: 500, creditor: 0, lines: [] }
+    ]
+  }));
+  sb.HSX._force();
+  const nov = sb.HSX._custBalOf ? sb.HSX._custBalAsOf2({ code: '1' }, '2026-11-30') : null;
+  const fin = sb.HSX._custBalAsOf2({ code: '1' }, '');
+  assert.ok(nov != null && fin != null, 'الرصيد مش متاح');
+  assert.notEqual(nov, fin, 'تاريخ «حتى» اتجاهل');
+});
+
+/* v606 (جولة 44 — 31/12): رصيد أول المدة (صف «رصيد سابق») لازم يدخل الحساب،
+   والصف اللي فيه دائن ومدين مع بعض (فاتورة + سداد على نفس السطر) بيتحسب بالاتنين.
+   أرقام الموردين 62 و65 الحقيقية. */
+test('رصيد أول المدة + صف بدائن ومدين = الكارت (62 = 30,000 · 65 = 8,595)', () => {
+  const sb = makeSandbox();
+  const vm = require('node:vm');
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'hsx7.js'), 'utf8'), sb, { filename: 'hsx7.js' });
+  loadData(sb, rawData({
+    customers: [{ code: '1', name: 'عميل أول' }],
+    suppliers: [{ code: '62', name: 'مورد أ', balance: 30000 }, { code: '65', name: 'مورد ب', balance: 8595 }],
+    invoices: [
+      /* 62: رصيد سابق 35,700 − سداد 5,700 = 30,000 */
+      { kind: 'purchase', statement: 'رصيد سابق', number: 'رصيد سابق', supplier_code: '62', date: '2025-12-31', total: 35700, discount: 0, creditor: 35700, debtor: 0, is_opening_row: true, lines: [] },
+      { kind: 'purchase', type_raw: 'payment', statement: 'سداد نقدي', number: 'سداد نقدي', supplier_code: '62', date: '2026-07-02', total: 0, discount: 0, creditor: 0, debtor: 5700, lines: [] },
+      /* 65: رصيد سابق 30,000 + (7,595 − 7,600) − 21,400 = 8,595 */
+      { kind: 'purchase', statement: 'رصيد سابق', number: 'رصيد سابق', supplier_code: '65', date: '2025-12-31', total: 30000, discount: 0, creditor: 30000, debtor: 0, is_opening_row: true, lines: [] },
+      { kind: 'purchase', type_raw: 'buy', statement: 'فاتورة شراء رقم 2163', number: '2163', supplier_code: '65', date: '2026-08-25', total: 7595, discount: 0, creditor: 7595, debtor: 7600, lines: [] },
+      { kind: 'purchase', type_raw: 'payment', statement: 'سداد نقدي', number: 'سداد نقدي', supplier_code: '65', date: '2026-09-28', total: 0, discount: 0, creditor: 0, debtor: 21400, lines: [] }
+    ]
+  }));
+  sb.HSX._force();
+  const list = sb.HSBI_SUPPLIERS.list() || [];
+  const c62 = list.filter(r => String(r.code) === '62')[0];
+  const c65 = list.filter(r => String(r.code) === '65')[0];
+  assert.equal(sb.HSX._supView(c62), 30000, 'كارت 62');
+  assert.equal(sb.HSX._supView(c65), 8595, 'كارت 65');
+});
