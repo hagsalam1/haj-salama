@@ -48,6 +48,12 @@ if (import.meta.url === 'file://' + process.argv[1]) {
     let code = fs.readFileSync(mp, 'utf8').replace(/^window\.__HSX_SELF="[^"]*";\n?/, '');
     fs.writeFileSync(mp, 'window.__HSX_SELF="' + tag + '";\n' + code);
   } catch (e) { console.error('✖ مش قادر أحقن هوية البناء في hsx7.min.js'); process.exit(1); }
+  /* v710: تحقق صارم — سطر الهوية جوه الملف لازم يساوي التاج بالحرف، وإلا البناء يفشل */
+  try {
+    const head = fs.readFileSync('hsx7.min.js', 'utf8').slice(0, 80);
+    const mSelf = head.match(/^window\.__HSX_SELF="([0-9a-f]+)";/);
+    if (!mSelf || mSelf[1] !== tag) { console.error('✖ الهوية جوه hsx7.min.js مش مطابقة للتاج: ' + (mSelf ? mSelf[1] : 'مفيش') + ' ≠ ' + tag); process.exit(1); }
+  } catch (e) { console.error('✖ فشل التحقق من الهوية: ' + (e && e.message)); process.exit(1); }
   const next = sw.replace(/const BUILD_TAG = '[^']*';/, "const BUILD_TAG = '" + tag + "';");
   if (next !== sw) fs.writeFileSync('sw.js', next);
   /* v491: بصمة البناء في الصفحة نفسها — بيها نعرف إن الجهاز على نسخة قديمة */
@@ -64,5 +70,15 @@ if (import.meta.url === 'file://' + process.argv[1]) {
       .replace(/(\?v=[0-9]+)(?!&b=)/g, '$1&b=' + tag);
     if (nhtml !== html) fs.writeFileSync('index.html', nhtml);
   } catch (e) { console.error('✖ مش قادر أكتب بصمة البناء في index.html'); process.exit(1); }
+  /* v710: تحقق نهائي بعد كتابة الميتا والروابط — التاج في الملف = الميتا = sw */
+  try {
+    const idx2 = fs.readFileSync('index.html', 'utf8');
+    const mMeta2 = idx2.match(/<meta name="hsx-build" content="([0-9a-f]*)"/);
+    const mB = idx2.match(/\?v=\d+&b=([0-9a-f]{10})/);
+    const self2 = fs.readFileSync('hsx7.min.js', 'utf8').slice(0, 80).match(/^window\.__HSX_SELF="([0-9a-f]+)";/);
+    if (!mMeta2 || mMeta2[1] !== tag) { console.error('✖ ميتا index.html مش مطابقة للتاج'); process.exit(1); }
+    if (!mB || mB[1] !== tag) { console.error('✖ روابط b= مش مطابقة للتاج'); process.exit(1); }
+    if (!self2 || self2[1] !== tag) { console.error('✖ سطر الهوية مش مطابق'); process.exit(1); }
+  } catch (e) { console.error('✖ تحقق الهوية فشل: ' + (e && e.message)); process.exit(1); }
   console.log('BUILD_TAG=' + tag + (next === sw ? ' (مطابق)' : ' (اتحدث)'));
 }
