@@ -822,19 +822,28 @@
         if (!list.length) { S('hsxAPStatus').textContent = 'مفيش موديلات متاحة (المفتاح غلط أو النت مقطوع).'; return; }
         var dl = S('hsxAPModelList');
         if (dl) {
-          dl.innerHTML = list.map(function (x) {
+          /* v717 (CodeQL xss-through-dom): بنبني عناصر option بـDOM بدل سلسلة HTML —
+             اسم الموديل جاي من الـAPI فمايتحطش في innerHTML خالص. */
+          while (dl.firstChild) dl.removeChild(dl.firstChild);
+          list.forEach(function (x) {
             var mt = __modelsMeta[x] || {};
-            var label = x + (mt.ctx ? (' · ' + Math.round(mt.ctx / 1000) + 'k سياق') : '');
-            return '<option value="' + esc2(x) + '" label="' + esc2(label) + '"></option>';
-          }).join('');
+            var o = document.createElement('option');
+            o.value = String(x);
+            o.label = String(x) + (mt.ctx ? (' · ' + Math.round(mt.ctx / 1000) + 'k سياق') : '');
+            dl.appendChild(o);
+          });
         }
         var inp = S('hsxAPModel');
         if (inp && !String(inp.value || '').trim()) inp.value = pickDefault(list);
         if (!lsGet(K_MODEL)) lsSet(K_MODEL, pickDefault(list));
         var ex = (__modelsExcluded || []).map(function (x) { return esc2(x.id) + ' (' + esc2(x.why) + ')'; });
-        S('hsxAPStatus').innerHTML = 'المتاح (' + list.length + '): ' + list.slice(0, 8).map(esc2).join(' · ') +
-          (ex.length ? ('<br>مستبعد: ' + ex.join(' · ')) : '') +
-          '<br>المستخدم حاليًا: <b>' + esc2(getModel()) + '</b>';
+        (function () {
+          var st = S('hsxAPStatus');
+          if (!st) return;
+          st.textContent = 'المتاح (' + list.length + '): ' + list.slice(0, 8).join(' · ') +
+            (ex.length ? (' — مستبعد: ' + ex.join(' · ')) : '') +
+            ' — المستخدم حاليًا: ' + String(getModel() || '');
+        })();
       });
     };
     S('hsxAPPreview').onclick = function () { var r = setTheme({ accent: S('hsxAPAccent').value }); renderThemePrompt(r); };
