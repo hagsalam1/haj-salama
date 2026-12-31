@@ -1412,7 +1412,7 @@
       var money2 = function (v) { try { return Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); } catch (e) { return String(v); } };
       var cell = function (lbl, v, cls) {
         var bad = (v == null || !isFinite(Number(v)));
-        return '<div><span>' + lbl + '</span><b' + (cls ? ' class="' + cls + '"' : '') + '>' + (bad ? 'غير متاح' : money2(v)) + '</b></div>';
+        return '<div><span>' + lbl + '</span><b' + (cls ? ' class="' + cls + '"' : '') + '>' + (bad ? 'غير متاح — الحساب لسه ماجاش' : money2(v)) + '</b></div>';
       };
       host.innerHTML = cell('تحصيل داخل الفواتير', coll, 'c-info') + cell('سداد نقدي', cash, 'c-ok') +
         cell('عليهم', on, 'c-bad') + cell('لهم', forThem, 'c-ok') + cell('الصافي', net, 'c-info');
