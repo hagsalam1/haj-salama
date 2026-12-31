@@ -259,9 +259,13 @@
       var byCode = list.filter(function (x) { return String((x && x.code) == null ? '' : x.code).trim().replace(/^0+/, '') === k; })[0];
       if (byCode) return byCode;
     }
+    /* v588: اسم زي «مورد» أو «شركة» لوحده مش اسم طرف — كان بيطابق أي سؤال فيه
+       كلمة «مورد» فيرد رصيد مورد غلط (صفر) بدل رصيد المورد المطلوب. */
+    var __GENERIC = ['مورد', 'المورد', 'موردين', 'الموردين', 'شركه', 'شركة', 'مؤسسه', 'مؤسسة', 'عميل', 'العميل', 'بدون', 'غير محدد'];
     for (var i = 0; i < list.length; i++) {
       var nm = String((list[i] && list[i].name) || '').trim();
       if (nm.length < 3) continue;
+      if (__GENERIC.indexOf(nm) >= 0 || __GENERIC.indexOf(nm.replace(/\s+/g, '')) >= 0) continue;
       if (t.indexOf(nm) >= 0 && (!best || nm.length > String(best.name || '').length)) best = list[i];
     }
     return best;
@@ -316,6 +320,145 @@
     return t;
   }
 
+
+  /* ===== v588 (جولة 26 — 31/12): حاسبات محلية للأسئلة اللي كانت بتعلّق =====
+     «قيمة المخزون» و«سندات الصرف» كانوا بيروحوا لمحرك SQL اللي بياخد وقت طويل
+     في التحميل (36 ثانية+) ويرد فاضي. كل الحسابات دي من الصفوف المحمّلة مباشرة. */
+
+  /* v588: فترتين مذكورتين في نفس السؤال («قارن مبيعات شهر 11 وشهر 12»).
+     كان بيفهم الأولى بس ويقارنها بالشهر اللي قبلها — إجابة عن سؤال تاني. */
+  function twoPeriods(q) {
+    var raw = String(q || '').replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); });
+    var cands = [], pats = [
+      /(?:شهر\s*)?\d{1,2}\s*\/\s*\d{4}/g,
+      /شهر\s*\d{1,2}(?!\s*\/)/g,
+      /(?:يناير|فبراير|مارس|ابريل|أبريل|مايو|يونيو|يوليو|اغسطس|أغسطس|سبتمبر|اكتوبر|أكتوبر|نوفمبر|ديسمبر)/g
+    ];
+    pats.forEach(function (re) {
+      var m; while ((m = re.exec(raw))) cands.push({ i: m.index, txt: m[0] });
+    });
+    cands.sort(function (a, b) { return a.i - b.i; });
+    var out = [], seen = {};
+    cands.forEach(function (c) {
+      var p = null;
+      try { p = (root.HSX && root.HSX._askPeriod) ? root.HSX._askPeriod(c.txt) : null; } catch (e) { p = null; }
+      if (!p || p.unknown || !p.from || !p.to) return;
+      var k = p.from + '|' + p.to;
+      if (seen[k]) return;
+      seen[k] = 1; out.push(p);
+    });
+    return out;
+  }
+
+
+  /* v588: مطابقة مورد بالاسم الجزئي — «رصيد المورد جلاش السلام» والملف فيه
+     «شركة جلاش السلام» لازم تلاقيه. بنشيل كلمات السؤال الوظيفية وبنطابق جزئيًا. */
+  function supLoose(phrase) {
+    var q = String(phrase || '').replace(/[؟?،,.:]/g, ' ')
+      .replace(/(?:رصيد|حساب|مديونيه|مديونية|المورد|مورد|كام|قد\s*ايه|النهارده|النهاردة|دلوقتي|عليه|علينا|لينا|ليه)/g, ' ')
+      .replace(/\s+/g, ' ').trim();
+    if (q.length < 3) return null;
+    var list = supSourceList().filter(function (x) {
+      var nm = String((x && x.name) || '').trim();
+      return nm.length >= 3 && nm !== 'مورد' && nm !== 'المورد';
+    });
+    var part = list.filter(function (x) { return String(x.name).indexOf(q) >= 0; });
+    if (part.length) return part.sort(function (a, b) { return String(a.name).length - String(b.name).length; })[0];
+    var toks = q.split(/\s+/).filter(function (w) { return w.length >= 3 && w !== 'شركه' && w !== 'شركة'; });
+    if (!toks.length) return null;
+    var hit = list.filter(function (x) { var nm = String(x.name); return toks.every(function (w) { return nm.indexOf(w) >= 0; }); });
+    return hit.length ? hit[0] : null;
+  }
+  /* v588: عميل بالاسم الجزئي أو الكود — نفس فكرة supLoose. */
+  function custLoose(phrase) {
+    var q = String(phrase || '').replace(/[؟?،,.:]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!q) return null;
+    var code = q.replace(/[^0-9]/g, '');
+    var list = (D().customers || []);
+    if (code) {
+      var byCode = list.filter(function (c) { return String(c.code == null ? '' : c.code).replace(/^0+/, '') === code.replace(/^0+/, ''); })[0];
+      if (byCode) return byCode;
+    }
+    var nm = q.replace(/(?:عميل|العميل|كود|عنده|عندها|كام|فاتوره|فاتورة|فاتور)/g, ' ').replace(/\s+/g, ' ').trim();
+    if (nm.length < 3) return null;
+    var part = list.filter(function (c) { return String(c.name || '').indexOf(nm) >= 0; });
+    if (part.length) return part[0];
+    var toks = nm.split(/\s+/).filter(function (w) { return w.length >= 3; });
+    if (!toks.length) return null;
+    var hit = list.filter(function (c) { var s2 = String(c.name || ''); return toks.every(function (w) { return s2.indexOf(w) >= 0; }); });
+    return hit.length ? hit[0] : null;
+  }
+
+  function stockValue() {
+    var s = rows('stock'), v = 0, nv = 0, neg = 0, zero = 0;
+    s.forEach(function (r) {
+      var x = Number(r.value);
+      if (isFinite(x)) { v += x; nv++; }
+      var q = qtyOf(r);
+      if (q < 0) neg++; else if (q === 0) zero++;
+    });
+    return { value: Math.round(v * 100) / 100, rows: s.length, valued: nv, negative: neg, zero: zero };
+  }
+  /* مجموع صافي المستندات (الإجمالي − خصم الفاتورة) لنوع أو أكتر، وبفترة اختيارية.
+     المصدر: رؤوس الفواتير المحمّلة — وده اللي بيطابق صفوف ملف المبيعات بالقرش. */
+  function invSum(kinds, from, to) {
+    var f = iso(from), t2 = iso(to), sum = 0, n = 0, disc = 0, gross = 0;
+    (D().invoices || []).forEach(function (v) {
+      var k = String(v.kind || '').toLowerCase();
+      if (kinds.indexOf(k) < 0) return;
+      var d = iso(v.date); if (!d) return;
+      if (f && d < f) return; if (t2 && d > t2) return;
+      gross += Number(v.total) || 0; disc += Number(v.discount) || 0;
+      sum += (Number(v.total) || 0) - (Number(v.discount) || 0); n++;
+    });
+    return { from: f, to: t2, total: Math.round(sum * 100) / 100, gross: Math.round(gross * 100) / 100, discount: Math.round(disc * 100) / 100, count: n };
+  }
+  /* أعلى الأصناف مبيعًا من سطور فواتير البيع (كمية + قيمة). */
+  function topSold(n, from, to) {
+    var f = iso(from), t2 = iso(to), map = {};
+    (D().invoices || []).forEach(function (v) {
+      if (String(v.kind || '').toLowerCase() !== 'sale') return;
+      var d = iso(v.date); if (!d) return;
+      if (f && d < f) return; if (t2 && d > t2) return;
+      (v.lines || []).forEach(function (l) {
+        var nm = String(l.item_name || l.name || l.item || '').trim(); if (!nm) return;
+        var o = map[nm] || (map[nm] = { name: nm, qty: 0, value: 0, invoices: 0 });
+        o.qty += Number(l.qty) || 0; o.value += Number(l.total) || 0; o.invoices++;
+      });
+    });
+    return Object.keys(map).map(function (k) {
+      var o = map[k];
+      return { name: o.name, qty: Math.round(o.qty * 100) / 100, value: Math.round(o.value * 100) / 100 };
+    }).sort(function (a, b) { return b.value - a.value || b.qty - a.qty; }).slice(0, Number(n) > 0 ? Number(n) : 5);
+  }
+  /* سندات صرف الموردين: مستندات الشراء اللي نوعها «سداد/صرف». */
+  function payVouchers(from, to) {
+    var f = iso(from), t2 = iso(to), n = 0, sum = 0;
+    (D().invoices || []).forEach(function (v) {
+      if (String(v.kind || '').toLowerCase() !== 'purchase') return;
+      var ty = String(v.type_raw || '').toLowerCase();
+      var st = String(v.statement || '');
+      if (!(ty === 'payment' || /سداد|صرف|دفع/.test(st))) return;
+      var d = iso(v.date); if (!d) return;
+      if (f && d < f) return; if (t2 && d > t2) return;
+      n++; sum += Number(v.debtor || v.total || 0);
+    });
+    return { from: f, to: t2, count: n, total: Math.round(sum * 100) / 100 };
+  }
+  /* عدد فواتير عميل واحد (بالكود أو بالاسم). */
+  function custInvoiceCount(who) {
+    var c = null;
+    try { c = custLoose(String(who || '')) || searchCustomer(String(who || '')); } catch (e) { c = null; }
+    if (!c) return null;
+    var n = 0, sum = 0;
+    (D().invoices || []).forEach(function (v) {
+      if (String(v.kind || '').toLowerCase() !== 'sale') return;
+      if (String(v.customer_code) !== String(c.code)) return;
+      n++; sum += (Number(v.total) || 0) - (Number(v.discount) || 0);
+    });
+    return { code: String(c.code || ''), name: String(c.name || ''), count: n, total: Math.round(sum * 100) / 100 };
+  }
+
   var TOOLS = {
     searchCustomer: searchCustomer, customerBalance: customerBalance, customerStatement: customerStatement,
     topDebtors: topDebtors, stoppedBuying: stoppedBuying, salesByPeriod: salesByPeriod, salesByRep: salesByRep,
@@ -338,6 +481,111 @@
     /* v587 (جولة 24 — 31/12): نية المخزون بتتعرّف قبل أي تفسير كاسم طرف. «رصيد صنف X كام»
        كان بيروح لرصيد العميل فيرد «مفيش عميل بالاسم ده». */
     var __q0s = nz(question);
+
+    /* بيانات محمّلة؟ على بيانات فاضية ممنوع أي رد — «مفيش» مش إجابة، ده عطل. */
+    var __hasData0 = false;
+    try { var __dd0 = D(); __hasData0 = !!(((__dd0.customers || []).length) || ((__dd0.invoices || []).length) || ((__dd0.suppliers || []).length) || rows('stock').length); } catch (eH0) { __hasData0 = false; }
+    if (__hasData0) {
+    /* ===== v588 (جولة 26 — 31/12): نوايا بترد فورًا من الصفوف =====
+       كلها قبل أي مسار SQL وقبل أي تفسير بالاسم، عشان مفيش سؤال يعلّق
+       ومفيش سؤال يترد عليه بحاجة تانية. */
+    var __per0 = null;
+    try { __per0 = (root.HSX && root.HSX._askPeriod) ? root.HSX._askPeriod(question) : null; } catch (eP0) { __per0 = null; }
+    var __pf0 = (__per0 && !__per0.unknown && __per0.from) ? __per0.from : '';
+    var __pt0 = (__per0 && !__per0.unknown && __per0.to) ? __per0.to : '';
+    var __pl0 = (__per0 && !__per0.unknown && __per0.label && __per0.label !== 'كل الفترة') ? (' ' + __per0.label) : '';
+    var __pl0b = __pl0 ? (' (' + __pf0 + ' → ' + __pt0 + ')') : '';
+    /* صافي المبيعات بعد المرتجعات */
+    if (/(?:صافي|صافى)\s*(?:المبيعات|البيع|مبيعات)/.test(__q0s) && /مرتجع/.test(__q0s)) {
+      var __ns = invSum(['sale'], __pf0, __pt0), __nr = invSum(['saleback'], __pf0, __pt0);
+      steps.push('invSum(sale)', 'invSum(saleback)');
+      var __net = Math.round((__ns.total - __nr.total) * 100) / 100;
+      return {
+        text: 'صافي المبيعات بعد المرتجعات' + __pl0 + ': **' + m2(__net) + '** = المبيعات ' + m2(__ns.total) + ' − مرتجع البيع ' + m2(__nr.total) + '.' + __pl0b,
+        steps: steps, data: { sales: __ns, returns: __nr, net: __net }
+      };
+    }
+    /* المرتجعات (بيع وشراء) — بالفترة لو فيه فترة */
+    if (/مرتجع/.test(__q0s) && !/(?:صافي|صافى)/.test(__q0s)) {
+      var __rb = invSum(['saleback'], __pf0, __pt0), __rp = invSum(['purchaseback'], __pf0, __pt0);
+      steps.push('invSum(saleback)', 'invSum(purchaseback)');
+      if (!__rb.count && !__rp.count) return { text: 'المرتجعات' + __pl0 + ': **غير متاح** — مفيش مرتجعات مسجّلة' + (__pl0 ? (' في' + __pl0) : ' في البيانات') + '.', steps: steps };
+      return {
+        text: 'المرتجعات' + __pl0 + ': مرتجع بيع **' + m2(__rb.total) + '** (' + __rb.count + ' مستند) · مرتجع شراء **' + m2(__rp.total) + '** (' + __rp.count + ' مستند).' + __pl0b,
+        steps: steps, data: { saleback: __rb, purchaseback: __rp }
+      };
+    }
+    /* قيمة المخزون */
+    if (/(?:قيمه|قيمة)\s*(?:ال)?مخزون|المخزون\s*(?:كله|كامل|قيمته|قيمتها)/.test(__q0s)) {
+      var __sv = stockValue(); steps.push('stockValue()');
+      if (!__sv.rows) return { text: 'ملف المخزون مش محمّل — قيمة المخزون **غير متاحة** لحد ما الجرد يتحمّل.', steps: steps };
+      return {
+        text: 'قيمة المخزون: **' + m2(__sv.value) + '** · ' + __sv.rows + ' صنف' + (__sv.negative ? (' · منهم ' + __sv.negative + ' صنف رصيده سالب') : '') + '.',
+        steps: steps, data: __sv
+      };
+    }
+    /* أعلى / أكتر الأصناف مبيعًا */
+    if (/(?:اكتر|أكتر|اعلي|أعلى|اكبر|أكبر|اهم|أهم)\s*(?:\d{1,3}\s*)?(?:ال)?(?:اصناف|أصناف|اصناف|منتجات)/.test(__q0s) && /مبيع|مبيعات|بيبيع/.test(__q0s)) {
+      var __tn = num(__q0s, 5);
+      var __ts = topSold(__tn, __pf0, __pt0); steps.push('topSold(' + __tn + ')');
+      if (!__ts.length) return { text: 'مفيش سطور أصناف في فواتير البيع' + (__pl0 ? (' في' + __pl0) : '') + ' — مفيش ترتيب مبيعًا.', steps: steps };
+      return {
+        text: 'أعلى ' + __ts.length + ' صنف مبيعًا' + __pl0 + ' (مرتب بقيمة المبيع): ' + __ts.map(function (x, i) {
+          return (i + 1) + ') ' + x.name + ' — ' + m2(x.value) + ' · كمية ' + m2(x.qty);
+        }).join(' · ') + '.' + __pl0b,
+        steps: steps, data: __ts
+      };
+    }
+    /* الأصناف اللي تحت الصفر / ناقصة */
+    if (/(?:تحت\s*الصفر|رصيد\s*سالب|ارصده\s*سالبه|أرصدة\s*سالبة)/.test(__q0s)
+        || (/(?:اصناف|أصناف|صنف)/.test(__q0s) && /(?:ناقص|ناقصه|ناقصة|سالبه|سالبة|خلص|خلصان|صفر)/.test(__q0s) && !/مبيع/.test(__q0s))) {
+      var __ls2 = lowStock(); steps.push('lowStock()');
+      if (!__ls2.count) return { text: 'مفيش صنف رصيده صفر أو أقل في الجرد المحمّل.', steps: steps };
+      return {
+        text: 'أصناف رصيدها صفر أو أقل: **' + __ls2.count + '** صنف — ' + __ls2.items.slice(0, 5).map(function (x) { return x.name + ' (' + m2(x.qty) + ')'; }).join(' · ') + '.',
+        steps: steps, data: __ls2
+      };
+    }
+    /* سندات صرف الموردين — عدد ومبلغ */
+    if (/سند|سندات/.test(__q0s) && /(?:صرف|دفع|سداد)/.test(__q0s) && /مورد/.test(__q0s)) {
+      var __pv = payVouchers(__pf0, __pt0); steps.push('payVouchers()');
+      if (!__pv.count) return { text: 'سندات صرف الموردين' + __pl0 + ': **غير متاح** — مفيش سندات مسجّلة' + (__pl0 ? (' في' + __pl0) : '') + '.', steps: steps };
+      return { text: 'سندات صرف الموردين' + __pl0 + ': **' + __pv.count + '** سند · بإجمالي ' + m2(__pv.total) + '.' + __pl0b, steps: steps, data: __pv };
+    }
+    /* رصيد/حساب مورد بالاسم أو الكود — قبل أي إجمالي موردين */
+    if (/(?:رصيد|حساب|مديونيه|مديونية)\s*(?:ال)?مورد/.test(__q0s)) {
+      var __sup0 = supplierInText(question) || supLoose(question);
+      if (__sup0) {
+        var __sb0 = supplierBalance(String(__sup0.name || ''));
+        if (__sb0) {
+          steps.push('supplierBalance');
+          var __vv0 = null;
+          try { __vv0 = (root.HSX && root.HSX._supView) ? root.HSX._supView(__sup0) : Number(__sup0.balance); } catch (eV0) { __vv0 = Number(__sup0.balance); }
+          var __bal0 = (__vv0 == null || !isFinite(Number(__vv0))) ? null : Math.round(Number(__vv0) * 100) / 100;
+          if (__bal0 == null) return { text: 'رصيد المورد «' + __sb0.name + '» **غير متاح** في النسخة اللي عندي.', steps: steps };
+          return {
+            text: 'رصيد المورد «' + __sb0.name + '» (كود ' + __sb0.code + '): **' + m2(__bal0) + '** — ' + (__bal0 > 0 ? 'علينا له' : (__bal0 < 0 ? 'لينا عنده' : 'مطابق')) + '.',
+            steps: steps, data: __sb0
+          };
+        }
+      }
+      return { text: 'مفيش مورد بالاسم أو الكود ده في ملف الموردين — اكتب اسمه زي ما هو في الملف أو كوده.', steps: steps };
+    }
+    /* عميل <كود/اسم> عنده كام فاتورة */
+    if (/فاتور/.test(__q0s) && /(?:عنده|عندها|له|ليها|عليه)/.test(__q0s) && /(?:عميل|العميل)/.test(__q0s)) {
+      var __cw0 = __q0s.replace(/^.*?(?:عميل|العميل)\s*/, '').replace(/(?:عنده|عندها|له|ليها|كام|قد\s*ايه|فاتور\S*).*$/g, '').replace(/\s+/g, ' ').trim();
+      /* v588: الكود الصريح بعد «عميل» بيتاخد الأول — «عميل 26 عنده كام فاتورة؟» كان
+         بيرد باسم فاضي بدل ما يعدّ فواتير العميل 26. */
+      var __cm0 = __q0s.match(/(?:عميل|العميل)\s*(?:كود\s*)?(\d{1,8})/);
+      if (__cm0) __cw0 = __cm0[1];
+      if (!__cw0) return { text: 'اكتب كود العميل أو اسمه بعد كلمة «عميل» — مثال: «عميل 26 عنده كام فاتورة؟»', steps: steps };
+      var __cc0 = custLoose(__cw0);
+      var __ci0 = custInvoiceCount(__cc0 ? String(__cc0.code) : __cw0); steps.push('custInvoiceCount(' + __cw0 + ')');
+      if (!__ci0 || !String(__ci0.name || '').trim()) return { text: 'مفيش عميل بالاسم أو الكود «' + __cw0 + '» في ملف العملاء.', steps: steps };
+      if (!__ci0.count) return { text: 'العميل «' + __ci0.name + '» (كود ' + __ci0.code + ') مالوش فواتير بيع مسجّلة.', steps: steps };
+      return { text: 'العميل «' + __ci0.name + '» (كود ' + __ci0.code + '): عنده **' + __ci0.count + '** فاتورة بيع · بإجمالي ' + m2(__ci0.total) + '.', steps: steps, data: __ci0 };
+    }
+    }
     var __stockQ = /(?:صنف|الصنف|أصناف|اصناف|مخزون|المخزون|كاميات|كمية)/.test(__q0s)
       && !/(?:ناقص|ناقصه|ناقصة|عدد|إجمالي|اجمالي|راكد|راكدة|سالب|سالبة|قايمة|قائمة|قيمة)/.test(__q0s);
     var __askAt = /(?:كام|باقي|فاضل)\s*(?:عندي|عندنا)\s*(?:من)?\s+/.test(__q0s) || /(?:كام|باقي|فاضل)\s*من\s+/.test(__q0s);
@@ -390,7 +638,9 @@
       if (__rq) return __rq;
     }
       if (__pAna && !__isCmp && !__isNamed) {
-        if (__pAna.unknown) {
+        /* v588: السؤال اللي مفيهوش تعبير زمني مايتكلمش عن فترة خالص. */
+        var __hasPer = /شهر|سنه|سنة|عام|فتره|فترة|ربع|نص|نصف|يوم|اسبوع|أسبوع|خلال|بين|(?:اخر|آخر)\s*(?:\d{1,3}\s*)?(?:يوم|ايام|اسبوع|اسابيع|شهر|شهور)/.test(__q0s);
+        if (__pAna.unknown && __hasPer) {
           return { text: 'مش فاهم الفترة المطلوبة' + (__pAna.msg ? (' — ' + __pAna.msg) : '') + ' — اكتبها كده: «شهر 12/2026» أو «من 2025-12-01 إلى 2025-12-31» أو «الربع الأول 2025». مفيش أرقام اتحسبت على فترة غلط.', steps: steps };
         }
         /* v577: الشراء والدفعات بياخدوا الفترة كمان — قبل كده كانوا بيرجعوا الإجمالي كله. */
@@ -423,6 +673,21 @@
        بدل ما نرد بفترة واحدة ونسمّيها مقارنة. */
     if (__isCmp && __pAna && __pAna.from && __pAna.to && /مبيعات|بيع|ايراد|إيراد/.test(__q)) {
       try {
+        /* v588: لو السؤال فيه فترتين صريحتين — دول هما المقارنة، مش الأولى + اللي قبلها. */
+        var __two = [];
+        try { __two = twoPeriods(question); } catch (e2p) { __two = []; }
+        if (__two.length >= 2) {
+          var __A2 = salesByPeriod(__two[0].from, __two[0].to), __B2 = salesByPeriod(__two[1].from, __two[1].to);
+          steps.push('salesByPeriod(' + __two[0].from + ',' + __two[0].to + ')', 'salesByPeriod(' + __two[1].from + ',' + __two[1].to + ')');
+          if (!__A2.count && !__B2.count) return { text: 'مقارنة مبيعات ' + __two[0].label + ' و' + __two[1].label + ': **غير متاح** — مفيش فواتير بيع في الفترتين.', steps: steps };
+          var __dif2 = Math.round((Number(__A2.total || 0) - Number(__B2.total || 0)) * 100) / 100;
+          return {
+            text: 'مقارنة مبيعات ' + __two[0].label + ' (' + __two[0].from + ' → ' + __two[0].to + '): **' + (__A2.count ? m2(__A2.total) + '** (' + __A2.count + ' فاتورة)' : '**غير متاح**') +
+              ' · ' + __two[1].label + ' (' + __two[1].from + ' → ' + __two[1].to + '): ' + (__B2.count ? m2(__B2.total) + ' (' + __B2.count + ' فاتورة)' : 'غير متاح') +
+              ' · الفرق ' + (__dif2 >= 0 ? '+' : '−') + m2(Math.abs(__dif2)) + '.',
+            steps: steps, data: { a: __A2, b: __B2, diff: __dif2 }
+          };
+        }
         var __fA = __pAna.from, __tA = __pAna.to;
         var __ms = 86400000;
         var __days = Math.round((Date.parse(__tA + 'T00:00:00Z') - Date.parse(__fA + 'T00:00:00Z')) / __ms) + 1;

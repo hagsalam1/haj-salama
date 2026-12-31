@@ -310,6 +310,10 @@
     if (/(?:اعمل\s*)?كشف\s*(?:حساب)?\s*(?:للعميل|لـ|ل)?\s*(.+)/.test(t)) {
       var cm = t.match(/كشف\s*(?:حساب)?\s*(.+)/);
       var cWho = stripFillers(cm[1]);
+      /* v588: «كشف حساب العميل 101» كان بيوصل الاسم «حساب العميل 101» فيرد برصيد
+         مش بكشف. بنشيل الكلمات الوظيفية من الأول قبل المطابقة. */
+      cWho = String(cWho || '').replace(/^(?:(?:حساب|للعميل|العميل|لللى|لـ|ل|عن)\s+)+/,'').trim();
+      if (/^العميل\s+/.test(cWho)) cWho = cWho.replace(/^العميل\s+/, '').trim();
       if (!cWho && CTX.activeCustomer) cWho = CTX.activeCustomer.code;
       if (!cWho) return { unknown: true, hint: 'اكتب اسم أو كود العميل' };
       return { tool: 'getCustomerStatement', args: [cWho, { period: period }], period: period };
@@ -963,7 +967,7 @@
     return t;
   }
 
-  function ask(q0) {
+  function askInner(q0) {
     /* v520 (طلب المستخدم 30/12): «اعملها صورة» لازم تطلع صورة فعلية، مش PDF —
        والطبقات الأقدم كانت بتاخد الطلب قبل ما نوصل للراوتر. */
     var q = String(q0 == null ? '' : q0);
@@ -1008,6 +1012,41 @@
     /* 3. بدون خادم: بيانات حقيقية الأول، وبعدها الراوتر المحلي */
     CTX.turns.push({ role: 'user', text: q, at: new Date().toISOString() });
     return tryData(q).then(function (d) { return d || run(q); });
+  }
+
+
+  /* ===== v588 (جولة 26 — 31/12): أي سؤال ممنوع يعلّق وممنوع يرد فاضي =====
+     الطبقات القديمة (SQL) ممكن تاخد 36 ثانية أو ما ترجعش خالص. بنحط سقف زمني،
+     وبعد السقف بنكمّل على الراوتر المحلي اللي بيرد فورًا من البيانات المحمّلة.
+     وأي رد فاضي بيتبدّل برد صريح بيقول إيه اللي حصل — ممنوع رد فاضي. */
+  var ASK_TIMEOUT_MS = 8000;
+  function withAskTimeout(p, ms) {
+    return new Promise(function (done) {
+      var settled = false;
+      var tmr = setTimeout(function () { if (!settled) { settled = true; done(null); } }, ms);
+      Promise.resolve(p).then(function (v) { if (!settled) { settled = true; clearTimeout(tmr); done(v); } },
+        function () { if (!settled) { settled = true; clearTimeout(tmr); done(null); } });
+    });
+  }
+  function askText(res) {
+    return String((res && (res.text || res.message)) || '').replace(/\s+/g, ' ').trim();
+  }
+  function askGuard(q, res) {
+    if (res && askText(res)) return res;
+    var local = null;
+    try { local = run(q); } catch (eL) { local = null; }
+    if (local && askText(local)) return local;
+    return {
+      ok: false, kind: 'unknown',
+      text: 'مش قادر أجاوب السؤال ده دلوقتي — البيانات المحمّلة مفيهاش اللي بيسأل عنه، أو الطبقة اللي بتحسبه مش جاهزة. جرّب تسأل بصيغة أوضح (مثال: «مبيعات شهر 12/2026 كام؟» أو «كشف حساب العميل <الكود>»).'
+    };
+  }
+  function ask(q0) {
+    var q = String(q0 == null ? '' : q0);
+    var inner;
+    try { inner = askInner(q0); } catch (e0) { inner = Promise.reject(e0); }
+    return withAskTimeout(inner, ASK_TIMEOUT_MS).then(function (res) { return askGuard(q, res); },
+      function () { return askGuard(q, null); });
   }
 
   root.HSAI_ROUTE = route;

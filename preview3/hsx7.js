@@ -14472,6 +14472,14 @@ var REPORTS = [
       '<div class="bd-title"><h2>' + esc(title) + '</h2><span>' + esc(sub || '') + '</span></div>' +
       '</div>';
   }
+  /* سطور التفقيط في الفاتورة الكبيرة — بتتحسب تاني بعد تحميل المكتبة (أول فتح). */
+  function bdWordsInner(t, d) {
+    var wInv = (t != null && isFinite(t) && t > 0) ? tfqWords(t) : '';
+    var wDue = (d != null && isFinite(d) && d > 0) ? tfqWords(d) : '';
+    if (!wInv && !wDue) return '';
+    return (wInv ? ('<div>قيمة الفاتورة كتابة: ' + esc(wInv) + '</div>') : '') +
+      (wDue ? ('<div>الباقي كتابة: ' + esc(wDue) + '</div>') : '');
+  }
   function wordsLine(v) {
     /* التفقيط بيرجّع HTML جاهز (بخط صغير) — بيتحط زي ما هو، وبس للقيم الموجبة. */
     try {
@@ -14729,10 +14737,15 @@ var REPORTS = [
          v266 (عيب 28/12): كان بيظهر بس لو فيه باقي (dueAll>0) — ففاتورة مسددة
          بالكامل (زي 19) كانت تطلع من غير سطر «المبلغ كتابة». دلوقتي بيفقّط
          الباقي لو موجود، وإلا إجمالي الفاتورة. */
+      /* v588 (جولة 25 — 31/12): سطر واحد «المبلغ كتابة» كان بيلفظ الباقي بينما الأرقام فوقه
+         بتقول إجمالي تاني. بقى سطرين معنونين: قيمة الفاتورة، والباقي (لو فيه باقي).
+         المكتبة بتتحمل بعد الرسم، فبنحط الأرقام في data-* وبيكمّلها openInvoiceBig. */
       (function () {
-        var wAmt = (dueAll > 0) ? dueAll : ((total != null && isFinite(total) && total > 0) ? total : null);
-        var wTxt = wAmt ? wordsLine(wAmt) : '';
-        return wTxt ? ('<div class="bd-words">' + wTxt + '</div>') : '';
+        var t = (total != null && isFinite(total) && total > 0) ? total : null;
+        var d = (dueAll > 0) ? dueAll : null;
+        if (t == null && d == null) return '';
+        try { if (root.HSX_TFQ && root.HSX_TFQ.load) root.HSX_TFQ.load(); } catch (eL) { }
+        return '<div class="bd-words" data-hsx-bdwords data-inv="' + (t == null ? '' : t) + '" data-due="' + (d == null ? '' : d) + '">' + bdWordsInner(t, d) + '</div>';
       })() +
       '<div class="bd-links"><b>مرتبط بـ:</b> ' +
         '<button type="button" class="bd-link" data-bd-party="' + esc(String(isBuy ? (v.supplier_code || '') : (v.customer_code || ''))) + '" data-bd-kind="' + (isBuy ? 'supplier' : 'customer') + '">' + esc((isBuy ? 'المورد ' : 'العميل ') + (party || '')) + '</button>' +
@@ -14837,6 +14850,16 @@ var REPORTS = [
         '<button type="button" class="chip chip-quiet" id="hsxInvOvClose">إغلاق ✕</button>' +
       '</div>' + invoiceDocBig(v) + '</div>';
     document.body.appendChild(ov);
+    /* أول فتح: مكتبة التفقيط بتتحمل بعد الرسم — بنكمّل سطور «كتابة» لما تجهز. */
+    try {
+      var __wEl = ov.querySelector('[data-hsx-bdwords]');
+      if (__wEl && !String(__wEl.textContent || '').trim()) {
+        withTafqeet(function () {
+          var t = parseFloat(__wEl.getAttribute('data-inv')), d = parseFloat(__wEl.getAttribute('data-due'));
+          __wEl.innerHTML = bdWordsInner(isFinite(t) ? t : null, isFinite(d) ? d : null);
+        });
+      }
+    } catch (eW) { }
     /* الرجوع: الإغلاق بيرجّع المستخدم لنفس الشاشة اللي فتح منها الفاتورة بنفس الفلتر،
        وزرار رجوع المتصفح/الموبايل بيقفل النافذة بس — مش بيخرجه من المنصة. */
     /* مفيش pushState من عندنا: openInvoice بيحط مستوى «invoice» في الهيستوري،
@@ -21626,7 +21649,9 @@ function bakIngestAndApply(file, onProg) {
     var onlyM = t.match(/شهر\s*(\d{1,2})(?!\s*\/)/);
     if (onlyM) { var mo1 = Number(onlyM[1]); if (mo1 >= 1 && mo1 <= 12) return mk(yq || y, mo1); return unk('invalid', 'رقم الشهر لازم يكون من 1 لـ12'); }
     /* 10) أي إشارة زمنية مش مفهومة = تصريح، مش «كل الفترة» */
-    if (/شهر|سنه|عام|فتره|فترة|ربع|نص|نصف|يوم|اسبوع|أسبوع|من\s|إلى|الى|لـ|خلال|بين|اخر|آخر/.test(t)) return unk('format', 'الصيغة مش مفهومة');
+    /* v588 (جولة 26 — 31/12): «اخر» المجردة كانت بتخلي «العملاء المتأخرين» فترة مش مفهومة
+       (المتأخرين ← المتاخرين فيها «اخر»). الإشارة الزمنية لازم تكون «آخر + وحدة/رقم». */
+    if (/شهر|سنه|عام|فتره|فترة|ربع|نص|نصف|يوم|اسبوع|أسبوع|من\s|إلى|الى|لـ|خلال|بين|(?:اخر|آخر)\s*(?:\d{1,3}\s*)?(?:يوم|ايام|اسبوع|اسابيع|شهر|شهور)/.test(t)) return unk('format', 'الصيغة مش مفهومة');
     return { from: '', to: '', label: 'كل الفترة' };
   }
   function findEntity(q, table, nameCol) {
