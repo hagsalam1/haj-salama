@@ -14,7 +14,7 @@ const SHELL_V = '490';
    (BUILD_TAG) بتتحسب من الملفات نفسها وقت البناء، وأي تغيير في أي ملف = اسم كاش
    جديد = تثبيت جديد + مسح القديم. البوابة (version-gate) بترفض أي حزمة البصمة
    فيها مش مطابقة للملفات. */
-const BUILD_TAG = '3b772cefc8';
+const BUILD_TAG = '07f7d7764d';
 const V_RE = /[?&]v=(\d+)/;
 const CACHE = PREFIX + 'shell-v' + SHELL_V + '-' + BUILD_TAG;
 const INDEX = new URL('index.html', BASE).href;
@@ -58,7 +58,7 @@ async function cachedIndexComplete(c) {
    في معالج fetch تحت. السبب: 3.5MB كانت بتنافس الإقلاع على شبكة الموبايل. */
 const SHELL_FILES = [
   'index.html', 'bundle.css', 'styles.css', 'hsx.min.css', 'hsx-followup.css', 'hsx-prices.css',
-  'app-bundle.js', 'app-lazy.js', 'assistant-bundle.js', 'mod-reports.js', 'logo.jpg', 'manifest.webmanifest',
+  'app-bundle.js', 'logo.jpg', 'manifest.webmanifest',
   'hsx7.min.js',
   /* v374: عامل البيانات وملفات التخزين والحساب — كود بس، مفيش بيانات في الكاش. */
   'flags.js', 'store.js', 'calc.js', 'migrate.js', 'store-cache.js', 'data-worker.js',
