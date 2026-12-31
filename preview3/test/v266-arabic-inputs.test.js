@@ -52,3 +52,16 @@ test('سطر «المبلغ كتابة» موجود في الدرج وعلى ا�
   assert.match(src, /var t = \(total != null && isFinite\(total\) && total > 0\) \? total : null;/, 'القيمة من إجمالي الفاتورة نفسه');
   assert.match(src, /var d = \(dueAll > 0\) \? dueAll : null;/, 'الباقي من الباقي نفسه');
 });
+
+/* v590 (جولة 28): مسار الفاتورة البسيطة لازم يمنع كسر عرض A4 بكلمة طويلة من غير مسافات،
+   ولازم يكون فيه سطر «قيمة الفاتورة كتابة» و«الباقي كتابة» زي المستند الكبير. */
+test('الفاتورة البسيطة: قصّ الكلمات الطويلة + سطرا التفقيط', () => {
+  const src = read('hsx7.js');
+  const start = src.indexOf('function invoiceDocHtml(v)');
+  assert.ok(start > 0, 'مش لاقي دالة الفاتورة البسيطة');
+  const seg = src.slice(start, src.indexOf('\n  function ', start + 10));
+  assert.match(seg, /th,td\{[^}]*overflow-wrap:anywhere/, 'خانات الجدول مش بتقصّ الكلمة الطويلة');
+  assert.match(seg, /\.meta\{[^}]*overflow-wrap:anywhere/, 'خانات الطرف/الكود مش بتقصّ الكلمة الطويلة');
+  assert.match(seg, /قيمة الفاتورة كتابة/, 'سطر قيمة الفاتورة كتابة ناقص');
+  assert.match(seg, /الباقي كتابة/, 'سطر الباقي كتابة ناقص');
+});
