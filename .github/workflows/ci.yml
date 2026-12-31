@@ -34,11 +34,57 @@ jobs:
       - name: فحص وجود الملفات الأساسية
         run: npm run prep
 
+      # v685 (مراجعة 31/12): `| tee` كان بيخلي حالة الخطوة = حالة tee = صفر،
+      # فالـCI بيطلع أخضر مهما فشلت الاختبارات. pipefail بيخلي الفشل يفشل فعلًا.
       - name: الاختبارات
-        run: npm test 2>&1 | tee test-output.txt
+        shell: bash
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee test-output.txt
 
       - name: بوابة الإصدار
-        run: node version-gate.mjs 2>&1 | tee gate-output.txt
+        shell: bash
+        run: |
+          set -o pipefail
+          node version-gate.mjs 2>&1 | tee gate-output.txt
+
+      # v685: البوابة الآلية (lint على المنشور + audit high + تكرار) — كانت بره الـCI
+      - name: البوابة الآلية
+        shell: bash
+        run: |
+          set -o pipefail
+          node tools/gate.mjs 2>&1 | tee gate-run.txt
+
+      # v703 (مراجعة 31/12): البوابات اللي README بيقول عليها والـCI ماكانش بيشغّلها.
+      - name: lint
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run lint 2>&1 | tee lint.txt
+
+      - name: audit (high)
+        shell: bash
+        run: |
+          set -o pipefail
+          npm audit --audit-level=high 2>&1 | tee audit.txt
+
+      - name: size-limit
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run size 2>&1 | tee size.txt
+
+      - name: تكرار الكود (jscpd)
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run dup 2>&1 | tee dup.txt
+
+      - name: دورات الاستيراد (madge)
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run cycles 2>&1 | tee cycles.txt
 
       - name: رفع سجل الفشل
         if: failure()
@@ -48,6 +94,12 @@ jobs:
           path: |
             test-output.txt
             gate-output.txt
+            gate-run.txt
+            lint.txt
+            audit.txt
+            size.txt
+            dup.txt
+            cycles.txt
           if-no-files-found: ignore
 
       - name: رسالة الفشل
