@@ -375,3 +375,89 @@ test('مورد بلا حركة في نافذة 2026: الرصيد من الجد�
   assert.equal(row.windowFallback, true, 'القاعدة ماشتغلتش');
   assert.equal(sb.HSX._supView(row), -102800, 'الكارت طلع رقم غلط');
 });
+
+/* v593 (جولة 31 — 31/12): الفرق بين رقم الملف ورقم النافذة لازم يتسمّى ويتفسّر.
+   مورد 44 في اللايف: الملف 55,551.33 · النافذة 66,401.33 · الفرق 10,850 (حركة 2025). */
+test('_supBalDebug بيشرح الفرق بين رصيد الملف ورصيد النافذة', async () => {
+  const sb = makeSandbox();
+  const base = rawData({ customers: [{ code: '1', name: 'عميل أول' }], suppliers: [{ code: '44', name: 'مورد ثالث', balance: 55551.33 }], invoices: [] });
+  base.ext = Object.assign({}, base.ext, {
+    suppliers: [{ code: '44', name: 'مورد ثالث', balance: 55551.33, opening: null }],
+    buy_invoices: [
+      { supplier_code: '44', supplier_name: 'مورد ثالث', number: 'P1', date: '2025-03-01', statement: 'سداد نقدي', creditor: 0, debtor: 10850, total: 0 },
+      { supplier_code: '44', supplier_name: 'مورد ثالث', number: '300', date: '2026-12-05', statement: 'فاتورة شراء رقم 300', creditor: 70000, debtor: 0, total: 70000 },
+      { supplier_code: '44', supplier_name: 'مورد ثالث', number: '72', date: '2026-12-29', statement: 'فاتورة مرتجع شراء رقم  72', creditor: 0, debtor: 283.67, total: 283.67 },
+      { supplier_code: '44', supplier_name: 'مورد ثالث', number: 'سداد نقدي', date: '2026-12-30', statement: 'سداد نقدي', creditor: 0, debtor: 3315, total: 0 }
+    ]
+  });
+  loadData(sb, base);
+  sb.HSX._force();
+  const d = sb.HSX._supBalDebug('44');
+  assert.equal(d.windowBalance, 66401.33, 'رصيد النافذة');
+  assert.equal(d.fileBalanceAllHistory, 55551.33, 'رصيد الملف');
+  assert.equal(d.diff, 10850, 'الفرق');
+  assert.equal(d.shownBalance, 66401.33, 'المعروض');
+  assert.match(String(d.diffReason || ''), /قبل 1\/1\/2026/, 'الفرق مش مفسّر');
+});
+
+/* v594 (جولة 32 — 31/12): «اسم البائع» ماينفعش يكون بديل لعمود العميل —
+   ملف مبيعات من غير عمود عميل كان بيتقرا كأن كل فاتورة باسم المندوب. */
+test('ملف مبيعات بدون عمود عميل: العميل «غير متاح» مش اسم المندوب', () => {
+  const sb = makeSandbox();
+  const vm = require('node:vm');
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'hsx7.js'), 'utf8'), sb, { filename: 'hsx7.js' });
+  loadData(sb, rawData({}));
+  sb.HSX._force();
+  const out = sb.HSX._srcNorm('sales', [
+    ['اسم البائع', 'الإجمالي', 'رقم الفاتورة', 'التاريخ'],
+    ['مندوب ألف', '1500', '10', '2026-12-01'],
+    ['مندوب باء', '2500', '11', '2026-12-02']
+  ]);
+  const rows = Array.isArray(out) ? out : (out && out.rows) || [];
+  assert.equal(rows.length, 2, 'عدد الصفوف');
+  assert.equal(String(rows[0].customer || ''), '', 'العميل اتقرا من عمود المندوب: ' + rows[0].customer);
+  assert.equal(String(rows[0].seller || ''), 'مندوب ألف', 'اسم المندوب نفسه لازم يفضل');
+});
+
+/* v595 (جولة 33 — 31/12): كشف المورد ماكانش بيجمع فواتير الشراء (19 فاتورة للمورد 31)
+   لأنها في ملف المشتريات مش في invoices(). الاختبار بيشوف الكشف نفسه. */
+function envSupMoves() {
+  const sb = makeSandbox();
+  const vm = require('node:vm');
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'hs-ai-tools.js'), 'utf8'), sb, { filename: 'hs-ai-tools.js' });
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'hs-assistant.js'), 'utf8'), sb, { filename: 'hs-assistant.js' });
+  const base = rawData({ customers: [{ code: '1', name: 'عميل أول' }], suppliers: [{ code: '31', name: 'مورد أول', balance: 113234 }], invoices: [] });
+  base.ext = Object.assign({}, base.ext, {
+    suppliers: [{ code: '31', name: 'مورد أول', balance: 113234, opening: null }],
+    buy_invoices: [
+      { supplier_code: '31', supplier_name: 'مورد أول', number: '2598', date: '2026-12-15', statement: 'فاتورة شراء رقم 2598', creditor: 93300, debtor: 0, total: 93300 },
+      { supplier_code: '31', supplier_name: 'مورد أول', number: '2599', date: '2026-12-16', statement: 'فاتورة شراء رقم 2599', creditor: 50000, debtor: 0, total: 50000 },
+      { supplier_code: '31', supplier_name: 'مورد أول', number: 'R1', date: '2026-12-15', statement: 'فاتورة مرتجع شراء رقم  66', creditor: 0, debtor: 66, total: 66 },
+      { supplier_code: '31', supplier_name: 'مورد أول', number: 'سداد نقدي', date: '2026-12-17', statement: 'سداد نقدي', creditor: 0, debtor: 30000, total: 0 }
+    ]
+  });
+  loadData(sb, base);
+  sb.HSX._force();
+  return sb;
+}
+
+test('كشف المورد بيجمع فواتير الشراء من ملف المشتريات', () => {
+  const sb = envSupMoves();
+  const raw = sb.HSX._stRows('sup', '31', '', '');
+  const rows = raw && raw.rows ? raw.rows : raw;
+  const inv = rows.filter(r => r.type === 'invoice');
+  assert.equal(inv.length, 2, 'فواتير الشراء مش في الكشف: ' + JSON.stringify(rows.map(r => r.type)));
+  const sum = Math.round(inv.reduce((a, r) => a + (Number(r.credit) || 0), 0) * 100) / 100;
+  assert.equal(sum, 143300, 'مجموع فواتير الشراء في الكشف');
+  const st = sb.HSTOOLS.getSupplierStatement('مورد أول', {});
+  assert.equal(st && st.ok, true, 'كشف طبقة الأدوات رجع خطأ');
+  assert.equal(st.value.closing, 113234, 'رصيد الكشف من المستندات');
+});
+
+test('المساعد مايقولش «مطابق» على صفر وفيه مستندات', async () => {
+  const sb = envSupMoves();
+  const r = await sb.HSAI_ASSIST.ask('رصيد المورد مورد أول كام؟');
+  const txt = String(r && r.text || '');
+  assert.match(txt, /113,234\.00/, 'الرقم مش في الرد: ' + txt);
+  assert.equal(/مطابق/.test(txt), false, 'ردّ «مطابق» على رصيد مش صفر: ' + txt);
+});
