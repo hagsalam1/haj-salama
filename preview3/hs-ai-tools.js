@@ -389,6 +389,21 @@
     return hit.length ? hit[0] : null;
   }
 
+
+  /* v589 (جولة 27 — 31/12): نوع المستند بيتقرا من kind + type_raw مع بعض.
+     مرتجع الشراء مش kind='purchaseback' — هو kind='purchase' وtype_raw='buyback'.
+     عشان كده فلتر الفترة كان بيرجّع 0.00 لمستندات مرتجع الشراء وهي موجودة. */
+  function kindOf(v) {
+    var k = String((v && v.kind) || '').toLowerCase();
+    var ty = String((v && v.type_raw) || '').toLowerCase();
+    if (k === 'saleback' || ty === 'saleback') return 'saleback';
+    if (k === 'purchaseback' || ty === 'buyback' || ty === 'purchaseback') return 'purchaseback';
+    if (ty === 'payment' || k === 'payment') return 'payment';
+    if (k === 'sale') return 'sale';
+    if (k === 'purchase') return 'purchase';
+    return k;
+  }
+
   function stockValue() {
     var s = rows('stock'), v = 0, nv = 0, neg = 0, zero = 0;
     s.forEach(function (r) {
@@ -404,8 +419,7 @@
   function invSum(kinds, from, to) {
     var f = iso(from), t2 = iso(to), sum = 0, n = 0, disc = 0, gross = 0;
     (D().invoices || []).forEach(function (v) {
-      var k = String(v.kind || '').toLowerCase();
-      if (kinds.indexOf(k) < 0) return;
+      if (kinds.indexOf(kindOf(v)) < 0) return;
       var d = iso(v.date); if (!d) return;
       if (f && d < f) return; if (t2 && d > t2) return;
       gross += Number(v.total) || 0; disc += Number(v.discount) || 0;
@@ -417,7 +431,7 @@
   function topSold(n, from, to) {
     var f = iso(from), t2 = iso(to), map = {};
     (D().invoices || []).forEach(function (v) {
-      if (String(v.kind || '').toLowerCase() !== 'sale') return;
+      if (kindOf(v) !== 'sale') return;
       var d = iso(v.date); if (!d) return;
       if (f && d < f) return; if (t2 && d > t2) return;
       (v.lines || []).forEach(function (l) {
@@ -435,10 +449,10 @@
   function payVouchers(from, to) {
     var f = iso(from), t2 = iso(to), n = 0, sum = 0;
     (D().invoices || []).forEach(function (v) {
-      if (String(v.kind || '').toLowerCase() !== 'purchase') return;
-      var ty = String(v.type_raw || '').toLowerCase();
+      var kk0 = kindOf(v);
+      if (kk0 !== 'purchase' && kk0 !== 'payment') return;
       var st = String(v.statement || '');
-      if (!(ty === 'payment' || /سداد|صرف|دفع/.test(st))) return;
+      if (!(kk0 === 'payment' || /سداد|صرف|دفع/.test(st))) return;
       var d = iso(v.date); if (!d) return;
       if (f && d < f) return; if (t2 && d > t2) return;
       n++; sum += Number(v.debtor || v.total || 0);
@@ -452,7 +466,7 @@
     if (!c) return null;
     var n = 0, sum = 0;
     (D().invoices || []).forEach(function (v) {
-      if (String(v.kind || '').toLowerCase() !== 'sale') return;
+      if (kindOf(v) !== 'sale') return;
       if (String(v.customer_code) !== String(c.code)) return;
       n++; sum += (Number(v.total) || 0) - (Number(v.discount) || 0);
     });
@@ -503,6 +517,16 @@
       return {
         text: 'صافي المبيعات بعد المرتجعات' + __pl0 + ': **' + m2(__net) + '** = المبيعات ' + m2(__ns.total) + ' − مرتجع البيع ' + m2(__nr.total) + '.' + __pl0b,
         steps: steps, data: { sales: __ns, returns: __nr, net: __net }
+      };
+    }
+    /* صافي المشتريات بعد المرتجعات — نفس منطق صافي المبيعات */
+    if (/(?:صافي|صافى)\s*(?:المشتريات|الشرا|شراء)/.test(__q0s) && /مرتجع/.test(__q0s)) {
+      var __np0 = invSum(['purchase'], __pf0, __pt0), __npr0 = invSum(['purchaseback'], __pf0, __pt0);
+      steps.push('invSum(purchase)', 'invSum(purchaseback)');
+      var __netp0 = Math.round((__np0.total - __npr0.total) * 100) / 100;
+      return {
+        text: 'صافي المشتريات بعد المرتجعات' + __pl0 + ': **' + m2(__netp0) + '** = المشتريات ' + m2(__np0.total) + ' − مرتجع الشراء ' + m2(__npr0.total) + '.' + __pl0b,
+        steps: steps, data: { purchases: __np0, returns: __npr0, net: __netp0 }
       };
     }
     /* المرتجعات (بيع وشراء) — بالفترة لو فيه فترة */

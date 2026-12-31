@@ -435,7 +435,15 @@
       var isRet = kd === 'purchaseback' || kd === 'buyback';
       var cr = num(v.creditor) || 0, dr = num(v.debtor) || 0;
       if (isRet && cr > 0 && dr === 0) { var t = cr; cr = dr; dr = t; }
-      return { date: iso(v.date), number: String(v.number || ''), type: kd || (String(v.statement || '').trim() === 'سداد نقدي' ? 'payment' : 'purchase'), credit: r2(cr), debit: r2(dr) };
+      /* v589 (جولة 27): مرتجع الشراء في الملف kind='purchase' + بيان «فاتورة مرتجع شراء»
+         (أو type_raw='buyback') — كان بيتسمّى «فاتورة شراء» في الكشف. التسمية بس اتصلحت،
+         والحساب زي ما هو (المبلغ في المدين زي السداد). */
+      var __ty = String(v.type_raw || '').toLowerCase();
+      var __stx = String(v.statement || '').trim();
+      var __lbl = (isRet || __ty === 'buyback' || __ty === 'purchaseback' || /مرتجع\s*شراء/.test(__stx))
+        ? 'مرتجع شراء'
+        : ((__ty === 'payment' || __stx === 'سداد نقدي' || /^سداد/.test(__stx)) ? 'سداد' : 'فاتورة شراء');
+      return { date: iso(v.date), number: String(v.number || ''), type: __lbl, credit: r2(cr), debit: r2(dr) };
     }).sort(function (a, b) {
       if (a.date !== b.date) return a.date.localeCompare(b.date);
       return String(a.number).localeCompare(String(b.number), 'en', { numeric: true });
