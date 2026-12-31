@@ -10148,38 +10148,61 @@
     try {
       var f = figAll();
       var val = { net: f.net, returns: f.returns, sales: f.sales };
-      var nodes = document.querySelectorAll('.view.active *, .kpi, .kpi-v, .item-row, .ledger-row, .hsx-card, .hsx-list > *');
+      var NUMRE = /^-?[\d,]+(\.\d+)?$/;
+      var nodes = [], w = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT, null);
+      while (w.nextNode()) nodes.push(w.currentNode);
       var changed = 0;
-      Array.prototype.forEach.call(nodes, function (el) {
-        if (!el || el.children.length > 2) return;
-        var txt = String(el.textContent || '').replace(/\s+/g, ' ').trim();
-        var key = null;
-        for (var k in FIG_LABELS) { if (txt === k || txt === (k + ':')) { key = FIG_LABELS[k]; break; } }
-        if (!key) return;
-        var host = el.parentElement; if (!host) return;
-        var cands = host.querySelectorAll('b, strong, span, div');
-        for (var i = 0; i < cands.length; i++) {
-          var c = cands[i];
-          if (c === el || c.children.length) continue;
-          var t = String(c.textContent || '').trim();
-          if (!/^-?[\d,]+(\.\d+)?$/.test(t)) continue;
-          var want = figMoney(val[key]);
-          if (t !== want) {
-            c.textContent = want;
-            changed++;
-            if (__figSyncLog.length < 200) __figSyncLog.push({ at: Date.now(), key: key, from: t, to: want });
+      function put(node, want) {
+        if (!node) return;
+        var cur = String(node.nodeValue || '').trim();
+        if (cur === want) return;
+        node.nodeValue = String(node.nodeValue).replace(cur, want);
+        changed++;
+        if (__figSyncLog.length < 200) {
+          var host = node.parentElement || {};
+          __figSyncLog.push({ at: Date.now(), from: cur, to: want, tag: host.tagName || '', cls: String(host.className || '').slice(0, 40) });
+        }
+      }
+      function nextNumber(i) {
+        for (var j = i + 1; j < nodes.length && j <= i + 14; j++) {
+          var t = String(nodes[j].nodeValue || '').trim();
+          if (NUMRE.test(t)) return nodes[j];
+        }
+        return null;
+      }
+      for (var i = 0; i < nodes.length; i++) {
+        var t = String(nodes[i].nodeValue || '').trim();
+        if (!t || t.length > 80) continue;
+        if (/^سداد نقدي/.test(t)) {
+          if (f.cash != null) put(nodes[i], 'سداد نقدي: ' + figMoney(f.cash));
+          continue;
+        }
+        /* معادلة «إجمالي المبيعات − مرتجعات البيع بعد الخصم: X − Y» → الرقم الأخير من fig */
+        if (/مرتجعات البيع بعد الخصم/.test(t)) {
+          var mEq = t.match(/^(.*?)(-?[\d,]+\.\d{2})\s*$/);
+          if (mEq) {
+            var wantEq = mEq[1] + figMoney(f.returns);
+            if (String(nodes[i].nodeValue).trim() !== wantEq) put(nodes[i], wantEq);
           }
-          break;
+          continue;
         }
-      });
-      /* كارت السداد النقدي */
-      var cashEl = document.getElementById('hsxCashTag');
-      if (cashEl && f.cash != null) {
-        var wantC = 'سداد نقدي: ' + figMoney(f.cash);
-        if (String(cashEl.textContent || '').trim() !== wantC) {
-          cashEl.textContent = wantC; changed++;
-          if (__figSyncLog.length < 200) __figSyncLog.push({ at: Date.now(), key: 'cash', to: wantC });
+        var key = null;
+        if (/صافي المبيعات/.test(t)) key = 'net';
+        else if (/صافي مرتجعات|إجمالي المرتجعات/.test(t)) key = 'returns';
+        else if (t === 'المرتجعات' || t === 'مرتجعات') key = 'returns';
+        if (!key) continue;
+        /* لو التسمية جوه صف مندوب → رقم المندوب نفسه من figAll().repReturns */
+        var row = null;
+        try { row = nodes[i].parentElement && nodes[i].parentElement.closest ? nodes[i].parentElement.closest('.item-row,.hsx-card,[data-rep],li,tr') : null; } catch (eR) { row = null; }
+        var repVal = null;
+        if (row) {
+          var rt = String(row.textContent || '');
+          for (var nm in (f.repReturns || {})) {
+            if (nm && nm !== 'بدون مندوب' && rt.indexOf(nm) >= 0) { repVal = f.repReturns[nm]; break; }
+          }
         }
+        var target = nextNumber(i);
+        if (target) put(target, figMoney(repVal != null && key === 'returns' ? repVal : val[key]));
       }
       try { root.__figSyncLog = __figSyncLog; root.__figSyncChanged = changed; } catch (e0) { }
       return changed;
@@ -11549,17 +11572,19 @@
     list.forEach(function (o) {
       if (o.returnsSum) { __repRet[o.name] = (__repRet[o.name] || 0) + o.returnsSum; __retTotal += o.returnsSum; }
     });
-    /* v704: مرتجعات كل مندوب من نفس مصدر المرتجعات الواحد (كود → اسم) */
-    try {
-      var __figR = figAll().repReturns || {};
-      list.forEach(function (o) { o.returns = Number(__figR[o.name] || 0); o.net = (Number(o.sales) || 0) - o.returns; });
-    } catch (eFigR) { }
     list.forEach(function (o) {
       /* v700 (اللايف 31/12): كان فيه تقريب في نص الحساب (r2) فالإجمالي 128,452
          والمسطرة 128,453.13. الحساب بقى بالفاصلة الكاملة، والتقريب في العرض بس. */
       o.returns = Number(__repRet[o.name] || 0);
       o.net = (Number(o.sales) || 0) - o.returns;
     });
+    /* v707: مرتجعات كل مندوب من المصدر الواحد — بعد الحساب القديم عشان مايتكتبش فوقه */
+    try {
+      var __figR = figAll().repReturns || {};
+      list.forEach(function (o) {
+        if (__figR[o.name] != null) { o.returns = Number(__figR[o.name]) || 0; o.net = Math.round(((Number(o.sales) || 0) - o.returns) * 100) / 100; }
+      });
+    } catch (eFigR) { }
     var __retTotalR = Number(__retTotal) || 0;
     /* v690: إجمالي المرتجعات لازم يظهر في all كمان (مش على صف «بدون مندوب» بس). */
     all.returns = __retTotalR;
@@ -25778,7 +25803,7 @@ function bakIngestAndApply(file, onProg) {
   /* v625: تحميل ورقة الطباعة في الخلفية بعد إقلاع المحرك — أول ضغطة طباعة بتلاقيها جاهزة. */
   try { setTimeout(function () { try { printLoad(); } catch (ePL) { } }, 1800); } catch (ePLS) { }
   try { setTimeout(function () { try { diagLoad(); } catch (eDL) { } }, 2600); } catch (eDLS) { }
-  root.HSX = { _version: 'v492', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v493', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
