@@ -11758,8 +11758,11 @@
     return '<div class="hsx-period">' +
       '<div class="hsx-period-chips">' + periodBtnHtml(PERIOD.from, PERIOD.to) + periodChips() + '</div>' +
       '<div class="hsx-period-dates">' +
-      '<label>من <input type="text" inputmode="numeric" autocomplete="off" dir="ltr" id="hsxPerFrom" placeholder="يوم/شهر/سنة" value="' + esc(isoToDmy(PERIOD.from)) + '"></label>' +
-      '<label>إلى <input type="text" inputmode="numeric" autocomplete="off" dir="ltr" id="hsxPerTo" placeholder="يوم/شهر/سنة" value="' + esc(isoToDmy(PERIOD.to)) + '"></label>' +
+      /* v583 (جولة 21 — 31/12): الخانتين دول هما اللي بيشوفهم المالك على الشاشة — كانوا
+         إدخال يدوي نصّي (22px، مفيش تقويم). بقوا <input type="date"> أصلية: دوسة واحدة
+         بتفتح تقويم المتصفح، والقيمة بتتخزن ISO زي ما هي. */
+      '<label>من <input type="date" dir="ltr" id="hsxPerFrom" value="' + esc(PERIOD.from || '') + '"></label>' +
+      '<label>إلى <input type="date" dir="ltr" id="hsxPerTo" value="' + esc(PERIOD.to || '') + '"></label>' +
       '<span class="hsx-period-lbl">' + esc(periodTitle()) + '</span>' +
       '</div>' + (extra ? '<div class="hsx-period-note">' + extra + '</div>' : '') + '</div>';
   }
@@ -11781,7 +11784,14 @@
       repFrom = PERIOD.from; repTo = PERIOD.to; periodSave(); rerender();
     };
     var f = host.querySelector('#hsxPerFrom'), t = host.querySelector('#hsxPerTo');
-    if (f) f.onchange = function () { var v = dmyToIso(f.value); if (!v && String(f.value).trim()) { f.value = isoToDmy(PERIOD.from); toast('اكتب التاريخ يوم/شهر/سنة — مثال 09/12/2026', 'error'); return; } PERIOD.from = v; PERIOD.preset = 'custom'; repFrom = PERIOD.from; periodSave(); rerender(); };
+    /* type=date بيرجّع ISO (yyyy-mm-dd)؛ لو المتصفح رجّع نص قديم بنفسّر يوم/شهر/سنة. */
+    var __perVal = function (el) {
+      var s = String((el && el.value) || '').trim();
+      if (!s) return '';
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+      return dmyToIso(s) || '';
+    };
+    if (f) f.onchange = function () { var v = __perVal(f); if (!v && String(f.value).trim()) { f.value = PERIOD.from || ''; toast('اكتب التاريخ يوم/شهر/سنة — مثال 09/12/2026', 'error'); return; } PERIOD.from = v; PERIOD.preset = 'custom'; repFrom = PERIOD.from; periodSave(); rerender(); };
     /* v266 (عيب المراجع 27/12): تاريخ البداية بعد النهاية كان بيقبل بصمت ويعرض نفس الإجمالي.
        بنرفض ونقول للمستخدم — نفس اللي في شاشة الكشف. */
     var __perBad = function (from, to) {
@@ -11790,10 +11800,10 @@
       return '';
     };
     if (t) t.onchange = function () {
-      var v = dmyToIso(t.value);
-      if (!v && String(t.value).trim()) { t.value = isoToDmy(PERIOD.to); toast('اكتب التاريخ يوم/شهر/سنة — مثال 09/12/2026', 'error'); return; }
+      var v = __perVal(t);
+      if (!v && String(t.value).trim()) { t.value = PERIOD.to || ''; toast('اكتب التاريخ يوم/شهر/سنة — مثال 09/12/2026', 'error'); return; }
       var bad = __perBad(PERIOD.from, v);
-      if (bad) { t.value = isoToDmy(PERIOD.to); toast(bad, 'error'); try { host.querySelector('.hsx-period-note'); } catch (eB) { } return; }
+      if (bad) { t.value = PERIOD.to || ''; toast(bad, 'error'); try { host.querySelector('.hsx-period-note'); } catch (eB) { } return; }
       PERIOD.to = v; PERIOD.preset = 'custom'; repTo = PERIOD.to; periodSave(); rerender();
     };
   }
