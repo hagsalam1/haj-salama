@@ -14,7 +14,7 @@ const SHELL_V = '490';
    (BUILD_TAG) بتتحسب من الملفات نفسها وقت البناء، وأي تغيير في أي ملف = اسم كاش
    جديد = تثبيت جديد + مسح القديم. البوابة (version-gate) بترفض أي حزمة البصمة
    فيها مش مطابقة للملفات. */
-const BUILD_TAG = 'cd1ad6ff24';
+const BUILD_TAG = '991c74bbb8';
 const V_RE = /[?&]v=(\d+)/;
 const CACHE = PREFIX + 'shell-v' + SHELL_V + '-' + BUILD_TAG;
 const INDEX = new URL('index.html', BASE).href;
@@ -60,6 +60,9 @@ const SHELL_FILES = [
   'index.html', 'bundle.css', 'styles.css', 'hsx.min.css', 'hsx-followup.css', 'hsx-prices.css',
   'app-bundle.js', 'logo.jpg', 'manifest.webmanifest',
   'hsx7.min.js',
+  /* v639 (طلب المراجع 31/12): موديول الطباعة كان بيتحمّل في الخلفية بعد الإقلاع
+     ومالوش وجود في الكاش، فأوفلاين كان زر الطباعة بيموت (window.print = 0 مرة). */
+  'hsx-print.min.js',
   /* v374: عامل البيانات وملفات التخزين والحساب — كود بس، مفيش بيانات في الكاش. */
   'flags.js', 'store.js', 'calc.js', 'migrate.js', 'store-cache.js', 'data-worker.js',
   /* الخطوط محتاجة عند أول رسم — بتفضل في الكاش المقدم. */
