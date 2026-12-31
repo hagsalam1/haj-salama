@@ -1,8 +1,19 @@
 <!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>E2E harness</title></head>
 <body>
-<div id="app"></div>
-<script>window.HSXA = { user: { uid: "owner-1", email: "owner@example.test" }, authResolved: true, role: "owner" };</script>
+<div class="workspace">
+  <main class="container"></main>
+</div>
+<div class="backdrop" id="drawerBackdrop" hidden></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" hidden>
+  <div class="drawer-head"><div><h2 id="drawerTitle">التفاصيل</h2><p id="drawerSub"></p></div>
+  <button type="button" class="icon-btn" id="drawerClose" aria-label="إغلاق">✕</button></div>
+  <div class="drawer-body" id="drawerBody"></div>
+</aside>
+<link rel="stylesheet" href="/bundle.css">
+<link rel="stylesheet" href="/hsx.css">
+<script>/* وضع محلي: مفيش جلسة — المنصة بتشتغل بصلاحية المالك عشان الشاشات ترسم */
+window.HSXA = {};</script>
 <script src="/core.js"></script>
 <script src="/bak-engine.js"></script>
 <script src="/hsx7.js"></script>
@@ -15,7 +26,7 @@ connectFirestoreEmulator(db, '127.0.0.1', 8085);
 window.__FB = { doc, getDoc, setDoc, deleteDoc, runTransaction, db, collection, getDocs };
 window.HSXA = window.HSXA || {};
 window.HSXA.fb = { F: { doc, getDoc, setDoc, deleteDoc, runTransaction }, db };
-window.HSXA.user = { uid: 'owner-1' };
+window.HSXA.ready = false;
 window.__ready = true;
 </script>
 </body></html>
