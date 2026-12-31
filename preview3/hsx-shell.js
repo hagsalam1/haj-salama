@@ -509,8 +509,37 @@
           (root.document.head || root.document.body).appendChild(__st);
         }
       } catch (eH) { }
+      drawerOfflineSync();
     } catch (e) { }
   }
+  /* v641 (بلاغ المالك 31/12): جوّه درج كشف الحساب الصفحة بتتسكرول، والشريط (في التدفق)
+     بيروح بره الشاشة. فبندخل مؤشر صغير جوّه الدرج نفسه — sticky جوه منطقة الدرج،
+     مش fixed على الصفحة. */
+  function drawerOfflineSync() {
+    try {
+      var d = document.querySelector('.drawer');
+      if (!d) return;
+      var off = false;
+      try { off = root.document.documentElement.classList.contains('hsx-offline'); } catch (eC0) { }
+      var cur = d.querySelector('#hsxDrawerOffline');
+      if (!off) { if (cur && cur.parentNode) cur.parentNode.removeChild(cur); return; }
+      if (cur) return;
+      var s2 = root.document.createElement('div');
+      s2.id = 'hsxDrawerOffline';
+      s2.dir = 'rtl';
+      s2.setAttribute('role', 'status');
+      s2.textContent = 'آخر بيانات محفوظة — مفيش اتصال';
+      s2.style.cssText = 'position:sticky;top:0;z-index:7;margin:0 0 8px;padding:6px 10px;border-radius:8px;background:#7c2d12;color:#fff7ed;font-family:Cairo,Arial,sans-serif;font-size:12px;font-weight:700;text-align:center;box-shadow:0 3px 10px rgba(0,0,0,.25)';
+      try { d.insertBefore(s2, d.firstChild); } catch (eI) { d.appendChild(s2); }
+    } catch (e) { }
+  }
+  try {
+    if (root.MutationObserver && root.document && root.document.body) {
+      var __mo = new root.MutationObserver(function () { drawerOfflineSync(); });
+      __mo.observe(root.document.body, { childList: true, subtree: true });
+    }
+  } catch (eMO) { }
+
   function netBarHide() {
     try {
       var b = $('hsxNetBar');
@@ -520,6 +549,7 @@
         document.documentElement.classList.remove('hsx-offline');
         document.documentElement.style.removeProperty('--hsx-offline-h');
       } catch (eH0) { }
+      drawerOfflineSync();
     } catch (e) { }
   }
   function netRefresh() {
