@@ -2412,10 +2412,18 @@
           '<div><span>الإجمالي</span><b>' + money(__m.sum) + '</b></div>' +
           '<div><span>سداد</span><b>' + money(__m.paid) + '</b></div>' +
           '<div class="big"><span>' + (isBuy ? 'الباقي للمورد' : 'باقي') + '</span><b>' + money(__dueTxt) + '</b></div></div>' +
+          /* v587 (جولة 24): العنوان لازم يطابق الرقم المكتوب بالحروف — «قيمة الفاتورة» هي
+             إجمالي الفاتورة، و«الباقي» سطر تاني. قبل كده كان سطر واحد بيلفظ رقم تاني. */
+          (function () {
+            var __wInv = tfqWords(__m.total), __wDue = __dueTxt > 0 ? tfqWords(__dueTxt) : '';
+            if (!__wInv && !__wDue) return '';
+            return '<div class="tot" style="font-size:12px;color:#334155">' +
+              (__wInv ? ('<div><span>قيمة الفاتورة كتابة</span><b>' + esc(__wInv) + '</b></div>') : '') +
+              (__wDue ? ('<div><span>الباقي كتابة</span><b>' + esc(__wDue) + '</b></div>') : '') +
+              '</div>';
+          })() +
           (__m.over > 0 ? ('<div class="note">دفع زيادة: <b>' + money(__m.over) + '</b> — السداد أكبر من المستحق.</div>') : '');
       })() +
-      /* المبلغ كتابة: سطر واحد بس، وبيختفي خالص لو الإجمالي صفر أو مش رقم. */
-      (total != null && total > 0 && root.HSX_TFQ ? (root.HSX_TFQ.load && root.HSX_TFQ.load(), root.HSX_TFQ.line(total)) : '') +
       (noteText(v.notes) ? '<div class="f"><b>ملاحظة:</b> ' + esc(noteText(v.notes)) + '</div>' : '') +
       '<div class="f">طُبعت من منصة الحاج سلامة · ' + esc(new Date().toLocaleString('ar-EG')) + '</div>' +
       '</body></html>';
@@ -8071,9 +8079,9 @@
         if (!cl) return '';
         try {
           if (!root.HSX_TFQ || !root.HSX_TFQ.line) return '';
-          var ln = root.HSX_TFQ.line(cl);
-          if (!ln) return '';
-          return '<div style="margin-top:4px;font-size:12px;color:#334155">' + ln.replace(/<[^>]+>/g, '').replace(/^\s*/, '') + '</div>';
+          var __w = tfqWords(Math.abs(cl));
+          if (!__w) return '';
+          return '<div style="margin-top:4px;font-size:12px;color:#334155">الرصيد النهائي كتابة: ' + esc(__w) + '</div>';
         } catch (eCL) { return ''; }
       })() +
       '</div>';
@@ -12889,6 +12897,14 @@
   try { root.hsxWireDatePickers = wireNativeDatePickers; } catch (eWD) { }
   /* v584 (جولة 22 — 31/12): أي مطبوعة فيها إجمالي مالي لازم تتولد ومكتبة التفقيط محمّلة.
      قبل كده كانت بتنادي line() وهي لسه بتتحمّل فترجع فاضي — فالسطر كان بيسقط بصمت. */
+  /* v587: نص «المبلغ كتابة» من غير HTML ومن غير العنوان — العنوان بيتكتب جنب الرقم الصح. */
+  function tfqWords(n) {
+    try {
+      if (!root.HSX_TFQ || !root.HSX_TFQ.line) return '';
+      var t = String(root.HSX_TFQ.line(n) || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+      return t.replace(/^المبلغ كتابة\s*:?\s*/, '').trim();
+    } catch (e) { return ''; }
+  }
   function withTafqeet(fn) {
     try {
       var T = root.HSX_TFQ;
