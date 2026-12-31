@@ -190,3 +190,43 @@ test('v640: الشريط بيحجز مساحته — الهيدر الـsticky �
   assert.equal(vars['--hsx-offline-h'], undefined, 'المساحة رجعت لما الشريط يختفي');
   assert.ok(!classes.has('hsx-offline'), 'الكلاس اتشال');
 });
+
+test('v641: مؤشر الأوفلاين جوّه الدرج — sticky جوه الدرج مش fixed على الصفحة', () => {
+  const src = readF('hsx-shell.js');
+  const body = extractFn(src, 'drawerOfflineSync');
+  const made = [];
+  const mk = (tag) => {
+    const el = {
+      tagName: tag, id: '', dir: '', textContent: '', children: [], parentNode: null,
+      style: { cssText: '' }, setAttribute() { },
+      appendChild(c) { this.children.push(c); c.parentNode = this; made.push(c); return c; },
+      insertBefore(c, ref) { this.children.unshift(c); c.parentNode = this; made.push(c); return c; },
+      removeChild(c) { this.children = this.children.filter((x) => x !== c); c.parentNode = null; },
+      querySelector(sel) { return this.children.find((c) => sel === '#' + c.id) || null; },
+      get firstChild() { return this.children[0] || null; },
+    };
+    return el;
+  };
+  const drawer = mk('div'); drawer.id = 'drawer';
+  const classes = new Set(['hsx-offline']);
+  const doc = {
+    documentElement: { classList: { contains: (c) => classes.has(c) } },
+    createElement: mk,
+    querySelector: (sel) => (sel === '.drawer' ? drawer : null),
+  };
+  const fn = new Function('root', 'document', body + '\nreturn drawerOfflineSync;')({ document: doc }, doc);
+
+  fn();
+  const strip = drawer.children[0];
+  assert.ok(strip && strip.id === 'hsxDrawerOffline', 'المؤشر اتحقن جوّه الدرج');
+  assert.ok(/position:sticky/.test(strip.style.cssText), 'sticky جوه الدرج');
+  assert.ok(!/position:fixed/.test(strip.style.cssText), 'مش fixed على الصفحة');
+  assert.equal(strip.textContent, 'آخر بيانات محفوظة — مفيش اتصال');
+
+  fn();
+  assert.equal(drawer.children.filter((c) => c.id === 'hsxDrawerOffline').length, 1, 'مش بيتكرر');
+
+  classes.delete('hsx-offline');
+  fn();
+  assert.equal(drawer.children.filter((c) => c.id === 'hsxDrawerOffline').length, 0, 'بيتشال لما الشبكة ترجع');
+});
