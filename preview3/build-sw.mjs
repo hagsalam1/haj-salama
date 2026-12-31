@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 
 /* v491: mod-reports.js وملفات الشل اللي بتتحمّل لوحدها لازم تدخل البصمة — وإلا
    تعديل فيها مابيغيّرش اسم الكاش والجهاز يفضل على نسخة قديمة. */
-export const SW_BUILD_FILES = ['index.html', 'app-bundle.js', 'app-lazy.js', 'assistant-bundle.js', 'bundle.css', 'core.min.js', 'hsx7.min.js', 'hsx-print.min.js', 'app.min.js', 'mod-reports.js', 'flags.js', 'store.js', 'calc.js', 'migrate.js', 'store-cache.js', 'data-worker.js', 'sw.js'];
+export const SW_BUILD_FILES = ['index.html', 'app-bundle.js', 'app-lazy.js', 'assistant-bundle.js', 'bundle.css', 'core.min.js', 'hsx7.min.js', 'hsx-print.min.js', 'hsx-diag.min.js', 'app.min.js', 'mod-reports.js', 'flags.js', 'store.js', 'calc.js', 'migrate.js', 'store-cache.js', 'data-worker.js', 'sw.js'];
 
 /* v579 (جولة 17 — 31/12 · قاعدة صاحب المنصة): أي تغيير في البايتات = بصمة جديدة.
    القائمة الثابتة كانت بتسيب ملفات كتير بره البصمة (vendor/ · hsx7.js · docs)، فحزمة
