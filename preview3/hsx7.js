@@ -23606,9 +23606,11 @@ function bakIngestAndApply(file, onProg) {
         ? '<thead><tr><th>رقم الفاتورة</th><th>التاريخ</th><th>العميل</th><th>المندوب</th><th>الإجمالي</th><th>المدفوع</th><th>المتبقي</th></tr></thead>'
         : '<thead><tr><th>رقم المستند</th><th>التاريخ</th><th>المورد</th><th>الإجمالي</th><th>المدفوع</th><th>المتبقي</th></tr></thead>');
     var body = shown.slice(0, ledLimit(kind)).map(function (r) {
-      if (kind === 'pay') return '<tr data-inv="' + esc(r.number || '') + '" style="cursor:pointer"><td>' + esc(r.date) + '</td><td>' + esc(r.party || 'عميل غير مسجل') + '</td><td>' + esc(r.who || 'دفعة') + '</td><td class="n"><b>' + money(r.total) + '</b></td></tr>';
-      if (kind === 'sales') return '<tr data-inv="' + esc(r.number) + '" style="cursor:pointer"><td>' + esc(r.number) + '</td><td>' + esc(r.date) + '</td><td>' + esc(r.party) + '</td><td>' + esc(r.who || 'بدون مندوب') + '</td><td class="n">' + money(r.total) + '</td><td class="n c-ok">' + money(r.paid) + '</td><td class="n c-bad">' + money(r.rest) + '</td></tr>';
-      return '<tr data-inv="' + esc(r.number) + '" style="cursor:pointer"><td>' + esc(r.number) + '</td><td>' + esc(r.date) + '</td><td>' + esc(r.party) + '</td><td class="n">' + money(r.total) + '</td><td class="n">' + (r.paid == null ? 'غير مسجل' : money(r.paid)) + '</td><td class="n">' + (r.rest == null ? 'غير مسجل' : money(r.rest)) + '</td></tr>';
+      /* v587 (جولة 23 — 31/12): الصف كان بيتدوس من غير أي علامة — المالك مش عارف إنه بيتفتح.
+         رقم المستند بقى زرار واضح (تحته خط) وبيدخل بالكيبورد، والصف نفسه طابعه tabindex. */
+      if (kind === 'pay') return '<tr data-inv="' + esc(r.number || '') + '" tabindex="0" style="cursor:pointer"><td><button type="button" class="bd-link" data-inv-open="' + esc(r.number || '') + '">' + esc(r.date) + '</button></td><td>' + esc(r.party || 'عميل غير مسجل') + '</td><td>' + esc(r.who || 'دفعة') + '</td><td class="n"><b>' + money(r.total) + '</b></td></tr>';
+      if (kind === 'sales') return '<tr data-inv="' + esc(r.number) + '" tabindex="0" style="cursor:pointer"><td><button type="button" class="bd-link" data-inv-open="' + esc(r.number) + '">' + esc(r.number) + '</button></td><td>' + esc(r.date) + '</td><td>' + esc(r.party) + '</td><td>' + esc(r.who || 'بدون مندوب') + '</td><td class="n">' + money(r.total) + '</td><td class="n c-ok">' + money(r.paid) + '</td><td class="n c-bad">' + money(r.rest) + '</td></tr>';
+      return '<tr data-inv="' + esc(r.number) + '" tabindex="0" style="cursor:pointer"><td><button type="button" class="bd-link" data-inv-open="' + esc(r.number) + '">' + esc(r.number) + '</button></td><td>' + esc(r.date) + '</td><td>' + esc(r.party) + '</td><td class="n">' + money(r.total) + '</td><td class="n">' + (r.paid == null ? 'غير مسجل' : money(r.paid)) + '</td><td class="n">' + (r.rest == null ? 'غير مسجل' : money(r.rest)) + '</td></tr>';
     }).join('');
     var note = ledNeed(kind);
     if (!note && kind === 'purch') {
@@ -23642,8 +23644,17 @@ function bakIngestAndApply(file, onProg) {
       var __fname = (kind === 'sales' ? 'المبيعات' : (kind === 'purch' ? 'المشتريات' : 'الدفعات')) + '.xlsx';
       xlsxDownload({ title: title, file: __fname, headers: hdr, rows: data }).then(function (ok) { if (!ok) toast('التصدير مش متاح دلوقتي', 'error'); });
     };
+    var __openInv = function (no) { if (!no) return; try { openInvoice(no); } catch (e) { toast('الفاتورة مش متاحة في النسخة دي'); } };
     Array.prototype.forEach.call(v.querySelectorAll('tr[data-inv]'), function (tr) {
-      tr.onclick = function () { var no = tr.getAttribute('data-inv'); if (no) { try { openInvoice(no); } catch (e) { toast('الفاتورة مش متاحة في النسخة دي'); } } };
+      tr.onclick = function () { __openInv(tr.getAttribute('data-inv')); };
+      /* الكيبورد: Enter أو Space على الصف بيفتحوا الفاتورة. */
+      tr.onkeydown = function (ev) {
+        if (!ev) return;
+        if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'Spacebar') { ev.preventDefault(); __openInv(tr.getAttribute('data-inv')); }
+      };
+    });
+    Array.prototype.forEach.call(v.querySelectorAll('[data-inv-open]'), function (btn) {
+      btn.onclick = function (ev) { if (ev && ev.stopPropagation) ev.stopPropagation(); __openInv(btn.getAttribute('data-inv-open')); };
     });
     current = kind === 'sales' ? 'sales' : (kind === 'purch' ? 'purch' : 'pay');
     activate(id);
