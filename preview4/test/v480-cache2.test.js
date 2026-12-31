@@ -33,7 +33,9 @@ test('v480 الإبطال شامل (memo + شاشات)', () => {
 test('v480 حفظ اللقطة في معاملة واحدة', () => {
   const h = R('hsx7.js');
   const i = h.indexOf('function srcDbPut');
-  const seg = h.slice(i, i + 700);
+  /* v732: السجل بقى بيتقسم لأجزاء صغيرة جوه نفس المعاملة — النافذة اتوسّعت
+     (السلوك زي ما هو: معاملة واحدة بتنتهي في oncomplete). */
+  const seg = h.slice(i, i + 1800);
   assert.match(seg, /db\.transaction\(SRC_STORE, 'readwrite'\)/, 'transaction واحدة');
   assert.match(seg, /t\.oncomplete/, 'الحفظ بينتهي في oncomplete');
 });
