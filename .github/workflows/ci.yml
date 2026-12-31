@@ -35,7 +35,7 @@ jobs:
           cache-dependency-path: preview4/package-lock.json
 
       - name: تثبيت الاعتماديات
-        run: npm ci --no-audit --no-fund
+        run: npm ci --no-audit --no-fund --legacy-peer-deps
 
       - name: فحص وجود الملفات الأساسية
         run: npm run prep
