@@ -16,7 +16,8 @@ test('v410: ورقة الكشف فيها الأعمدة السبعة والرص�
   /* v625: جسم الدالة بقى في hsx-print.js. */
   const PRINT = fs.readFileSync(path.join(__dirname, '..', 'hsx-print.js'), 'utf8');
   const i = PRINT.indexOf('function statementPrintHtml(pp)');
-  const body = PRINT.slice(i, i + 3000);
+  const __end = PRINT.indexOf('\n  function ', i + 10);
+  const body = PRINT.slice(i, __end > i ? __end : i + 3000);
   for (const h of ['التاريخ', 'النوع', 'رقم المستند', 'مدين', 'دائن', 'الرصيد قبل', 'الرصيد بعد', 'الرصيد النهائي']) {
     assert.ok(body.includes(h), 'ناقص: ' + h);
   }

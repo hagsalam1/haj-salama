@@ -6,6 +6,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { makeSandbox, rawData, loadData } = require('./helpers/sandbox.js');
 const ROOT = path.join(__dirname, '..');
+/* v625: أوراق الطباعة/الكشف في hsx-print.js — بنقرا الملفين. */
 const HSX = fs.readFileSync(path.join(ROOT, 'hsx7.js'), 'utf8');
 
 test('v408: دمج الدفعة في الفاتورة موجود في partyMoves وفي كشف الطرف', () => {
