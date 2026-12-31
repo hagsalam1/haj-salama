@@ -559,11 +559,14 @@
       return { name: e.name, qty: Math.round(e.qty * 100) / 100, value: Math.round(e.value * 100) / 100, lastPrice: e.lastPrice, invoices: Object.keys(e.docs).length };
     }).sort(function (x, y) { return y.value - x.value; });
     return { ok: true, kind: 'result', tool: 'getSupplierItems', period: period,
-      data: { tool: 'getSupplierItems', source: 'فواتير الشراء في النسخة', note: hits.join(' · ') + ' · ' + docs.length + ' فاتورة شراء',
+      data: { tool: 'getSupplierItems', source: 'فواتير الشراء في النسخة',
         value: { supplier: hits.join(' · '), invoices: docs.length, noLines: noLines, count: rows.length, rows: rows,
           total: Math.round((isFinite(hdrTotal) && hdrTotal ? hdrTotal : 0) * 100) / 100,
           itemsTotal: Math.round(rows.reduce(function (a2, r) { return a2 + r.value; }, 0) * 100) / 100 },
-        note: (noLines ? (noLines + ' فاتورة من ' + docs.length + ' من غير بنود مسجّلة في النسخة — إجماليها في كشف المورد.') : '') } };
+        /* v672: كان فيه مفتاح `note` مرتين — التاني كان بيمسح الأول، فالمستخدم
+           ماكانش يشوف اسم المورد ولا عدد فواتير الشراء. بقى واحد فيه الاتنين. */
+        note: hits.join(' · ') + ' · ' + docs.length + ' فاتورة شراء' +
+          (noLines ? (' · ' + noLines + ' فاتورة من ' + docs.length + ' من غير بنود مسجّلة في النسخة — إجماليها في كشف المورد.') : '') } };
   }
 
   /* v516: مخزون صنف واحد بالاسم الجزئي — كمية · قيمة · سعر · سالب/راكد. */
@@ -887,8 +890,10 @@
         if (__nm0) {
           var __hit0 = null;
           try {
-            var __cs = (root.HSX && root.HSX._findEntity) ? root.HSX._findEntity(__nm0, 'customer') : null;
-            if (__cs && __cs.code != null) __hit0 = __cs;
+            /* v672: كان `var __cs` تاني في نفس النطاق — بيلغي قايمة العملاء المرتّبة
+               (__cs) اللي فوق، فأي استخدام ليها بعد كده يبقى غلط. اتسمّى __csHit. */
+            var __csHit = (root.HSX && root.HSX._findEntity) ? root.HSX._findEntity(__nm0, 'customer') : null;
+            if (__csHit && __csHit.code != null) __hit0 = __csHit;
           } catch (eF0) { __hit0 = null; }
           if (!__hit0) {
             try {
