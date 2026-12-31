@@ -838,7 +838,11 @@
         var __sups = (d.suppliers || []).slice().sort(function (a, b) { return (Number(b.balance) || 0) - (Number(a.balance) || 0); });
         if (__sups.length) return { ok: true, kind: 'data', text: 'أكبر مورد عندنا بالرصيد: **' + String(__sups[0].name || '') + '** (كود ' + String(__sups[0].code || '') + ') — رصيده ' + m2(__sups[0].balance) + '.' };
       }
-      if (/اكبر|أكبر|اعلي|أعلى/.test(t) && /عميل|عميلا|عملاء/.test(t) && !/مبيعات|اشتر|فاتور/.test(t)) {
+      /* v616 (بلاغ الحي 31/12): «مين أكبر مدين؟» و«أكبر المديونيات» و«مين عليه
+         فلوس أكتر» ماكانوش مفهومين — الشرط كان بيدوّر على كلمة «عميل» بس. */
+      var __bigWord = /اكبر|أكبر|اعلي|أعلى|اكتر|أكثر/.test(t);
+      var __debtWord = /مدين|مديون|مديوني|مديونيات|عليه|عليهم|علينا له|فلوس/.test(t);
+      if (__bigWord && /عميل|عميلا|عملاء/.test(t) && !/مبيعات|اشتر|فاتور/.test(t) || (__bigWord && __debtWord)) {
         var __cs = (d.customers || []).slice().sort(function (a, b) { return (Number(b.balance) || 0) - (Number(a.balance) || 0); });
         var __cnm = String(t).match(/(\d+)/); var __cn = __cnm ? Number(__cnm[1]) : 0; if (!__cn || __cn < 1) __cn = 1; if (__cn > 10) __cn = 10;
         if (__cs.length && __cn > 1) return { ok: true, kind: 'data', text: 'أكبر ' + __cn + ' عميل بالرصيد: ' + __cs.slice(0, __cn).map(function (x, i) { return (i + 1) + ') ' + String(x.name || '') + ' (كود ' + String(x.code || '') + ') — ' + m2(x.balance); }).join(' · ') };

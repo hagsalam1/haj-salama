@@ -1095,6 +1095,17 @@
     if (!__navLocked) {
       if (t && arguments[1]) t.textContent = arguments[1];
       if (s && arguments[2]) s.textContent = arguments[2];
+      /* v616 (بلاغ الحي 31/12): العنوان كان بيفضل على آخر عنوان مكتوب يدويًا
+         («كشف حساب عميل») وانت على شاشة تانية. لو مفيش عنوان صريح، بنجيبه من
+         خريطة الشاشات نفسها — والعنوان يرجع صح بعد الرجوع. */
+      if (t && !arguments[1]) {
+        var __lbl = '';
+        try {
+          var __k = Object.keys(__VIEW_IDS || {}).filter(function (kk) { return __VIEW_IDS[kk] === id; })[0] || '';
+          __lbl = (__k && __VIEW_LABELS[__k]) || '';
+        } catch (eLb) { __lbl = ''; }
+        if (__lbl) t.textContent = __lbl;
+      }
     }
     markShown(id);
   }
@@ -6158,8 +6169,15 @@
         __f.method = 'post';
         __f.autocomplete = 'on';
         __f.setAttribute('novalidate', 'novalidate');
-        __em.parentNode.insertBefore(__f, __em);
+        /* v617 (فحص وصولية 31/12): نقل الخانتين جوّه الفورم كان بيحرّكهم بعد
+           الليبلات — فليبل «كلمة السر» يظهر تحت خانتها. بننقل الليبل مع خانته
+           بالترتيب. */
+        var __lblE = __em.previousElementSibling;
+        var __lblP = __pw.previousElementSibling;
+        __em.parentNode.insertBefore(__f, __lblE || __em);
+        if (__lblE && __lblE.tagName === 'LABEL') __f.appendChild(__lblE);
         __f.appendChild(__em);
+        if (__lblP && __lblP.tagName === 'LABEL') __f.appendChild(__lblP);
         __f.appendChild(__pw);
         var __sub = document.createElement('button');
         __sub.type = 'submit';
@@ -10122,9 +10140,20 @@
         var db2 = document.createElement('button');
         db2.type = 'button'; db2.id = 'hsxDiagMore'; db2.className = 'mnav-btn';
         db2.textContent = 'تشخيص الاتصال';
-        db2.onclick = showNetDiag;
         g.appendChild(db2);
       }
+      /* v616 (بلاغ الحي 31/12): الزرار كان بيفتح «فحص البيانات» بدل التشخيص.
+         الربط بقى صريح ومتكرر كل مرة الشيت بيتبني — ومبيقفلش الشيت إلا بعد
+         ما المودال يفتح. */
+      try {
+        var __dg = document.getElementById('hsxDiagMore');
+        if (__dg) __dg.onclick = function (ev) {
+          try { if (ev && ev.preventDefault) ev.preventDefault(); } catch (eP) { }
+          try { var __sh = document.getElementById('moreSheet'); if (__sh) __sh.hidden = true; } catch (eS) { }
+          try { var __bd = document.getElementById('moreBackdrop'); if (__bd) __bd.hidden = true; } catch (eB) { }
+          showNetDiag();
+        };
+      } catch (eDG) { }
       if (!document.getElementById('hsxRepairMore')) {
         var b = document.createElement('button');
         b.type = 'button'; b.id = 'hsxRepairMore'; b.className = 'mnav-btn';

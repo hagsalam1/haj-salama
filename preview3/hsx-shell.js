@@ -221,7 +221,7 @@
       '<input id="shellAuthPw" aria-label="كلمة السر" type="password" autocomplete="current-password" style="width:100%;padding:12px;border-radius:10px;border:1px solid #2b3b55;background:#0b1220;color:#e2e8f0;margin-bottom:10px;font-size:15px">' +
       '<button type="submit" id="shellAuthGo" style="width:100%;padding:13px;border-radius:10px;border:0;background:#10b981;color:#04140d;font-weight:800;font-size:15px">دخول</button>' +
       '</form>' +
-      '<div style="margin-top:10px;font-size:11.5px;color:#64748b;text-align:center" role="status" aria-live="polite" id="shellAuthHint">جاري تجهيز خدمة الدخول…</div>' +
+      '<div style="margin-top:10px;font-size:12px;color:#a8b6c9;text-align:center" role="status" aria-live="polite" id="shellAuthHint">جاري تجهيز خدمة الدخول…</div>' +
       '</section>';
     document.body.appendChild(d);
     /* v607 (طلب صاحب المنصة 31/12): المحرك (hsx7 900KB) مابيتحمّلش قبل شاشة

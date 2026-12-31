@@ -1859,6 +1859,11 @@
   }
 
   /* v383: تحديث شريط النسخة الجانبي — بينادى من الرسم وعند أي إشارة بيانات. */
+  try {
+    ['hsbi-local-data', 'hsbi-refresh', 'hsbi-core-ready'].forEach(function (ev) {
+      window.addEventListener(ev, function () { try { updateSideMeta(null); } catch (e) { } });
+    });
+  } catch (eEv) { }
   function updateSideMeta(s) {
     var sm = $('sideMeta');
     if (!sm) return;
@@ -1875,6 +1880,17 @@
       sm.innerHTML = '<span class="dot dot-ok"></span><span>' + esc(__file + (__day ? ' · يوم البيانات ' + __day : '') + (__cust ? ' · ' + __cust + ' عميل' : '') + (__docs ? ' · ' + __docs.toLocaleString('en-US') + ' مستند' : '')) + '</span>';
       return;
     }
+    /* v618 (بلاغ الحي 31/12): الرقم كان بيترسم مرة واحدة على سناب ناقص (8,581)
+       وبيفضل غلط بعد ما البيانات الكاملة توصل (8,592). ممنوع نرسم رقم من سناب
+       ناقص — بنقول «بيتحمّل» لحد ما البيانات الحيّة توصل، وبنعيد الرسم على كل
+       إشارة بيانات. */
+    try {
+      var __liveNow = (window.HSBI_GET_DATA ? window.HSBI_GET_DATA() : null);
+      if (!__liveNow || !__liveNow.meta) {
+        sm.innerHTML = '<span class="dot"></span><span>بيتحمّل البيانات…</span>';
+        return;
+      }
+    } catch (eLiveNow) { }
     s = s || snap();
     var live = null;
     try { live = (window.HSBI_GET_DATA ? window.HSBI_GET_DATA() : null); } catch (eLv) { live = null; }
