@@ -61,13 +61,18 @@ test('v469: التنقل مابيسلّمش index من الكاش غير لما 
   assert.match(sw, /c\.put\(INDEX_V, res\.clone\(\)\)/);
 });
 
-test('v553: مفيش preload للمحرك ومفيش شرط على تحميله', () => {
-  /* v552 شالت preload الـ888KB (LCP)، وv553 شالت تأجيل التحميل لبعد الدخول لأنه كسر
-     الدخول (خدمة HSX_AUTH جوه المحرك نفسه). القاعدة الحالية: مفيش preload، والمحرك
-     بيتحمّل دايمًا وبشكل غير مشروط. */
-  assert.ok(!/<link rel="preload" as="script" href="hsx7\.min\.js/.test(html), 'مفيش preload للمحرك');
-  assert.ok(!/bootEngine|gateOpen/.test(html), 'مفيش تأجيل مشروط لتحميل المحرك');
-  assert.match(html, /if \(window\.HSX_SHELL && window\.HSX_SHELL\._ok\(\)\) \{ loadEngine\(\); return; \}/);
+test('v611: المحرك بيتحمّل للراجع فورًا · الزائر الجديد بعد اللمسة · شبكة أمان 1500', () => {
+  /* v553 كانت بتقول «المحرك بيتحمّل دايمًا وغير مشروط» — القاعدة دي اتغيّرت
+     بقرار 31/12 بعد عطل الراجع: المحرك بيتحمّل مع/بعد الحزمة الأساسية،
+     والزائر الجديد يستنى لمسة الفورم، وفيه شبكة أمان مطلقة. */
+  assert.match(html, /__hsxLoadCore\(loadEngine\)/, 'المحرك مش بيتحمّل بعد الحزمة');
+  assert.match(html, /function hasSession\(\)/, 'مفيش كشف جلسة محفوظة');
+  assert.match(html, /firebase:authUser/, 'جلسة Firebase مش داخلة في الحساب');
+  assert.match(html, /function forceEngine\(\)/, 'مفيش شبكة أمان للمحرك');
+  assert.match(html, /\}, 1500\);/, 'شبكة الأمان مش 1500 مللي');
+  assert.match(html, /function gateVisible\(\)/, 'البوابة الظاهرة مش محسوبة');
+  /* الزائر الجديد: بوابة دخول قبل أي لمسة */
+  assert.match(html, /setStage\('ادخل بحسابك', 30\)/);
 });
 
 test('v466: تنظيف نسخ ?v= القديمة بعد التأكد من النسخة الحالية', () => {

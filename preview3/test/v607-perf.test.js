@@ -62,3 +62,63 @@ test('v607: الفحص الشامل بيعلن مصادره وقايمة الم�
   assert.ok(a.mergedSkipped >= 1, 'الدمج ماسجّلش الصف المكرر');
   assert.equal(a.mergedDocs.length >= 1, true);
 });
+
+test('v608: مستندات المورد 31 قبل 2026 (278 · 367 · 401) من invoices بتظهر معلّمة في الكشف', () => {
+  /* بيانات المراجع الحقيقية: المستندات التلاتة في invoices() نفسها (src: invoices)
+     وكارت 31 = 0. الفلتر اللي كان بيرميها هو قاعدة «صف مبلغه صفر» في stDoc. */
+  const sb = makeSandbox({ files: ['core.js', 'bak-engine.js', 'hsai-permissions-guard.js', 'hsai-data-adapter.js', 'hs-tools.js', 'hsx-provider.js', 'hsx7.js', 'hs-ai-tools.js', 'hs-assistant.js'] });
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'hsx7.js'), 'utf8'), sb, { filename: 'hsx7.js' });
+  const base = rawData({
+    customers: [{ code: '1', name: 'عميل أول' }],
+    suppliers: [{ code: '31', name: 'مورد أول' }],
+    invoices: [
+      { kind: 'purchase', statement: 'فاتورة شراء رقم 278', number: '278', supplier_code: '31', date: '2024-10-27', total: 100000, discount: 0, creditor: 100000, debtor: 93800, lines: [] },
+      { kind: 'purchase', statement: 'فاتورة شراء رقم 367', number: '367', supplier_code: '31', date: '2024-12-11', total: 88350, discount: 0, creditor: 88350, debtor: 88350, lines: [] },
+      { kind: 'purchase', statement: 'فاتورة شراء رقم 401', number: '401', supplier_code: '31', date: '2024-12-31', total: 100000, discount: 0, creditor: 100000, debtor: 3400, lines: [] }
+    ]
+  });
+  base.ext = Object.assign({}, base.ext, { suppliers: [{ code: '31', name: 'مورد أول', opening: null }], buy_invoices: [] });
+  loadData(sb, base);
+  try { sb.HSX._exclDocs.save([]); } catch (e) { }
+  sb.HSX._force();
+  const raw = sb.HSX._stRows('sup', '31', '2026-01-01', '');
+  const rows = raw && raw.rows ? raw.rows : raw;
+  assert.equal(rows.length, 3, 'مستندات قبل 2026 مش في الكشف');
+  rows.forEach(r => assert.match(String(r.label), /قبل 2026/, 'مش معلّم'));
+  rows.forEach(r => { assert.equal(r.debit, 0); assert.equal(r.credit, 0); });
+  /* الورقة/التاب: لازم الصفوف تتعرض رغم إن مبلغها صفر */
+  const doc = sb.HSX._stDoc('sup', 'مورد أول', '31', raw, '2026-01-01', '');
+  assert.equal((doc.match(/قبل 2026/g) || []).length, 3, 'الورقة مابتطبعش المستندات القديمة');
+  assert.equal(rows.filter(r => r.type === 'invoice').length, 3, 'تاب الفواتير هيفضل (0)');
+  const card = sb.HSBI_SUPPLIERS.list().find(r => String(r.code) === '31');
+  assert.equal(sb.HSX._supView(card), 0, 'الرصيد اتأثر');
+});
+
+test('v612: _supRowsDump بيوفّق مع الكشف ويعلن أي صف مش في التشخيص', () => {
+  const sb = makeSandbox({ files: ['core.js', 'bak-engine.js', 'hsai-permissions-guard.js', 'hsai-data-adapter.js', 'hs-tools.js', 'hsx-provider.js', 'hsx7.js', 'hs-ai-tools.js', 'hs-assistant.js'] });
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'hsx7.js'), 'utf8'), sb, { filename: 'hsx7.js' });
+  const base = rawData({
+    customers: [{ code: '1', name: 'عميل أول' }],
+    suppliers: [{ code: '31', name: 'مورد أول' }],
+    invoices: [
+      { kind: 'purchase', statement: 'فاتورة شراء رقم 900', number: '900', supplier_code: '31', date: '2026-04-01', total: 7000, discount: 0, creditor: 7000, debtor: 0, lines: [] },
+      { kind: 'payment', statement: 'سداد نقدي', number: 'سداد نقدي', supplier_code: '31', date: '2026-06-01', total: 0, discount: 0, creditor: 0, debtor: 50000, lines: [] }
+    ]
+  });
+  base.ext = Object.assign({}, base.ext, { suppliers: [{ code: '31', name: 'مورد أول', opening: null }], buy_invoices: [] });
+  loadData(sb, base);
+  try { sb.HSX._exclDocs.save([]); } catch (e) { }
+  sb.HSX._force();
+  const d = sb.HSX._supRowsDump('31');
+  const st = sb.HSX._stRows('sup', '31', '', '');
+  const stRows2 = st && st.rows ? st.rows : st;
+  assert.equal(d.statementRows, stRows2.length, 'التشخيص مش موفّق مع عدد صفوف الكشف');
+  assert.ok(Array.isArray(d.onlyInStatement), 'مفيش قايمة صفوف ناقصة من التشخيص');
+  const pay = stRows2.find(r => r.type === 'payment' && Math.abs((Number(r.debit) || 0) - 50000) < 0.01);
+  assert.ok(pay, 'السداد النقدي مش في الكشف أصلاً');
+  /* أي صف في الكشف مش موجود في التشخيص لازم يبان في القايمة — والقايمة فاضية
+     معناها إن التشخيص والتوفيق متطابقين على البيانات دي. */
+  assert.equal(d.onlyInStatement.length, 0, 'فيه صفوف في الكشف مش معلنة في التشخيص');
+  assert.equal(typeof d.matched, 'number');
+  assert.equal(d.matched, d.matchedRows.length + Math.max(0, d.matched - d.matchedRows.length));
+});

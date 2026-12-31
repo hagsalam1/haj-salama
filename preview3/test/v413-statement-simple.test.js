@@ -7,7 +7,7 @@ const HSX = fs.readFileSync(path.join(__dirname, '..', 'hsx7.js'), 'utf8');
 
 function stDocBody() {
   const i = HSX.indexOf('function stDoc(kind, party, code, data, from, to)');
-  return HSX.slice(i, i + 12000); /* v445: نافذة أوسع — دالة الكشف كبرت بحساب stmtMath */
+  return HSX.slice(i, i + 14000); /* v612: نافذة أوسع — دالة الكشف كبرت (قبل 2026 + stmtMath) */
 }
 
 test('v413: أعمدة الكشف خمسة: التاريخ · البيان · عليه · دفع · الباقي', () => {
