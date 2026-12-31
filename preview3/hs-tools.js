@@ -424,12 +424,28 @@
     if (s.ambiguous) return fail('getSupplierStatement', 'فيه أكتر من مورد مطابق — حدد الكود الصحيح:', { candidates: s.ambiguous });
     var opening = s.openingKnown !== false && num(s.opening) != null ? r2(num(s.opening)) : 0;
     var sCode = code(s.code);
-    var allMoves = invoices().filter(function (v) {
+    /* v595 (جولة 33): كشف المورد لازم يشوف فواتير ملف المشتريات كمان —
+       `invoices()` ممكن تبقى ناقصة صفوف الشراء (19 فاتورة للمورد 31). */
+    var __srcInv = invoices().slice();
+    try {
+      var __ext0 = (D() && D().ext) || {};
+      (Array.isArray(__ext0.buy_invoices) ? __ext0.buy_invoices : []).forEach(function (b) {
+        if (!b) return;
+        var bk = [String(b.number == null ? '' : b.number).trim(), String(b.date || '').slice(0, 10), Math.round(((Number(b.creditor) || 0) - (Number(b.debtor) || 0)) * 100) / 100].join('|');
+        var dup = __srcInv.some(function (v) {
+          return [String(v.number == null ? '' : v.number).trim(), String(v.date || '').slice(0, 10), Math.round(((Number(v.creditor) || 0) - (Number(v.debtor) || 0)) * 100) / 100].join('|') === bk;
+        });
+        if (!dup) __srcInv.push(b);
+      });
+    } catch (eBi) { }
+    var allMoves = __srcInv.filter(function (v) {
       if (!v || code(v.supplier_code) !== sCode) return false;
       var st = String(v.statement || '').trim();
       if (/رصيد\s*سابق/.test(st)) return false;
       var kd = String(v.kind || '');
-      return kd === 'purchase' || kd === 'purchaseback' || kd === 'buy' || kd === 'buyback' || kd === 'payment' || st === 'سداد نقدي';
+      if (kd === 'purchase' || kd === 'purchaseback' || kd === 'buy' || kd === 'buyback' || kd === 'payment' || st === 'سداد نقدي') return true;
+      /* v595: صف من ملف المشتريات من غير kind — بيتعرف من بيانه */
+      return /فاتورة\s*(?:شراء|مرتجع\s*شراء)|سداد|دفعة/.test(st);
     }).map(function (v) {
       var kd = String(v.kind || '');
       var isRet = kd === 'purchaseback' || kd === 'buyback';

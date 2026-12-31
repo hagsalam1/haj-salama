@@ -587,8 +587,24 @@
           try { __vv0 = (root.HSX && root.HSX._supView) ? root.HSX._supView(__sup0) : Number(__sup0.balance); } catch (eV0) { __vv0 = Number(__sup0.balance); }
           var __bal0 = (__vv0 == null || !isFinite(Number(__vv0))) ? null : Math.round(Number(__vv0) * 100) / 100;
           if (__bal0 == null) return { text: 'رصيد المورد «' + __sb0.name + '» **غير متاح** في النسخة اللي عندي.', steps: steps };
+          /* v595 (جولة 33): الرقم المعروض لازم يبقى واحد. بنقارن الكارت بكشف المستندات:
+             لو مختلفين بنقولها صريحة — ممنوع «0.00 — مطابق» وفيه مستندات بمبلغ. */
+          var __st0 = null, __stBal0 = null, __docN0 = null;
+          try {
+            if (root.HSTOOLS && root.HSTOOLS.getSupplierStatement) {
+              __st0 = root.HSTOOLS.getSupplierStatement(String(__sb0.code || __sb0.name), {});
+              if (__st0 && __st0.ok && __st0.value) { __stBal0 = __st0.value.closing; __docN0 = __st0.value.count; }
+            }
+          } catch (eSt0) { __st0 = null; }
+          if (__stBal0 != null && Math.abs(Number(__stBal0) - Number(__bal0)) > 0.005) {
+            return {
+              text: 'رصيد المورد «' + __sb0.name + '» (كود ' + __sb0.code + '): الكارت بيقول **' + m2(__bal0) + '** والكشف من المستندات بيقول **' + m2(__stBal0) + '** (' + __docN0 + ' مستند) — **الرقمين مختلفين**، لازم يتراجعوا قبل أي ورقة تطلع للمورد.',
+              steps: steps, data: { card: __bal0, statement: __stBal0, docs: __docN0 }
+            };
+          }
+          var __dir0 = (__bal0 > 0) ? 'علينا له' : (__bal0 < 0 ? 'لينا عنده' : ('صفر — مفيش مستحقات' + (__docN0 ? (' (' + __docN0 + ' مستند مسجّل)') : '')));
           return {
-            text: 'رصيد المورد «' + __sb0.name + '» (كود ' + __sb0.code + '): **' + m2(__bal0) + '** — ' + (__bal0 > 0 ? 'علينا له' : (__bal0 < 0 ? 'لينا عنده' : 'مطابق')) + '.',
+            text: 'رصيد المورد «' + __sb0.name + '» (كود ' + __sb0.code + '): **' + m2(__bal0) + '** — ' + __dir0 + '.',
             steps: steps, data: __sb0
           };
         }

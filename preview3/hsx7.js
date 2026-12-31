@@ -1724,8 +1724,30 @@
     var isSup = kind === 'supplier';
     var want = normCode(code);
     var out = [];
-    invoices().forEach(function (v) {
+    var __seenMv = Object.create(null);
+    var __mvKey = function (v) { return [String(v.number == null ? '' : v.number).trim(), normDate(v.date), Math.round((num(v.creditor) - num(v.debtor)) * 100) / 100].join('|'); };
+    /* v595 (جولة 33): كشف المورد كان بيعرض المرتجعات والسداد بس، وفواتير الشراء
+       (19 فاتورة · 2,530,600 للمورد 31) مش داخلة خالص — لأنها في ملف المشتريات
+       (`ext.buy_invoices`) مش في `invoices()`. بنضم صفوف ملف المشتريات للمورد
+       ومن غير تكرار (مفتاح: رقم + تاريخ + صافي المبلغ). */
+    var __srcMoves = [];
+    try {
+      invoices().forEach(function (v) { if (v) __srcMoves.push(v); });
+      if (isSup) {
+        var __e5 = (ext() || {});
+        (Array.isArray(__e5.buy_invoices) ? __e5.buy_invoices : []).forEach(function (b) {
+          if (!b) return;
+          if (normCode(b.supplier_code) !== want) return;
+          var bk = __mvKey(b);
+          var dup = __srcMoves.some(function (v) { return __mvKey(v) === bk; });
+          if (!dup) __srcMoves.push(b);
+        });
+      }
+    } catch (eMv5) { __srcMoves = invoices(); }
+    __srcMoves.forEach(function (v) {
       if (!v) return;
+      var __mk0 = __mvKey(v);
+      if (isSup) { if (__seenMv[__mk0]) return; __seenMv[__mk0] = 1; }
       var k = normCode(isSup ? v.supplier_code : v.customer_code);
       if (k !== want) return;
       var st = String(v.statement || '').trim();
@@ -1737,7 +1759,11 @@
         if (isOpen) { type = 'opening'; amount = credit || 0; }
         else if (isReturnDoc(v)) { type = 'return'; amount = -(debit || returnValue(v)); paid = 0; retCredit = credit || 0; }
         else if (kd === 'payment' || st === 'سداد نقدي' || /payment/i.test(String(v.type_raw || ''))) { type = 'payment'; paid = debit || 0; }
-        else if (kd === 'purchase' || kd === 'buy') { type = 'invoice'; amount = credit || 0; paid = debit || 0; }
+        /* v595: صف شراء ممكن ييجي من ملف المشتريات من غير حقل kind — بنعرفه من
+           بيانه أو من وجود دائن. قبل كده كان بيتشال خالص من كشف المورد. */
+        else if (kd === 'purchase' || kd === 'buy' || /فاتورة\s*شراء|مشتريات/.test(st) || (credit > 0 && debit === 0)) {
+          type = 'invoice'; amount = credit || 0; paid = debit || 0;
+        }
         else return;
       } else {
         var dr = num(v.debtor), cr = num(v.creditor);
@@ -16748,7 +16774,10 @@ var REPORTS = [
     var map = headerIndex(rows);
     var body = rows.slice(1).filter(function (r) { return r && r.some(function (c) { return String(c == null ? '' : c).trim() !== ''; }); });
     if (id === 'sales') {
-      var iN = pick(map, ['اسم العميل', 'العميل', 'customer', 'customer_name', 'اسم البائع']),
+      /* v594 (جولة 32): «اسم البائع» مكانش لازم يكون fallback لاسم العميل — ملف
+         مفيهوش عمود عميل كان بيتقرا كأن كل فاتورة باسم المندوب. لو العميل مش موجود
+         بنسيب الخانة فاضية وبنقول «غير متاح» مع السبب، مش عمود تاني بالغلط. */
+      var iN = pick(map, ['اسم العميل', 'العميل', 'customer', 'customer_name']),
           iC = pick(map, ['اسم العميل', 'العميل', 'customer']),
           iS = pick(map, ['اسم البائع', 'البائع', 'المندوب', 'seller', 'delegate']),
           iT = pick(map, ['الاجمالي', 'الإجمالي', 'اجمالي', 'total', 'قيمة الفاتورة']),
@@ -24520,11 +24549,26 @@ function bakIngestAndApply(file, onProg) {
         var comp = idx.comp[k] || null;
         var live = idx.live[k] || null;
         var asof = PERIOD.to ? (balancesAsOf(PERIOD.to).sup[k] || null) : null;
+        /* v593 (جولة 31): الأسماء كانت مضلّلة — «live» هو رصيد ملف الموردين على كل
+           التاريخ (بما فيه مستندات 2024/2025)، و«comp» هو الرصيد المحسوب بقاعدة
+           صاحب المنصة (رصيد أول المدة + حركة 2026 بس). المعروض في الكارت والكشف
+           والمساعد هو «shownBalance». الفرق بينهم = حركة ما قبل 2026. */
+        var __shown = null; try { __shown = supBalView(row || { code: code }); } catch (eSh) { __shown = null; }
+        var __liveB = live ? num(live.balance) : null;
+        var __compB = comp ? num(comp.balance) : null;
         return {
           code: k, period: PERIOD.to || null,
           rowBalance: row ? row.balance : null,
-          liveBalance: live ? live.balance : null,
-          compBalance: comp ? comp.balance : null,
+          shownBalance: __shown,
+          windowBalance: __compB,
+          fileBalanceAllHistory: __liveB,
+          diff: (__liveB != null && __compB != null) ? Math.round((__compB - __liveB) * 100) / 100 : null,
+          diffReason: (__liveB != null && __compB != null && Math.abs(__compB - __liveB) > 0.005)
+            ? 'الفرق = حركة قبل 1/1/2026 (ملف الموردين بيجمعها، وقاعدة الرصيد بتستبعدها)'
+            : null,
+          /* الأسماء القديمة — بتفضل موجودة لحد ما مفيش حد بيستخدمها */
+          liveBalance: __liveB,
+          compBalance: __compB,
           compExclAdjust: comp ? (comp.exclAdjust || 0) : null,
           compRebuilt: comp ? !!comp.rebuiltFromDocs : null,
           asOf: asof ? asof.bal : null,
