@@ -48,3 +48,93 @@ test('v636: الإبطال بيرفع الجيل وبيتصفّر الكاش', (
   sb.HSX_STORE_TEST.forget();
   assert.ok(sb.HSX_STORE_TEST.stats().gen > g0, 'الجيل مارفعش');
 });
+
+/* ===== v637: الخيار (أ) — blob واحد + مسار مزدوج ===== */
+
+test('v637: ترقية من الشكل القديم — الصفوف كاملة والـblob بيتكتب مرة واحدة', async () => {
+  const sb = env();
+  const legacy = { sales: { rows: [1, 2, 3] }, pay: { rows: [4] }, debts: { rows: [5] } };
+  let wrote = null, writes = 0;
+  sb.HSX_STORE_TEST.setIo({
+    pack: () => Promise.resolve(null),                 /* مفيش blob بعد */
+    legacy: () => Promise.resolve(legacy),             /* الشكل القديم */
+    writer: (rows) => { writes++; wrote = rows; return true; }
+  });
+  const out = await sb.HSX_STORE_TEST.all();
+  assert.deepEqual(out, legacy, 'الصفوف القديمة لازم تطلع كاملة');
+  assert.equal(writes, 1, 'الـblob بيتكتب مرة واحدة بعد الترقية');
+  assert.ok(wrote && Object.keys(wrote).length === 3, 'الـblob فيه كل المصادر');
+});
+
+test('v637: blob سليم = مفيش قراءة قديمة خالص', async () => {
+  const sb = env();
+  let legacyCalls = 0;
+  const rows = { sales: { rows: [9] } };
+  sb.HSX_STORE_TEST.setIo({
+    pack: () => Promise.resolve({ v: 1, count: 1, rows }),
+    legacy: () => { legacyCalls++; return Promise.resolve({}); },
+    writer: () => true
+  });
+  const out = await sb.HSX_STORE_TEST.all();
+  assert.deepEqual(out, rows);
+  assert.equal(legacyCalls, 0, 'ممنوع نقرا بالطريقة القديمة لو الـblob سليم');
+});
+
+test('v637: blob تالف أو ناقص = رجوع للقراءة القديمة (ممنوع شاشة فاضية)', async () => {
+  const sb = env();
+  const legacy = { sales: { rows: [7] } };
+  let legacyCalls = 0;
+  sb.HSX_STORE_TEST.setIo({
+    pack: () => Promise.resolve({ v: 1, count: 99, rows: { sales: { rows: [] } } }),  /* العدد مش مطابق */
+    legacy: () => { legacyCalls++; return Promise.resolve(legacy); },
+    writer: () => true
+  });
+  const out = await sb.HSX_STORE_TEST.all();
+  assert.deepEqual(out, legacy, 'لازم يرجع للقديم');
+  assert.equal(legacyCalls, 1);
+});
+
+test('v637: blob بقيمة غلط (مش كائن) = رجوع للقديم', async () => {
+  const sb = env();
+  const legacy = { pay: { rows: [1] } };
+  sb.HSX_STORE_TEST.setIo({
+    pack: () => Promise.resolve('تالف'),
+    legacy: () => Promise.resolve(legacy),
+    writer: () => true
+  });
+  assert.deepEqual(await sb.HSX_STORE_TEST.all(), legacy);
+});
+
+/* ===== v638: الكتابة المؤجلة ممنوع تضيع ===== */
+
+test('v638: كتابة مجدولة وقتل المؤقّت — القراءة الجاية بترجّع الجديد مش القديم', async () => {
+  const sb = env();
+  const stale = { sales: { rows: ['قديم'] } };
+  const fresh = { sales: { rows: ['جديد'] } };
+  let wrote = null;
+  sb.HSX_STORE_TEST.setIo({
+    pack: () => Promise.resolve({ v: 1, count: 1, rows: stale }),   /* blob على القرص قديم */
+    legacy: () => Promise.resolve(fresh),                            /* المفاتيح فيها الجديد */
+    writer: (rows) => { wrote = rows; return true; }
+  });
+  /* بنحاكي: كتابة اتجدولت وبعدين التاب اتقفل قبل الـ400 مللي */
+  sb.HSX_STORE_TEST.scheduleWrite(fresh);
+  sb.HSX_STORE_TEST.killTimer();
+  assert.equal(sb.HSX_STORE_TEST.isDirty(), true, 'العلامة لازم تكون موجودة');
+  const out = await sb.HSX_STORE_TEST.all();
+  assert.deepEqual(out, fresh, 'رجّع البيانات القديمة من الـblob — فشل');
+  assert.ok(wrote && wrote.sales.rows[0] === 'جديد', 'الـblob اتعاد بناؤه من الجديد');
+  assert.equal(sb.HSX_STORE_TEST.isDirty(), false, 'العلامة لازم تتمسح بعد الكتابة');
+});
+
+test('v638: من غير علامة — الـblob السليم بيتستخدم عادي', async () => {
+  const sb = env();
+  const rows = { pay: { rows: [3] } };
+  sb.HSX_STORE_TEST.setIo({
+    pack: () => Promise.resolve({ v: 1, count: 1, rows }),
+    legacy: () => Promise.resolve({}),
+    writer: () => true
+  });
+  assert.equal(sb.HSX_STORE_TEST.isDirty(), false);
+  assert.deepEqual(await sb.HSX_STORE_TEST.all(), rows);
+});
