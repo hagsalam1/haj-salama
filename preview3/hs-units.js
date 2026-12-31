@@ -560,6 +560,8 @@
       + 'th{background:#16324f;color:#fff;padding:4px 5px;text-align:right;font-size:8.6px}'
       + 'td{padding:2.6px 5px;border-bottom:1px solid #e3e9f1;text-align:right;white-space:nowrap}'
       + 'td.n{white-space:normal;min-width:120px}'
+      + '.hsxu-scroll{overflow:visible!important;max-height:none!important;height:auto!important}'
+      + '@media print{#hsxuPanel{display:block!important}}'
       + 'tbody tr:nth-child(even) td{background:#f7fafd}'
       + '.st{font-weight:800}.st.ok{color:#0f7a4f}.st.warn{color:#9a5b00}.st.bad{color:#c62828}'
       + '.ft{background:#16324f;color:#fff;display:flex;justify-content:space-between;padding:6px 12px;font-size:9px}'
@@ -618,6 +620,47 @@
       var mo = new MutationObserver(function () { if (__pricesActive()) schedule(); });
       mo.observe(document.body, { childList: true, subtree: true });
     } catch (e) { }
+    /* v642 (بلاغ المالك 31/12): طباعة الصفحة (Ctrl+P) كانت بتطبع الجدول وهو مطوي،
+       فتطلع صفوف ناقصة من غير تحذير. بنفتح الجدول الكامل قبل أي طباعة وبنرجّعه
+       زي ما كان بعدها — الطباعة بقت تطبع الجدول الكامل دايمًا. */
+    try {
+      var __autoOpen = function () {
+        try {
+          var card = document.getElementById('hsxUnitsCard');
+          var panel = card && card.querySelector('#hsxuPanel');
+          if (!panel || !panel.hasAttribute('hidden')) return;
+          panel.innerHTML = panelHtml();
+          panel.removeAttribute('hidden');
+          panel.setAttribute('data-hsxu-autopen', '1');
+          wirePanel(panel);
+          var tg = card.querySelector('#hsxuToggle');
+          if (tg) { tg.setAttribute('aria-expanded', 'true'); tg.textContent = 'اخفي الجدول'; }
+        } catch (eAO) { }
+      };
+      var __autoClose = function () {
+        try {
+          var panel = document.querySelector('#hsxuPanel[data-hsxu-autopen]');
+          if (!panel) return;
+          panel.setAttribute('hidden', '');
+          panel.innerHTML = '';
+          panel.removeAttribute('data-hsxu-autopen');
+          var tg = document.getElementById('hsxuToggle');
+          if (tg) { tg.setAttribute('aria-expanded', 'false'); tg.textContent = 'اعرض الجدول الكامل'; }
+        } catch (eAC) { }
+      };
+      root.addEventListener('beforeprint', __autoOpen);
+      root.addEventListener('afterprint', __autoClose);
+      /* Safari/بعض المتصفحات بتستخدم matchMedia بدل الأحداث */
+      try {
+        if (root.matchMedia) {
+          var __mq = root.matchMedia('print');
+          var __mqh = function (m) { if (m && m.matches) __autoOpen(); else __autoClose(); };
+          if (__mq.addEventListener) __mq.addEventListener('change', __mqh);
+          else if (__mq.addListener) __mq.addListener(__mqh);
+        }
+      } catch (eMQ) { }
+      root.__hsxUnitsPrintFull = { open: __autoOpen, close: __autoClose };
+    } catch (eBP) { }
     schedule();
     /* إعادة حساب بعد أي رفع جديد */
     var _use = root.HSBI_USE_DATA;
