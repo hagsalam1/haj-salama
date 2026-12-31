@@ -8,13 +8,13 @@ const PREFIX = 'hsbi-shell:' + BASE.pathname + ':';
 /* v466: رقم نسخة الشل — **لازم يساوي** `?v=` في index.html (فيه اختبار آلي بيتأكد).
    الملفات اللي عليها ?v= متخزنة بالرابط الكامل، فأي نشر جديد بيسيب نسخة قديمة
    جنب الجديدة، والتنظيف هنا بيعتمد على الرقم ده. */
-const SHELL_V = '498';
+const SHELL_V = '495';
 /* v490 (ملاحظة النشر): الرقم لوحده مش كفاية — أكتر من حزمة بتطلع بنفس الرقم،
    فاسم الكاش يفضل زي ما هو والأصول القديمة تفضل. بقى اسم الكاش فيه بصمة بناء
    (BUILD_TAG) بتتحسب من الملفات نفسها وقت البناء، وأي تغيير في أي ملف = اسم كاش
    جديد = تثبيت جديد + مسح القديم. البوابة (version-gate) بترفض أي حزمة البصمة
    فيها مش مطابقة للملفات. */
-const BUILD_TAG = 'c25158c23e';
+const BUILD_TAG = 'a2bed5d065';
 const V_RE = /[?&]v=(\d+)/;
 const CACHE = PREFIX + 'shell-v' + SHELL_V + '-' + BUILD_TAG;
 const INDEX = new URL('index.html', BASE).href;
@@ -147,6 +147,11 @@ self.addEventListener('install', event => {
 });
 
 self.addEventListener('message', event => {
+  /* v714 (CodeQL missing-origin-check): بنرفض أي رسالة من أوريجين مش بتاعنا */
+  try {
+    var __own = new URL(self.registration.scope).origin;
+    if (event.origin && event.origin !== 'null' && event.origin !== __own) return;
+  } catch (eOrg) { }
   if (event.data && event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
   }
