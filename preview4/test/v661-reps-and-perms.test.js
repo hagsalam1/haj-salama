@@ -8,8 +8,9 @@ const src = fs.readFileSync(path.join(__dirname, '..', 'hsx7.js'), 'utf8');
 test('v661: كارت المندوب فيه «مرتجعات» و«صافي المبيعات»', () => {
   assert.ok(src.indexOf('<span>مرتجعات</span>') > 0, 'عمود المرتجعات مش موجود');
   assert.ok(src.indexOf('<span>صافي المبيعات</span>') > 0, 'عمود صافي المبيعات مش موجود');
-  assert.ok(src.indexOf('o.returns = __r2(__repRet[o.name] || 0)') > 0, 'مرتجعات المندوب مش محسوبة');
-  assert.ok(src.indexOf('o.net = __r2(') > 0, 'صافي المندوب مش محسوب');
+  /* v700: الحساب بقى بالفاصلة الكاملة والتقريب في العرض بس — عشان 128,453.13 مايبقاش 128,452 */
+  assert.ok(src.indexOf('o.returns = Number(__repRet[o.name] || 0)') > 0, 'مرتجعات المندوب مش محسوبة');
+  assert.ok(src.indexOf('o.net = (Number(o.sales) || 0) - o.returns') > 0, 'صافي المندوب مش محسوب');
 });
 
 test('v661: التسميات بقت مفهومة', () => {
