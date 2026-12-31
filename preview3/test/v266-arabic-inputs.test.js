@@ -44,5 +44,11 @@ test('سطر «المبلغ كتابة» موجود في الدرج وعلى ا�
   const drawer = src.indexOf("openDrawer(__badge + ' رقم '");
   const seg = src.slice(drawer, drawer + 2500);
   assert.match(seg, /wordsLine\(num\(v\.total\)\)/, 'الدرج فيه سطر التفقيط');
-  assert.match(src, /var wAmt = \(dueAll > 0\) \? dueAll/, 'الورقة بتفقّط الباقي أو الإجمالي');
+  /* v588 (جولة 26): الورقة الكبيرة بقى فيها سطرين معنونين — قيمة الفاتورة، والباقي —
+     وكل واحد بيتفقّط من نفس الرقم المعروض (مش رقم تالت). */
+  assert.match(src, /bdWordsInner\(t, d\)/, 'الورقة بتفقّط بالقيمة والباقي');
+  assert.match(src, /قيمة الفاتورة كتابة: '/, 'سطر قيمة الفاتورة كتابة');
+  assert.match(src, /الباقي كتابة: '/, 'سطر الباقي كتابة');
+  assert.match(src, /var t = \(total != null && isFinite\(total\) && total > 0\) \? total : null;/, 'القيمة من إجمالي الفاتورة نفسه');
+  assert.match(src, /var d = \(dueAll > 0\) \? dueAll : null;/, 'الباقي من الباقي نفسه');
 });
