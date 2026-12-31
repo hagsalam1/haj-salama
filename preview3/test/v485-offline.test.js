@@ -13,6 +13,17 @@ test('v576: المكتبات التقيلة مش بتتنزّل على أول ف
   assert.ok(!/exceljs\.min\.js|pdf-lib\.min\.js|jspdf\.umd\.min\.js|html2canvas\.min\.js/.test(s.split('const LIB_PATH')[0]),
     'مكتبة تقيلة لسه في قوائم التثبيت');
   assert.match(s, /const LIB_PATH = /);
+  /* v577: الخفيفة (CSV · PDF · ضغط) بتتكاش في الخلفية عشان التصدير يشتغل أوفلاين من أول مرة. */
+  assert.match(s, /const VENDOR_LIGHT = \[/);
+  ['papaparse.min.js', 'jspdf.umd.min.js', 'fflate.min.js'].forEach(function (f) {
+    assert.ok(s.indexOf(f) >= 0, 'مكتبة خفيفة مش في قائمة التخزين: ' + f);
+  });
+  assert.match(s, /\.concat\(VENDOR_LIGHT\)/);
+  assert.match(s, /status: 503/, 'مفيش رد واضح للمكتبة غير المتخزنة أوفلاين');
+  const h = R('hsx7.js');
+  assert.match(h, /function hsxLibOfflineNotice\(src\)/);
+  assert.ok(h.indexOf('التصدير ده محتاج نت مرة واحدة') >= 0, 'مفيش رسالة عربية للمستخدم');
+  assert.match(h, /hsxLibOfflineNotice\(src\); \} catch \(eOF\)/);
   assert.match(s, /c\.put\(req, res\.clone\(\)\)/, 'الكاش عند أول استخدام مش موجود');
   assert.ok(/HARDEN_HEADERS/.test(s), 'الحماية لسه موجودة');
 });
