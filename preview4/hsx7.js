@@ -16582,6 +16582,16 @@ var REPORTS = [
     }
     return '';
   }
+  /* v670 (اللايف 31/12): بعد رفع ملف مبيعات جديد، أرقام المبيعات كانت تفضل أرقام الباك.
+     الدالة دي بتحسب إجمالي المبيعات من صفوف الملف نفسه — نفس المصفوفة اللي شاشة
+     المناديب بتقرا منها — عشان كل الشاشات تقرا رقم واحد. */
+  function fileSalesTotals() {
+    var rows = (srcFileRows('sales') || []).map(fileRowNorm).filter(Boolean);
+    if (!rows.length) return null;
+    var sales = 0, n = 0;
+    rows.forEach(function (r) { var t = Number(r.total); if (!isFinite(t)) return; sales += t; n++; });
+    return { sales: Math.round(sales * 100) / 100, n: n };
+  }
   function fileRowNorm(r) {
     if (!r) return null;
     if (r.seller !== undefined || r.total !== undefined || r.customer !== undefined) return r;
@@ -25320,6 +25330,23 @@ function bakIngestAndApply(file, onProg) {
       } catch (eD9) { return { error: String((eD9 && eD9.message) || eD9) }; }
     },
     _invoiceDocBig: invoiceDocBig, _partyRetSum: partyRetSum, _isBuyReturn: isBuyReturn, _openInvoiceBig: openInvoiceBig, _statement: renderStatement, _stOpenFor: stOpenFor, _stShare: shareStatement, _pdfPages: pdfPagesFromNode, _stPeriod: function () { return stPeriodAll(); }, _icons: { paint: paintIcons, ensure: ensureLucide }, _archive: { saveFile: archiveSaveFile, get: archGet, del: archDel, box: renderArchiveBox, restore: archiveRestore, download: archiveDownload }, _showReports: function () { renderReports(); }, _loadMod: hsxLoadMod, _invoiceDoc: invoiceDocHtml, _lastInv: function () { return root.__hsxLastInv || null; }, _reports: function () { return REPORTS; }, _openReport: function (id) { hsxLoadMod('reports').then(function (m) { if (m) m.open(id); }); }, _readBak: function (f) { showUpload(); setTimeout(function () { var inp = $('hsxUpInput'); if (inp) { try { var dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change')); } catch (e) {} } }, 50); }, suppliers: showSuppliers, prices: showPrices, diag: showDiag, schema: showSchema, reps: function () { try { cachedScreen('reps', renderReps, refSales); } catch (e) { try { renderReps(); } catch (e2) { } } }, late: function () { try { cachedScreen('late', renderLate, refSales); } catch (e) { try { renderLate(); } catch (e2) { } } }, debts: function () { try { cachedScreen('debts', renderDebts, refSales); } catch (e) { try { renderDebts(); } catch (e2) { } } }, aging: function () { try { cachedScreen('aging', showAging, refSales); } catch (e) { try { showAging(); } catch (e2) { } } }, customers: showCustomers, _focus: function () { applyFocus(); }, _go: focusGo, _refreshCurrent: function () { var id = root.__hsxActiveView || ((document.querySelector('.view.active') || {}).id || ''); var key = Object.keys(__VIEW_IDS).filter(function (k) { return __VIEW_IDS[k] === id; })[0] || 'home'; return focusGo(key); }, _focusWatch: function () { applyFocusWatch(); }, upload: showUpload, backup: showBackup, vault: showVault, users: showUsers, messages: showMessages, login: showLogin, openParty: openParty, openInvoice: openInvoice, check: showCheck, _checkCounts: checkCounts, _asOf: balancesAsOf, _supBal: supBal, _supRow: supplierRow, _supView: supBalView, _plEdits: plEditsAll, _plApply: plApplyEdits, _normSearch: normSearch, _matchQ: matchQ, _plSheet: plSheetHtml, _plRowsRaw: priceListRows, _stNoteClean: stNoteClean, _srcStatusFn: srcStatus, _srcStateLive: srcStateLive, _srcFileName: srcFileName, _srcNamesMigrate: function (f) { return srcNamesMigrate(!!f); }, _srcNamesFromMeta: srcNamesFromMeta, _srcStatusBlock: srcStatusBlock, _srcUploadPanel: srcUploadPanel, _supTotals: function () { return supKpiTotals(supplierRows()); }, _custBalAsOf2: custBalAsOf, _asOfSig: asOfSig, _realInvoices: realInvoiceStats, _topSoldItem: topSoldItem, _profit: profitNumbers, _paySplit: paySplit, anomaly: showAnomaly, _anomalyScan: anomalyScan, _vdiff: vdiffCompare, selfcheck: runSelfCheck };
+  /* v670: رقم المبيعات على الشاشات = ملف المبيعات لما يكون موجود. الباك بديل وقت الغياب. */
+  try {
+    (function () {
+      var __totBase = HSX._totals;
+      HSX._totals = function () {
+        var b = null;
+        try { b = __totBase ? __totBase() : null; } catch (e0) { b = null; }
+        var f = null;
+        try { f = fileSalesTotals(); } catch (e1) { f = null; }
+        if (!f) return b;
+        var out = {};
+        try { for (var k in b) { if (Object.prototype.hasOwnProperty.call(b, k)) out[k] = b[k]; } } catch (e2) { out = {}; }
+        out.sales = f.sales; out.salesN = f.n; out.fromFile = true;
+        return out;
+      };
+    })();
+  } catch (eWrap) { }
   /* v299 (تحضير التقسيم المعماري): جسر صريح للدوال الداخلية اللي أي وحدة مؤجلة
      (mod-reports · mod-stock · mod-prices …) هتحتاجها. تعريفه هنا مابيغيّرش أي سلوك —
      بيخلي استخراج الوحدات ممكن من غير ما نفتح النطاق المغلق. */
