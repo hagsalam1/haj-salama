@@ -517,3 +517,50 @@ test('الدمج مايشيلش التوأم الحقيقي — المكرر ب�
   assert.equal(rows.filter(r => r.type === 'invoice').length, 1, 'فاتورة الشراء');
   assert.equal(sb.HSX._supMergeStats().skipped, 1, 'عدد الصفوف المشالة لازم يكون 1 (المكرر بس)');
 });
+
+/* v598 (جولة 36 — 31/12): تاريخ الملف ممكن يكون يوم/شهر/سنة — المقارنة النصية
+   كانت بتعتبر فاتورة ديسمبر «قبل 2026» فالكارت يطلع صفر والكشف «الفواتير (0)». */
+function envDDMM() {
+  const sb = makeSandbox();
+  const vm = require('node:vm');
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'hs-ai-tools.js'), 'utf8'), sb, { filename: 'hs-ai-tools.js' });
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'hs-assistant.js'), 'utf8'), sb, { filename: 'hs-assistant.js' });
+  const base = rawData({ customers: [{ code: '1', name: 'عميل أول' }], suppliers: [{ code: '44', name: 'مورد سادس', balance: 55551.33 }, { code: '31', name: 'مورد أول', balance: 0 }], invoices: [] });
+  base.ext = Object.assign({}, base.ext, {
+    suppliers: [{ code: '44', name: 'مورد سادس', balance: 55551.33, opening: null }, { code: '31', name: 'مورد أول', balance: 0, opening: null }],
+    buy_invoices: [
+      { supplier_code: '44', supplier_name: 'مورد سادس', number: 'P0', date: '2025-03-01', statement: 'سداد نقدي', creditor: 0, debtor: 10850, total: 0 },
+      { supplier_code: '44', supplier_name: 'مورد سادس', number: '300', date: '05/12/2026', statement: 'فاتورة شراء رقم 300', creditor: 70000, debtor: 0, total: 70000 },
+      { supplier_code: '44', supplier_name: 'مورد سادس', number: '72', date: '29/12/2026', statement: 'فاتورة مرتجع شراء رقم  72', creditor: 0, debtor: 283.67, total: 283.67 },
+      { supplier_code: '44', supplier_name: 'مورد سادس', number: 'سداد نقدي', date: '30/12/2026', statement: 'سداد نقدي', creditor: 0, debtor: 3315, total: 0 },
+      { supplier_code: '31', supplier_name: 'مورد أول', number: '2598', date: '15/12/2026', statement: 'فاتورة شراء رقم 2598', creditor: 93300, debtor: 0, total: 93300 },
+      { supplier_code: '31', supplier_name: 'مورد أول', number: '2575', date: '16/12/2026', statement: 'فاتورة شراء رقم 2575', creditor: 68900, debtor: 0, total: 68900 }
+    ]
+  });
+  loadData(sb, base);
+  sb.HSX._force();
+  return sb;
+}
+
+test('تاريخ يوم/شهر/سنة بيتحسب في نافذة 2026 — الكارت مش صفر', () => {
+  const sb = envDDMM();
+  const row = sb.HSBI_SUPPLIERS.list().find(r => String(r.code) === '31');
+  assert.equal(sb.HSX._supView(row), 162200, 'الكارت: ' + sb.HSX._supView(row));
+  const raw = sb.HSX._stRows('sup', '31', '', '');
+  const rows = raw && raw.rows ? raw.rows : raw;
+  assert.equal(rows.filter(r => r.type === 'invoice').length, 2, 'فواتير الكشف');
+  assert.equal(Number(rows[rows.length - 1].bal), 162200, 'رصيد آخر الكشف');
+});
+
+test('حركة ما قبل 2026 مستبعدة من الكشف والكارت بالتساوي (المورد 44)', async () => {
+  const sb = envDDMM();
+  const row = sb.HSBI_SUPPLIERS.list().find(r => String(r.code) === '44');
+  const card = sb.HSX._supView(row);
+  const raw = sb.HSX._stRows('sup', '44', '', '');
+  const rows = raw && raw.rows ? raw.rows : raw;
+  assert.equal(card, 66401.33, 'الكارت: ' + card);
+  assert.equal(Number(rows[rows.length - 1].bal), 66401.33, 'الكشف لازم يساوي الكارت');
+  const a = await sb.HSAI_ASSIST.ask('رصيد المورد مورد سادس كام؟');
+  assert.match(String(a.text || ''), /66,401\.33/, 'المساعد: ' + a.text);
+  assert.equal(/مختلف/.test(String(a.text || '')), false, 'المساعد شايف اختلاف: ' + a.text);
+});
