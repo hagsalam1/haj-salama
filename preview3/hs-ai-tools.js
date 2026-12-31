@@ -113,14 +113,16 @@
     return { from: f, to: t2, total: Math.round(sum * 100) / 100, count: n };
   }
   function salesByRep(from, to) {
-    var f = iso(from), t2 = iso(to), map = {};
+    var f = iso(from), t2 = iso(to), map = {}, cnt = {};
     rows('sales').forEach(function (r) {
       var d = iso(r.date); if (!d) return;
       if (f && d < f) return; if (t2 && d > t2) return;
       var k = String(r.seller || r.delegate || r.rep || 'غير محدد').trim() || 'غير محدد';
       map[k] = (map[k] || 0) + (Number(r.total) || 0);
+      cnt[k] = (cnt[k] || 0) + 1;
     });
-    return Object.keys(map).map(function (k) { return { rep: k, total: Math.round(map[k] * 100) / 100 }; }).sort(function (a, b) { return b.total - a.total; });
+    /* v569: عدّاد الفواتير مع كل مندوب — سؤال «مبيعات المندوب X» بيحتاجه. */
+    return Object.keys(map).map(function (k) { return { rep: k, total: Math.round(map[k] * 100) / 100, count: cnt[k] || 0 }; }).sort(function (a, b) { return b.total - a.total; });
   }
   /* v396 — نفس مصدر شاشة الموردين (HSBI_SUPPLIERS.list) بدل الجدول الخام،
      عشان رد المساعد = رقم الكارت بالقرش. */
@@ -129,6 +131,110 @@
     try { if (root.HSBI_SUPPLIERS && root.HSBI_SUPPLIERS.list) l = root.HSBI_SUPPLIERS.list(); } catch (e) { l = null; }
     if (!l || !l.length) { try { l = (D().suppliers || []); } catch (e2) { l = []; } }
     return l || [];
+  }
+  /* v568 (جولة 13 — 31/12): خطوة واحدة قبل أي تفسير — نطلّع تعبير الفترة من السؤال
+     ونشيله، وبعدين نفسّر الباقي (اسم مندوب/عميل/مورد/صنف). الاسم والفترة مايتلخبطوش. */
+  var __PERIOD_PATS = [
+    /\d{1,2}\s*[\/\-]\s*\d{1,2}\s*[\/\-]\s*\d{2,4}/g,
+    /(?:شهر|سنة|سنه|عام)\s*\d{1,2}\s*[\/\-]\s*\d{2,4}/g,
+    /\d{1,2}\s*[\/\-]\s*\d{4}/g,
+    /\d{4}-\d{1,2}-\d{1,2}/g, /\d{1,2}\/\d{1,2}\/\d{2,4}/g, /\d{4}-\d{1,2}/g,
+    /\d{1,2}\/\d{1,2}/g, /\d{1,2}\/\d{2}(?!\d)/g,
+    /(?:شهر|سنة|سنه|عام)\s*\d{1,4}/g,
+    /(?:ال)?(?:شهر|سنة|سنه)\s*(?:ده|الحالي|الحالى|اللي فات|اللى فات|الماضي|الماضى)/g,
+    /(?:النهاردة|النهارده|امبارح|أمس|اول امس|أول أمس)/g,
+    /(?:آخر|اخر)\s*\d*\s*(?:يوم|يومين|أيام|ايام|أسبوع|اسبوع|أسبوعين|اسبوعين|أسابيع|اسابيع|شهر|شهرين|شهور)/g,
+    /قبل\s*\d*\s*(?:يوم|أيام|ايام|أسبوع|اسبوع|أسابيع|اسابيع|شهر|شهور)/g,
+    /\d+\s*(?:يوم|أيام|ايام|أسبوع|اسبوع|أسابيع|اسابيع|شهر|شهور|سنة|سنه|عام)/g,
+    /الربع\s*(?:الأول|الاول|الثاني|التاني|الثالث|التالت|الرابع|\d)/g,
+    /(?:النصف|نص)\s*(?:الأول|الاول|الثاني|التاني)?/g,
+    /(?:يناير|فبراير|مارس|ابريل|أبريل|مايو|يونيو|يوليو|اغسطس|أغسطس|سبتمبر|اكتوبر|أكتوبر|نوفمبر|ديسمبر)/g,
+    /(?:^|\s)(?:19|20)\d{2}(?:\s|$)/g
+  ];
+  function stripPeriodText(src) {
+    var out = String(src || '');
+    __PERIOD_PATS.forEach(function (re) { try { out = out.replace(re, ' '); } catch (e) { } });
+    return out.replace(/\s+/g, ' ').trim();
+  }
+  /* v569 (جولة 13 — 31/12): مطبّع عربي محلي. hsx7 عنده arNorm في نطاقه هو،
+     مش متاح هنا — النداء الغلط كان بيتخفي في try/catch والاسم مايتطابقش. */
+  function normAr2(s) {
+    return String(s || '')
+      .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+      .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/ة/g, 'ه')
+      .replace(/\s+/g, ' ').trim();
+  }
+  var __REP_STOP = ['شركة', 'اجمالي', 'كل', 'الفترة', 'مخزن', 'فرع', 'عميل', 'مورد', 'صنف', 'بيانات', 'شهر', 'سنة', 'يوم', 'اسبوع', 'اكبر', 'اصغر', 'اعلي', 'اقل', 'اكتر', 'محل', 'مكتب', 'مؤسسة', 'رئيسي', 'شغل', 'مبيعات', 'فاتورة', 'ايراد', 'بيع', 'حساب', 'رقم', 'كود', 'المندوبين', 'مندوب'].map(function (w) { return normAr2(w).replace(/^ال/, ''); });
+  function repNamesList() {
+    try { return salesByRep('', '').map(function (x) { return String(x.rep || '').trim(); }).filter(function (n) { return n && n !== 'غير محدد'; }); } catch (e) { return []; }
+  }
+  /* سؤال مبيعات فيه مندوب: الفترة جاهزة من __pAna (اتطلعت واتشالت من النص)،
+     والباقي هو الاسم. بيرجّع null لو السؤال مش عن مندوب. */
+  function repQuestion(raw, pAna, steps) {
+    var src = String(raw || '');
+    var stripped = stripPeriodText(src);
+    var reps = repNamesList();
+    var sNorm = normAr2(stripped);
+    var hit = null;
+    reps.forEach(function (nm) { if (!hit && nm.length >= 3 && sNorm.indexOf(normAr2(nm)) !== -1) hit = nm; });
+    var hasRepWord = /مندوب|مناديب|مندب|بائع/.test(stripped);
+    var dm = stripped.match(/(?:مندوب|مناديب|مندب|بائع)\s+(.+)$/);
+    var candDisp = '', cand = '';
+    if (!hit && dm) {
+      candDisp = String(dm[1]).replace(/كام|قد\s*ايه|عامل|عليه|ايه|إيه|بقى|هو|بتاع/g, ' ').replace(/\s+/g, ' ').trim();
+      cand = normAr2(candDisp).replace(/^ال/, '');
+    } else if (!hit && !hasRepWord && pAna && pAna.from && pAna.to && !/(عميل|مورد|صنف|فاتور)/.test(stripped)) {
+      /* كلمات السؤال بتتشال كلمة كلمة — مش substring (كانت بتبوّظ «أسابيع» → «اسا»). */
+      var toks = sNorm.split(/\s+/).map(function (w) { return w.replace(/^ال/, ''); }).filter(function (w) {
+        return w.length >= 3 && __REP_STOP.indexOf(w) === -1 && !/^(مبيعات|مبيعاته|بيع|فاتور|فواتير|ايراد|اجمالي|مجموع|كام|قدايه|قد|ايه|عامل|بقى|حساب|هو|هي|بتاع|عن|من|في|علي|على|الى|لو|يا|سمحت|يعني|كل|اخر|اخيره|الاخير|يوم|يومين|ايام|اسبوع|اسبوعين|اسابيع|شهر|شهرين|شهور|سنه|سنتين|عام|ربع|نصف|فتره)$/.test(w);
+      });
+      if (toks.length === 1) {
+        cand = toks[0];
+        var words = stripped.split(/\s+/);
+        for (var wi = 0; wi < words.length; wi++) {
+          if (!candDisp && normAr2(words[wi]).replace(/^ال/, '') === cand) candDisp = words[wi];
+        }
+        if (!candDisp) candDisp = cand;
+      }
+    }
+    /* كود مندوب رقمي → جدول الموظفين */
+    if (!hit && cand && /^\d+$/.test(cand)) {
+      var emps = [];
+      try { emps = (D().employees || []) || []; } catch (eE) { emps = []; }
+      var eh = null;
+      emps.forEach(function (e) { if (String(e && e.code) === cand) eh = e; });
+      if (eh) { hit = String(eh.name || eh.code); cand = ''; candDisp = ''; }
+    }
+    if (hit) {
+      var f = (pAna && pAna.from) ? pAna.from : '', t2 = (pAna && pAna.to) ? pAna.to : '';
+      var perTxt = (f && t2) ? (' في ' + pAna.label + ' (' + f + ' → ' + t2 + ')') : '';
+      var rws = salesByRep(f, t2), one = null;
+      rws.forEach(function (x) { if (String(x.rep || '').trim() === hit) one = x; });
+      steps.push('salesByRep(' + f + (t2 ? ',' + t2 : '') + ')');
+      if (!one || !(Number(one.count) > 0)) return { text: 'مبيعات المندوب «' + hit + '»' + perTxt + ': **غير متاح** — مفيش فواتير باسمه' + (f ? ' في الفترة ' + f + ' → ' + t2 : '') + '.', steps: steps, data: { rep: hit, from: f, to: t2, count: 0, total: null } };
+      return { text: 'مبيعات المندوب «' + hit + '»' + perTxt + ': **' + m2(one.total) + '** (' + one.count + ' فاتورة).', steps: steps, data: { rep: hit, from: f, to: t2, total: one.total, count: one.count } };
+    }
+    var listTxt = reps.slice(0, 8).join(' · ');
+    var pTxt = (pAna && pAna.from && pAna.to) ? (' الفترة «' + pAna.label + '» (' + pAna.from + ' → ' + pAna.to + ') متسجّلة.') : '';
+    /* اسم أول (كلمة واحدة) = جزء من اسم مندوب: واحد بس → نجاوب عليه، أكتر من واحد → نسأل */
+    if (!hit && cand && cand.indexOf(' ') === -1) {
+      var __part = [];
+      reps.forEach(function (nm) { if (normAr2(nm).split(' ').indexOf(cand) !== -1) __part.push(nm); });
+      if (__part.length === 1) {
+        hit = __part[0];
+        var f3 = (pAna && pAna.from) ? pAna.from : '', t3 = (pAna && pAna.to) ? pAna.to : '';
+        var rws3 = salesByRep(f3, t3), one3 = null;
+        rws3.forEach(function (x) { if (String(x.rep || '').trim() === hit) one3 = x; });
+        steps.push('salesByRep(' + f3 + (t3 ? ',' + t3 : '') + ')');
+        var perTxt3 = (f3 && t3) ? (' في ' + pAna.label + ' (' + f3 + ' → ' + t3 + ')') : '';
+        if (!one3 || !(Number(one3.count) > 0)) return { text: 'مبيعات المندوب «' + hit + '»' + perTxt3 + ': **غير متاح** — مفيش فواتير باسمه' + (f3 ? ' في الفترة ' + f3 + ' → ' + t3 : '') + '.', steps: steps, data: { rep: hit, from: f3, to: t3, count: 0, total: null } };
+        return { text: 'مبيعات المندوب «' + hit + '»' + perTxt3 + ': **' + m2(one3.total) + '** (' + one3.count + ' فاتورة).', steps: steps, data: { rep: hit, from: f3, to: t3, total: one3.total, count: one3.count } };
+      }
+      if (__part.length > 1) return { text: 'فيه أكتر من مندوب بالاسم «' + candDisp + '»: ' + __part.join(' · ') + ' — اكتب الاسم كامل عشان أجاوب على واحد.' + pTxt, steps: steps };
+    }
+    if (!hasRepWord && !cand) return null;
+    if (!cand) return { text: 'مفيش اسم مندوب في السؤال — اكتبه كده: «مبيعات المندوب <الاسم> الشهر ده».' + pTxt + ' المندوبين الموجودين: ' + listTxt + '.', steps: steps };
+    return { text: 'مفيش مندوب بالاسم «' + candDisp + '» في البيانات.' + pTxt + ' المندوبين الموجودين: ' + listTxt + '.', steps: steps };
   }
   function supplierInText(txt) {
     var t = String(txt || '');
@@ -230,11 +336,7 @@
     } catch (e0) { }
     /* v266 (بلوكر 28/12): أي سؤال مقيّد (سنة · فترة · مندوب · يوم · نوع · كود) يتحسب على
        المقيّد نفسه، وممنوع يترد عليه بالإجمالي العام. لو مش قادر أقيّد → «مش فاهم». */
-    /* v517 (مراجعة اللايف 30/12): الفترة كانت بتتلزق في اسم المندوب. */
-    var __q0 = String(question || '').replace(/(مندوب\s+[^\n]{1,40}?)\s+(?:الشهر\s*(?:ده|الحالي|الحالى|اللي\s*فات|اللى\s*فات|الماضي|الماضى)|هذا\s*الشهر|النهاردة|النهارده|امبارح|أمس)/g, '$1');
-    /* أسئلة مقيّدة بالاسم بيسألها مساعد المنصة (مخزون صنف · مديونية عميل بالاسم) —
-       بنسيبها لطبقة المساعد اللي عندها الصنف والعميل، مش نرد عليها بالإجمالي. */
-    var __q = nz(__q0);
+    var __q = nz(question);
     var __ref = day() || new Date().toISOString().slice(0, 10);
     var __buy = /شراء|مشتريات|مشتري/.test(__q);
     var __sell = /مبيعات|بيع|ايراد|إيراد/.test(__q) && !__buy;
@@ -247,6 +349,12 @@
       var __isCmp = /مقابل|مقارن|قارن/.test(t) || ((/الشهر اللي فات|الشهر الماضي/.test(t)) && (/الشهر ده|الشهر الحالي/.test(t)));
       /* ممنوع يخطف سؤال مقيّد باسم (مندوب/عميل/مورد/صنف) — ده لطبقة تانية. */
       var __isNamed = /مندوب|بائع|عميل|مورد|صنف/.test(t);
+    /* v569 (جولة 13 — 31/12): أي سؤال مبيعات فيه مندوب — الفترة اتطلعت (__pAna) واتشالت
+       من النص، وبعد كده بس بيتفسّر الاسم. مفيش محلل شهور موازي هنا. */
+    if (!__isCmp && !__buy && /مبيعات|بيع|فاتور|ايراد|إيراد/.test(__q)) {
+      var __rq = repQuestion(__q, __pAna, steps);
+      if (__rq) return __rq;
+    }
       if (__pAna && !__isCmp && !__isNamed) {
         if (__pAna.unknown) {
           return { text: 'مش فاهم الفترة المطلوبة' + (__pAna.msg ? (' — ' + __pAna.msg) : '') + ' — اكتبها كده: «شهر 12/2026» أو «من 2025-12-01 إلى 2025-12-31» أو «الربع الأول 2025». مفيش أرقام اتحسبت على فترة غلط.', steps: steps };
@@ -379,59 +487,6 @@
       steps.push('customerBalance(' + __cc + ')');
       if (__cb) return { text: 'العميل كود ' + __cc + ' «' + __cb.name + '»: عليه **' + m2(__cb.balance) + '**.', steps: steps, data: __cb };
       return { text: 'مفيش عميل بكود ' + __cc + ' في البيانات المحملة.', steps: steps };
-    }
-    /* مندوب: بالاسم أو بالكود (كود المندوب من جدول الموظفين) */
-    var __dm = __q.match(/(?:مندوب|مناديب)\s+(.+)$/);
-    if (__dm && /مبيعات|بيع|فاتور/.test(__q)) {
-      var __raw = String(__dm[1]).replace(/كام|قد\s*ايه|عامل|عليه|ايه|إيه|بقى/g, ' ').replace(/\s+/g, ' ').trim();
-      var __nm = __raw;
-      if (/^\d+$/.test(__raw)) {
-        var __emps = [];
-        try { __emps = (D().employees || []) || []; } catch (e1) { __emps = []; }
-        var __hit = null;
-        __emps.forEach(function (e) { if (String(e && e.code) === __raw) __hit = e; });
-        if (__hit) __nm = String(__hit.name || __hit.code);
-        else {
-          var __list = salesByRep('', '').filter(function (x) { return x.rep && x.rep !== 'غير محدد'; }).slice(0, 6);
-          steps.push('reps()');
-          return { text: 'مفيش كود مندوب ' + __raw + ' في البيانات المحملة (جدول الموظفين فاضي). اكتب اسم المندوب: ' + __list.map(function (x) { return x.rep + ' (' + m2(x.total) + ')'; }).join(' · ') + '.', steps: steps };
-        }
-      }
-      if (__nm.length >= 2) {
-        /* v536 (لايف 30/12): الفترة على مبيعات المندوب — نفس سؤال «الشهر ده». */
-        var __rf = '', __rt = '';
-        try {
-          var __nw = new Date();
-          var __is = function (d4) { return d4.getFullYear() + '-' + ('0' + (d4.getMonth() + 1)).slice(-2) + '-' + ('0' + d4.getDate()).slice(-2); };
-          var __qtxt = String(question || '') + ' ' + String(__q || '');
-          if (/الشهر\s*(ده|الحالي|الحالى)|هذا\s*الشهر/.test(__qtxt)) { __rf = __is(new Date(__nw.getFullYear(), __nw.getMonth(), 1)); __rt = __is(new Date(__nw.getFullYear(), __nw.getMonth() + 1, 0)); }
-          else if (/الشهر\s*(اللي|اللى)\s*فات|الشهر\s*الماضي|الشهر\s*الماضى/.test(__qtxt)) { __rf = __is(new Date(__nw.getFullYear(), __nw.getMonth() - 1, 1)); __rt = __is(new Date(__nw.getFullYear(), __nw.getMonth(), 0)); }
-        } catch (eRF) { __rf = ''; __rt = ''; }
-        var __inR = function (d5) {
-          var dd = String(d5 || '').slice(0, 10);
-          if (!dd) return true;
-          if (__rf && dd < __rf) return false;
-          if (__rt && dd > __rt) return false;
-          return true;
-        };
-        var __sum = 0, __n2 = 0, __grand = 0;
-        rows('sales').forEach(function (r) {
-          if (!__inR(r.date)) return;
-          var __s = String(r.seller || '').trim();
-          var __v = Number(r.total) || 0;
-          __grand += __v;
-          if (__s && __s.indexOf(__nm) >= 0) { __sum += __v; __n2++; }
-        });
-        steps.push('salesBySeller(' + __nm + ')');
-        if (!__n2) {
-          var __reps2 = salesByRep('', '').slice(0, 6).map(function (x) { return x.rep; });
-          return { text: 'مفيش مندوب اسمه «' + __nm + '» في ملف المبيعات. المندوبين الموجودين: ' + __reps2.join(' · ') + '.', steps: steps };
-        }
-        __sum = Math.round(__sum * 100) / 100;
-        var __pct = __grand ? Math.round(__sum / __grand * 1000) / 10 : 0;
-        var __pTxt = (__rf || __rt) ? (' في الفترة ' + (__rf || 'البداية') + ' → ' + (__rt || 'النهاية')) : '';
-        return { text: 'مبيعات المندوب «' + __nm + '»' + __pTxt + ': **' + m2(__sum) + '** (' + __n2 + ' فاتورة · ' + __pct + '% من إجمالي ' + m2(__grand) + ').', steps: steps, data: { rep: __nm, total: __sum, count: __n2, from: __rf, to: __rt } };
-      }
     }
     /* v564 (عيب 31/12): شهر بصيغة ISO لوحده — «مبيعات 2026-11 كام؟» كان بيروح
        لمسار بحث عام ويرجع «مفيش نتيجة». أي YYYY-MM في السؤال = سؤال فترة. */

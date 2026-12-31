@@ -21357,11 +21357,41 @@ function bakIngestAndApply(file, onProg) {
     /* 5) نسبي: آخر N يوم/أسبوع/شهر — بالمثنى والجمع كمان (آخر شهرين · آخر 3 أسابيع) */
     var __unitDays = function (u) { return /شهر|شهور/.test(u) ? 30 : (/اسبوع|اسابيع/.test(u) ? 7 : 1); };
     var __unitWord = function (u, n) { return /شهر|شهور/.test(u) ? 'شهر' : (/اسبوع|اسابيع/.test(u) ? 'أسبوع' : 'يوم'); };
-    var rel = t.match(/اخر\s*(\d{1,3})?\s*(يومين|يوم|ايام|اسبوعين|اسبوع|اسابيع|شهرين|شهر|شهور)/);
+    /* «قبل 3 شهور» = الشهر اللي قبل آخر يوم في البيانات بـ3 شهور (والاسم بيقولها). */
+    var __before = t.match(/قبل\s*(\d{1,3})?\s*(يوم|ايام|اسبوع|اسابيع|شهر|شهور)/);
+    if (__before) {
+      var __bn = __before[1] ? Number(__before[1]) : 1;
+      var __bu = __before[2];
+      if (/شهر|شهور/.test(__bu)) {
+        var __bm = m - __bn, __by = y;
+        while (__bm < 1) { __bm += 12; __by -= 1; }
+        return { from: ok(__by, __bm, 1), to: monthEndDay(__by, __bm), label: 'شهر ' + __bm + '/' + __by + ' (قبل ' + __bn + ' شهر من آخر يوم في البيانات)', y: __by, m: __bm };
+      }
+      var __bd = new Date(ref + 'T00:00:00Z'); __bd.setUTCDate(__bd.getUTCDate() - (__bn * __unitDays(__bu)));
+      var __bf = __bd.toISOString().slice(0, 10);
+      return { from: __bf, to: __bf, label: 'يوم ' + __bf + ' (قبل ' + __bn + ' ' + __unitWord(__bu, __bn) + ')' };
+    }
+    /* «آخر N …» أو «N …» (رقم صريح) أو المثنى («شهرين») — ممنوع «شهر» لوحده
+       يتحسب، عشان «الشهر ده» مش «آخر شهر». */
+    var __u = '(يومين|يوم|ايام|اسبوعين|اسبوع|اسابيع|شهرين|شهر|شهور)';
+    var rel = t.match(new RegExp('(?:اخر|اخيرة|اخيره)\\s*(\\d{1,3})?\\s*' + __u))
+      || t.match(new RegExp('(\\d{1,3})\\s*' + __u))
+      || t.match(new RegExp('(شهرين|اسبوعين|يومين)'));
     if (rel) {
       var __nw = { 'يومين': 2, 'يوم': 1, 'اسبوعين': 2, 'اسبوع': 1, 'شهرين': 2, 'شهر': 1 };
-      var n2 = rel[1] ? Number(rel[1]) : (__nw[rel[2]] || 1);
-      var unit = rel[2] || 'يوم';
+      var __tok = String(rel[2] || rel[1] || '');
+      var __isDual = /^(شهرين|اسبوعين|يومين)$/.test(__tok);
+      var n2 = __isDual ? 2 : ((rel[1] && /^\d+$/.test(rel[1])) ? Number(rel[1]) : 1);
+      var unit = __isDual ? __tok : (rel[2] || 'يوم');
+      /* v568: سنة مكتوبة في السؤال تغلب — «آخر شهرين من سنة 2025» = آخر شهرين في 2025 */
+      if (yq) {
+        if (/شهر|شهور/.test(unit)) {
+          var __em = 12, __sm = 12 - n2 + 1;
+          return { from: ok(yq, __sm, 1), to: monthEndDay(yq, __em), label: 'آخر ' + n2 + ' شهر من سنة ' + yq, y: yq };
+        }
+        var __yEnd = yq + '-12-31', __dY = new Date(__yEnd + 'T00:00:00Z'); __dY.setUTCDate(__dY.getUTCDate() - (n2 * __unitDays(unit)) + 1);
+        return { from: __dY.toISOString().slice(0, 10), to: __yEnd, label: 'آخر ' + n2 + ' ' + __unitWord(unit, n2) + ' من سنة ' + yq };
+      }
       var days = n2 * __unitDays(unit);
       var d0 = new Date(ref + 'T00:00:00Z'); d0.setUTCDate(d0.getUTCDate() - days + 1);
       return { from: d0.toISOString().slice(0, 10), to: ref, label: 'آخر ' + n2 + ' ' + __unitWord(unit, n2) + ' (لحد ' + ref + ')' };
@@ -21379,6 +21409,7 @@ function bakIngestAndApply(file, onProg) {
     if (/الاسبوع|الأسبوع/.test(t)) { var dW = new Date(ref + 'T00:00:00Z'); dW.setUTCDate(dW.getUTCDate() - 6); return { from: dW.toISOString().slice(0, 10), to: ref, label: 'آخر 7 أيام (لحد ' + ref + ')' }; }
     /* النهاردة / امبارح — بالنسبة لتاريخ البيانات */
     if (/النهارده|النهاردة|^اليوم$|(?:^|\s)اليوم(?:\s|$)/.test(t)) return { from: ref, to: ref, label: 'يوم ' + ref + ' (آخر يوم في البيانات)' };
+    if (/اول امس|أول أمس|اول امس|قبل امبارح/.test(t)) { var dP2 = new Date(ref + 'T00:00:00Z'); dP2.setUTCDate(dP2.getUTCDate() - 2); var pv2 = dP2.toISOString().slice(0, 10); return { from: pv2, to: pv2, label: 'يوم ' + pv2 + ' (أول أمس بالنسبة لآخر يوم في البيانات)' }; }
     if (/امبارح|امس/.test(t)) { var dP = new Date(ref + 'T00:00:00Z'); dP.setUTCDate(dP.getUTCDate() - 1); var pv = dP.toISOString().slice(0, 10); return { from: pv, to: pv, label: 'يوم ' + pv + ' (اليوم اللي قبل آخر يوم في البيانات)' }; }
     /* 6) الشهر ده / الشهر اللي فات (بسنة لو مكتوبة) */
     if (/الشهر ده|الشهر الحالي|هذا الشهر/.test(t)) return mk(yq || y, yq ? m : m);
