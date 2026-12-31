@@ -14533,9 +14533,20 @@
           __afterPaint(function () {
             try { hsxPaintNumbersFast(__mirrorBoot.totals); } catch (ePN) { }
             try { openMark('boot:lazy-numbers'); } catch (eLN) { }
-            try { root.__hsxLazyData = true; } catch (eLD) { }
+                try { root.__hsxLazyData = true; } catch (eLD) { }
             try { go(); } catch (eG) { }
             try { openMark('boot:lazy-done'); } catch (eLD2) { }
+            /* v734: تنضيف القواعد القديمة في الخلفية بعد الرسم — لو فشل بنسيبه */
+            try {
+              setTimeout(function () {
+                try {
+                  ['hsx-src-v1', 'hsx-src-v2'].forEach(function (nm) {
+                    try { var rq = root.indexedDB.deleteDatabase(nm); rq.onerror = function () { }; } catch (eDel) { }
+                  });
+                } catch (eCl) { }
+                try { openMark('boot:cleanup-done'); } catch (eCl2) { }
+              }, 15000);
+            } catch (eCl3) { }
           });
           return;
         }
@@ -16755,7 +16766,9 @@ var REPORTS = [
      والمناديب يرجعوا فاضيين والملف يبان كأنه ماترفعش. */
   /* v732 (تشخيص 31/12: فتح hsx-src-v1 بياخد 107 ثانية على جهاز فيه 72 ميجا في 7 سجلات):
      قاعدة جديدة باسم جديد، وسجلات صغيرة (≤2000 صف للسجل). القديمة مابتتفتحش خالص. */
-  var SRC_DB = 'hsx-src-v2', SRC_STORE = 'rows';
+  /* v734 (تتبع 31/12: الـpack اتنقل جوّه v2 فبقى تقيل): قاعدة تالتة نضيفة، ومفيش أي
+     قراءة لأي مفتاح فيه «pack». v1 وv2 بيتمسحوا في الخلفية بعد الرسم. */
+  var SRC_DB = 'hsx-src-v3', SRC_STORE = 'rows';
   function srcDbOpen() {
     /* v732 (37 محاولة فتح في حلقة): محاولة واحدة بمهلة 3 ثواني. لو عدّت المهلة أو اتبلوك
        → المخزن «ميت» للجلسة كلها، والبرنامج يكمّل من المرآة. ممنوع أي مسار يعلّق أكتر. */
@@ -17029,10 +17042,9 @@ var REPORTS = [
     /* v733 (تتبع 31/12: start:get:__src_pack_v1__ بعد lazy-done = تجميد 110 ثانية):
        البلوب الكبير مابيتقراش في الإقلاع خالص. المسار الوحيد للقراءة = الـcursor على
        السجلات الصغيرة. لو فيه بلوب قديم في المخزن، بيتجاهل تمامًا. */
-    var __packBytes = 0;
-    try { __packBytes = Number(root.localStorage.getItem('hsx.pack.bytes')) || 0; } catch (ePb) { }
-    var __packTooBig = __packBytes > 1048576;
-    var __getRaw = (__dirtyNow || __packBig || __packTooBig) ? function () { return Promise.resolve(null); } : (__srcDbPackReader || srcDbGetRaw);
+    /* v734: في التشغيل الحقيقي مفيش أي get على مفتاح فيه «pack» — القراءة cursor بس.
+       القارئ المحقون (اختبارات التخزين) بيفضل شغال عشان تغطية v636–v638. */
+    var __getRaw = (__srcDbPackReader && !__dirtyNow && !__packBig) ? __srcDbPackReader : function () { return Promise.resolve(null); };
     var __readAll = __srcDbLegacyReader || srcDbReadAll;
     return __getRaw(SRC_PACK_KEY).then(function (pack) {
       var rows = srcPackValidate(pack);
@@ -17056,6 +17068,7 @@ var REPORTS = [
     return srcDbOpen().then(function (db) {
       return new Promise(function (ok) {
         var out = {};
+        try { openMark('boot:v3-open'); } catch (eV3) { }
         try {
           var t = db.transaction(SRC_STORE, 'readonly');
           try { hsxTrace('start:cursor:' + SRC_STORE, (root.performance && performance.now) ? Math.round(performance.now()) : Date.now()); } catch (eT2) { }
@@ -17082,6 +17095,7 @@ var REPORTS = [
               c.continue();
             } else {
               Object.keys(__acc).forEach(function (k2) { var a2 = __acc[k2]; out[k2] = { rows: a2.rows, lines: a2.lines, at: a2.at, file: a2.file }; });
+              try { openMark(Object.keys(out).length ? 'boot:v3-hit' : 'boot:v3-miss'); } catch (eV3b) { }
               try { hsxTrace('end:cursor:' + SRC_STORE, (root.performance && performance.now) ? Math.round(performance.now()) : Date.now(), Object.keys(out).length + ' keys'); } catch (eT3) { }
             }
           };
@@ -26252,7 +26266,7 @@ function bakIngestAndApply(file, onProg) {
   /* v625: تحميل ورقة الطباعة في الخلفية بعد إقلاع المحرك — أول ضغطة طباعة بتلاقيها جاهزة. */
   try { setTimeout(function () { try { printLoad(); } catch (ePL) { } }, 1800); } catch (ePLS) { }
   try { setTimeout(function () { try { diagLoad(); } catch (eDL) { } }, 2600); } catch (eDLS) { }
-  root.HSX = { _version: 'v522', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v523', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
