@@ -1954,6 +1954,20 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
         v.preRebuildBalance = (v.tableBalance != null) ? v.tableBalance : Math.round((openingUsed + v.purchases - (v.returns || 0) - v.paid) * 100) / 100;
         v.balance = Math.round((openingUsed + num(v.creditWin) - num(v.debitWin) + __exclAdj - __exclAdjTotals) * 100) / 100;
         v.balanceFromFile = false; v.rebuiltFromDocs = true;
+        /* v592 (جولة 30): صفر «مفيش حركة في النافذة» مش صفر رصيد. المورد اللي كل
+           مستنداته قبل 1/1/2026 ومفيش له صف «رصيد سابق» كان بيطلع 0 على الكارت
+           والكشف والمساعد، ورصيده الحقيقي في جدول الموردين (زي 31: −102,800 ·
+           51: −19,260 · 40: 5,390). الرصيد المخزّن في الجدول هو رصيد البرنامج نفسه
+           على كل التاريخ، فبيبقى هو المرجع لما النافذة تبقى فاضية تمامًا.
+           الاستبعاد بيخرج من القاعدة دي (له حساباته الخاصة). */
+        var __winMoves = Math.abs(num(v.creditWin)) + Math.abs(num(v.debitWin));
+        if (!v.openingKnown && __winMoves < 0.005 && !__rebuilt315
+            && Math.abs(num(__exclAdj)) < 0.005 && Math.abs(num(__exclAdjTotals)) < 0.005
+            && v.tableBalance != null && isFinite(Number(v.tableBalance))) {
+          v.balance = Math.round(Number(v.tableBalance) * 100) / 100;
+          v.balanceFromFile = true;
+          v.windowFallback = true;
+        }
         v.exclAdjust = Math.round((__exclAdj - __exclAdjTotals) * 100) / 100;
         v.exclDocs = __exclDocN;
         v.windowFrom = SUP_WINDOW_FROM;
