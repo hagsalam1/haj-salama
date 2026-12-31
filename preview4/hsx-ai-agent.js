@@ -832,7 +832,7 @@
         if (inp && !String(inp.value || '').trim()) inp.value = pickDefault(list);
         if (!lsGet(K_MODEL)) lsSet(K_MODEL, pickDefault(list));
         var ex = (__modelsExcluded || []).map(function (x) { return esc2(x.id) + ' (' + esc2(x.why) + ')'; });
-        S('hsxAPStatus').innerHTML = 'المتاح (' + list.length + '): ' + list.slice(0, 8).join(' · ') +
+        S('hsxAPStatus').innerHTML = 'المتاح (' + list.length + '): ' + list.slice(0, 8).map(esc2).join(' · ') +
           (ex.length ? ('<br>مستبعد: ' + ex.join(' · ')) : '') +
           '<br>المستخدم حاليًا: <b>' + esc2(getModel()) + '</b>';
       });
