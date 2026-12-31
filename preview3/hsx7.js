@@ -1720,19 +1720,31 @@
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
     return d < c;
   }
+  var __supMergeSkipped = 0, __supMergeByCode = Object.create(null);
+  function supMergeStats() { return { skipped: __supMergeSkipped, byCode: Object.assign({}, __supMergeByCode) }; }
+  function supMergeReset() { __supMergeSkipped = 0; __supMergeByCode = Object.create(null); }
   function partyMoves(kind, code) {
     var isSup = kind === 'supplier';
     var want = normCode(code);
     var out = [];
     var __seenMv = Object.create(null);
-    var __mvKey = function (v) { return [String(v.number == null ? '' : v.number).trim(), normDate(v.date), Math.round((num(v.creditor) - num(v.debtor)) * 100) / 100].join('|'); };
+    var __mvKey = function (v) {
+      return [String(v.number == null ? '' : v.number).trim(), normDate(v.date),
+        Math.round((num(v.creditor) || 0) * 100) / 100, Math.round((num(v.debtor) || 0) * 100) / 100,
+        String(v.statement || '').trim()].join('|');
+    };
     /* v595 (جولة 33): كشف المورد كان بيعرض المرتجعات والسداد بس، وفواتير الشراء
        (19 فاتورة · 2,530,600 للمورد 31) مش داخلة خالص — لأنها في ملف المشتريات
        (`ext.buy_invoices`) مش في `invoices()`. بنضم صفوف ملف المشتريات للمورد
        ومن غير تكرار (مفتاح: رقم + تاريخ + صافي المبلغ). */
     var __srcMoves = [];
+    /* v597: دمج ملف المشتريات مع invoices() بمبدأ «العدّ المتعدد» — الصف المكرر
+       بيتشال مرة واحدة بس، والصفوف المتشابهة الحقيقية (زي دفعتين نفس اليوم بنفس
+       المبلغ) بتفضل. قبل كده أول تطابق كان بيشيل التوأم الحقيقي (نقص 6 حركات
+       في الفحص الشامل). */
+    var __budget = Object.create(null);
     try {
-      invoices().forEach(function (v) { if (v) __srcMoves.push(v); });
+      invoices().forEach(function (v) { if (v) { __srcMoves.push(v); var k0 = __mvKey(v); __budget[k0] = (__budget[k0] || 0) + 1; } });
       if (isSup) {
         var __e5 = (ext() || {});
         var __nmWant = '';
@@ -1745,15 +1757,22 @@
           var __byName0 = !normCode(b.supplier_code) && __nmWant && arNorm(String(b.supplier_name || '')) === __nmWant;
           if (!__byCode0 && !__byName0) return;
           var bk = __mvKey(b);
-          var dup = __srcMoves.some(function (v) { return __mvKey(v) === bk; });
-          if (!dup) __srcMoves.push(b);
+          if (__budget[bk] > 0) {
+            __budget[bk] -= 1;
+            __supMergeSkipped++;
+            var __ck = String(code == null ? '' : code);
+            __supMergeByCode[__ck] = (__supMergeByCode[__ck] || 0) + 1;
+            return;
+          }
+          __srcMoves.push(b);
         });
       }
     } catch (eMv5) { __srcMoves = invoices(); }
     __srcMoves.forEach(function (v) {
       if (!v) return;
       var __mk0 = __mvKey(v);
-      if (isSup) { if (__seenMv[__mk0]) return; __seenMv[__mk0] = 1; }
+      /* مفيش فلتر تاني بعد الدمج — كل صف في __srcMoves بيتحسب */
+
       var k = normCode(isSup ? v.supplier_code : v.customer_code);
       if (k !== want) {
         /* v596: نفس القاعدة على صفوف invoices() — التطابق بالاسم لما الكود ناقص */
@@ -15257,6 +15276,8 @@ var REPORTS = [
     var chunk = Math.max(1, Number(opts.chunk) || 15);
     var onProgress = (typeof opts.onProgress === 'function') ? opts.onProgress : null;
     var out = { customers: 0, customersOk: 0, suppliers: 0, suppliersOk: 0, docs: 0, docsOk: 0, mismatches: [], startedAt: Date.now() };
+    /* v597: أي صف بيتشال من الدمج لازم يظهر بعدده — ممنوع رقم يتغير في صمت. */
+    try { supMergeReset(); } catch (eR0) { }
     var jobs = [];
     try { ((D() || {}).customers || []).forEach(function (c) { jobs.push({ kind: 'cust', code: c.code, name: String(c.name || ''), row: c }); }); } catch (eC) { }
     try { (supplierRows() || []).forEach(function (sp) { jobs.push({ kind: 'sup', code: sp.code, name: String(sp.name || ''), row: sp }); }); } catch (eS) { }
@@ -15283,6 +15304,7 @@ var REPORTS = [
       if (onProgress) { try { onProgress(snap()); } catch (eP) { } }
       if (i < jobs.length) return new Promise(function (res) { setTimeout(function () { res(step()); }, 0); });
       out.ms = Date.now() - out.startedAt;
+      try { out.mergedSkipped = supMergeStats().skipped; out.mergedByCode = supMergeStats().byCode; } catch (eMS) { out.mergedSkipped = null; }
       out.summary = out.customersOk + '/' + out.customers + ' عميل · ' + out.suppliersOk + '/' + out.suppliers + ' مورد · ' + out.docsOk + '/' + out.docs + ' حركة · ' + out.mismatches.length + ' فرق';
       return out;
     }
@@ -15310,6 +15332,7 @@ var REPORTS = [
       });
     } catch (eS) { }
     out.ms = Date.now() - out.startedAt;
+      try { out.mergedSkipped = supMergeStats().skipped; } catch (eMS2) { out.mergedSkipped = null; }
     out.summary = out.customersOk + '/' + out.customers + ' عميل · ' + out.suppliersOk + '/' + out.suppliers + ' مورد · ' + out.docsOk + '/' + out.docs + ' حركة · ' + out.mismatches.length + ' فرق';
     return out;
   }
@@ -24610,7 +24633,8 @@ function bakIngestAndApply(file, onProg) {
     _openParty: function (kind, code) { try { openParty(kind, code); return true; } catch (e) { return false; } },
     _reads: function () { try { return fbReadsInfo(); } catch (e) { return null; } }, _readsReset: function () { try { fbReadsReset(); return true; } catch (e) { return false; } },
     _priorBalance: function (v) { try { return priorBalance(v); } catch (e) { return 0; } }, _checkBuild: function () { try { hsxCheckBuildFresh(); return true; } catch (e) { return false; } }, _build: function () { try { return String(root.__HSX_BUILD || ''); } catch (e) { return ''; } },
-    _supHeaderCheck: function () { try { var rows = supplierRows() || []; var cards = rows.map(function (s) { var b = supBalView(s); return (b === null ? null : Math.round(Number(b) * 100) / 100); }); var cardsSum = Math.round(cards.reduce(function (a, b) { return a + (b === null ? 0 : b); }, 0) * 100) / 100; var t = supKpiTotals(rows, cards); return { header: t.after, cardsSum: cardsSum, diff: Math.round((t.after - cardsSum) * 100) / 100, pre: t.pre, excl: t.excl, hits: t.hits, positives: cards.filter(function (b) { return b != null && b > 0; }).length, rows: rows.length, mismatch: root.__hsxSupMismatch || null }; } catch (e) { return { error: String(e && e.message || e) }; } }, _mark: function (n) { try { openMark(String(n)); return true; } catch (e) { return false; } }, _snapSilentSync: snapSilentSync, _snapNotifyState: function () { return { allowed: __notifyAllowed, afterMs: __notifyAfterMs, applied: __snapApplied && __snapApplied.sig || '' }; }, _snapMigrate: snapMigrate, _maybeMigrate: maybeMigrateLocal, _migResult: function () { return __migResult; }, _localStamp: localStamp, _localClear: localStoresClear, _archInfo: function () { return archGet().then(function (r) { return r ? { name: r.name, size: r.size, hasBlob: !!r.blob, blobSize: r.blob ? r.blob.size : 0, at: r.at, rawDroppedAt: r.rawDroppedAt || 0 } : null; }); }, _store: function () { return (root.navigator && root.navigator.storage && root.navigator.storage.estimate) ? root.navigator.storage.estimate() : Promise.resolve(null); }, _snapMetaRef: function () { try { var r = snapMetaDoc(); return { path: r.path, segs: String(r.path || '').split('/').filter(Boolean).length }; } catch (e) { return { err: String(e && e.message || e) }; } }, _snapChunkRef: function (n) { try { var r = snapDocRef(n); return { path: r.path, segs: String(r.path || '').split('/').filter(Boolean).length }; } catch (e) { return { err: String(e && e.message || e) }; } }, _fileKind: fileKind, _stmtAsk: askStatement, _pack: packSources, _unpack: unpackSources, _compare: askCompare, _alerts: askAlerts, _ask: askData, _askPeriod: askPeriod, _findEntity: findEntity, _invMath: invMath, _stmtMath: stmtMath, _stockMath: stockMath, _sql: sqlQuery, _sqlInit: sqlInit, _sqlDispose: sqlDispose, _pdf: pdfFromNode, _fuse: fuseSuggest, _readXlsx: readXlsxFast, match: renderMatch, _reconcile: reconcileNow, _waShort: waShortText, _pdfName: pdfName, _pdfBlob: pdfMakeBlob, _printHtml: screenPrintHtml, _pdfFrom: pdfFromHtml, _srcIngest: srcIngest, _matchKey: matchKey, _srcState: srcState, _stRows: stRows, _auditAll: auditAll, _auditAllBatched: auditAllBatched, _stDoc: stDoc, _bigCss: function(){return BIGDOC_CSS;}, _stResolve: stResolve, _supRowsDump: function (codeArg) {
+    _supHeaderCheck: function () { try { var rows = supplierRows() || []; var cards = rows.map(function (s) { var b = supBalView(s); return (b === null ? null : Math.round(Number(b) * 100) / 100); }); var cardsSum = Math.round(cards.reduce(function (a, b) { return a + (b === null ? 0 : b); }, 0) * 100) / 100; var t = supKpiTotals(rows, cards); return { header: t.after, cardsSum: cardsSum, diff: Math.round((t.after - cardsSum) * 100) / 100, pre: t.pre, excl: t.excl, hits: t.hits, positives: cards.filter(function (b) { return b != null && b > 0; }).length, rows: rows.length, mismatch: root.__hsxSupMismatch || null }; } catch (e) { return { error: String(e && e.message || e) }; } }, _mark: function (n) { try { openMark(String(n)); return true; } catch (e) { return false; } }, _snapSilentSync: snapSilentSync, _snapNotifyState: function () { return { allowed: __notifyAllowed, afterMs: __notifyAfterMs, applied: __snapApplied && __snapApplied.sig || '' }; }, _snapMigrate: snapMigrate, _maybeMigrate: maybeMigrateLocal, _migResult: function () { return __migResult; }, _localStamp: localStamp, _localClear: localStoresClear, _archInfo: function () { return archGet().then(function (r) { return r ? { name: r.name, size: r.size, hasBlob: !!r.blob, blobSize: r.blob ? r.blob.size : 0, at: r.at, rawDroppedAt: r.rawDroppedAt || 0 } : null; }); }, _store: function () { return (root.navigator && root.navigator.storage && root.navigator.storage.estimate) ? root.navigator.storage.estimate() : Promise.resolve(null); }, _snapMetaRef: function () { try { var r = snapMetaDoc(); return { path: r.path, segs: String(r.path || '').split('/').filter(Boolean).length }; } catch (e) { return { err: String(e && e.message || e) }; } }, _snapChunkRef: function (n) { try { var r = snapDocRef(n); return { path: r.path, segs: String(r.path || '').split('/').filter(Boolean).length }; } catch (e) { return { err: String(e && e.message || e) }; } }, _fileKind: fileKind, _stmtAsk: askStatement, _pack: packSources, _unpack: unpackSources, _compare: askCompare, _alerts: askAlerts, _ask: askData, _askPeriod: askPeriod, _findEntity: findEntity, _invMath: invMath, _stmtMath: stmtMath, _stockMath: stockMath, _sql: sqlQuery, _sqlInit: sqlInit, _sqlDispose: sqlDispose, _pdf: pdfFromNode, _fuse: fuseSuggest, _readXlsx: readXlsxFast, match: renderMatch, _reconcile: reconcileNow, _waShort: waShortText, _pdfName: pdfName, _pdfBlob: pdfMakeBlob, _printHtml: screenPrintHtml, _pdfFrom: pdfFromHtml, _srcIngest: srcIngest, _matchKey: matchKey, _srcState: srcState, _stRows: stRows, _auditAll: auditAll, _auditAllBatched: auditAllBatched, _stDoc: stDoc, _bigCss: function(){return BIGDOC_CSS;}, _stResolve: stResolve, _supMergeStats: supMergeStats, _supMergeReset: supMergeReset,
+    _supRowsDump: function (codeArg) {
       /* v596 (جولة 34): تشخيص لكل صفوف مورد واحد — كل صف بكل حقوله وبسبب
          الدخول/الخروج من الكشف. بيتنادى من الكونسول: HSX._supRowsDump(31) */
       try {

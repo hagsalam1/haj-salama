@@ -427,15 +427,21 @@
     /* v595 (جولة 33): كشف المورد لازم يشوف فواتير ملف المشتريات كمان —
        `invoices()` ممكن تبقى ناقصة صفوف الشراء (19 فاتورة للمورد 31). */
     var __srcInv = invoices().slice();
+    /* v597: دمج «بالعدّ المتعدد» — المكرر الحقيقي بيتشال مرة، والتوأم الحقيقي بيفضل. */
     try {
+      var __fp = function (v) {
+        return [String(v.number == null ? '' : v.number).trim(), String(v.date || '').slice(0, 10),
+          Math.round((Number(v.creditor) || 0) * 100) / 100, Math.round((Number(v.debtor) || 0) * 100) / 100,
+          String(v.statement || '').trim()].join('|');
+      };
+      var __bud = {};
+      __srcInv.forEach(function (v) { var k0 = __fp(v); __bud[k0] = (__bud[k0] || 0) + 1; });
       var __ext0 = (D() && D().ext) || {};
       (Array.isArray(__ext0.buy_invoices) ? __ext0.buy_invoices : []).forEach(function (b) {
         if (!b) return;
-        var bk = [String(b.number == null ? '' : b.number).trim(), String(b.date || '').slice(0, 10), Math.round(((Number(b.creditor) || 0) - (Number(b.debtor) || 0)) * 100) / 100].join('|');
-        var dup = __srcInv.some(function (v) {
-          return [String(v.number == null ? '' : v.number).trim(), String(v.date || '').slice(0, 10), Math.round(((Number(v.creditor) || 0) - (Number(v.debtor) || 0)) * 100) / 100].join('|') === bk;
-        });
-        if (!dup) __srcInv.push(b);
+        var bk = __fp(b);
+        if (__bud[bk] > 0) { __bud[bk] -= 1; return; }
+        __srcInv.push(b);
       });
     } catch (eBi) { }
     var __sNameNorm = String(String(s && s.name || '')).replace(/\s+/g, ' ').trim();
