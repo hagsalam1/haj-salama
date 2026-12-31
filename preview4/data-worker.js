@@ -54,6 +54,11 @@ function compute(src) {
 }
 
 self.onmessage = function (ev) {
+  /* v714 (CodeQL missing-origin-check): رسائل من أوريجين تاني مرفوضة */
+  try {
+    var __own2 = (self.location && self.location.origin) || '';
+    if (ev && ev.origin && __own2 && ev.origin !== __own2) return;
+  } catch (eOrg2) { }
   var m = ev && ev.data || {};
   if (m.type === 'boot') return boot(m.dataSig);
   if (m.type === 'rows') return saveRows(m.rows);
