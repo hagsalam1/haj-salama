@@ -7660,7 +7660,8 @@
     v.innerHTML = toolbar('سجل الدخول', 'مين دخل · امتى · من أنهي جهاز — للمالك والمدير') +
       '<div class="chips" style="margin-bottom:10px">' +
       '<button type="button" class="chip" id="hsxLogRefresh">تحديث</button>' +
-      '<button type="button" class="chip chip-quiet" id="hsxLogClear">مسح السجل</button></div>' +
+      /* v661 (طلب صاحب المنصة 31/12): زرار المسح للمالك/المدير بس — المندوب مايشوفهوش. */
+      (hsxIsManager() ? '<button type="button" class="chip chip-quiet" id="hsxLogClear">مسح السجل</button>' : '') + '</div>' +
       '<div class="hsx-login-body">' + loginLogHtml() + '</div>';
     var rf = $('hsxLogRefresh'); if (rf) rf.onclick = function () { showLogin(); };
     var cl = $('hsxLogClear');
@@ -8840,7 +8841,7 @@
 
 
     /* كل مندوب في جدول الموظفين يظهر — حتى اللي مبيعش ولا فاتورة */
-    emps.forEach(function (e) { var n = nm(e && (e.code != null ? e.code : e.name)); if (n) slot(n); });
+    emps.forEach(function (e) { var n = nm(e && (e.code != null ? e.code : e.name)); if (n) { var r0 = slot(n); r0.fromBak = true; } });
     var inRange = function (dt) { var x = normDate(dt); if (from && x < from) return false; if (to && x > to) return false; return true; };
     /* توزيع منفصل حسب اسم المندوب المكتوب في ملاحظة الفاتورة — مش بيدخل في
        إجمالي الشاشة المتحقق، عشان مفيش رقم يتغير. */
@@ -8861,6 +8862,39 @@
         matched: __fa.all.invoices, unmatched: __fa.all.noSeller, total: __fa.all.invoices,
         unknownCodes: [], salesTotal: Math.round(__fa.all.sales * 100) / 100
       };
+      /* v662 (عيب 31/12 — «محمد سلامة 0 فاتورة»): لما ملف المبيعات موجود، الأرقام
+         كانت بتتحسب في repFileAgg وتتنسى — الصفوف كانت تفضل أصفار الموظفين.
+         دلوقتي بنملأ صفوف المناديب من الملف نفسه: مطابقة الاسم الحرفي أولًا،
+         وبعدها الاسم بعد التطبيع، وبعدها الكود — ومفيش دمج بين مندوبين. */
+      __fa.list.forEach(function (o) {
+        var name = String(o.name || '').trim() || 'بدون مندوب';
+        var emp = null;
+        for (var i0 = 0; i0 < emps.length; i0++) {
+          if (String((emps[i0] && emps[i0].name) || '').trim() === name) { emp = emps[i0]; break; }
+        }
+        var key = emp ? String(emp.name).trim() : name;
+        var row = slot(key);
+        row.fromBak = false;
+        row.invoices += Number(o.invoices) || 0;
+        row.sales += Number(o.sales) || 0;
+        row.paid += Number(o.paid) || 0;
+        row.remaining = (Number(row.remaining) || 0) + (Number(o.remaining) || 0);
+        row.over = (Number(row.over) || 0) + (Number(o.over) || 0);
+        row.customersN = (Number(row.customersN) || 0) + (Number(o.customersN) || 0);
+        row.returns = (Number(row.returns) || 0) + (Number(o.returns) || 0);
+        if (o.last && (!row.last || String(o.last) > String(row.last))) row.last = o.last;
+        row.avg = row.invoices ? row.sales / row.invoices : null;
+        row.rate = row.sales > 0 ? (row.paid / row.sales) * 100 : null;
+        row.net = Math.round((row.sales - row.returns) * 100) / 100;
+      });
+      /* v662: مصدر الصفوف بقى الملف — بنرجع هنا عشان مسار الباك اللي تحت
+         مايضيفش نفس الأرقام تاني (كانت بتطلع مضاعفة بالحرف). */
+      return Object.keys(by).map(function (k) {
+        var o = by[k];
+        o.avg = o.invoices ? o.sales / o.invoices : null;
+        o.rate = o.sales > 0 ? (o.paid / o.sales) * 100 : null;
+        return o;
+      }).sort(function (a, b) { return (b.sales - a.sales) || String(a.name).localeCompare(String(b.name), 'ar'); });
     }
     inv.forEach(function (v) {
       if (__sfRep.length) return;   /* المصدر بقى الملف — مفيش عدّ من الباك */
@@ -9315,7 +9349,17 @@
               } catch (eCT) { return 'بيتحسب…'; }
             })() + '</span>' +
             '<span class="tag tag-ok">سداد نقدي: ' + (function () {
-              try { var ct = root.HSX && root.HSX._custTotals ? root.HSX._custTotals() : null; return ct && ct.cash != null ? money(ct.cash) : 'بيتحسب…'; } catch (eCC) { return 'بيتحسب…'; }
+              try {
+                var ct = root.HSX && root.HSX._custTotals ? root.HSX._custTotals() : null;
+                if (ct && ct.cash != null) return money(ct.cash);
+                /* v662 (ملاحظة الفحص البصري 31/12): «سداد نقدي» مايفضلش «بيتحسب…».
+                   بديل محسوب من نفس مصدر «تحصيل داخل الفواتير»:
+                   سداد نقدي مستقل = إجمالي الدفعات − اللي اتحصّل جوه الفواتير. */
+                var tt = root.HSX && root.HSX._totals ? root.HSX._totals() : null;
+                var pin = (tt && tt.paidInvoices != null) ? Number(tt.paidInvoices) : null;
+                if (ps && ps.paid != null && pin != null) return money(Math.max(0, Math.round((Number(ps.paid) - pin) * 100) / 100));
+                return 'بيتحسب…';
+              } catch (eCC) { return 'بيتحسب…'; }
             })() + '</span>' +
             '<span class="tag tag-info">دفعات (سداد): ' + (__paySourceMissing ? 'غير متاح' : (money(ps.paid) + ' · ' + ps.paidCount.toLocaleString('en-US') + ' سند')) + '</span>' +
             '<span class="tag tag-mute">صافي مرتجعات البيع (بعد الخصم): ' + (__returnSourceMissing ? 'غير متاح' : (money(ps.retsSale) + ' · ' + ps.retsSaleCount + ' مستند')) + '</span>' +
@@ -11129,6 +11173,35 @@
         .sort(function (a, b) { return String(b.month).localeCompare(String(a.month)); });
       return o;
     }).sort(function (a, b) { return (b.sales - a.sales) || String(a.name).localeCompare(String(b.name), 'ar'); });
+    /* v661 (طلب صاحب المنصة 31/12): عمودين ناقصين لكل مندوب — «مرتجعات» و«صافي المبيعات».
+       مرتجعات الباك مالهاش عمود بائع، فبننسبها لمندوب العميل (delegate في جدول العملاء)
+       — ده أوضح إسناد متاح في البيانات، ومكتوب على الشاشة. */
+    var __repRet = Object.create(null), __retTotal = 0;
+    try {
+      var __emps = (function () { var d = D() || {}; return (Array.isArray(d.employees) && d.employees.length) ? d.employees : ((d.ext && d.ext.employees) || []); })();
+      var __empName = Object.create(null);
+      __emps.forEach(function (e) { if (e && e.code != null) __empName[normCode(e.code)] = String(e.name || '').trim(); });
+      var __deleg = Object.create(null);
+      ((D() || {}).customers || []).forEach(function (c) { if (c && c.code != null) __deleg[normCode(c.code)] = normCode(c.delegate); });
+      invoices().forEach(function (v0) {
+        if (!v0 || String(v0.kind || '') !== 'saleback') return;
+        var d0 = normDate(v0.date);
+        if ((PERIOD.from || PERIOD.to) && !d0) return;
+        if (PERIOD.from && d0 && d0 < PERIOD.from) return;
+        if (PERIOD.to && d0 && d0 > PERIOD.to) return;
+        var amt = returnValue(v0) || 0;
+        /* قرار صاحب المنصة (31/12): مرتجعات الباك مسجلة كلها على مندوب كود 1،
+           وملف المبيعات مافيهوش عمود بائع للمرتجعات — فبنحطها على مندوب كود 1. */
+        var nm = __empName['1'] || __empName[normCode(1)] || 'بدون مندوب';
+        __repRet[nm] = (__repRet[nm] || 0) + amt; __retTotal += amt;
+      });
+    } catch (eRet2) { }
+    var __r2 = function (x) { return Math.round((Number(x) || 0) * 100) / 100; };
+    list.forEach(function (o) {
+      o.returns = __r2(__repRet[o.name] || 0);
+      o.net = __r2((Number(o.sales) || 0) - o.returns);
+    });
+    var __retTotalR = __r2(__retTotal);
     return { list: list, all: all };
   }
   /* ===== v236: اختيار الفترة في شاشة المناديب — يوم محدد · شهر · كل الفترة ===== */
@@ -11163,7 +11236,7 @@
       '<div class="hsx-period-note">' +
         '<b>تعريف القبض:</b> اللي اتدفع ومسجّل في ملف المبيعات على نفس الفاتورة (سداد الفاتورة). ' +
         'الدفعات النقدية اللي مش مربوطة بفاتورة مش منسوبة لمندوب، فمش داخلة في رقم أي مندوب هنا — موجودة في شاشة الدفعات. ' +
-        '<b>باع آجل</b> = باع − قبض. أي رقم مالوش مصدر مؤكد بيظهر «غير متاح» مش صفر.' +
+        '<b>متبقي على العملاء</b> = باع − قبض. أي رقم مالوش مصدر مؤكد بيظهر «غير متاح» مش صفر.' +
       '</div></div>';
   }
   function wireRepPeriod(v) {
@@ -11372,6 +11445,7 @@
       return r2f(total);
     })();
     var netFromFile = periodReturns == null ? null : r2f(A.sales - periodReturns);
+
     /* First paint: only summary cards for all reps. Day/month tables are built
        after the user selects one rep, avoiding a large all-reps DOM on mobile. */
     var repSummary = agg.list.map(function (o, i) {
@@ -11385,9 +11459,11 @@
           '<div><span>إجمالي المبيعات</span><b>' + money(o.sales) + '</b></div>' +
 
           '<div><span>قبض</span><b class="c-ok">' + money(o.paid) + '</b></div>' +
-          '<div><span>باع آجل</span><b class="c-bad">' + money(o.remaining) + '</b>' +
-            (o.over > 0 ? '<i style="display:block;font-size:11px;color:#15803d;font-style:normal">دفع زيادة ' + money(o.over) + '</i>' : '') + '</div>' +
-          '<div><span>متوسط الفاتورة</span><b>' + (o.avg == null ? NA : money(o.avg)) + '</b></div>' +
+          '<div><span>مرتجعات</span><b class="c-bad">' + money(o.returns) + '</b></div>' +
+          '<div><span>صافي المبيعات</span><b>' + money(o.net) + '</b></div>' +
+          '<div><span>متبقي على العملاء</span><b class="c-bad">' + money(o.remaining) + '</b>' +
+            (o.over > 0 ? '<i style="display:block;font-size:11px;color:#15803d;font-style:normal">دفع زيادة عن المطلوب ' + money(o.over) + '</i>' : '') + '</div>' +
+          '<div><span>متوسط الفاتورة</span><b>' + (o.avg == null ? '—' : money(o.avg)) + '</b></div>' +
         '</div></button>';
     }).join('');
     function repDetails(o) {
@@ -11399,12 +11475,12 @@
           '<td class="n">' + money(m.sales) + '</td><td class="n">' + money(m.paid) + '</td><td class="n">' + money(m.remaining) + '</td></tr>';
       }).join('');
       return '<div class="hsx-bar-s" style="font-weight:700">يوم بيوم — ' + esc(o.name) + '</div>' +
-        '<div class="hsx-tbl-wrap"><table class="hsx-tbl"><thead><tr><th>اليوم</th><th>فواتير</th><th>مبيعات بعد الخصم</th><th>قبض</th><th>باع آجل</th></tr></thead><tbody>' +
+        '<div class="hsx-tbl-wrap"><table class="hsx-tbl"><thead><tr><th>اليوم</th><th>فواتير</th><th>مبيعات بعد الخصم</th><th>قبض</th><th>متبقي على العملاء</th></tr></thead><tbody>' +
 
         (days || '<tr><td colspan="5" class="empty">مفيش فواتير في الفترة.</td></tr>') + '</tbody></table></div>' +
         (o.dayList.length > 60 ? '<div class="hint">… و' + (o.dayList.length - 60) + ' يوم كمان في الفترة.</div>' : '') +
         '<div class="hsx-bar-s" style="margin-top:10px;font-weight:700">شهر بشهر — ' + esc(o.name) + '</div>' +
-        '<div class="hsx-tbl-wrap" style="margin-top:8px"><table class="hsx-tbl hsx-tbl-month"><thead><tr><th>الشهر</th><th>مبيعات بعد الخصم</th><th>قبض</th><th>باع آجل</th></tr></thead><tbody>' +
+        '<div class="hsx-tbl-wrap" style="margin-top:8px"><table class="hsx-tbl hsx-tbl-month"><thead><tr><th>الشهر</th><th>مبيعات بعد الخصم</th><th>قبض</th><th>متبقي على العملاء</th></tr></thead><tbody>' +
 
         (months || '<tr><td colspan="4" class="empty">مفيش شهور في الفترة.</td></tr>') + '</tbody></table></div>';
     }
@@ -11422,7 +11498,7 @@
         { label: 'إجمالي المبيعات', value: money(A.sales) },
         { label: 'صافي المبيعات بعد المرتجعات', value: netFromFile == null ? NA : money(netFromFile), sub: netFromFile == null ? 'مرتجعات الفترة غير متاحة من الفواتير' : 'إجمالي المبيعات − مرتجعات البيع بعد الخصم: ' + money(A.sales) + ' − ' + money(periodReturns) },
         { label: 'قبض', value: money(A.paid), cls: 'c-ok' },
-        { label: 'باع آجل', value: money(A.remaining), cls: 'c-bad', sub: A.over > 0 ? ('دفع زيادة ' + money(A.over) + ' خارج الحساب') : '' },
+        { label: 'متبقي على العملاء', value: money(A.remaining), cls: 'c-bad', sub: A.over > 0 ? ('دفع زيادة عن المطلوب ' + money(A.over) + ' خارج الحساب') : '' },
         /* v554 (ملاحظة sonarjs 30/12): الكارت كان بيقول «ملف المبيعات» من غير اسم
            الملف، والشرط (window.__sfName ? '' : '') فاضي في الحالتين. دلوقتي بنقرا
            اسم الملف من حالة المصدر نفسها. */
@@ -11539,7 +11615,7 @@
           '<div><span>عملاء</span><b>' + __custN + '</b></div>' +
           '<div><span>مرتجعات</span><b>' + (__ret ? money(__ret) : '—') + '</b></div>' +
           '<div><span>صافي المبيعات</span><b>' + money(__net) + '</b></div>' +
-          '<div><span>متوسط الفاتورة</span><b>' + (noSales ? 'مفيش مبيعات' : (o.avg == null ? NA : money(o.avg))) + '</b></div>' +
+          '<div><span>متوسط الفاتورة</span><b>' + (noSales ? '—' : (o.avg == null ? '—' : money(o.avg))) + '</b></div>' +
           '<div><span>محصّل (داخل الفواتير)</span><b class="c-ok">' + money(o.paid) + '</b><i style="font-style:normal;font-size:10.5px;opacity:.7;display:block">جزء من إجمالي التحصيلات · السداد النقدي مش موزّع على المناديب في الملفات</i></div>' +
           /* v551: الرقمين معروضين باسميهم — الباقي الموجب دايماً، وزيادة السداد لو موجودة. */
           '<div><span>متبقي موجب على الفواتير</span><b class="c-bad">' + money(Math.max(0, Number(o.remaining) || 0)) + '</b></div>' +
@@ -13316,12 +13392,35 @@
       '<label for="hsxAiModel" style="display:block;font-size:12px;margin:8px 0 4px">الموديل</label>' +
       '<select id="hsxAiModel" style="width:100%;padding:10px;border-radius:10px;border:1px solid #2b3b55;background:#0b1220;color:inherit"><option value="' + esc2(cur.model || '') + '">' + esc2(cur.model || '— اختر —') + '</option></select>' +
       '<div id="hsxAiMsg" class="note" role="status" aria-live="polite" style="margin-top:10px;display:none"></div>';
+    /* v661 (طلب صاحب المنصة 31/12): المندوب بيشوف الحالة بس — الكتابة للمالك/المدير.
+       قبل كده أي مندوب كان يقدر يغيّر مزوّد/مفتاح المساعد للمنصة كلها. */
+    var __canWrite = false; try { __canWrite = !!hsxIsManager(); } catch (eCW) { __canWrite = false; }
+    if (!__canWrite) {
+      try {
+        ['hsxAiProvider', 'hsxAiEndpoint', 'hsxAiKey', 'hsxAiModel'].forEach(function (id) {
+          var el = $(id); if (!el) return;
+          el.setAttribute('disabled', 'disabled');
+          el.style.opacity = '0.65'; el.style.cursor = 'not-allowed';
+        });
+        ['hsxAiFetch', 'hsxAiSave', 'hsxAiKeyAdd', 'hsxAiDiag'].forEach(function (id) {
+          var b = $(id); if (b) { b.style.display = 'none'; b.disabled = true; }
+        });
+        var bar = v.querySelector('.hsx-bar-s');
+        if (bar) bar.textContent = 'عرض فقط — التعديل للمالك أو المدير';
+        var note = document.createElement('div');
+        note.className = 'note note-warn';
+        note.style.cssText = 'margin:8px 0;white-space:normal';
+        note.textContent = 'إعدادات المساعد للعرض بس. تغيير المزوّد أو العنوان أو المفتاح للمالك أو المدير.';
+        try { v.insertBefore(note, v.firstChild.nextSibling); } catch (eNI) { }
+      } catch (eRO) { }
+    }
     var msg = function (t, bad) { var m = $('hsxAiMsg'); if (!m) return; m.style.display = 'block'; m.className = 'note' + (bad ? ' note-warn' : ''); m.textContent = t; };
     var read = function () {
       return { provider: ($('hsxAiProvider') || {}).value || '', endpoint: ($('hsxAiEndpoint') || {}).value || '',
         model: ($('hsxAiModel') || {}).value || '', key: ($('hsxAiKey') || {}).value || '' };
     };
     $('hsxAiFetch').onclick = function () {
+      if (!__canWrite) { msg('التعديل للمالك أو المدير بس.', true); return; }
       msg('بجيب الموديلات…');
       aiModels(read()).then(function (r) {
         var list = (r && (r.models || r.data)) || [];
@@ -13332,6 +13431,7 @@
       }).catch(function (e) { msg('فشل جلب الموديلات: ' + String((e && e.message) || e), true); });
     };
     $('hsxAiSave').onclick = function () {
+      if (!__canWrite) { msg('التعديل للمالك أو المدير بس.', true); return; }
       var cfg = read();
       if (!cfg.key) delete cfg.key;
       aiCfgSave(cfg).then(function (saved) {
@@ -13409,6 +13509,7 @@
     };
     var addBtn = $('hsxAiKeyAdd');
     if (addBtn) addBtn.onclick = function () {
+      if (!__canWrite) { msg('التعديل للمالك أو المدير بس.', true); return; }
       var cfg = read();
       if (!cfg.key) { msg('اكتب المفتاح في الخانة الأول.', true); return; }
       var list = ringLoad();
@@ -24856,7 +24957,7 @@ function bakIngestAndApply(file, onProg) {
         var sum = out.reduce(function (a, x) { return a + x.bal; }, 0);
         return { rows: out, sum: Math.round(sum * 100) / 100 };
       } catch (e) { return null; }
-    }, _reconNow: reconcileNow, _hydrateBak: hydratePackedBak, _snapMeta: snapMeta, _custTotalsRaw: function () {
+    }, _reconNow: reconcileNow, _hydrateBak: hydratePackedBak, _snapMeta: snapMeta, _renderCustomers: function () { try { renderCustomers(); return true; } catch (e) { return String(e && e.message || e); } }, _renderStock: function () { try { renderStockFile(); return true; } catch (e) { return String(e && e.message || e); } }, _custTotalsRaw: function () {
     /* v189: إجماليات العملاء للرئيسية من نفس دالة الرصيد اللي الشاشة بتستخدمها — رقم واحد. */
     try {
       var d = D() || {}, cs = d.customers || [];
