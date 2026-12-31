@@ -1830,6 +1830,17 @@
     '</div>' +
     '<div class="note" style="text-align:center" id="hsxBootLine">' +
       (t ? 'دي أرقام آخر نسخة محفوظة على الجهاز — بيتم تحديثها دلوقتي…' : 'بيجهز… أول حساب على الجهاز ده بياخد لحظة.') +
+    '</div>' +
+    /* v628 (طلب المالك 31/12: «الفتحة تبان فورًا»): الكروت كانت بتظهر بعد الحساب
+       الكامل (computeOnce + المديونيات) — الشاشة كانت تفضل نصها فاضي. دلوقتي
+       الكروت بترسم بهيكلها هنا فورًا بنفس التصميم ونفس الأماكن ونفس الأسماء،
+       والأرقام (عدد العملاء/الموردين) بتتحقن بعدين مع الرسم الكامل. مفيش أي رقم
+       مخترع: اللي مش معروف بيكتب نص وصفي مش صفر. */
+    '<div class="quick-grid">' +
+      '<button type="button" class="quick-btn" data-go="sales"><strong>المبيعات والعملاء</strong><span>بحث وكشوف حساب</span></button>' +
+      '<button type="button" class="quick-btn" data-go="purchases"><strong>المشتريات والموردون</strong><span>بحث وكشوف حساب</span></button>' +
+      '<button type="button" class="quick-btn" data-go="prices"><strong>قائمة الأسعار</strong><span>شراء / بيع وبحث فوري</span></button>' +
+      '<button type="button" class="quick-btn" data-go="inventory"><strong>المخازن</strong><span>الأصناف والحركة</span></button>' +
     '</div>';
   }
   /* v342: نسبة التقدم جاية من مراحل الإقلاع الحقيقية (فك النسخة → تركيب البيانات

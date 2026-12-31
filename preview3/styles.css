@@ -1064,3 +1064,9 @@ input[type="date"]{min-height:40px;cursor:pointer}
 #view-home { min-height: 320px; contain: layout style; }
 #view-home .hero-stat { min-height: 132px; }
 #view-home .quick-grid { min-height: 168px; }
+
+/* v631 (قياس CLS 31/12 = 0.6–1.5): سطر التحميل تحت الكارت وبانر المسح كانوا بيقفزوا
+   الصفحة لما يظهروا/يختفوا. بنحجز مساحتهم من الأول — الشكل نفسه، مفيش قفزة. */
+#hsxBootLine { min-height: 22px; contain: layout style; }
+#hsxPurgeNotice { contain: layout style; }
+#view-home .hero-stat { contain: layout style; }
