@@ -12755,6 +12755,21 @@
     try { toast('التصدير ده محتاج نت مرة واحدة — افتح النت وكرر. باقي الشاشات شغالة أوفلاين عادي.', 'warn', 6000); } catch (e) { }
   }
   try { root.hsxLibOfflineNotice = hsxLibOfflineNotice; } catch (eLN) { }
+  /* v581 (جولة 18 — 31/12): خانات التاريخ كلها <input type="date"> أصلية — دوسة واحدة
+     على الخانة بتفتح تقويم المتصفح نفسه (موبايل وديسكتوب)، من غير أي مكتبة. */
+  function wireNativeDatePickers() {
+    if (root.__hsxDateWired) return;
+    root.__hsxDateWired = 1;
+    try {
+      document.addEventListener('click', function (ev) {
+        var el = ev.target;
+        if (!el || el.tagName !== 'INPUT' || String(el.type).toLowerCase() !== 'date') return;
+        try { if (el.showPicker) el.showPicker(); } catch (e) { }
+      }, true);
+    } catch (eW) { }
+  }
+  try { root.hsxWireDatePickers = wireNativeDatePickers; } catch (eWD) { }
+
   /* v578 (جولة 16 — 31/12): الفشل مايتخزنش للأبد. كان __vendor بيسيب الـpromise الفاشلة،
      فالمستخدم يفتح النت ويكرر ويرجع نفس الفشل لحد reload — والرسالة كانت بتكذب. */
   var __vendorFailed = {};
@@ -13385,6 +13400,7 @@
   } catch (ePaint) { }
   function bootApp() {
     if (__hsxInited) return;
+    try { wireNativeDatePickers(); } catch (eDP) { }
     __hsxInited = true;
     /* v293 (قياس preview3: numbers عند 2.6s رغم صفر شبكة — التكلفة في hydrate الكاش المحلي):
        بنقرأ summary_cache ونرسم الأرقام **قبل** أي hydrate، فالشاشة تعرض أرقامها القديمة

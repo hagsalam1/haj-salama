@@ -9,10 +9,10 @@ export const SW_BUILD_FILES = ['index.html', 'app-bundle.js', 'app-lazy.js', 'as
 /* v579 (جولة 17 — 31/12 · قاعدة صاحب المنصة): أي تغيير في البايتات = بصمة جديدة.
    القائمة الثابتة كانت بتسيب ملفات كتير بره البصمة (vendor/ · hsx7.js · docs)، فحزمة
    فيها حذف 8 ملفات طلعت بنفس بصمة اللي قبلها. البصمة بقت على كل ملفات الحزمة. */
-const SKIP_DIRS = new Set(['node_modules', '.git', '.github', 'coverage', '.cache']);
+const SKIP_DIRS = new Set(['node_modules', '.git', 'coverage', '.cache']);
 function allFiles(dir, base, out) {
   for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (ent.name === '.DS_Store') continue;
+    if (ent.name === '.DS_Store' || ent.name === 'FINAL_SHA256SUMS.txt') continue;  /* v581: ملف مشتق — بيتحسب من الملفات نفسها */
     const abs = dir + '/' + ent.name;
     const rel = base ? (base + '/' + ent.name) : ent.name;
     if (ent.isDirectory()) { if (!SKIP_DIRS.has(ent.name)) allFiles(abs, rel, out); }

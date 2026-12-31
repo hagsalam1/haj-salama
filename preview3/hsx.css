@@ -681,3 +681,8 @@ html[data-theme="light"] .bnav-btn.is-active, html[data-theme="light"] .bnav-btn
 .pc-head .pc-due.c-mute { color: #c7d4e6 !important; }
 /* أهداف لمس أصغر من 44px في الدرج والكشف */
 .pc-btns .chip, .pc-tabs .chip, #pcStatement, #pcPrintSt { min-height: 44px; min-width: 44px; }
+
+/* v581: تقويم أصلي واضح لكل خانة تاريخ — أيقونة التقويم ظاهرة ومساحة لمس مريحة. */
+input[type="date"]::-webkit-calendar-picker-indicator { opacity: 1; cursor: pointer; filter: invert(.75); }
+input[type="date"] { min-height: 40px; cursor: pointer; }
+@media (max-width: 430px) { input[type="date"] { min-height: 44px; font-size: 13px; } }

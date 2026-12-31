@@ -1392,3 +1392,8 @@ html[data-theme=light] .src-bak{background:rgba(100,116,139,.18)}
 /* v468: زر الخروج في الشريط الجانبي */
 .snav-out{margin-top:10px;color:#fca5a5 !important;border-top:1px solid rgba(148,163,184,.25);padding-top:10px}
 .snav-out:hover{background:rgba(248,113,113,.12)}
+
+/* v581: تقويم أصلي واضح لكل خانة تاريخ — أيقونة التقويم ظاهرة ومساحة لمس مريحة. */
+input[type="date"]::-webkit-calendar-picker-indicator{opacity:1;cursor:pointer;filter:invert(.75)}
+input[type="date"]{min-height:40px;cursor:pointer}
+@media (max-width:430px){input[type="date"]{min-height:44px;font-size:13px}}
