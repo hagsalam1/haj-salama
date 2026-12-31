@@ -1220,7 +1220,8 @@
     if (!dr) return;
     if ($('drawerTitle')) $('drawerTitle').textContent = title || 'التفاصيل';
     if ($('drawerSub')) $('drawerSub').textContent = sub || '';
-    if ($('drawerBody')) $('drawerBody').innerHTML = html || '';
+    var __bd0 = $('drawerBody') || $('hsxDrawerBody');
+    if (__bd0) __bd0.innerHTML = html || '';
     dr.hidden = false; if (bd) bd.hidden = false;
     dr.scrollTop = 0;
   }
@@ -3716,9 +3717,11 @@
       return '<div class="plr-item' + (isEd ? ' editing' : '') + '">' +
         '<div class="plr-row" data-pl-open="' + esc(r.code) + '">' +
           '<div class="plr-main"><div class="plr-name">' + esc(r.name) + (badges ? (' ' + badges) : '') + '</div>' +
-            '<div class="plr-meta">' + meta.filter(function (m) { return !m.why; }).map(function (m) {
+            /* v699 (طلب المالك 31/12): الخانة اللي مش متاحة بتظهر «غير متاح» + السبب،
+               مش بتختفي. كان الفلتر بيشيلها من الكارت. */
+            '<div class="plr-meta">' + meta.map(function (m) {
               /* v555: m.sub سطر صغير تحت الرقم — بيوضّح «سعر الملف» جنب سعر المندوب. */
-              return '<span class="plr-cell' + (m.k === 'ربح' ? ' profit' : '') + (m.why ? ' unavailable' : '') + '"><i>' + esc(m.k) + '</i><b' + (m.bad ? ' class="bad"' : '') + (m.why ? ' title="' + esc(m.why) + '"' : '') + '>' + (m.raw ? m.v : esc(m.v)) + '</b>' + (m.sub ? '<small class="plr-cell-why" style="color:#64748b">' + esc(m.sub) + '</small>' : '') + (m.why ? '<small class="plr-cell-why">' + esc(m.why) + '</small>' : '') + '</span>';
+              return '<span class="plr-cell' + (m.k === 'ربح' ? ' profit' : '') + (m.why ? ' unavailable' : '') + '"><i>' + esc(m.k) + '</i><b' + (m.bad ? ' class="bad"' : '') + (m.why ? ' title="' + esc(m.why) + '"' : '') + '>' + (m.why ? 'غير متاح' : (m.raw ? m.v : esc(m.v))) + '</b>' + (m.sub ? '<small class="plr-cell-why" style="color:#64748b">' + esc(m.sub) + '</small>' : '') + (m.why ? '<small class="plr-cell-why">' + esc(m.why) + '</small>' : '') + '</span>';
             }).join('') + '</div></div>' +
           '<div class="plr-right"><b class="plr-price">' + (plTab === 'buy' ? (r.buy != null ? plMoney(r.buy) : '—') : plMoney(r.unitPrice)) + '</b>' +
             '<small>' + esc((plTab === 'buy' ? (r.buyUnit || r.unit) : r.unit) || 'الوحدة') + '</small></div>' +
@@ -3740,7 +3743,7 @@
         [__missCount.carton ? (__missCount.carton + ' صنف من غير سعر كرتونة') : '',
          __missCount.buy ? (__missCount.buy + ' صنف من غير سعر شراء صالح') : '',
          __missCount.profit ? (__missCount.profit + ' صنف من غير ربح محسوب') : ''
-        ].filter(Boolean).join(' · ') + ' — الخانات دي مخفية من الكروت بدل ما تتكتب «غير متاح».</div>') : '') +
+        ].filter(Boolean).join(' · ') + ' — الخانات دي بتظهر في الكارت مكتوب عليها «غير متاح» مع السبب تحت الرقم.</div>') : '') +
       '<div class="plr-search"><input type="search" id="plrQ" value="' + esc(plRepQ) + '" placeholder="اكتب اسم الصنف — جبن، كفتة، بطاطس…" autocomplete="off" maxlength="60"></div>' +
       '<div class="plr-actions">' +
         '<button type="button" class="plr-btn on" id="plrNew">+ قايمة جديدة</button>' +
@@ -11169,7 +11172,10 @@
           return {
             customer: String(v.customer || v.customer_name || ''),
             seller: nm,
-            total: Number(v.total) || 0,
+            /* v699 (قرار المالك 31/12): أساس المناديب = dr (المدين بعد الخصم) في كل حاجة،
+               زي شاشة المبيعات بالحرف. قبل كده كان بياخد total قبل الخصم، فمجموع
+               المناديب كان بيزيد 1,942.53 = مجموع الخصومات. */
+            total: Math.round(((Number(v.total) || 0) - (Number(v.discount) || 0)) * 100) / 100,
             paid: Number(v.paid != null ? v.paid : (v.creditor != null ? v.creditor : 0)) || 0,
             remaining: null,
             date: dateOf(v.date) || normDate(v.date) || '',
@@ -11190,7 +11196,7 @@
           var dc = (v.delegate_code != null && String(v.delegate_code).trim() !== '') ? String(v.delegate_code).trim() : '';
           return {
             customer: String(v.customer || ''), seller: dc ? repNameByCode(dc) : '',
-            total: Number(v.total) || 0,
+            total: Math.round(((Number(v.total) || 0) - (Number(v.discount) || 0)) * 100) / 100,
             paid: Number(v.paid != null ? v.paid : (v.creditor != null ? v.creditor : 0)) || 0,
             remaining: null,
             date: dateOf(v.date) || normDate(v.date) || '', number: String(v.number || ''), note: ''
@@ -11491,7 +11497,10 @@
       (rows.length > 200 ? '<div class="hint">معروض 200 من ' + rows.length + '.</div>' : ''));
     try {
       /* v691: تفويض على جسم الدرج — أي صف فيه رقم فاتورة يفتحها. */
-      var __db = document.getElementById('drawerBody');
+      /* v699 (اللايف 31/12): التفويض كان على #drawerBody وقت الرسم بس — لو الجسم
+         بيتعاد أو اسمه مختلف في الهيكل الحقيقي، الصف مابيفتحش. بقى تفويض على المستند
+         كله (capture) فبيشتغل مهما كان اسم الجسم أو وقت الرسم. */
+      var __db = document.getElementById('drawerBody') || document.getElementById('hsxDrawerBody');
       if (__db && !__db.__hsxInvWired) {
         __db.__hsxInvWired = true;
         __db.addEventListener('click', function (ev) {
@@ -11501,6 +11510,19 @@
           if (!no) return;
           try { openInvoice(no); } catch (e) { try { toast('مش قادر أفتح الفاتورة ' + no, 'error'); } catch (e2) { } }
         });
+      }
+      if (!root.__hsxInvDocWired) {
+        root.__hsxInvDocWired = true;
+        document.addEventListener('click', function (ev) {
+          try {
+            var tEl = ev && ev.target;
+            var tr2 = tEl && tEl.closest ? tEl.closest('#drawerBody [data-hsx-inv], #hsxDrawerBody [data-hsx-inv], #drawer [data-hsx-inv]') : null;
+            if (!tr2) return;
+            var no2 = String(tr2.getAttribute('data-hsx-inv') || '').trim();
+            if (!no2) return;
+            openInvoice(no2, String(tr2.getAttribute('data-hsx-kind') || ''));
+          } catch (eDocInv) { try { toast('مش قادر أفتح الفاتورة', 'error'); } catch (e2) { } }
+        }, true);
       }
     } catch (eInvWire) { }
     try {
@@ -11610,8 +11632,6 @@
         (months || '<tr><td colspan="4" class="empty">مفيش شهور في الفترة.</td></tr>') + '</tbody></table></div>';
     }
     /* v554: اسم ملف المبيعات المحمّل — بيظهر في كارت «مصدر الأرقام». */
-    var __sfName = '';
-    try { __sfName = String(srcFileName('sales') || '').trim(); } catch (eSFN) { __sfName = ''; }
     v.innerHTML = toolbar('تحليل المناديب', 'من ملف المبيعات — عمود «اسم البائع» · ' + periodTitle()) +
       '' +
       repPeriodBar() +
@@ -11629,7 +11649,10 @@
            اسم الملف من حالة المصدر نفسها. */
         /* v562 (ملاحظة المراجع 31/12): القيمة الكبيرة والسطر التحتي لازم يقولوا نفس
            الحقيقة — الاتنين اسم الملف، أو الاتنين «غير مسجّل». */
-        { label: 'مصدر الأرقام', value: (__sfName ? __sfName : snapSourceLabel()), sub: (__sfName ? 'اسم الملف المحمّل · ' : '') + (A.invoices + ' فاتورة') }
+        /* v699 (عيب 31/12): الكارت كان بياخد اسم ملف من حالة قديمة محفوظة على الجهاز
+           (ملف اختبار قديم) بينما البانر بيقول الرفعة الصح. بقى الاتنين من ميتا الرفعة
+           النشطة — مفيش أي اسم من حالة قديمة. */
+        { label: 'مصدر الأرقام', value: snapSourceLabel(), sub: 'الرفعة النشطة · ' + (A.invoices + ' فاتورة') }
       ]) +
       (function () {
         var __noInvoice = agg.list.filter(function (o) { return o.fromBak && o.name !== 'بدون مندوب'; }).map(function (o) { return o.name; });
@@ -12277,11 +12300,24 @@
     } catch (e0) { }
     return null;
   }
+  function hsxCashWhy() {
+    try {
+      var tt = root.HSX && root.HSX._totals ? root.HSX._totals() : null;
+      if (!tt) return 'الحساب لسه ماجاش — البيانات لسه بتتحمّل';
+      if (tt.paidInvoices == null) return 'الرفعة الحالية مالهاش عمود مدفوعات فواتير';
+      var ps0 = paySplit();
+      if (!ps0 || ps0.paid == null) return 'مفيش سندات دفعات محمّلة في الرفعة';
+      return 'الحساب لسه ماجاش — البيانات لسه بتتحمّل';
+    } catch (e0) { return 'مش قادر أحسب السداد النقدي من الرفعة الحالية'; }
+  }
   function hsxCashPaint() {
     var el = $('hsxCashTag');
     if (!el) return false;
     var v = hsxCashVal();
+    /* v699 (تناقض 31/12): نفس الجلسة كانت بتقول «غير متاح» على الرئيسية ورقم على
+       شاشة العملاء. القيمة واحدة — لو موجودة بتتكتب، ولو مش موجودة «غير متاح» + السبب. */
     if (v != null) { el.textContent = 'سداد نقدي: ' + v; return true; }
+    el.textContent = 'سداد نقدي: غير متاح — ' + (hsxCashWhy() || 'مفيش سندات دفعات في الرفعة الحالية');
     return false;
   }
   function hsxCashRefresh(n) {
@@ -14237,6 +14273,19 @@ var REPORTS = [
       value: Math.abs(c.headLineDiff || 0), note: 'المشتريات بتتحسب من السطور (' + money(c.totals.purchases) + ') والفرق عن الرؤوس ' + money(c.headLineDiff || 0) + '.' };
   }
   var ANOM_LABEL = { head_line_diff: 'مستند شراء رأس مختلف عن سطوره', line_mismatch: 'سطر مش مطابق (سعر×كمية)', no_lines: 'فاتورة من غير أصناف', total_mismatch: 'إجمالي مش مطابق لمجموع الأصناف', opening_unflagged: 'رصيد سابق من غير علامة الافتتاحي', future_date: 'فاتورة بتاريخ مستقبلي', qty_huge: 'كمية كبيرة (أكبر من 500)', zero_total: 'أصناف بإجمالي صفر', dup_number: 'رقم فاتورة مكرر', no_deletion_log: 'مفيش أثر حذف في النسخة' };
+  /* v699 (طلب المالك 31/12): كل نوع ملاحظة لازم سطر يقول يعني إيه — مش رقم بس. */
+  var ANOM_WHY = {
+    head_line_diff: 'الفاتورة مسجّلة برقم في رأسها ورقم مختلف في مجموع أصنافها. المشتريات بتتحسب من الأصناف، فلو الرقمين مختلفين يبقى فيه سطر ناقص أو زيادة.',
+    line_mismatch: 'سطر في الفاتورة سعره × كميته مش بيساوي المبلغ المكتوب جنبه. غالبًا تعديل سعر بعد الحفظ أو كسر في التقريب.',
+    no_lines: 'الفاتورة متسجلة بالرقم والعميل لكن من غير أي سطر أصناف. قيمتها بتتحسب من رأس الفاتورة بس، ومش بتظهر في الأصناف ولا المخزون.',
+    total_mismatch: 'إجمالي الفاتورة مش بيساوي مجموع سطورها. الفرق ده هو اللي بيخلي شاشة تجيب رقم وشاشة تانية تجيب رقم مختلف.',
+    opening_unflagged: 'سطر رصيد افتتاحي (رصيد سابق) من غير العلامة اللي بتقول إنه افتتاحي — ممكن يتعدّ كمبيعة وهو مش مبيعة.',
+    future_date: 'تاريخ الفاتورة بعد آخر يوم في النسخة. بتتستبعد من الفترة لحد ما اليوم ده ييجي.',
+    qty_huge: 'كمية أكبر من 500 في سطر واحد. مش خطأ بالضرورة، بس بتستاهل نظرة قبل ما تتطبع أو تتسلّم.',
+    zero_total: 'أصناف إجماليها صفر — يا سعر صفر يا كمية صفر. بتأثر على متوسط السعر وربح الصنف.',
+    dup_number: 'نفس رقم الفاتورة متكرر أكتر من مرة. بيلخبط العدّ والبحث برقم الفاتورة.',
+    no_deletion_log: 'النسخة فيها حذف من غير أثر مسجّل. مفيش طريقة نعرف منها إيه اللي اتشال.'
+  };
   /* جداول موجودة في النسخة وفيها بيانات، ومش مستخدمة في أي رقم معروض.
      بنقولها بصوت عالي بدل ما تسقط بصمت. الأعداد من كتالوج الباك نفسه — مش أرقام مكتوبة في الكود. */
   var UNUSED_LABEL = { kazna_move: 'حركة الخزنة', halek: 'هالك', inventory: 'مخزون', solf: 'صلف' };
@@ -14322,7 +14371,10 @@ var REPORTS = [
         (s.debts.unmatched ? (' · ' + s.debts.unmatched + ' سطر مش مطابق') : ''));
     }
     if (!parts.length) return '';
-    return '<div class="hint" style="white-space:normal;margin-bottom:10px">ربط الملفات بالنسخة: ' + parts.join(' · ') + '</div>';
+    return '<div class="hint" style="white-space:normal;margin-bottom:10px">ربط الملفات بالنسخة: ' + parts.join(' · ') + '</div>' +
+      '<div class="hint" style="white-space:normal;margin-bottom:10px">يعني إيه: «في النسخة مش في الملف» = مستند موجود في النسخة ومش في ملف المبيعات اللي اترفع، فمش داخل في تحليل المناديب. ' +
+      '«صنف في النسخة مش في الملف» = صنف في المخزون ومش في ورقة المخزون، فقيمته مش محسوبة. ' +
+      '«كود مش معروف» = كود صنف في الملف مش موجود في دليل الأصناف، فمش بنعرف اسمه ولا سعره.</div>';
   }
   function exclLine() {
     var c = null; try { c = root.HSX_COMPUTE && root.HSX_COMPUTE.last && root.HSX_COMPUTE.last(); } catch (e) { c = null; }
@@ -14387,10 +14439,10 @@ var REPORTS = [
     var rows = Object.keys(r.byCode || {}).map(function (k) {
       var amt = 0;
       (r.issues || []).forEach(function (x) { if (x.code === k) amt += Number(x.amount) || 0; });
-      return { code: k, name: ANOM_LABEL[k] || k, count: r.byCode[k], amount: Math.round(amt * 100) / 100 };
+      return { code: k, name: ANOM_LABEL[k] || k, why: ANOM_WHY[k] || '', count: r.byCode[k], amount: Math.round(amt * 100) / 100 };
     }).sort(function (a, b) { return b.count - a.count; });
     var tbl = rows.map(function (x) {
-      return '<tr><td>' + esc(x.name) + '</td><td class="num">' + x.count.toLocaleString('en-US') + '</td><td class="num">' + (x.amount ? money(x.amount) : 'مش مبلغ') + '</td></tr>';
+      return '<tr><td>' + esc(x.name) + (x.why ? '<div class="hint" style="white-space:normal;margin-top:4px">' + esc(x.why) + '</div>' : '') + '</td><td class="num">' + x.count.toLocaleString('en-US') + '</td><td class="num">' + (x.amount ? money(x.amount) : 'مش مبلغ') + '</td></tr>';
     }).join('');
     var top = (r.top || []).slice(0, 20).map(function (x) {
       var w = x.ref || {};
@@ -17781,7 +17833,9 @@ var REPORTS = [
     el.textContent = 'بيتحقق من النسخة المحفوظة…';
     return savedCopyMeta().then(function (m) {
       __hsxSavedMeta = m;
-      el.textContent = m ? ('آخر حفظ: ' + savedCopyStamp(m.at) + ' · بواسطة ' + String(m.savedBy || 'المالك') + ' · ' + (Number(m.invoices) || 0).toLocaleString('en-US') + ' فاتورة') : 'مفيش نسخة محفوظة بعد.';
+      var __kpS = null; try { __kpS = (__snapMeta && __snapMeta.keepPrev) || null; } catch (eKp) { __kpS = null; }
+      el.textContent = m ? ('آخر حفظ: ' + savedCopyStamp(m.at) + ' · بواسطة ' + String(m.savedBy || 'المالك') + ' · ' + (Number(m.invoices) || 0).toLocaleString('en-US') + ' فاتورة')
+        : (__kpS && __kpS.id ? 'مفيش نسخة محفوظة على الجهاز ده — فيه رفعة سابقة على السحابة، استخدم «رجوع للرفعة السابقة».' : 'مفيش نسخة محفوظة بعد.');
       return m;
     }).catch(function (e) { el.textContent = 'تعذر قراءة حالة النسخة المحفوظة — ' + String(e && e.message || e); return null; });
   }
@@ -19639,7 +19693,7 @@ var REPORTS = [
       /* v655 (أمر صاحب المنصة 31/12): مفيش أي تنظيف لنسخ قديمة في مسار الفتح.
          التنظيف بيحصل بعد الرفع بس (snapUpload بيفورس المسح) — مش على جهاز المندوب
          اللي بيفتح. النداء القديم هنا كان بيلف على أجزاء النسخة القديمة. */
-      __snapDlP.then(function (m) { __snapDlP = null; try { root.__dlReal = false; } catch (eR1) { } hsxDlDone(); return m; },
+      __snapDlP.then(function (m) { __snapDlP = null; try { root.__dlReal = false; } catch (eR1) { } hsxDlDone(); try { hsxRollbackMount(); } catch (eRb2) { } return m; },
         function (e) { __snapDlP = null; try { root.__dlReal = false; } catch (eR2) { } hsxDlFailUi(e && e.message); return null; });
     } catch (eGP) { __snapDlP = null; }
     return __snapDlP;
@@ -20992,7 +21046,7 @@ function bakIngestAndApply(file, onProg) {
       '<div class="item-sub" id="hsxSnapLine" style="white-space:normal">' + line + '</div>' + pushLine + sumLine + buildLine + auditLine +
       '<button type="button" class="chip" id="hsxSnapUp" style="margin-top:8px;font-weight:800">ارفع البيانات للسحابة</button>' +
       '<button type="button" class="chip" id="hsxSnapDown" style="margin-top:8px">نزّل بيانات المنصة</button>' +
-      rollbackBtnHtml(__snapMeta) +
+      '<span id="hsxRollbackSlot">' + rollbackBtnHtml(__snapMeta) + '</span>' +
       '<div class="hint" id="hsxSnapMsg" style="margin-top:6px"></div></div>' + savedCopyCardHtml();
   }
   /* v684: زرار الرجوع بيظهر بس لو فيه رفعة سابقة محفوظة (keepPrev). */
@@ -21002,6 +21056,22 @@ function bakIngestAndApply(file, onProg) {
       if (!kp || !kp.id) return '';
       return '<button type="button" class="chip chip-quiet" id="hsxSnapRollback" style="margin-top:8px">↩ رجوع للرفعة السابقة</button>';
     } catch (e) { return ''; }
+  }
+  /* v699 (اللايف 31/12): الكارت بيترسم قبل ما الميتا توصل، فكان زرار الرجوع
+     مايتولدش أبدًا (#hsxSnapRollback = null). بقى فيه مكان ثابت للزرار، وبيتملى
+     أول ما __snapMeta يوصل — وبيربط الضغط عليه ساعتها. */
+  var __rbWireFn = null;
+  function hsxRollbackMount(v, wire) {
+    try {
+      var host = (v && v.querySelector) ? v.querySelector('#hsxRollbackSlot') : document.getElementById('hsxRollbackSlot');
+      if (!host) return false;
+      var want = rollbackBtnHtml(__snapMeta);
+      if (String(host.innerHTML || '') !== want) host.innerHTML = want;
+      var rb = host.querySelector('#hsxSnapRollback');
+      var w = (typeof wire === 'function') ? wire : __rbWireFn;
+      if (rb && w) w(rb);
+      return !!rb;
+    } catch (e) { return false; }
   }
   function wireSnapCard(v) {
     var sr = v.querySelector('#hsxSumRetry');
@@ -21058,8 +21128,10 @@ function bakIngestAndApply(file, onProg) {
     };
     /* v684 (طلب المالك 31/12): «رجوع للرفعة السابقة» — ينشر المؤشر على الرفعة المحفوظة
        في keepPrev، فالأجهزة تفضل تشوف النسخة القديمة الصح لو الرفعة الأخيرة غلط. */
-    var rb = v.querySelector('#hsxSnapRollback');
-    if (rb) rb.onclick = function () {
+    var __rbWire = function (rb) {
+      if (!rb || rb.__wired) return;
+      rb.__wired = true;
+      rb.onclick = function () {
       var msg = v.querySelector('#hsxSnapMsg');
       var kp = null; try { kp = (__snapMeta && __snapMeta.keepPrev) || null; } catch (e0) { }
       if (!kp || !kp.id) { if (msg) msg.textContent = 'مفيش رفعة سابقة محفوظة للرجوع.'; return; }
@@ -21072,7 +21144,10 @@ function bakIngestAndApply(file, onProg) {
           if (msg) msg.textContent = '✔ رجعنا للرفعة السابقة. باقي الأجهزة هتحدّث لوحدها.';
         })
         .catch(function (e) { rb.disabled = false; if (msg) msg.textContent = '❌ الرجوع فشل: ' + String((e && (e.message || e.code)) || e); });
+      };
     };
+    __rbWireFn = __rbWire;
+    try { hsxRollbackMount(v, __rbWire); } catch (eRbM) { }
     var b = v.querySelector('#hsxSnapUp');
     if (!b) return;
     b.onclick = function () {
