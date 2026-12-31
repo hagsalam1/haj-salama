@@ -1395,6 +1395,38 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
 
+  /* v695: لوحة أرقام الرئيسية كانت بتترسم مرة واحدة — فأي رفعة أو رجوع بعد كده
+     تفضل الأرقام القديمة جنب الكروت الصح. بقى بتتحدّث مع أي تحديث بيانات. */
+  function hsaiRefreshHomeNums() {
+    try {
+      var host = document.getElementById('hsaiHomeNums');
+      if (!host || !root.HSX) return;
+      var t = null, ct = null;
+      try { t = root.HSX._totals ? root.HSX._totals() : null; } catch (e1) { t = null; }
+      try { ct = root.HSX._custTotals ? root.HSX._custTotals() : null; } catch (e2) { ct = null; }
+      var coll = (t && t.paidInvoices != null) ? t.paidInvoices : (t && t.receiptsTotal != null ? t.receiptsTotal : null);
+      var cash = (ct && ct.cash != null) ? ct.cash : null;
+      var on = (ct && ct.positive != null) ? ct.positive : null;
+      var net = (ct && ct.net != null) ? ct.net : null;
+      var forThem = (on != null && net != null) ? Math.round((on - net) * 100) / 100 : null;
+      var money2 = function (v) { try { return Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); } catch (e) { return String(v); } };
+      var cell = function (lbl, v, cls) {
+        var bad = (v == null || !isFinite(Number(v)));
+        return '<div><span>' + lbl + '</span><b' + (cls ? ' class="' + cls + '"' : '') + '>' + (bad ? 'غير متاح' : money2(v)) + '</b></div>';
+      };
+      host.innerHTML = cell('تحصيل داخل الفواتير', coll, 'c-info') + cell('سداد نقدي', cash, 'c-ok') +
+        cell('عليهم', on, 'c-bad') + cell('لهم', forThem, 'c-ok') + cell('الصافي', net, 'c-info');
+    } catch (e) { }
+  }
+  try {
+    if (!root.__hsaiHomeNumsWired) {
+      root.__hsaiHomeNumsWired = true;
+      ['hsbi-refresh', 'hsbi-local-data'].forEach(function (ev) {
+        root.addEventListener(ev, function () { setTimeout(hsaiRefreshHomeNums, 60); });
+      });
+    }
+  } catch (eHW) { }
+
   function mountHome(container) {
     if (!container) return;
     /* v306 (عطل 28/12): الحارس ده كان بيمنع إعادة التركيب حتى بعد ما الشاشة تتفضّى
@@ -1441,7 +1473,8 @@
         var on = (ct && ct.positive != null) ? ct.positive : null;
         var net = (ct && ct.net != null) ? ct.net : null;
         var forThem = (on != null && net != null) ? Math.round((on - net) * 100) / 100 : null;
-        var cell = function (lbl, v, cls) { return '<div><span>' + lbl + '</span><b' + (cls ? ' class="' + cls + '"' : '') + '>' + (v == null || !isFinite(Number(v)) ? 'بيتحسب…' : money(Number(v))) + '</b></div>'; };
+        /* v695 (بلاغ 31/12): ممنوع «بيتحسب…» — رقم أو «غير متاح» صريحة. */
+        var cell = function (lbl, v, cls) { return '<div><span>' + lbl + '</span><b' + (cls ? ' class="' + cls + '"' : '') + '>' + (v == null || !isFinite(Number(v)) ? 'غير متاح' : money(Number(v))) + '</b></div>'; };
         return cell('تحصيل داخل الفواتير', coll, 'c-info') + cell('سداد نقدي', cash, 'c-ok') + cell('عليهم', on, 'c-bad') + cell('لهم', forThem, 'c-ok') + cell('الصافي', net);
       })() + '</div>' +
       '  ' + (function () {
