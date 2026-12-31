@@ -496,3 +496,24 @@ test('19 فاتورة شراء من غير كود مورد: الكشف والك�
   const dump = sb.HSX._supRowsDump(31);
   assert.equal(dump.matched, 21, 'صفوف المورد المطابقة في التشخيص');
 });
+
+/* v597 (جولة 35 — 31/12): الدمج بين invoices() وملف المشتريات لازم يشيل المكرر
+   الحقيقي مرة واحدة بس — الدفعتين المتشابهتين (نفس اليوم ونفس المبلغ) لازم يفضلوا. */
+test('الدمج مايشيلش التوأم الحقيقي — المكرر بس', () => {
+  const sb = makeSandbox();
+  const base = rawData({ customers: [{ code: '1', name: 'عميل أول' }], suppliers: [{ code: '7', name: 'مورد أول', balance: 0 }], invoices: [
+    { kind: 'purchase', type_raw: 'payment', statement: 'سداد نقدي', number: 'سداد نقدي', supplier_code: '7', date: '2026-12-20', total: 0, discount: 0, debtor: 5000, creditor: 0, lines: [] },
+    { kind: 'purchase', type_raw: 'payment', statement: 'سداد نقدي', number: 'سداد نقدي', supplier_code: '7', date: '2026-12-20', total: 0, discount: 0, debtor: 5000, creditor: 0, lines: [] }
+  ] });
+  base.ext = Object.assign({}, base.ext, { suppliers: [{ code: '7', name: 'مورد أول', balance: 0, opening: null }], buy_invoices: [
+    { supplier_code: '7', supplier_name: 'مورد أول', number: 'سداد نقدي', date: '2026-12-20', statement: 'سداد نقدي', creditor: 0, debtor: 5000, total: 0 },
+    { supplier_code: '7', supplier_name: 'مورد أول', number: 'B1', date: '2026-12-05', statement: 'فاتورة شراء رقم B1', creditor: 20000, debtor: 0, total: 20000 }
+  ] });
+  loadData(sb, base);
+  sb.HSX._force();
+  const raw = sb.HSX._stRows('sup', '7', '', '');
+  const rows = raw && raw.rows ? raw.rows : raw;
+  assert.equal(rows.filter(r => r.type === 'payment').length, 2, 'التوأم الحقيقي اتشال');
+  assert.equal(rows.filter(r => r.type === 'invoice').length, 1, 'فاتورة الشراء');
+  assert.equal(sb.HSX._supMergeStats().skipped, 1, 'عدد الصفوف المشالة لازم يكون 1 (المكرر بس)');
+});
