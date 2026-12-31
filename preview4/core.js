@@ -2027,7 +2027,6 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
            **مترجّعة** — بتخالف قاعدة v375 وقاعدة v593 (المورد 44: الملف 55,551.33
            والنافذة 66,401.33). الفرق للموردين اللي عندهم حركة قبل 2026 بيتفسّر
            بس، ومحتاج قرار صاحب المنصة. الحالة الأصلية زي ما هي. */
-        var __winMoves = Math.abs(num(v.creditWin)) + Math.abs(num(v.debitWin));
         if (!v.openingKnown && __winMoves < 0.005 && !__rebuilt315
             && Math.abs(num(__exclAdj)) < 0.005 && Math.abs(num(__exclAdjTotals)) < 0.005
             && v.tableBalance != null && isFinite(Number(v.tableBalance))) {
