@@ -5493,6 +5493,8 @@
       if (host !== 'localhost' && host !== '127.0.0.1') return false;
       var m = String(location.search || '').match(/[?&]hsxauth=([a-z-]+)/);
       if (!m) return false;
+      /* v715 (CodeQL XSS): قيمة من الرابط ممنوع تدخل أي HTML — قايمة مسموحة بالاسم */
+      if (['owner', 'manager', 'viewer', 'pending', 'user'].indexOf(m[1]) < 0) return false;
       HSXA.test = m[1];
       HSXA.user = { uid: HSXA.test === 'owner' ? ADMIN_UID : ('test-' + HSXA.test), email: HSXA.test + '@test.local', displayName: 'اختبار ' + HSXA.test };
       HSXA.me = {
@@ -6886,7 +6888,7 @@
           var unreadTables = tableCounts.filter(function (t) { return t[1] == null; }).map(function (t) { return t[0]; });
           var salesTotals = salesTotalsVerified();
           var rows = [
-            ['المصدر النشط', 'ملف .bak — ' + file.name],
+            ['المصدر النشط', 'ملف .bak — ' + esc(String(file.name || ''))],
             ['آخر يوم في الملف الجديد', fileDay || NA],
             ['فواتير فيها سطور أصناف', invWithLines],
             ['جداول مكتشفة', discovered],
@@ -13285,8 +13287,9 @@
   }
   function dashCacheHtml(c) {
     var cards = (c.cards || []).map(function (x) {
-      return '<button type="button" class="hs-dash-card hs-dash-' + (x.cls || 'up') + '" data-hs-dash="' + (x.go || '') + '">' +
-        '<b>' + (x.n == null ? 'مش محسوب' : String(x.n)) + '</b><span>' + esc(x.t) + '</span><i>' + esc(x.s || '') + '</i></button>';
+      /* v715 (CodeQL xss-through-dom): الكاش المحلي مصدر غير موثوق — كل قيمة بتتهرّب */
+      return '<button type="button" class="hs-dash-card hs-dash-' + esc(String(x.cls || 'up')) + '" data-hs-dash="' + esc(String(x.go || '')) + '">' +
+        '<b>' + (x.n == null ? 'مش محسوب' : esc(String(x.n))) + '</b><span>' + esc(x.t) + '</span><i>' + esc(x.s || '') + '</i></button>';
     }).join('');
     return '<div class="note" style="margin-bottom:8px;white-space:normal">من آخر نسخة محفوظة على الجهاز — بيتم التحديث دلوقتي…</div><div class="hs-dash">' + cards + '</div>';
   }
@@ -13619,7 +13622,7 @@
       var el = list[i], n = el.getAttribute('data-lucide');
       var svg = (root.HSX_ICONS || {})[n];
       if (!svg) { __libNeeded = true; continue; }
-      var extra = String(el.getAttribute('class') || '').replace(/\bico\b/g, '').replace(/\s+/g, ' ').trim();
+      var extra = String(el.getAttribute('class') || '').replace(/\bico\b/g, '').replace(/[^A-Za-z0-9_\- ]/g, '').replace(/\s+/g, ' ').trim();
       var html = svg.replace('class="lucide lucide-' + n + '"', 'class="lucide lucide-' + n + ' ico' + (extra ? ' ' + extra : '') + '"');
       try {
         var box = document.createElement('div');
