@@ -510,6 +510,21 @@
     return false;
   }
 
+  /* v642 (بلاغ المالك 31/12): الكشف كان بيتجاهل فلتر الفترة — اللافتة تتغير والحركات
+     تفضل كلها. الفلترة بقت فعلية على الحركات المعروضة بس؛ صف «رصيد أول المدة»
+     بيفضل ظاهر، والرصيد النهائي بيفضل رصيد النسخة (مش بيتأثر بالفلتر). */
+  function filterStatementByPeriod(rows, from, to) {
+    var list = rows || [];
+    if (!from || !to) return { rows: list.slice(), shown: list.length, total: list.length, filtered: false };
+    var out = list.filter(function (r) {
+      if (!r) return false;
+      if (r.opening) return true;               /* رصيد أول المدة يفضل */
+      var d = String(r.date || '').slice(0, 10);
+      if (!d) return false;                      /* بدون تاريخ: مش جوه الفترة */
+      return d >= from && d <= to;
+    });
+    return { rows: out, shown: out.length, total: list.length, filtered: true };
+  }
   function openCustomer(code) {
     var s = snap();
     var c = s.customers.filter(function (x) { return String(x.code) === String(code); })[0] || { code: code, name: 'عميل ' + code };
@@ -543,6 +558,10 @@
     /* كشف واحد موحّد: فواتير + مرتجعات + تحصيل، مرتب من الأحدث للأقدم،
        وكل سطر فاتورة بيفتح جوه الكشف. */
     rows = rows.slice().sort(function (a, b) { var x = __dateKey(b.date), y = __dateKey(a.date); return x > y ? 1 : (x < y ? -1 : 0); });
+    var __per = invPeriod();
+    var __stmtF = filterStatementByPeriod(rows, __per && __per.from, __per && __per.to);
+    var __stmtRowsAll = rows;
+    rows = __stmtF.rows;
     var __parityC = (function () {
       var cb = rows.cardBalance, sb = rows.statementBalance, un = rows.unexplained;
       if (cb == null || sb == null) return '';
@@ -550,7 +569,10 @@
       return '<div class="note note-warn" style="white-space:normal">رصيد البطاقة: <b>' + money(cb) + '</b> · رصيد الكشف: <b>' + money(sb) + '</b>' +
         (un != null ? ' · <b>فرق غير مفسّر: ' + money(un) + '</b>' : '') + '</div>';
     })();
-    var html = notesHtml + __parityC +
+    var __stmtNote = __stmtF.filtered
+      ? '<div class="item-sub" style="margin:0 0 8px">الحركات المعروضة: <b>' + __stmtF.shown + '</b> من <b>' + __stmtF.total + '</b> — الفترة ' + esc(String(__per.from)) + ' إلى ' + esc(String(__per.to)) + ' · الرصيد النهائي رصيد النسخة زي ما هو.</div>'
+      : '';
+    var html = notesHtml + __parityC + __stmtNote +
       '<div class="strip strip-2">' +
         '<div class="strip-item"><span>المبيعات</span><b>' + num(c.sales) + '</b></div>' +
         '<div class="strip-item"><span>الرصيد الجاري</span><b class="' + (c.balance > 0 ? 'c-bad' : 'c-ok') + '">' + money(c.balance) + '</b></div>' +
