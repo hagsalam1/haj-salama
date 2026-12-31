@@ -106,4 +106,3 @@ test('v665: صف الفاتورة بيفتح درج فيه محتوى (مش 0x0)
   expect(r.rows, 'صفوف موجودة').toBeGreaterThan(0);
   expect(r.h, 'ارتفاع الدرج').toBeGreaterThan(0);
 });
-
