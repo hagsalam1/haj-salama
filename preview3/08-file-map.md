@@ -78,14 +78,9 @@
 | `sql-wasm.js` + `sql-wasm.wasm` | SQLite/WASM لقراءة قاعدة داخل الباك |
 | `fflate.min.js` | فك ضغط |
 | `pdf-lib.min.js` · `jspdf.umd.min.js` · `html2canvas.min.js` | تصدير PDF وصور |
-| `chart.umd.min.js` | رسوم بيانية (غير مستخدمة في الشاشات التي أُزيلت منها الرسوم) |
-| `flatpickr.min.js` · `flatpickr.ar.js` · `flatpickr.min.css` | منتقي تاريخ عربي |
 | `fuse.min.js` · `fuzzball.umd.min.js` | بحث ومطابقة تقريبية |
 | `minisearch.umd.js` | بحث مفهرس |
-| `list.min.js` | قوائم قابلة للبحث |
-| `notyf.min.js` · `notyf.min.css` | تنبيهات |
 | `lucide.min.js` | أيقونات (احتياطي) |
-| `print.min.js` | طباعة |
 | `papaparse.min.js` | CSV |
 | `zod.umd.js` | تحقق مخطط البيانات في المتصفح |
 | `tafqeet.min.js` · `tafqeet-wrapper.js` · `tafqeet-51-cases.txt` · `tafqeet-NOTICE.txt` | تفقيط المبلغ بالعربي |
