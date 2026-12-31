@@ -238,6 +238,30 @@
     var __ref = day() || new Date().toISOString().slice(0, 10);
     var __buy = /شراء|مشتريات|مشتري/.test(__q);
     var __sell = /مبيعات|بيع|ايراد|إيراد/.test(__q) && !__buy;
+    /* v565 (جولة 11 — 31/12): محلل الفترة الموحد هو المرجع. أي سؤال فيه تعبير زمني
+       بيمر عليه الأول: صيغة مش مفهومة = رد صريح، وفترة مفيهاش فواتير = «غير متاح».
+       ممنوع أي default صامت (كل الفترة / شهر 1 / الشهر ده) لما السؤال بيحدد فترة. */
+    try {
+      var __pAna = (root.HSX && root.HSX._askPeriod) ? root.HSX._askPeriod(question) : null;
+      /* المقارنة بس لما السؤال فعلاً بيقارن — «الأسبوع اللي فات» مش مقارنة. */
+      var __isCmp = /مقابل|مقارن|قارن/.test(t) || ((/الشهر اللي فات|الشهر الماضي/.test(t)) && (/الشهر ده|الشهر الحالي/.test(t)));
+      /* ممنوع يخطف سؤال مقيّد باسم (مندوب/عميل/مورد/صنف) — ده لطبقة تانية. */
+      var __isNamed = /مندوب|بائع|عميل|مورد|صنف/.test(t);
+      if (__pAna && !__isCmp && !__isNamed) {
+        if (__pAna.unknown) {
+          return { text: 'مش فاهم الفترة المطلوبة' + (__pAna.msg ? (' — ' + __pAna.msg) : '') + ' — اكتبها كده: «شهر 12/2026» أو «من 2025-12-01 إلى 2025-12-31» أو «الربع الأول 2025». مفيش أرقام اتحسبت على فترة غلط.', steps: steps };
+        }
+        /* مبيعات بس — سؤال الشراء ميروحش لمسار المبيعات، وسؤال فيه «كام» عن فترة
+           (زي «من يناير إلى مارس كام؟») بياخد المدى كامل مش أول شهر. */
+        if (__pAna.from && __pAna.to && !__buy && (/مبيعات|بيع|ايراد|إيراد/.test(t) || /كام|قد\s*ايه|قدإيه|اجمالي|إجمالي/.test(t))) {
+          var __ps = salesByPeriod(__pAna.from, __pAna.to);
+          steps.push('salesByPeriod(' + __pAna.from + ',' + __pAna.to + ')');
+          if (!__ps || !(Number(__ps.count) > 0)) return { text: 'مبيعات ' + __pAna.label + ': **غير متاح** — مفيش فواتير بيع مسجّلة في الفترة ' + __pAna.from + ' → ' + __pAna.to + '.', steps: steps, data: { from: __pAna.from, to: __pAna.to, count: 0, total: null } };
+          return { text: 'مبيعات ' + __pAna.label + ' (' + __pAna.from + ' → ' + __pAna.to + '): **' + m2(__ps.total) + '** (' + __ps.count + ' فاتورة).', steps: steps, data: { from: __pAna.from, to: __pAna.to, count: __ps.count, total: __ps.total } };
+        }
+      }
+    } catch (ePA) { }
+
     function __shift(d0, n) { var t = new Date(d0 + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
     /* أسماء الشهور: «مبيعات نوفمبر كام» · «نوفمبر 2025» */
     var __MON = { 'يناير': 1, 'فبراير': 2, 'مارس': 3, 'ابريل': 4, 'أبريل': 4, 'مايو': 5, 'يونيو': 6, 'يوليو': 7, 'اغسطس': 8, 'أغسطس': 8, 'سبتمبر': 9, 'اكتوبر': 10, 'أكتوبر': 10, 'نوفمبر': 11, 'ديسمبر': 12 };
@@ -584,24 +608,6 @@
       var ls = lowStock(); steps.push('lowStock()');
       return { text: 'عدد الأصناف اللي رصيدها صفر أو أقل: **' + ls.count + '** صنف' + (ls.items.length ? ' — منهم: ' + ls.items.slice(0, 6).map(function (x) { return x.name + ' (' + x.qty + ')'; }).join(' · ') : '') + '.', steps: steps, data: ls };
     }
-    /* v565 (جولة 11 — 31/12): محلل الفترة الموحد هو المرجع. أي سؤال فيه تعبير زمني
-       بيمر عليه الأول: صيغة مش مفهومة = رد صريح، وفترة مفيهاش فواتير = «غير متاح».
-       ممنوع أي default صامت (كل الفترة / شهر 1 / الشهر ده) لما السؤال بيحدد فترة. */
-    try {
-      var __pAna = (root.HSX && root.HSX._askPeriod) ? root.HSX._askPeriod(question) : null;
-      var __isCmp = /مقابل|مقارن|قارن|اللي فات|الشهر الماضي/.test(t);
-      if (__pAna && !__isCmp) {
-        if (__pAna.unknown) {
-          return { text: 'مش فاهم الفترة المطلوبة' + (__pAna.msg ? (' — ' + __pAna.msg) : '') + ' — اكتبها كده: «شهر 12/2026» أو «من 2025-12-01 إلى 2025-12-31» أو «الربع الأول 2025». مفيش أرقام اتحسبت على فترة غلط.', steps: steps };
-        }
-        if (__pAna.from && __pAna.to && /مبيعات|بيع|ايراد|إيراد|فاتور/.test(t)) {
-          var __ps = salesByPeriod(__pAna.from, __pAna.to);
-          steps.push('salesByPeriod(' + __pAna.from + ',' + __pAna.to + ')');
-          if (!__ps || !(Number(__ps.count) > 0)) return { text: 'مبيعات ' + __pAna.label + ': **غير متاح** — مفيش فواتير بيع مسجّلة في الفترة ' + __pAna.from + ' → ' + __pAna.to + '.', steps: steps, data: { from: __pAna.from, to: __pAna.to, count: 0, total: null } };
-          return { text: 'مبيعات ' + __pAna.label + ' (' + __pAna.from + ' → ' + __pAna.to + '): **' + m2(__ps.total) + '** (' + __ps.count + ' فاتورة).', steps: steps, data: { from: __pAna.from, to: __pAna.to, count: __ps.count, total: __ps.total } };
-        }
-      }
-    } catch (ePA) { }
     /* مبيعات الشهر ده مقابل اللي فات */
     if (/مبيعات|بيع/.test(t) && /شهر/.test(t)) {
       /* v560 (عيب 31/12): السؤال عن شهر/سنة محددة كان بياخد «الشهر ده والشهر اللي

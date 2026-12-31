@@ -7981,8 +7981,11 @@
       var key = '';
       var keys = Object.keys(__VIEW_IDS);
       for (var i = 0; i < keys.length; i++) if (__VIEW_IDS[keys[i]] === av.id) { key = keys[i]; break; }
-      var LBL = { sales: 'المبيعات', purch: 'المشتريات', pay: 'الدفعات', customers: 'العملاء', suppliers: 'الموردين', stock: 'المخزون', inventory: 'المخزون', prices: 'قائمة الأسعار', reports: 'التقارير', debts: 'المديونيات', late: 'المتأخرين', reps: 'المناديب', aging: 'الأعمار', returns: 'المرتجعات', home: 'الرئيسية' };
-      if (key && LBL[key]) return LBL[key];
+      /* v567 (جولة 12): مصدر الأسماء واحد — __VIEW_LABELS الرسمية (33 شاشة)،
+         مش خريطة تانية فيها 15 اسم بس. */
+      if (key) {
+        try { if (typeof __VIEW_LABELS !== 'undefined' && __VIEW_LABELS && __VIEW_LABELS[key]) return String(__VIEW_LABELS[key]); } catch (eLbl) { }
+      }
       var h = av.querySelector('h1,h2,.view-title,.hsx-view-title');
       if (h && h.textContent) return String(h.textContent).trim();
     } catch (e) { }
@@ -21351,16 +21354,32 @@ function bakIngestAndApply(file, onProg) {
       return firstHalf ? range(ok(yyH, 1, 1), monthEndDay(yyH, 6), 'النصف الأول من ' + yyH)
         : range(ok(yyH, 7, 1), monthEndDay(yyH, 12), 'النصف التاني من ' + yyH);
     }
-    /* 5) نسبي: آخر N يوم/أسبوع/شهر */
-    var rel = t.match(/اخر\s*(\d{1,3})\s*(يوم|يومين|اسبوع|شهر)/) || t.match(/اخر\s*(يوم|اسبوع|شهر)/);
+    /* 5) نسبي: آخر N يوم/أسبوع/شهر — بالمثنى والجمع كمان (آخر شهرين · آخر 3 أسابيع) */
+    var __unitDays = function (u) { return /شهر|شهور/.test(u) ? 30 : (/اسبوع|اسابيع/.test(u) ? 7 : 1); };
+    var __unitWord = function (u, n) { return /شهر|شهور/.test(u) ? 'شهر' : (/اسبوع|اسابيع/.test(u) ? 'أسبوع' : 'يوم'); };
+    var rel = t.match(/اخر\s*(\d{1,3})?\s*(يومين|يوم|ايام|اسبوعين|اسبوع|اسابيع|شهرين|شهر|شهور)/);
     if (rel) {
-      var n2 = rel[1] && /\d/.test(rel[1]) ? Number(rel[1]) : 1;
+      var __nw = { 'يومين': 2, 'يوم': 1, 'اسبوعين': 2, 'اسبوع': 1, 'شهرين': 2, 'شهر': 1 };
+      var n2 = rel[1] ? Number(rel[1]) : (__nw[rel[2]] || 1);
       var unit = rel[2] || 'يوم';
-      var days = /شهر/.test(unit) ? n2 * 30 : (/اسبوع/.test(unit) ? n2 * 7 : n2);
-      var d0 = new Date(ref); d0.setDate(d0.getDate() - days + 1);
-      return { from: d0.toISOString().slice(0, 10), to: ref, label: 'آخر ' + days + ' يوم (لحد ' + ref + ')' };
+      var days = n2 * __unitDays(unit);
+      var d0 = new Date(ref + 'T00:00:00Z'); d0.setUTCDate(d0.getUTCDate() - days + 1);
+      return { from: d0.toISOString().slice(0, 10), to: ref, label: 'آخر ' + n2 + ' ' + __unitWord(unit, n2) + ' (لحد ' + ref + ')' };
     }
-    if (/الاسبوع|الأسبوع/.test(t)) { var dW = new Date(ref); dW.setDate(dW.getDate() - 6); return { from: dW.toISOString().slice(0, 10), to: ref, label: 'آخر 7 أيام (لحد ' + ref + ')' }; }
+    /* الأسبوع التقويمي اللي فات (بداية الأسبوع السبت) */
+    if (/الاسبوع اللي فات|الاسبوع الماضي|الاسبوع اللى فات/.test(t)) {
+      var __d = new Date(ref + 'T00:00:00Z');
+      var __off = (__d.getUTCDay() + 1) % 7;          /* السبت = بداية الأسبوع */
+      var __startThis = new Date(__d); __startThis.setUTCDate(__d.getUTCDate() - __off);
+      var __startPrev = new Date(__startThis); __startPrev.setUTCDate(__startThis.getUTCDate() - 7);
+      var __endPrev = new Date(__startThis); __endPrev.setUTCDate(__startThis.getUTCDate() - 1);
+      var __pf = __startPrev.toISOString().slice(0, 10), __pt2 = __endPrev.toISOString().slice(0, 10);
+      return { from: __pf, to: __pt2, label: 'الأسبوع اللي فات (' + __pf + ' → ' + __pt2 + ')' };
+    }
+    if (/الاسبوع|الأسبوع/.test(t)) { var dW = new Date(ref + 'T00:00:00Z'); dW.setUTCDate(dW.getUTCDate() - 6); return { from: dW.toISOString().slice(0, 10), to: ref, label: 'آخر 7 أيام (لحد ' + ref + ')' }; }
+    /* النهاردة / امبارح — بالنسبة لتاريخ البيانات */
+    if (/النهارده|النهاردة|^اليوم$|(?:^|\s)اليوم(?:\s|$)/.test(t)) return { from: ref, to: ref, label: 'يوم ' + ref + ' (آخر يوم في البيانات)' };
+    if (/امبارح|امس/.test(t)) { var dP = new Date(ref + 'T00:00:00Z'); dP.setUTCDate(dP.getUTCDate() - 1); var pv = dP.toISOString().slice(0, 10); return { from: pv, to: pv, label: 'يوم ' + pv + ' (اليوم اللي قبل آخر يوم في البيانات)' }; }
     /* 6) الشهر ده / الشهر اللي فات (بسنة لو مكتوبة) */
     if (/الشهر ده|الشهر الحالي|هذا الشهر/.test(t)) return mk(yq || y, yq ? m : m);
     if (/الشهر اللي فات|الشهر الماضي|الشهر اللى فات/.test(t)) { var pm = m === 1 ? 12 : m - 1, py = m === 1 ? y - 1 : y; return mk(py, pm); }
@@ -21374,7 +21393,7 @@ function bakIngestAndApply(file, onProg) {
     var onlyM = t.match(/شهر\s*(\d{1,2})(?!\s*\/)/);
     if (onlyM) { var mo1 = Number(onlyM[1]); if (mo1 >= 1 && mo1 <= 12) return mk(yq || y, mo1); return unk('invalid', 'رقم الشهر لازم يكون من 1 لـ12'); }
     /* 10) أي إشارة زمنية مش مفهومة = تصريح، مش «كل الفترة» */
-    if (/شهر|سنة|سنه|عام|فترة|ربع|نص|نصف|يوم|اسبوع|أسبوع|من\s|إلى|الى|لـ|خلال|بين|اخر|آخر/.test(t)) return unk('format', 'الصيغة مش مفهومة');
+    if (/شهر|سنه|عام|فتره|فترة|ربع|نص|نصف|يوم|اسبوع|أسبوع|من\s|إلى|الى|لـ|خلال|بين|اخر|آخر/.test(t)) return unk('format', 'الصيغة مش مفهومة');
     return { from: '', to: '', label: 'كل الفترة' };
   }
   function findEntity(q, table, nameCol) {
