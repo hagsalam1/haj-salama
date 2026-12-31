@@ -33,8 +33,7 @@ function cardsSum(sb) {
      اللي بتطبق نافذة 1/1/2026 — مصدر واحد للرقمين. */
   const list = sb.HSBI_SUPPLIERS.list() || [];
   /* v372: «مستحق للموردين» = مجموع الكروت الموجبة بس (السالب بيتعرض «لينا عنده»). */
-  /* v602: المقارنة بالرقم المعروض على الكارت (_supView) — نفس دالة العنوان */
-  return round2(list.reduce((a, s) => { const b = Number(sb.HSX._supView(s)); return a + (isFinite(b) && b > 0 ? b : 0); }, 0));
+  return round2(list.reduce((a, s) => { const b = Number(sb.HSX._supBal(s)); return a + (isFinite(b) && b > 0 ? b : 0); }, 0));
 }
 
 test('عنوان الموردين = مجموع الكروت بعد الاستبعاد', () => {
