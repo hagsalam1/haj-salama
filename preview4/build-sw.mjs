@@ -27,8 +27,12 @@ export function buildTag(dir) {
      في الكود = تاج جديد، ونفس الملف = نفس التاج بالحرف. */
   const f = dir + '/hsx7.min.js';
   try {
-    const h = crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex').slice(0, 10);
-    return h;
+    /* بنشيل سطر الهوية (__HSX_SELF) قبل الحساب — وإلا التاج بيتغيّر كل مرة بيحقن
+       فيه نفسه. الهوية بتتحقن بعد الحساب، فالتاج بيفضل ثابت لنفس الكود. */
+    const raw = fs.readFileSync(f);
+    const txt = raw.toString('utf8');
+    const stripped = /^window\.__HSX_SELF="[^"]*";\n/.test(txt) ? Buffer.from(txt.replace(/^window\.__HSX_SELF="[^"]*";\n/, ''), 'utf8') : raw;
+    return crypto.createHash('sha256').update(stripped).digest('hex').slice(0, 10);
   } catch (e) { console.error('✖ مش لاقي hsx7.min.js لحساب التاج'); process.exit(1); }
 }
 
@@ -36,6 +40,14 @@ if (import.meta.url === 'file://' + process.argv[1]) {
   const tag = buildTag('.');
   const sw = fs.readFileSync('sw.js', 'utf8');
   if (!/const BUILD_TAG = '[^']*';/.test(sw)) { console.error('✖ مش لاقي BUILD_TAG في sw.js'); process.exit(1); }
+  /* v704: الكود لازم يقول هويته بنفسه — لأن المتصفح ممكن يشغّل بايتس قديمة من الكاش
+     تحت رابط جديد. بنحسب التاج من بايتس الـmin، وبعدها بنحقن سطر الهوية في نفس الملف،
+     فالكود اللي اشتغل بيعلن تاجه والحارس بيقارنه بتاج الصفحة. */
+  try {
+    const mp = 'hsx7.min.js';
+    let code = fs.readFileSync(mp, 'utf8').replace(/^window\.__HSX_SELF="[^"]*";\n?/, '');
+    fs.writeFileSync(mp, 'window.__HSX_SELF="' + tag + '";\n' + code);
+  } catch (e) { console.error('✖ مش قادر أحقن هوية البناء في hsx7.min.js'); process.exit(1); }
   const next = sw.replace(/const BUILD_TAG = '[^']*';/, "const BUILD_TAG = '" + tag + "';");
   if (next !== sw) fs.writeFileSync('sw.js', next);
   /* v491: بصمة البناء في الصفحة نفسها — بيها نعرف إن الجهاز على نسخة قديمة */
