@@ -124,6 +124,16 @@
     /* v569: عدّاد الفواتير مع كل مندوب — سؤال «مبيعات المندوب X» بيحتاجه. */
     return Object.keys(map).map(function (k) { return { rep: k, total: Math.round(map[k] * 100) / 100, count: cnt[k] || 0 }; }).sort(function (a, b) { return b.total - a.total; });
   }
+  /* v577 (جولة 15 — 31/12): الدفعات بالفترة — كانت أسئلة الدفع بترجع مبيعات. */
+  function payByPeriod(from, to) {
+    var f = iso(from), t2 = iso(to), sum = 0, n = 0;
+    rows('pay').forEach(function (r) {
+      var d = iso(r.date || r.date_raw); if (!d) return;
+      if (f && d < f) return; if (t2 && d > t2) return;
+      sum += Number(r.amount || r.total || 0); n++;
+    });
+    return { from: f, to: t2, total: Math.round(sum * 100) / 100, count: n };
+  }
   /* v396 — نفس مصدر شاشة الموردين (HSBI_SUPPLIERS.list) بدل الجدول الخام،
      عشان رد المساعد = رقم الكارت بالقرش. */
   function supSourceList() {
@@ -359,6 +369,21 @@
         if (__pAna.unknown) {
           return { text: 'مش فاهم الفترة المطلوبة' + (__pAna.msg ? (' — ' + __pAna.msg) : '') + ' — اكتبها كده: «شهر 12/2026» أو «من 2025-12-01 إلى 2025-12-31» أو «الربع الأول 2025». مفيش أرقام اتحسبت على فترة غلط.', steps: steps };
         }
+        /* v577: الشراء والدفعات بياخدوا الفترة كمان — قبل كده كانوا بيرجعوا الإجمالي كله. */
+        if (__pAna.from && __pAna.to && __buy) {
+          var __ph3 = __purchHeads(__pAna.from, __pAna.to), __pt3 = 0;
+          __ph3.forEach(function (v) { __pt3 += Number(v.total) || 0; });
+          __pt3 = Math.round(__pt3 * 100) / 100;
+          steps.push('purchHeads(' + __pAna.from + ',' + __pAna.to + ')');
+          if (!__ph3.length) return { text: 'فواتير شراء ' + __pAna.label + ': **غير متاح** — مفيش فواتير شراء مسجّلة في الفترة ' + __pAna.from + ' → ' + __pAna.to + '.', steps: steps, data: { from: __pAna.from, to: __pAna.to, count: 0, total: null } };
+          return { text: 'فواتير شراء ' + __pAna.label + ' (' + __pAna.from + ' → ' + __pAna.to + '): **' + m2(__pt3) + '** (' + __ph3.length + ' فاتورة).', steps: steps, data: { from: __pAna.from, to: __pAna.to, count: __ph3.length, total: __pt3 } };
+        }
+        if (__pAna.from && __pAna.to && /دفع|دفعات|سداد|سند|قبض|تحصيل/.test(__q)) {
+          var __pr3 = payByPeriod(__pAna.from, __pAna.to);
+          steps.push('payByPeriod(' + __pAna.from + ',' + __pAna.to + ')');
+          if (!__pr3.count) return { text: 'الدفعات ' + __pAna.label + ': **غير متاح** — مفيش سندات دفع مسجّلة في الفترة ' + __pAna.from + ' → ' + __pAna.to + '.', steps: steps, data: { from: __pAna.from, to: __pAna.to, count: 0, total: null } };
+          return { text: 'الدفعات ' + __pAna.label + ' (' + __pAna.from + ' → ' + __pAna.to + '): **' + m2(__pr3.total) + '** (' + __pr3.count + ' سند).', steps: steps, data: { from: __pAna.from, to: __pAna.to, count: __pr3.count, total: __pr3.total } };
+        }
         /* مبيعات بس — سؤال الشراء ميروحش لمسار المبيعات، وسؤال فيه «كام» عن فترة
            (زي «من يناير إلى مارس كام؟») بياخد المدى كامل مش أول شهر. */
         if (__pAna.from && __pAna.to && !__buy && (/مبيعات|بيع|ايراد|إيراد/.test(t) || /كام|قد\s*ايه|قدإيه|اجمالي|إجمالي/.test(t))) {
@@ -370,6 +395,39 @@
       }
     } catch (ePA) { }
 
+    /* v577: «آخر شهرين مقابل اللي فات» — نقارن الفترة نفسها باللي قبلها بنفس الطول،
+       بدل ما نرد بفترة واحدة ونسمّيها مقارنة. */
+    if (__isCmp && __pAna && __pAna.from && __pAna.to && /مبيعات|بيع|ايراد|إيراد/.test(__q)) {
+      try {
+        var __fA = __pAna.from, __tA = __pAna.to;
+        var __ms = 86400000;
+        var __days = Math.round((Date.parse(__tA + 'T00:00:00Z') - Date.parse(__fA + 'T00:00:00Z')) / __ms) + 1;
+        var __tB = new Date(Date.parse(__fA + 'T00:00:00Z') - __ms).toISOString().slice(0, 10);
+        var __fB = new Date(Date.parse(__tB + 'T00:00:00Z') - (__days - 1) * __ms).toISOString().slice(0, 10);
+        /* شهر تقويمي كامل → نقارنه بالشهر التقويمي اللي قبله (مش بنفس عدد الأيام). */
+        var __isFullMonth = false;
+        try {
+          var __yA = Number(__fA.slice(0, 4)), __mA = Number(__fA.slice(5, 7));
+          __isFullMonth = /-01$/.test(__fA) && __tA === new Date(Date.UTC(__yA, __mA, 0)).toISOString().slice(0, 10);
+          if (__isFullMonth) {
+            var __pY = __mA === 1 ? __yA - 1 : __yA, __pM = __mA === 1 ? 12 : __mA - 1;
+            __fB = __pY + '-' + ('0' + __pM).slice(-2) + '-01';
+            __tB = new Date(Date.UTC(__pY, __pM, 0)).toISOString().slice(0, 10);
+          }
+        } catch (eFM) { }
+        var __A = salesByPeriod(__fA, __tA), __B = salesByPeriod(__fB, __tB);
+        steps.push('salesByPeriod(' + __fA + ',' + __tA + ')', 'salesByPeriod(' + __fB + ',' + __tB + ')');
+        var __bLab = __isFullMonth ? 'الشهر اللي فات' : 'الفترة اللي قبلها';
+        if (!__A.count && !__B.count) return { text: 'مقارنة مبيعات ' + __pAna.label + ': **غير متاح** — مفيش فواتير في الفترة (' + __fA + ' → ' + __tA + ') ولا في ' + __bLab + ' (' + __fB + ' → ' + __tB + ').', steps: steps };
+        var __dif = Math.round((Number(__A.total || 0) - Number(__B.total || 0)) * 100) / 100;
+        return {
+          text: 'مبيعات ' + __pAna.label + ' (' + __fA + ' → ' + __tA + '): **' + (__A.count ? m2(__A.total) + '** (' + __A.count + ' فاتورة)' : '**غير متاح**') +
+            ' · ' + __bLab + ' (' + __fB + ' → ' + __tB + '): ' + (__B.count ? m2(__B.total) + ' (' + __B.count + ' فاتورة)' : 'غير متاح') +
+            ' · الفرق ' + (__dif >= 0 ? '+' : '−') + m2(Math.abs(__dif)) + '.',
+          steps: steps, data: { a: __A, b: __B, diff: __dif }
+        };
+      } catch (eCmp2) { }
+    }
     function __shift(d0, n) { var t = new Date(d0 + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
     /* أسماء الشهور: «مبيعات نوفمبر كام» · «نوفمبر 2025» */
     var __MON = { 'يناير': 1, 'فبراير': 2, 'مارس': 3, 'ابريل': 4, 'أبريل': 4, 'مايو': 5, 'يونيو': 6, 'يوليو': 7, 'اغسطس': 8, 'أغسطس': 8, 'سبتمبر': 9, 'اكتوبر': 10, 'أكتوبر': 10, 'نوفمبر': 11, 'ديسمبر': 12 };

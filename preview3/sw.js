@@ -14,7 +14,7 @@ const SHELL_V = '490';
    (BUILD_TAG) بتتحسب من الملفات نفسها وقت البناء، وأي تغيير في أي ملف = اسم كاش
    جديد = تثبيت جديد + مسح القديم. البوابة (version-gate) بترفض أي حزمة البصمة
    فيها مش مطابقة للملفات. */
-const BUILD_TAG = 'c104aabf8a';
+const BUILD_TAG = '2f468d2aa9';
 const V_RE = /[?&]v=(\d+)/;
 const CACHE = PREFIX + 'shell-v' + SHELL_V + '-' + BUILD_TAG;
 const INDEX = new URL('index.html', BASE).href;
@@ -67,10 +67,11 @@ const SHELL_FILES = [
 ];
 /* أي ملف تحت vendor/ غير الخطوط = مكتبة: تتكاش عند أول استخدام بس. */
 const LIB_PATH = /\/vendor\/(?!Cairo-)/;
-/* v576: مفيش precache للمكتبات التقيلة (exceljs · pdf-lib · jspdf · html2canvas) —
-   كانت بتتنزّل قبل أول شاشة. بتتكاش عند أول استخدام من فرع LIB_PATH تحت. */
+/* v577: الخفيفة (papaparse · jspdf · fflate) بتتكاش في الخلفية — تصدير أوفلاين من أول مرة.
+   التقيلة (exceljs · pdf-lib · html2canvas) عند أول استخدام، ومفيش نت = رسالة عربية. */
+const VENDOR_LIGHT = ['vendor/papaparse.min.js', 'vendor/jspdf.umd.min.js', 'vendor/fflate.min.js'];
 const SHELL_PATHS = new Set(SHELL_FILES.map(p => new URL(p, BASE).pathname));
-/* v576: مفتاح كاش واحد لكل ملف = pathname + ?v (الرابط فيه &b= وكان بيعمل نسخة تانية). */
+/* v576: مفتاح كاش واحد = pathname + ?v (الرابط فيه &b= كان بيعمل نسخة تانية). */
 const shellKey = (u) => {
   const m = String(u.search || '').match(/[?&]v=(\d+)/);
   return new Request(u.origin + u.pathname + '?v=' + (m ? m[1] : SHELL_V), { method: 'GET' });
@@ -128,7 +129,7 @@ self.addEventListener('install', event => {
     const rest = SHELL_FILES.filter(function (p) {
       if (p === 'index.html' || CORE_FILES.indexOf(p) >= 0) return false;
       try { return !refPaths.has(new URL(p, BASE).pathname); } catch (eP) { return true; }
-    });
+    }).concat(VENDOR_LIGHT);
     for (const p of rest) {
       const u = new URL(p, BASE);
       try {
@@ -236,7 +237,8 @@ self.addEventListener('fetch', event => {
         if (res && res.ok) c.put(req, res.clone());
         return res;
       } catch (e) {
-        return new Response('', { status: 504 });
+        /* v577: أوفلاين ومش متخزنة — 503 صريح، والصفحة بتطلّع رسالة عربية. */
+        return new Response('', { status: 503, statusText: 'HSX_LIB_OFFLINE', headers: { 'X-HSX-Needs-Net': '1', 'Content-Type': 'text/plain; charset=utf-8' } });
       }
     })());
     return;

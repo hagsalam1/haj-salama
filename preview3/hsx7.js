@@ -12746,11 +12746,25 @@
   /* ===== مكتبات مفتوحة المصدر (vendored جوه الريبو — مش CDN) =====
      بتتحمّل عند الحاجة، ولو أي واحدة فشلت المنصة بتكمل بالعرض القديم. */
   var __vendor = {};
+  /* v577 (جولة 15 — 31/12): مكتبة مش متخزنة + مفيش نت = رسالة عربية واضحة بدل فشل صامت. */
+  var __libOfflineShown = {};
+  function hsxLibOfflineNotice(src) {
+    var k = String(src || '').split('/').pop() || 'lib';
+    if (__libOfflineShown[k]) return;
+    __libOfflineShown[k] = 1;
+    try { toast('التصدير ده محتاج نت مرة واحدة — افتح النت وكرر. باقي الشاشات شغالة أوفلاين عادي.', 'warn', 6000); } catch (e) { }
+  }
+  try { root.hsxLibOfflineNotice = hsxLibOfflineNotice; } catch (eLN) { }
   function loadJs(src) {
     if (__vendor[src]) return __vendor[src];
     __vendor[src] = new Promise(function (ok) {
       var sc = document.createElement('script'); sc.src = src; sc.async = true;
-      sc.onload = function () { ok(true); }; sc.onerror = function () { ok(false); };
+      sc.onload = function () { ok(true); };
+      sc.onerror = function () {
+        /* v577: أي مكتبة مش بتتحمّل = محتاجة نت مرة واحدة — رسالة عربية، ممنوع فشل صامت. */
+        try { hsxLibOfflineNotice(src); } catch (eOF) { }
+        ok(false);
+      };
       document.head.appendChild(sc);
     });
     return __vendor[src];
