@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>E2E harness</title></head>
+<body>
+<div id="app"></div>
+<script src="/core.js"></script>
+<script src="/bak-engine.js"></script>
+<script src="/hsx7.js"></script>
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import { getFirestore, doc, getDoc, setDoc, deleteDoc, runTransaction, connectFirestoreEmulator, collection, getDocs } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+const app = initializeApp({ projectId: 'demo-hs', apiKey: 'demo-key', appId: '1:1:web:1' });
+const db = getFirestore(app);
+connectFirestoreEmulator(db, '127.0.0.1', 8085);
+window.__FB = { doc, getDoc, setDoc, deleteDoc, runTransaction, db, collection, getDocs };
+window.HSXA = window.HSXA || {};
+window.HSXA.fb = { F: { doc, getDoc, setDoc, deleteDoc, runTransaction }, db };
+window.HSXA.user = { uid: 'owner-1' };
+window.__ready = true;
+</script>
+</body></html>
