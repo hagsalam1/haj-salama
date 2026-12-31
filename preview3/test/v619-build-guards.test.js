@@ -23,3 +23,12 @@ test('v619: bundle.css هو الملف اللي الصفحة بتحمّله وف
   assert.ok(pick(styles), 'القاعدة مش في styles.css');
   assert.equal(pick(bundle), pick(styles), 'bundle.css فيه قاعدة قديمة — المصدر اتعدّل والمخرج لأ');
 });
+
+test('v622: مؤشر أوفلاين عربي + تعافي تلقائي + رسالة شبكة على زرار الدخول', () => {
+  const shell = fs.readFileSync(path.join(ROOT, 'hsx-shell.js'), 'utf8');
+  assert.match(shell, /hsxNetBar/, 'مفيش شريط أوفلاين');
+  assert.match(shell, /مفيش اتصال بالإنترنت/, 'مفيش نص عربي للأوفلاين');
+  assert.match(shell, /addEventListener\('online'/, 'مفيش تعافي تلقائي على رجوع الشبكة');
+  assert.match(shell, /__netOfflineFlag/, 'حالة الأوفلاين مش متتبعة');
+  assert.match(shell, /مفيش اتصال بالإنترنت — جرّب لما الشبكة ترجع/, 'زرار الدخول مش بيرد برسالة شبكة');
+});
