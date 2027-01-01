@@ -155,7 +155,7 @@
   function statementPrintHtml(pp) {
     /* v801: المطبوع بياخد القروش — العلم بيرفع طول بناء الـHTML وبعدها بيترجع. */
     var __prevPM = root.__hsxPrintMoney;
-    try { root.__hsxPrintMoney = true; } catch (ePM) { }
+    try { root.__hsxPrintMoney = true; root.__hsxPrintAt = Date.now(); } catch (ePM) { }
     /* v584: نفس الحكاية — السطر لازم يكون جاهز وقت بناء الورقة. */
     if (root.HSX_TFQ && !(root.HSX_TFQ.ready && root.HSX_TFQ.ready())) {
       try { root.HSX_TFQ.load && root.HSX_TFQ.load(); } catch (eSTL) { }
