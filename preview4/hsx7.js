@@ -2484,10 +2484,12 @@
          في نافذة طباعة المتصفح، ومنها «حفظ كـPDF». مفيش تصوير شاشة ولا html2canvas. */
       try { hsxTrace('st:print', Date.now(), String(party.name || '')); } catch (e0) { }
       try {
-        var __mv2 = partyMoves(isSup ? 'supplier' : 'customer', String(party.code || code));
-        var __rows2 = (__mv2 && __mv2.rows) || [];
-        var __cl2 = 0;
-        for (var __i3 = __rows2.length - 1; __i3 >= 0; __i3--) { if (__rows2[__i3] && __rows2[__i3].after != null) { __cl2 = Number(__rows2[__i3].after) || 0; break; } }
+        var __pr2 = printRowsFor(isSup ? 'sup' : 'cust', String(party.code || code));
+        var __rows2 = __pr2.rows || [];
+        /* v781 (عيب القياس): رصيد الكشف كان آخر «بعد» في الحركات، وكارت العميل بياخد
+           رصيده من custBal — رقمين من مصدرين. بقى الكشف بياخد **نفس رقم الكارت** بالحرف. */
+        var __cl2 = Number(__pr2.closing) || 0;
+        try { hsxTrace('st:close', Date.now(), 'closing=' + __cl2); } catch (eCl3) { }
         var __per2 = 'كل الفترة';
         try { if (root.HSX && root.HSX._stPeriod) { var __sp2 = root.HSX._stPeriod(); if (__sp2 && __sp2.label) __per2 = String(__sp2.label); } } catch (eSp2) { }
         var __res2 = statementPrintHtml({
@@ -2538,10 +2540,10 @@
          الـHTML ويحمّله كملف. مسار مايتعلّقش بأي نافذة. */
       try { hsxTrace('st:dl', Date.now(), String(party.name || '')); } catch (eD0) { }
       try {
-        var __mvD = partyMoves(isSup ? 'supplier' : 'customer', String(party.code || code));
-        var __rowsD = (__mvD && __mvD.rows) || [];
-        var __clD = 0;
-        for (var __iD = __rowsD.length - 1; __iD >= 0; __iD--) { if (__rowsD[__iD] && __rowsD[__iD].after != null) { __clD = Number(__rowsD[__iD].after) || 0; break; } }
+        var __prD = printRowsFor(isSup ? 'sup' : 'cust', String(party.code || code));
+        var __rowsD = __prD.rows || [];
+        var __clD = Number(__prD.closing) || 0;
+        try { hsxTrace('st:close', Date.now(), 'closing=' + __clD); } catch (eClD) { }
         var __perD = 'كل الفترة';
         try { if (root.HSX && root.HSX._stPeriod) { var __spD = root.HSX._stPeriod(); if (__spD && __spD.label) __perD = String(__spD.label); } } catch (eSpD) { }
         var __resD = statementPrintHtml({
@@ -16657,6 +16659,25 @@ var REPORTS = [
     if (hits.length > 1) return { __ambig: hits };
     return null;
   }
+  /* v781 (عيب الرقم المطبوع): الكشف المطبوع كان بياخد حركات `partyMoves` اللي بتسيب
+     الدفعات غير المربوطة بفاتورة ورصيد أول المدة — فيطلع 35,590 بدل 17,670.
+     بقى بياخد **نفس صفوف شاشة الكشف** (`stRows`) بنفس الفترة، وبيحسب الرصيد الجاري
+     بنفس القاعدة، والرصيد النهائي = نفس رقم الكارت. */
+  function printRowsFor(kind, code) {
+    var isSup = kind === 'sup' || kind === 'supplier';
+    var out = [];
+    var rows = [];
+    try { rows = stRows(isSup ? 'sup' : 'cust', String(code), stFrom || '', stTo || '') || []; } catch (eSR) { rows = []; }
+    var bal = Number(rows && rows.openBefore) || 0;
+    out = rows.map(function (r) {
+      var dr = Number(r && r.debit) || 0, cr = Number(r && r.credit) || 0;
+      var before = bal;
+      bal = Math.round((bal + dr - cr) * 100) / 100;
+      return { date: String((r && r.date) || ''), type: (r && r.type) || 'invoice', number: String((r && r.number) || ''), amount: dr, paid: cr, before: before, after: bal };
+    });
+    try { hsxTrace('print:rows-built', Date.now(), 'n=' + out.length + ' closing=' + bal); } catch (ePRB) { }
+    return { rows: out, closing: bal };
+  }
   function stRows(kind, code, from, to) {
     var isSup = kind === 'sup';
     /* v266 (قرار المالك 27/12): شاشة كشف الحساب والطباعة للعميل المطابق لملف
@@ -27056,7 +27077,7 @@ function bakIngestAndApply(file, onProg) {
   /* v625: تحميل ورقة الطباعة في الخلفية بعد إقلاع المحرك — أول ضغطة طباعة بتلاقيها جاهزة. */
   try { setTimeout(function () { try { printLoad(); } catch (ePL) { } }, 1800); } catch (ePLS) { }
   try { setTimeout(function () { try { diagLoad(); } catch (eDL) { } }, 2600); } catch (eDLS) { }
-  root.HSX = { _version: 'v576', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v578', _printRowsFor: printRowsFor, _printSelfCheck: function (kind, code) { try { var r = printRowsFor(kind || 'cust', String(code)); var card = null; try { card = root.HSX && root.HSX._custBalOf ? root.HSX._custBalOf(String(code)) : null; } catch (eC0) { } return { rows: (r.rows || []).length, closing: r.closing, card: card, match: (card == null ? null : Math.abs(Number(card) - Number(r.closing)) < 0.01) }; } catch (e) { return { err: String((e && e.message) || e) }; } }, _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
