@@ -13465,11 +13465,47 @@
     return st0.i >= st0.custs.length;
   }
   function hsPartDebtUp(out) {
+    /* v762 (سبب تعليق الخيط 1/1): اللفّة كانت متزامنة على كل العملاء، وكل عميل بيتحسب
+       مرتين (النهاردة و−30 يوم) بكشف حساب كامل لكل مرة — 556 عميل = 1,112 كشف على
+       الخيط الرئيسي في نداء واحد، بعد الرسم ومن غير أي علامة. بقى: دفعات + كاش
+       لكل (عميل، تاريخ) + سقف 300 مللي، والتكمّلة على مؤقت بعد كده. */
     try {
       var st0 = hsDebtUpState();
-      while (!hsDebtUpStep(st0, 200)) { }
-      out.debtUp = st0.ok ? st0.up : null;
-      out.debtUpReason = out.debtUp == null ? 'السبب: بيانات العملاء والحركات اللازمة لمقارنة آخر 30 يوم غير متاحة.' : '';
+      var __cache = Object.create(null);
+      var __nowMs = function () { try { return (root.performance && root.performance.now) ? root.performance.now() : Date.now(); } catch (eN) { return Date.now(); } };
+      var __val = function (code, to) {
+        var k = String(code) + '|' + String(to || '');
+        if (__cache[k] !== undefined) return __cache[k];
+        var v = balByMovesAsOf(code, to);
+        __cache[k] = v;
+        return v;
+      };
+      var __setOut = function (partial) {
+        out.debtUp = st0.ok ? st0.up : null;
+        out.debtUpPartial = !!partial;
+        out.debtUpReason = out.debtUp == null ? 'السبب: بيانات العملاء والحركات اللازمة لمقارنة آخر 30 يوم غير متاحة.'
+          : (partial ? 'لسه بيتحسب — الرقم اللي فوق جزئي.' : '');
+      };
+      var __step = function () {
+        try {
+          var __end = __nowMs() + 300, __n = 0;
+          while (st0.i < st0.custs.length) {
+            var c = st0.custs[st0.i];
+            var now = __val(c && c.code, st0.today);
+            var before = st0.d30 ? __val(c && c.code, st0.d30) : null;
+            if (now != null && before != null && now - before > 0.009) st0.up++;
+            st0.i++; __n++;
+            if (__n % 50 === 0) { try { hsxTrace('debt:part:i', Date.now(), 'i=' + st0.i + '/' + st0.custs.length); } catch (ePi) { } }
+            if ((__n & 15) === 0 && __nowMs() > __end) break;
+          }
+          var __more = st0.i < st0.custs.length;
+          __setOut(__more);
+          if (__more) setTimeout(__step, 0);
+          else { try { hsxTrace('debt:done', Date.now(), 'up=' + st0.up + ' n=' + st0.custs.length); } catch (eDd) { } }
+        } catch (eStep) { try { hsxTrace('debt:err', Date.now()); } catch (eDz) { } }
+      };
+      try { hsxTrace('debt:enter', Date.now(), 'n=' + (st0.custs || []).length); } catch (eDe) { }
+      __step();
     } catch (e) { }
   }
   function hsPartShort(out) {
@@ -15585,6 +15621,8 @@ var REPORTS = [
       var pages = [], i = 0, guard = 0;
       while (i < trs.length || pages.length === 0) {
         if (++guard > 500) break;
+        /* v762: لو مفيش صفوف خالص (جدول فاضي) صفحة واحدة وبس — ممنوع لفّ. */
+        if (i >= trs.length && pages.length) break;
         var pick = [], used = beforeH + headH;
         var budget = availPx - ((i >= trs.length) ? tailH : 0);
         while (i < trs.length && used + rowH[i] <= budget) { pick.push(i); used += rowH[i]; i++; }
@@ -26562,7 +26600,7 @@ function bakIngestAndApply(file, onProg) {
   /* v625: تحميل ورقة الطباعة في الخلفية بعد إقلاع المحرك — أول ضغطة طباعة بتلاقيها جاهزة. */
   try { setTimeout(function () { try { printLoad(); } catch (ePL) { } }, 1800); } catch (ePLS) { }
   try { setTimeout(function () { try { diagLoad(); } catch (eDL) { } }, 2600); } catch (eDLS) { }
-  root.HSX = { _version: 'v552', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v553', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
