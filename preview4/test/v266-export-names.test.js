@@ -47,7 +47,12 @@ test('كل تصدير في المنصة امتداده مطابق لنوعه', (
       assert.match(SRC, /'haj-salama-' \+ \(m2\.day \|\| m2\.period_to \|\| 'copy'\) \+ '\.json'/);
       return;
     }
-    assert.match(l, /\.(csv|xlsx|pdf|zip|png|bak)['"]/, 'امتداد معروف: ' + l.trim().slice(0, 90));
+    if (/\.download = __nm3;/.test(l)) {
+      /* v806: اسم ورقة الطباعة مبني فوق السطر بامتداد .html */
+      assert.match(SRC, /\+ '\.html'/, 'امتداد ورقة الطباعة موجود');
+      return;
+    }
+    assert.match(l, /\.(csv|xlsx|pdf|zip|png|bak|html)['"]/, 'امتداد معروف: ' + l.trim().slice(0, 90));
   });
 });
 

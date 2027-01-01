@@ -15,7 +15,8 @@ test('v403: اسم كل جزء فيه uploadId', () => {
 test('v403: الرفع بيقرا/يمسح بنفس معرّف الرفعة', () => {
   assert.match(HSX, /var __cn = snapChunkName\(m, idx\);/);
   /* v655: كل رفعة ليها مسار مستقل — الكتابة والقراءة من snapChunkRefV2(uploadId, i) */
-  assert.match(HSX, /snapChunkRefV2\(__uploadId, i\)/);
+  /* v786: الكتابة بقت في writePart(k, attempt) عشان إعادة المحاولة — نفس معرّف الرفعة */
+  assert.match(HSX, /snapChunkRefV2\(__uploadId, k\)/);
   assert.match(HSX, /function snapChunkRefV2\(uploadId, i\) \{ return snapUploadRef\('chunk', uploadId, i\); \}/);
   /* v491: المسح بقى في snapSweepOld بعد فترة السماح، وبيستخدم معرّف الرفعة السابقة */
   /* v684: المسح بقى يمشي على مسارات الجزء (الجديد + القديم) بنفس معرّف الرفعة السابقة */

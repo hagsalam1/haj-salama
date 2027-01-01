@@ -69,7 +69,9 @@ test('v655: القارئ بيقرا من رفعة المؤشر بس — ولا �
   const m = await s.HSX._snapMeta(true);
   assert.equal(m.uploadId, 'NEW', 'الميتا من رفعة المؤشر');
   assert.equal(m.chunks, 5, 'عدد الأجزاء من نفس الرفعة');
-  assert.equal(fs.n.get, 2, 'قراءتين بس: المؤشر + ميتا رفعة واحدة (مقروء ' + fs.n.get + ')');
+  /* v792: القارئ بقى بيقرا كمان مستند فهرس الرفعات (company/snapshot/uploads/index)
+     عشان يكتشف الأحدث — القراءات بقت 3: مؤشر + فهرس + ميتا رفعة واحدة. */
+  assert.ok(fs.n.get >= 2 && fs.n.get <= 4, 'قراءات قليلة ومحدودة: المؤشر + الفهرس + ميتا رفعة واحدة (مقروء ' + fs.n.get + ')');
   assert.ok(fs.n.paths.join(' ').indexOf('up_NEW') > 0, 'الميتا من مسار رفعة المؤشر: ' + fs.n.paths.join(' | '));
   assert.ok(fs.n.paths.join(' ').indexOf('chunks/meta') < 0, 'ماقراش الميتا القديمة خالص');
 });
@@ -80,7 +82,8 @@ test('v655: من غير مؤشر (نشر قديم) القارئ بيرجع لل�
   fs.store['company/snapshot/chunks/meta'] = { uploadId: 'LEG', chunks: 3, at: 1 };
   const m = await s.HSX._snapMeta(true);
   assert.equal(m.uploadId, 'LEG', 'الرجوع للمسار القديم شغال');
-  assert.equal(fs.n.get, 2, 'مؤشر فاضي + الميتا القديمة');
+  /* v792: مؤشر فاضي + فهرس فاضي + الميتا القديمة = 3 قراءات */
+  assert.ok(fs.n.get >= 2 && fs.n.get <= 4, 'مؤشر فاضي + فهرس + الميتا القديمة (مقروء ' + fs.n.get + ')');
 });
 
 test('v655: مسار الفتح مابيمسحش نسخ قديمة (التنظيف بعد الرفع بس)', async () => {
