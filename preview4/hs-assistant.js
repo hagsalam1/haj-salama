@@ -1414,7 +1414,9 @@
       var on = (ct && ct.positive != null) ? ct.positive : null;
       var net = (ct && ct.net != null) ? ct.net : null;
       var forThem = (on != null && net != null) ? Math.round((on - net) * 100) / 100 : null;
-      var money2 = function (v) { try { return Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); } catch (e) { return String(v); } };
+      /* v810 (بلوكر 1/1: «لهم 6,847.00»): المنسّق المحلي هنا كان بيحط كسور ثابتة،
+         وده اللي كان بيفضل .00 بعد كل الإصلاحات. بقى يمر على المنسّق الموحّد. */
+      var money2 = function (v) { try { return (window.__hsxFmt2 ? window.__hsxFmt2(v) : Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })); } catch (e) { return String(v); } };
       var cell = function (lbl, v, cls) {
         var bad = (v == null || !isFinite(Number(v)));
         return '<div><span>' + lbl + '</span><b' + (cls ? ' class="' + cls + '"' : '') + '>' + (bad ? 'غير متاح — الحساب لسه ماجاش' : money2(v)) + '</b></div>';

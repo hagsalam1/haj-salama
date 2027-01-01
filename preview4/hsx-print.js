@@ -153,9 +153,12 @@
   }
 
   function statementPrintHtml(pp) {
-    /* v801: المطبوع بياخد القروش — العلم بيرفع طول بناء الـHTML وبعدها بيترجع. */
-    var __prevPM = root.__hsxPrintMoney;
+    /* v801: المطبوع بياخد القروش — العلم بيرفع طول بناء الـHTML وبعدها بيترجع.
+       v810 (بلوكر 1/1: «لهم 6,847.00» على الشاشة بعد طباعة): الرجوع بقى في finally،
+       فلو البناء رمى استثناء العلم مش بيفضل مرفوع ويعطّل «من غير .00» على كل الشاشات. */
+    var __prevPM = root.__hsxPrintMoney, __prevAt = root.__hsxPrintAt;
     try { root.__hsxPrintMoney = true; root.__hsxPrintAt = Date.now(); } catch (ePM) { }
+    try {
     /* v584: نفس الحكاية — السطر لازم يكون جاهز وقت بناء الورقة. */
     if (root.HSX_TFQ && !(root.HSX_TFQ.ready && root.HSX_TFQ.ready())) {
       try { root.HSX_TFQ.load && root.HSX_TFQ.load(); } catch (eSTL) { }
@@ -210,8 +213,10 @@
         } catch (eCL) { return ''; }
       })() +
       '</div>';
-    try { root.__hsxPrintMoney = __prevPM; } catch (ePM2) { }
     return { html: html, title: 'كشف حساب · ' + pp.name, body: pp.name + ' — ' + rows.length + ' حركة' };
+    } finally {
+      try { root.__hsxPrintMoney = __prevPM; root.__hsxPrintAt = __prevAt; } catch (ePM2) { }
+    }
   }
 
   root.HSX_PRINT = {
