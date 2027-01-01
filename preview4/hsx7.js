@@ -93,6 +93,14 @@
       if (extra != null) { try { row.x = String(extra).slice(0, 120); } catch (eX) { } }
       arr.push(row);
       __traceDirty = true;
+      /* v780: كل علامة بتتكتب فورًا في الكونسول وفي مصفوفة على window — عشان أي
+         قياس خارجي يقدر يقراها بعد الضغطة مباشرة، مش من localStorage بعد flush. */
+      try {
+        if (!root.__logs) root.__logs = [];
+        root.__logs.push(row);
+        if (root.__logs.length > 500) root.__logs.splice(0, root.__logs.length - 400);
+      } catch (eLg) { }
+      try { if (root.console && console.log) console.log('[hsx]', row.n, row.x || '', row.at); } catch (eCl) { }
       return true;
     } catch (e) { return false; }
   }
@@ -2459,7 +2467,8 @@
       /* v772 (طلب المالك): زرار طباعة + PDF جوه الكشف نفسه — مش بس أيقونة فوق. */
       '<div class="chips" style="margin:6px 0 8px">' +
         '<button type="button" class="chip chip-go" id="hsxStOpen">كشف حساب</button>' +
-        '<button type="button" class="chip" id="hsxStPrint">طباعة الكشف (أو حفظ PDF)</button>' +
+        '<button type="button" class="chip" id="hsxStPrint">طباعة الكشف</button>' +
+        '<button type="button" class="chip" id="hsxStDownload">تنزيل الكشف</button>' +
       '</div>' +
       head + extra + __emptyState + tabs + '<div id="hsxPartyBody" class="pc-body">' + allHtml + '</div>' + check);
 
@@ -2485,18 +2494,74 @@
           rows: __rows2, name: String(party.name || ''), code: String(party.code || code || ''),
           label: isSup ? 'المورد' : 'العميل', period: __per2, closing: __cl2, isSup: isSup
         });
-        var __h2 = (__res2 && typeof __res2 === 'object' && __res2.html) ? String(__res2.html) : String(__res2 || '');
-        try { hsxTrace('st:print-out', Date.now(), 'len=' + __h2.length); } catch (ePo) { }
+        var __branch2 = (__res2 && typeof __res2 === 'object' && __res2.html) ? 'object.html' : 'string';
+        var __h2 = (__branch2 === 'object.html') ? String(__res2.html) : String(__res2 || '');
+        /* v780: نعرض الناتج للقياس — الطول والنوع وأول 120 حرف على window. */
+        try { root.__lastPrintHtml = __h2; root.__lastPrintKind = typeof __h2; root.__lastPrintLen = __h2.length; root.__lastPrintBranch = __branch2; } catch (eGl) { }
+        try { hsxTrace('st:print-out', Date.now(), 'len=' + __h2.length + ' branch=' + __branch2 + ' head=' + __h2.slice(0, 40)); } catch (ePo) { }
         if (__h2.length < 200) { toast('تعذر تجهيز كشف الطباعة — جرّب تاني بعد لحظة', 'warn'); return; }
-        var __w2 = root.open('', '_blank');
-        if (!__w2) { toast('المتصفح منع نافذة الطباعة — اسمح بالنوافذ المنبثقة', 'warn'); return; }
-        var __blob2 = new Blob([__h2], { type: 'text/html;charset=utf-8' });
-        var __url2 = URL.createObjectURL(__blob2);
-        __w2.location.href = __url2;
-        setTimeout(function () { try { URL.revokeObjectURL(__url2); } catch (eRv2) { } }, 60000);
-        setTimeout(function () { try { __w2.print(); } catch (ePrt) { } }, 700);
-        try { hsxTrace('st:print-ok', Date.now()); } catch (ePk) { }
+        var __printed = false;
+        try {
+          var __w2 = root.open('', '_blank');
+          if (__w2) {
+            try {
+              __w2.document.open();
+              __w2.document.write(__h2);
+              __w2.document.close();
+              __printed = true;
+              try { hsxTrace('st:print-write', Date.now(), 'doc.write ok'); } catch (eW1) { }
+            } catch (eDw) { try { hsxTrace('st:print-write', Date.now(), 'doc.write fail'); } catch (eW2) { } }
+          } else { try { hsxTrace('st:print-win-blocked', Date.now()); } catch (eW3) { } }
+        } catch (eWo2) { }
+        if (!__printed) {
+          /* v780: لو النافذة اتمنعت أو ماقبلتش HTML — iframe مخفي، نكتب فيه، ونطبع الإطار. */
+          try {
+            var __ifr = document.createElement('iframe');
+            __ifr.setAttribute('aria-hidden', 'true');
+            __ifr.style.cssText = 'position:fixed;left:-10000px;top:0;width:800px;height:1000px;border:0';
+            document.body.appendChild(__ifr);
+            var __idoc = __ifr.contentWindow.document;
+            __idoc.open(); __idoc.write(__h2); __idoc.close();
+            setTimeout(function () { try { __ifr.contentWindow.focus(); __ifr.contentWindow.print(); } catch (eIp) { } }, 400);
+            setTimeout(function () { try { __ifr.remove(); } catch (eIr) { } }, 30000);
+            __printed = true;
+            try { hsxTrace('st:print-iframe', Date.now()); } catch (eW4) { }
+          } catch (eIf) { try { hsxTrace('st:print-iframe-fail', Date.now(), String((eIf && eIf.message) || eIf).slice(0, 40)); } catch (eW5) { } }
+        }
+        if (__printed) { try { hsxTrace('st:print-ok', Date.now()); } catch (ePk) { } }
+        else { try { toast('تعذر فتح نافذة الطباعة — اسمح بالنوافذ المنبثقة', 'warn'); } catch (eT2) { } }
       } catch (ePr) { try { hsxTrace('st:print-fail', Date.now(), String((ePr && ePr.message) || ePr).slice(0, 50)); } catch (ePf) { } toast('تعذرت الطباعة', 'warn'); }
+    };
+    var _std = $('hsxStDownload');
+    if (_std) _std.onclick = function () {
+      /* v780 (طلب المالك): «تنزيل الكشف» — بدون نافذة وبدون حوار طباعة. يبني نفس
+         الـHTML ويحمّله كملف. مسار مايتعلّقش بأي نافذة. */
+      try { hsxTrace('st:dl', Date.now(), String(party.name || '')); } catch (eD0) { }
+      try {
+        var __mvD = partyMoves(isSup ? 'supplier' : 'customer', String(party.code || code));
+        var __rowsD = (__mvD && __mvD.rows) || [];
+        var __clD = 0;
+        for (var __iD = __rowsD.length - 1; __iD >= 0; __iD--) { if (__rowsD[__iD] && __rowsD[__iD].after != null) { __clD = Number(__rowsD[__iD].after) || 0; break; } }
+        var __perD = 'كل الفترة';
+        try { if (root.HSX && root.HSX._stPeriod) { var __spD = root.HSX._stPeriod(); if (__spD && __spD.label) __perD = String(__spD.label); } } catch (eSpD) { }
+        var __resD = statementPrintHtml({
+          rows: __rowsD, name: String(party.name || ''), code: String(party.code || code || ''),
+          label: isSup ? 'المورد' : 'العميل', period: __perD, closing: __clD, isSup: isSup
+        });
+        var __hD = (__resD && typeof __resD === 'object' && __resD.html) ? String(__resD.html) : String(__resD || '');
+        try { root.__lastPrintHtml = __hD; root.__lastPrintKind = typeof __hD; root.__lastPrintLen = __hD.length; root.__lastPrintBranch = (__resD && __resD.html) ? 'object.html' : 'string'; } catch (eGD) { }
+        try { hsxTrace('st:dl-out', Date.now(), 'len=' + __hD.length); } catch (eD1) { }
+        if (__hD.length < 200) { toast('تعذر تجهيز الكشف — جرّب تاني بعد لحظة', 'warn'); return; }
+        var __nm = 'كشف-' + String(party.name || code || '').replace(/[\\\/:*?"<>|]/g, '').trim() + '-' + new Date().toISOString().slice(0, 10) + '.html';
+        var __blobD = new Blob([__hD], { type: 'text/html;charset=utf-8' });
+        var __urlD = URL.createObjectURL(__blobD);
+        var __aD = document.createElement('a');
+        __aD.href = __urlD; __aD.setAttribute('download', __nm);
+        document.body.appendChild(__aD);
+        __aD.click();
+        setTimeout(function () { try { __aD.remove(); URL.revokeObjectURL(__urlD); } catch (eRD) { } }, 5000);
+        try { hsxTrace('st:dl-ok', Date.now(), __nm); } catch (eD2) { }
+      } catch (eDl) { try { hsxTrace('st:dl-fail', Date.now(), String((eDl && eDl.message) || eDl).slice(0, 50)); } catch (eD3) { } toast('تعذر تنزيل الكشف', 'warn'); }
     };
     var body = $('hsxPartyBody');
     var map = { all: allHtml, inv: invHtml, pay: payHtml, ret: retHtml };
@@ -10616,6 +10681,14 @@
         try {
           var tg = e.target;
           if (!tg || !tg.closest) return;
+          /* v780: علامة أول ما الضغطة توصل لجافاسكريبت — قبل أي منطق. */
+          try { if (tg.closest('#hsxStPrint')) hsxTrace('st:click', Date.now()); } catch (eSc) { }
+          /* v780: أي ضغطة جوه الدرج/الشيت مالهاش علاقة بتفويض الكروت — كانت بتقدر
+             تعيد فتح الكشف من فوق زرار الطباعة نفسها. بنتجاهلها تمامًا. */
+          if (tg.closest('#drawer,#moreSheet,.sheet,.backdrop')) {
+            var __pdfIn = tg.closest('[data-hsx-pdf]');
+            if (!__pdfIn) return;
+          }
           var invEl = tg.closest('[data-inv-open],[data-hsx-inv],[data-inv]');
           if (invEl) {
             var no = invEl.getAttribute('data-inv-open') || invEl.getAttribute('data-hsx-inv') || invEl.getAttribute('data-inv');
@@ -26983,7 +27056,7 @@ function bakIngestAndApply(file, onProg) {
   /* v625: تحميل ورقة الطباعة في الخلفية بعد إقلاع المحرك — أول ضغطة طباعة بتلاقيها جاهزة. */
   try { setTimeout(function () { try { printLoad(); } catch (ePL) { } }, 1800); } catch (ePLS) { }
   try { setTimeout(function () { try { diagLoad(); } catch (eDL) { } }, 2600); } catch (eDLS) { }
-  root.HSX = { _version: 'v573', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v576', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
