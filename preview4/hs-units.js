@@ -305,6 +305,10 @@
   function csvCell(v) {
     if (v == null) return '';
     var s = String(v);
+    /* v820 (أمن): اسم صنف أو كود بيبدأ بـ = أو + أو - أو @ كان بيتنفّذ كمعادلة
+       أول ما الملف يتفتح في Excel — يعني بيانات الملف بتتحوّل لأوامر على جهاز
+       اللي بيفتحه. بنحطّ علامة اقتباس قبل أي خلية زي دي عشان تفضل نص. */
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
     return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
   function csv() {
@@ -576,7 +580,7 @@
       + '</div>';
     return '<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>جدول ربط الوحدات</title>' + css + '</head><body>'
       + '<div class="sheet"><div class="hd">'
-      + '<div class="br"><img src="' + logo + '" alt=""><div><b>الحاج سلامة</b><span>للمجمدات</span></div></div>'
+      + '<div class="br"><img src="' + esc(logo) + '" alt=""><div><b>الحاج سلامة</b><span>للمجمدات</span></div></div>'
       + '<div class="ti"><h1>جدول ربط وحدات الأصناف بمعاملات التحويل</h1><i>' + new Date().toLocaleDateString('ar-EG') + ' · الأسعار بالجنيه المصري</i></div>'
       + '</div><div class="rl"></div>' + kp
       + '<table><thead><tr><th>الصنف</th><th>الوحدة الصغرى</th><th>الوحدة الكبرى</th><th>المعامل</th>'

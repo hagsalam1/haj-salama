@@ -1,9 +1,15 @@
 /* HSXFILTER — تفكيك الأمر العامي المركّب لفلتر واحد
-   «وريني عملاء منشية اللي عليهم أكتر من ٢٠ ألف ومشتروش الشهر ده»
-   → { area:'منشية', op:'gt', value:20000, status:'no_buy', period:{from:'2026-12-01', to:'2026-12-21'} }
+   «وريني عملاء <المنطقة> اللي عليهم أكتر من ٢٠ ألف ومشتروش الشهر ده»
+   → { area:'<المنطقة>', op:'gt', value:20000, status:'no_buy', period:{...} }
 
    ليه: بدل ما الموديل يستنتج ٤ حقول من جملة، الحقول بتتفك هنا محليًا (0 توكن)
    والموديل يشوفها جاهزة، والفلتر المحلي يقدر يشتغل لوحده لو النت وقع.
+
+   v820: قاموس المناطق مابقاش مكتوب في الكود. كان فيه جدول بأسماء قرى/عائلات من
+   بيانات العملاء نفسه — وده بيانات العميل، ومكانها مش ملف بيتنزّل على المتصفح.
+   بقى القاموس بيتولّد وقت التشغيل من سجلات العملاء اللي التطبيق محمّل بها أصلاً:
+   من حقل العنوان أولًا، ولو العنوان فاضي في الملف كله من آخر كلمة/كلمتين في الاسم
+   المتكررة عند ٣ عملاء أو أكتر. نفس المطابقة، ومفيش ولا اسم مكتوب هنا.
 */
 (function (root) {
   'use strict';
@@ -18,18 +24,95 @@
       .toLowerCase().replace(/\s+/g, ' ').trim();
   }
 
-  var AREAS = [
-    ['ميت رهينه', ['ميت رهينه', 'ميت رهينة', 'رهينه']],
-    ['ابوصير', ['ابوصير', 'ابو صير', 'أبوصير']],
-    ['البدرشين', ['بدرشين', 'البدرشين']],
-    ['سقاره', ['سقاره', 'سقارة']],
-    ['شنباب', ['شنباب']],
-    ['مرازيق', ['مرازيق']],
-    ['منشيه', ['منشيه', 'منشية']],
-    ['عجزيه', ['عجزيه', 'عجزية']],
-    ['طرفايه', ['طرفايه', 'طرفاية']],
-    ['حوامديه', ['حوامديه', 'حوامدية']]
-  ];
+  /* ---------- قاموس المناطق: بيتولّد من البيانات، مش مكتوب هنا ---------- */
+  var VOCAB = { arr: null, src: '', list: [], map: {} };
+
+  function rootCustomers() {
+    try {
+      var g = root.HSBI_GET_DATA;
+      if (typeof g === 'function') {
+        var d = g();
+        if (d && d.customers && d.customers.length) return d.customers;
+      }
+    } catch (e) { }
+    try { if (root.__hsxCustomers && root.__hsxCustomers.length) return root.__hsxCustomers; } catch (e2) { }
+    return null;
+  }
+
+  function words(s) { var n = norm(s); return n ? n.split(' ') : []; }
+
+  function collect(customers, field) {
+    var map = {}, hits = 0;
+    (customers || []).forEach(function (c) {
+      var raw = String((c && c[field]) || '');
+      if (!raw) return;
+      hits++;
+      var w = words(raw);
+      for (var n = 1; n <= 3 && n <= w.length; n++) {
+        for (var i = 0; i + n <= w.length; i++) {
+          var k = w.slice(i, i + n).join(' ');
+          var rec = map[k] || (map[k] = { n: 0, full: false });
+          rec.n++;
+          if (n === w.length && i === 0) rec.full = true;
+        }
+      }
+    });
+    return { map: map, hits: hits };
+  }
+
+  function buildVocab(customers) {
+    var arr = customers || [];
+    var addr = collect(arr, 'address');
+    var map = {}, src = 'address';
+    if (addr.hits) {
+      /* العنوان موجود: أي عبارة اتكررت عند عميلين أو أكتر، أو هي عنوان كامل.
+         العنوان عند عميل واحد بس مش قاموس — دي حالة فردية مش منطقة. */
+      Object.keys(addr.map).forEach(function (k) { if (addr.map[k].n >= 2 || addr.map[k].full) map[k] = addr.map[k]; });
+      if (!Object.keys(map).length) src = 'address-thin';
+    } else {
+      /* مفيش عنوان خالص في الملف: آخر كلمة من الاسم، بشرط التكرار عند ٣ عملاء
+         أو أكتر. العتبة دي هي اللي بتمنع اسم شخص إنه يتحسب منطقة (اسم الشخص
+         بيتكرر مرة أو مرتين، ومكان زي «القرية» بيتكرر مع ناس مختلفين). */
+      src = 'name';
+      (arr || []).forEach(function (c) {
+        var w = words(c && c.name);
+        if (w.length < 2) return;
+        var k = w[w.length - 1];
+        var rec = map[k] || (map[k] = { n: 0, full: false });
+        rec.n++;
+      });
+      Object.keys(map).forEach(function (k) { if (map[k].n < 3) delete map[k]; });
+    }
+    var list = Object.keys(map).sort(function (a, b) {
+      var wa = a.split(' ').length, wb = b.split(' ').length;
+      if (wa !== wb) return wb - wa;
+      return b.length - a.length;
+    });
+    return { arr: arr, src: src, list: list, map: map };
+  }
+
+  function vocab(customers) {
+    var arr = customers || rootCustomers();
+    if (VOCAB.arr === arr) return VOCAB;
+    VOCAB = buildVocab(arr);
+    try { root.__hsxAreaVocab = { src: VOCAB.src, n: VOCAB.list.length, at: Date.now() }; } catch (e) { }
+    return VOCAB;
+  }
+
+  function areaIn(text, customers) {
+    var V = vocab(customers);
+    if (!V.list.length) return null;
+    var padded = ' ' + norm(text) + ' ';
+    for (var i = 0; i < V.list.length; i++) {
+      var ph = V.list[i];
+      var bare = ph.replace(/^ال/, '');
+      var vars = [ph, bare, 'ال' + bare];
+      for (var j = 0; j < vars.length; j++) {
+        if (vars[j] && padded.indexOf(' ' + vars[j] + ' ') >= 0) return ph;
+      }
+    }
+    return null;
+  }
 
   var MULT = { 'الف': 1000, 'ألف': 1000, 'الاف': 1000, 'آلاف': 1000, 'مليون': 1e6, 'ملايين': 1e6, 'k': 1000 };
 
@@ -90,14 +173,8 @@
 
   function parse(question, opts) {
     opts = opts || {};
-    var t = norm(question);
     var out = { question: question, area: null, amount: null, period: null, status: null, fields: 0 };
-    for (var i = 0; i < AREAS.length; i++) {
-      for (var j = 0; j < AREAS[i][1].length; j++) {
-        if (t.indexOf(norm(AREAS[i][1][j])) >= 0) { out.area = AREAS[i][0]; break; }
-      }
-      if (out.area) break;
-    }
+    try { out.area = areaIn(question, opts.customers); } catch (e) { out.area = null; }
     out.amount = amount(question);
     out.period = period(question, opts.ref);
     out.status = status(question);
@@ -105,14 +182,15 @@
     return out;
   }
 
-  /* فلتر محلي على صفوف العملاء: area من الاسم + رصيد */
+  /* فلتر محلي على صفوف العملاء: منطقة (من الاسم أو العنوان) + رصيد */
   function apply(customers, f) {
     return (customers || []).filter(function (c) {
-      if (f.area && norm(c.name).indexOf(norm(f.area).replace(/ه$/, 'ه')) < 0) {
-        // مطابقة مرنة: «سقاره» أو «سقارة» أو «البدرشين» أو «بدرشين»
-        var a = norm(f.area), nm = norm(c.name);
-        var variants = [a, a.replace(/^ال/, ''), 'ال' + a.replace(/^ال/, '')];
-        if (!variants.some(function (v) { return nm.indexOf(v) >= 0; })) return false;
+      if (f.area) {
+        var a = norm(f.area);
+        var bare = a.replace(/^ال/, '');
+        var variants = [a, bare, 'ال' + bare];
+        var hay = norm(c && c.name) + ' ' + norm(c && c.address);
+        if (!variants.some(function (v) { return v && hay.indexOf(v) >= 0; })) return false;
       }
       if (f.amount) {
         var b = Number(c.balance || 0);
@@ -126,5 +204,10 @@
     });
   }
 
-  root.HSXFILTER = { parse: parse, apply: apply, norm: norm, amount: amount, period: period, status: status, areas: AREAS.map(function (a) { return a[0]; }) };
+  root.HSXFILTER = {
+    parse: parse, apply: apply, norm: norm, amount: amount, period: period, status: status,
+    /* الأسماء بقت بتتولّد من البيانات — الدالة دي بترجّع قاموس اللحظة، مش جدول ثابت. */
+    areas: function () { return vocab().list.slice(); },
+    vocabInfo: function () { var V = vocab(); return { src: V.src, n: V.list.length }; }
+  };
 })(typeof window !== 'undefined' ? window : this);
