@@ -1,7 +1,7 @@
 {
- "version": "855",
- "buildTag": "a8710416a2",
- "generated": "2027-01-01T22:01:00.643Z",
+ "version": "856",
+ "buildTag": "0d51f4737e",
+ "generated": "2027-01-01T22:12:05.106Z",
  "count": 45,
  "files": [
   {
@@ -66,8 +66,8 @@
   },
   {
    "path": "hsx7.min.js",
-   "bytes": 1053182,
-   "sha256": "89f175e27e9e89b52ae30d88d1932dfce33bd5b89b3a57111965459b1a7eda7d"
+   "bytes": 1053309,
+   "sha256": "c71cb04f3a4715738fdcdcf71b9adf776df1c0a81501767dd83d58d3dfe8e21c"
   },
   {
    "path": "icon-192.png",
@@ -102,7 +102,7 @@
   {
    "path": "index.html",
    "bytes": 67226,
-   "sha256": "5dab074e883483f3947818ed2c9adffedfa1572667f15b2f21aa9fc57346c1ab"
+   "sha256": "f32cf0cae397658d65b052d3fe9dd67b62edd2c149fd755a1454f3ddedca871e"
   },
   {
    "path": "logo.jpg",
@@ -132,7 +132,7 @@
   {
    "path": "sw.js",
    "bytes": 20290,
-   "sha256": "4b20abbe38e2f3f7d082d3c38f82812afec75e82626aa5cba0b07b2a863f4e2b"
+   "sha256": "bce6324aeaf1851021c25fe6cd1c847effa029a5511a1a3c5ad2f67f8fa3e4e8"
   },
   {
    "path": "vendor/Cairo-Bold.woff2",
