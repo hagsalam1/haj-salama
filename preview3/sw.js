@@ -1,5 +1,10 @@
 /* Only deploy-manifest shell files are cached. Not accounts, data, uploads or reports.
-   Uses safe update lifecycle (SKIP_WAITING message) so old and new assets are never mixed. */
+   Update behaviour (matches the code, decision of 31/12 / v703):
+   - install calls skipWaiting() immediately, so a new build takes over right away.
+   - mixing old and new assets is prevented by the cache name, not by waiting:
+     the name carries SHELL_V + BUILD_TAG, and every asset is cached under its
+     own ?v= URL, so an old shell and a new asset never share a cache entry.
+   - a SKIP_WAITING message from the page also triggers skipWaiting() (same effect). */
 const BASE = new URL(self.registration.scope);
 const PREFIX = 'hsbi-shell:' + BASE.pathname + ':';
 /* v371 (طلب صاحب المنصة): اسم الكاش مش مرتبط بإصدار الكود. تحديث المنصة
@@ -8,13 +13,13 @@ const PREFIX = 'hsbi-shell:' + BASE.pathname + ':';
 /* v466: رقم نسخة الشل — **لازم يساوي** `?v=` في index.html (فيه اختبار آلي بيتأكد).
    الملفات اللي عليها ?v= متخزنة بالرابط الكامل، فأي نشر جديد بيسيب نسخة قديمة
    جنب الجديدة، والتنظيف هنا بيعتمد على الرقم ده. */
-const SHELL_V = '854';
+const SHELL_V = '855';
 /* v490 (ملاحظة النشر): الرقم لوحده مش كفاية — أكتر من حزمة بتطلع بنفس الرقم،
    فاسم الكاش يفضل زي ما هو والأصول القديمة تفضل. بقى اسم الكاش فيه بصمة بناء
    (BUILD_TAG) بتتحسب من الملفات نفسها وقت البناء، وأي تغيير في أي ملف = اسم كاش
    جديد = تثبيت جديد + مسح القديم. البوابة (version-gate) بترفض أي حزمة البصمة
    فيها مش مطابقة للملفات. */
-const BUILD_TAG = 'cf4dde649c';
+const BUILD_TAG = 'a8710416a2';
 const V_RE = /[?&]v=(\d+)/;
 const CACHE = PREFIX + 'shell-v' + SHELL_V + '-' + BUILD_TAG;
 const INDEX = new URL('index.html', BASE).href;
