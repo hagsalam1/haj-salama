@@ -19224,7 +19224,10 @@ var REPORTS = [
   function snapPublishPointer(meta) {
     var fb = snapFb(); if (!fb) return Promise.resolve(false);
     var F = fb.F;
-    if (!F.runTransaction || !F.getDoc) return Promise.resolve(false);
+    if (!F.runTransaction || !F.getDoc) {
+      try { root.__snapPubErr = 'مكتبة Firestore ناقصة (runTransaction/getDoc) — المؤشر ماتنشرش'; } catch (eG0) { }
+      return Promise.resolve(false);
+    }
     var id = String((meta && meta.uploadId) || '');
     if (!id) return Promise.resolve(false);
     var payload = {
@@ -19232,12 +19235,50 @@ var REPORTS = [
       invoices: Number((meta && meta.invoices) || 0), chunks: Number((meta && meta.chunks) || 0),
       bytes: Number((meta && meta.bytes) || 0), sha256: String((meta && meta.sha256) || '')
     };
+    /* v786 (بلاغ 1/1): المؤشر كان بيرجع false على أي فشل من غير السبب، والرفع
+       كان بيكمّل كأنه نجح — فالأجهزة تفضل على الحزمة القديمة والملخص يتقدّم.
+       بقى: 3 محاولات، والسبب الحقيقي بيتسجّل في root.__snapPubErr ويتعرض. */
+    /* v787 (طلب 1/1): hook اختبار — بيخلي نشر المؤشر يفشل مرة واحدة بطلب المختبر،
+       عشان يثبت شاشة الفشل والملخص اللي ما اتكتبش وزرار الإعادة من غير أي لمس
+       للبيانات. التشغيل من الكونسول:  window.__hsxForcePointerFail = true
+       وبعدين اضغط «ارفع البيانات للسحابة» (أو HSX._autoPush('retry')).
+       الفشل بيغطي كل محاولات النداء الواحد، والعلم بيتصفّر لوحده — فالضغطة اللي
+       بعدها بتمشي طبيعي. */
+    var __forcePtrFail = false;
     try {
+      if (root.__hsxForcePointerFail) {
+        root.__hsxForcePointerFail = false;
+        __forcePtrFail = true;
+        try { hsxTrace('pointer:forced', Date.now()); } catch (eFH0) { }
+      }
+    } catch (eFH1) { }
+    var __pubOnce = function () {
+      if (__forcePtrFail) {
+        try { root.__snapPubErr = 'فشل مؤشر مقصود للاختبار (__hsxForcePointerFail)'; } catch (eFH2) { }
+        return Promise.resolve(false);
+      }
       return F.runTransaction(fb.db, function (tx) {
         var ref = snapPointerRef();
         return Promise.resolve(tx.get(ref)).then(function () { tx.set(ref, payload); return true; });
-      }).then(function () { return true; }, function () { return false; });
-    } catch (e) { return Promise.resolve(false); }
+      }).then(function () { return true; }, function (e1) {
+        try { root.__snapPubErr = String((e1 && (e1.message || e1.code)) || e1 || 'سبب غير معروف'); } catch (eP1) { }
+        return false;
+      });
+    };
+    var __pubTry = function (attempt) {
+      var pr;
+      try { pr = __pubOnce(); } catch (e2) {
+        try { root.__snapPubErr = String((e2 && (e2.message || e2.code)) || e2 || 'سبب غير معروف'); } catch (eP2) { }
+        pr = Promise.resolve(false);
+      }
+      return Promise.resolve(pr).then(function (ok) {
+        if (ok) return true;
+        if (attempt >= 3) return false;
+        try { hsxTrace('pointer:retry', Date.now(), 'attempt=' + attempt); } catch (eP3) { }
+        return hsxPause(500 * attempt).then(function () { return __pubTry(attempt + 1); });
+      });
+    };
+    try { return __pubTry(1); } catch (e) { return Promise.resolve(false); }
   }
   function snapReadPointer() {
     var fb = snapFb(); if (!fb || !fb.F || !fb.F.getDoc) return Promise.resolve(null);
@@ -20001,15 +20042,28 @@ var REPORTS = [
          570KB→527KB) مقابل +84 مللي في الرفع بس. */
       var gz = root.fflate.gzipSync(root.fflate.strToU8(json), { level: 9 });
       var b64 = snapU8ToB64(gz);
-      var __sumRef = null;
+      var __sumRef = null, __isLegacy = false;
       try { __sumRef = (meta && meta.uploadId) ? snapUploadRef('summary', meta.uploadId) : null; } catch (eSR2) { __sumRef = null; }
-      if (!__sumRef) __sumRef = F.doc(fb.db, SUMMARY_DOC[0], SUMMARY_DOC[1], SUMMARY_DOC[2], SUMMARY_DOC[3]);
-      return F.setDoc(__sumRef, {
+      if (!__sumRef) { __sumRef = F.doc(fb.db, SUMMARY_DOC[0], SUMMARY_DOC[1], SUMMARY_DOC[2], SUMMARY_DOC[3]); __isLegacy = true; }
+      var __payload = {
         sig: sum.sig, at: Date.now(), day: sum.day || '', bytes: gz.length, json: json.length, d: b64,
         /* v649: بصمة الرفعة — أي اختلاف مع الميتا = بيانات مخلوطة. */
         uploadId: String((meta && meta.uploadId) || ''), metaBytes: Number((meta && meta.bytes) || 0), chunks: Number((meta && meta.chunks) || 0)
-      }).then(function () {
-        try { console.info('[HSX-SNAP] الملخص اترفع — ' + Math.round(gz.length / 1024) + 'KB مضغوط'); } catch (e) {}
+      };
+      /* v786 (بلاغ 1/1): الكتابة كانت بتروح على مسار الرفعة (up_<id>/sum/main) وكل
+         القرّاء (snapVerifySummary · snapSummaryInfo · تنزيل الأجهزة) بيقروا المستند
+         القديم company/snapshot/summary/main — يعني سطر «آخر ملخص على السحابة» مش
+         بيوصف نفس الرفعة. بقى بيتكتب في الاتنين، والقديم بيتكتب بس بعد ما المؤشر
+         ينشر (النداء ده بقى بعد المؤشر)، فمابيتقدّمش قبل رفعة حالية. */
+      var __w = [F.setDoc(__sumRef, __payload)];
+      if (!__isLegacy) {
+        try {
+          var __legacyRef = F.doc(fb.db, SUMMARY_DOC[0], SUMMARY_DOC[1], SUMMARY_DOC[2], SUMMARY_DOC[3]);
+          __w.push(F.setDoc(__legacyRef, __payload));
+        } catch (eLG) { }
+      }
+      return Promise.all(__w).then(function () {
+        try { console.info('[HSX-SNAP] الملخص اترفع — ' + Math.round(gz.length / 1024) + 'KB مضغوط' + (__isLegacy ? '' : ' (ومرآة للمستند القديم)')); } catch (e) {}
         return { bytes: gz.length };
       });
     });
@@ -20216,14 +20270,31 @@ var REPORTS = [
         if (packed.worker) return packed.chunks[k];
         return snapU8ToB64(u8.subarray(k * SNAP_CHUNK_BYTES, (k + 1) * SNAP_CHUNK_BYTES));
       }
+      /* v786 (بلاغ 1/1): الجزء كان بيتكتب مرة واحدة — أي فشل شبكة في جزء واحد كان
+         بيسقّط الرفع كله من غير إعادة محاولة. بقى 3 محاولات لكل جزء، وبعدها فشل
+         صريح برقم الجزء والسبب. */
+      function writePart(k, attempt) {
+        return F.setDoc(snapChunkRefV2(__uploadId, k), { i: k, n: total, u: __uploadId, d: chunkB64(k) }).then(function () {
+          return true;
+        }, function (eW) {
+          var why = String((eW && (eW.message || eW.code)) || eW || 'سبب غير معروف');
+          if (attempt < 3) {
+            try { onProg && onProg('الجزء ' + (k + 1) + ' فشل — إعادة محاولة (' + attempt + ' من 3)'); } catch (ePr0) { }
+            try { hsxTrace('part:retry', Date.now(), 'i=' + (k + 1) + ' attempt=' + attempt + ' why=' + why.slice(0, 120)); } catch (ePr1) { }
+            return hsxPause(400 * attempt).then(function () { return writePart(k, attempt + 1); });
+          }
+          try { root.__snapPartErr = { i: k, total: total, why: why }; } catch (ePe) { }
+          throw new Error('الرفع ما كملش — وقف عند الجزء ' + (k + 1) + ' من ' + total + ' بعد 3 محاولات. السبب: ' + why + '. النسخة القديمة على السحابة زي ما هي.');
+        });
+      }
       function next() {
         if (i >= total) return Promise.resolve();
         return hsxPause(0).then(function () {
-        return F.setDoc(snapChunkRefV2(__uploadId, i), { i: i, n: total, u: __uploadId, d: chunkB64(i) }).then(function () {
-          onProg && onProg('اترفع ' + (i + 1) + ' من ' + total + ' جزء');
-          i++;
-          return next();
-        });
+          return writePart(i, 1).then(function () {
+            onProg && onProg('اترفع ' + (i + 1) + ' من ' + total + ' جزء');
+            i++;
+            return next();
+          });
         });
       }
       /* v649 (اكتشاف 31/12): الرفع كان بيقول «نجح» والميتا والملخص بيتكتبوا حتى لو
@@ -20405,27 +20476,33 @@ var REPORTS = [
           });
         }).then(function () {
           __snapMeta = meta;
-          /* v266 (ب): الملخص الجاهز — مستند واحد صغير، المندوب بينزّله بدل الحزمة. */
-        try { (root.__upMarks = root.__upMarks || []).push({ n: 'pushsum-start', t: Math.round(performance.now()) }); } catch (eUM) { }
-          /* v491: ممنوع الابتلاع الصامت — الفشل بيتسجّل ويظهر للمالك */
-          return pushSummarySafe(meta).then(function () {
-        try { (root.__upMarks = root.__upMarks || []).push({ n: 'pushsum-done', t: Math.round(performance.now()) }); } catch (eUM) { }
-            /* v651: الرفعة الجديدة اتأكدت (أجزاء + ميتا + ملخص بنفس uploadId) —
-               نمسح بقايا القديمة قبل ما نعلن أي نجاح. */
-            try {
-              __snapMeta = meta;
-              /* v654: المؤشر الذرّي هو اللي بيحوّل الرفعة لـ«الحالية» — وبعده بس نمسح القديمة. */
-              return snapPublishPointer(meta).then(function (published) {
-                try { (root.__upMarks = root.__upMarks || []).push({ n: 'pointer', t: Math.round(performance.now()), ok: !!published }); } catch (ePM) { }
-                if (!published) { try { toast('الرفعة اترفعت بس المؤشر ماتنشرش — جرّب تاني.'); } catch (eT) { } }
-                return published;
-              }).then(function () {
-                return snapSweepOld(true);
-              }).then(function (n) {
+          /* v786 (بلاغ 1/1 — أهم ترتيب في المسار): المؤشر الأول، والملخص بعده.
+             المؤشر هو الحاجة الوحيدة اللي الأجهزة بتشوفها. قبل كده الملخص كان
+             بيتكتب الأول؛ لو المؤشر فشل، الملخص يبقى متقدّم والأجهزة على القديم.
+             دلوقتي: فشل المؤشر = الرفع فاشل بصوت عالي، ومفيش ملخص جديد ولا مسح. */
+        try { (root.__upMarks = root.__upMarks || []).push({ n: 'pointer-start', t: Math.round(performance.now()) }); } catch (eUM) { }
+          return snapPublishPointer(meta).then(function (published) {
+            try { (root.__upMarks = root.__upMarks || []).push({ n: 'pointer', t: Math.round(performance.now()), ok: !!published }); } catch (ePM) { }
+            if (!published) {
+              var __why = '';
+              try { __why = String(root.__snapPubErr || ''); } catch (eW0) { }
+              __lastPush.at = Date.now();
+              __lastPush.ok = false;
+              __lastPush.err = 'الرفع ما وصلش للسحابة' + (__why ? (' — ' + __why) : '') + ' · الأجهزة لسه بتقرا النسخة القديمة';
+              try { sumPushStateSave(__lastPush); } catch (eSP0) { }
+              try { renderUpload(); } catch (eRU) { }
+              try { toast('الرفع ما كملش — الأجهزة لسه على النسخة القديمة', 'error'); } catch (eT) { }
+              throw new Error('الرفع ما وصلش للسحابة' + (__why ? (' — ' + __why) : '') + ' · الأجهزة لسه بتقرا النسخة القديمة. اضغط «إعادة المحاولة» — مفيش حاجة اتلغت.');
+            }
+            /* الملخص بعد ما المؤشر نشر — يعني ما بيتقدّمش غير لما الرفعة تبقى هي الحالية فعلًا. */
+            try { (root.__upMarks = root.__upMarks || []).push({ n: 'pushsum-start', t: Math.round(performance.now()) }); } catch (eUM) { }
+            return pushSummarySafe(meta).then(function () {
+              try { (root.__upMarks = root.__upMarks || []).push({ n: 'pushsum-done', t: Math.round(performance.now()) }); } catch (eUM) { }
+              return snapSweepOld(true).then(function (n) {
                 try { (root.__upMarks = root.__upMarks || []).push({ n: 'sweep-old', cnt: n, t: Math.round(performance.now()) }); } catch (eUM2) { }
                 return meta;
               });
-            } catch (eSw2) { return meta; }
+            });
           });
         });
       }).then(function (meta) {
@@ -22823,6 +22900,44 @@ function bakIngestAndApply(file, onProg) {
   }
 
   var __lastCloudSum = null, __cloudSumChecked = false;
+  /* v786 (طلب 1/1): حالة كل ملف على حدة — الاسم والحالة والسبب. قبل كده كان
+     فيه سطر واحد للرفعة كلها، فسطر «مرفوع» كان ممكن يبان من رفعة أقدم. */
+  /* v787 (طلب 1/1): بانر الفشل بزرار الإعادة — بيتحط فوق قايمة الملفات عشان يبان
+     من غير تمرير على الموبايل، وبكلام عادي: «الرفع ما وصلش للسحابة». */
+  function snapFailBannerHtml() {
+    try {
+      if (!__lastPush || __lastPush.ok !== false) return '';
+      var why = String(__lastPush.err || 'سبب غير معروف');
+      try { if (root.__snapPartErr && root.__snapPartErr.why) why = 'وقف عند الجزء ' + (Number(root.__snapPartErr.i) + 1) + ' من ' + root.__snapPartErr.total + ' — ' + String(root.__snapPartErr.why); } catch (ePB) { }
+      return '<div class="note note-warn" style="margin-top:8px;white-space:normal" role="alert"><b>الرفع ما وصلش للسحابة</b> — ' + esc(why) + '</div>' +
+        '<button type="button" class="chip" id="hsxSnapRetry" onclick="try{window.HSX._autoPush(\'retry\')}catch(e){}" style="margin-top:6px;font-weight:800;min-height:44px;width:100%">إعادة المحاولة</button>';
+    } catch (eFB0) { return ''; }
+  }
+  function snapFilesBlock() {
+    try {
+      var st = (typeof srcState === 'function') ? (srcState() || {}) : {};
+      var rowsAll = (root.HSX && root.HSX._srcGet) ? (root.HSX._srcGet().rows || {}) : {};
+      var failed = (__lastPush && __lastPush.ok === false);
+      var failTxt = failed ? String(__lastPush.err || '') : '';
+      var parts = [];
+      (typeof SRC_SLOTS !== 'undefined' && SRC_SLOTS ? SRC_SLOTS : []).forEach(function (sl) {
+        var r = st[sl.id] || {};
+        var rr = rowsAll[sl.id] || [];
+        var n = (rr && rr.length) || Number(r.rows) || 0;
+        var nm = String(r.file || '');
+        var ok = !!n;
+        parts.push('<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;padding:4px 0;border-bottom:1px solid #eef2f7">' +
+          '<span style="font-size:12px;font-weight:700">' + esc(String(sl.name || sl.id)) + '</span>' +
+          '<span style="font-size:11.5px;color:#64748b;max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + esc(nm) + '">' + esc(nm || '—') + '</span>' +
+          '<span style="font-size:12px;font-weight:700;color:' + (ok ? '#0f766e' : '#9a3412') + '">' + (ok ? ('محمّل · ' + n.toLocaleString('en-US') + ' صف') : 'ناقص') + '</span>' +
+          '</div>');
+      });
+      var out = '<div style="margin-top:10px"><div class="hint" style="margin-bottom:4px;white-space:normal">حالة الملفات الخمسة على الجهاز:</div>' + parts.join('') + '</div>';
+      /* v787: رسالة الفشل وزرار الإعادة بقوا فوق القايمة (snapFailBannerHtml). */
+      if (failed) out += '<div class="hint" style="margin-top:6px;white-space:normal">الملفات اللي فوق محمّلة على الجهاز — الفشل كان في النشر للسحابة مش في الملفات.</div>';
+      return out;
+    } catch (eFB) { return ''; }
+  }
   function snapUploadCard() {
     var m = __snapMeta;
     /* معلومات الملخص من السحابة — مرة واحدة كل فتحة، وبترسم الشاشة تاني لما توصل */
@@ -22880,12 +22995,12 @@ function bakIngestAndApply(file, onProg) {
     } catch (eA) { }
     return '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>مشاركة البيانات مع باقي الحسابات</h2></div>' +
       '<div class="hint" style="white-space:normal;margin-bottom:8px">المالك يرفع الملفات مرة واحدة → بتتجهّز حزمة مضغوطة وتترفع على Firestore، وكل حساب معتمد بيشوف نفس الأرقام من غير ما يرفع حاجة. القواعد ما بتتغيّرش.</div>' +
-      '<div class="item-sub" id="hsxSnapLine" style="white-space:normal">' + line + '</div>' + pushLine + sumLine + buildLine + auditLine +
+      '<div class="item-sub" id="hsxSnapLine" style="white-space:normal">' + line + '</div>' + pushLine + snapFailBannerHtml() + sumLine + buildLine + auditLine +
       /* v703 (عيب السيناريو 31/12): زرار الرفع للسحابة كان بيظهر للمندوب. الرفع للمالك/المدير بس. */
       (hsxIsManager() ? '<button type="button" class="chip" id="hsxSnapUp" style="margin-top:8px;font-weight:800">ارفع البيانات للسحابة</button>' : '') +
       '<button type="button" class="chip" id="hsxSnapDown" style="margin-top:8px">نزّل بيانات المنصة</button>' +
       '<span id="hsxRollbackSlot">' + rollbackBtnHtml(__snapMeta) + '</span>' +
-      '<div class="hint" id="hsxSnapMsg" style="margin-top:6px"></div></div>' + savedCopyCardHtml();
+      '<div class="hint" id="hsxSnapMsg" style="margin-top:6px"></div>' + snapFilesBlock() + '</div>' + savedCopyCardHtml();
   }
   /* v684: زرار الرجوع بيظهر بس لو فيه رفعة سابقة محفوظة (keepPrev). */
   function rollbackBtnHtml(meta) {
@@ -27253,7 +27368,7 @@ function bakIngestAndApply(file, onProg) {
   /* v625: تحميل ورقة الطباعة في الخلفية بعد إقلاع المحرك — أول ضغطة طباعة بتلاقيها جاهزة. */
   try { setTimeout(function () { try { printLoad(); } catch (ePL) { } }, 1800); } catch (ePLS) { }
   try { setTimeout(function () { try { diagLoad(); } catch (eDL) { } }, 2600); } catch (eDLS) { }
-  root.HSX = { _version: 'v585', _printRowsFor: printRowsFor, _printSelfCheck: function (kind, code) { return printSelfCheckOne(kind || 'cust', String(code)); }, _printSelfCheckAll: printSelfCheckAll, _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v587', _printRowsFor: printRowsFor, _printSelfCheck: function (kind, code) { return printSelfCheckOne(kind || 'cust', String(code)); }, _printSelfCheckAll: printSelfCheckAll, _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
