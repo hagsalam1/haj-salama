@@ -98,20 +98,29 @@
           if (!/^(search|text|tel|number|email)$/i.test(ty)) return;
           var id = String(t.id);
           try { root.__hsxInputVals = root.__hsxInputVals || {}; root.__hsxInputVals[id] = String(t.value == null ? '' : t.value); } catch (eIV) { }
+          try { root.__hsxInputKeep = { id: id, v: String(t.value == null ? '' : t.value), pos: (typeof t.selectionStart === 'number' ? t.selectionStart : null), at: Date.now() }; } catch (eIK) { }
           var pos = null;
           try { pos = (typeof t.selectionStart === 'number') ? t.selectionStart : null; } catch (eSel) { pos = null; }
+          /* v811 (بلوكر 1/1: «بكتب والكلام بيتمسح والشاشة بتتنطط» على العملاء
+             والأسعار والمديونيات والمخزون): إعادة الرسم كانت بتعيد بناء الخانة
+             بقيمة قديمة، والاسترجاع كان بيشتغل بس لو الخانة فاضية. بقى بنحتفظ
+             بآخر كتابة لكل خانة وبنرجّعها هي والكيرسور والفوكس مهما اتعاد الرسم،
+             طول ما المستخدم لسه بيكتب فيها (٣ ثواني من آخر حرف). */
+          var __keep = root.__hsxInputKeep;
           var __restore = function () {
             try {
+              var kp = root.__hsxInputKeep;
+              if (!kp || kp.id !== id) return;
+              if (Date.now() - (Number(kp.at) || 0) > 3000) return;
               var el = root.document.getElementById(id);
               if (!el) return;
-              var want = (root.__hsxInputVals && root.__hsxInputVals[id]) || '';
-              if (!String(el.value || '') && want) { try { el.value = want; } catch (eV) { } }
+              var want = String(kp.v == null ? '' : kp.v);
+              if (String(el.value == null ? '' : el.value) !== want) { try { el.value = want; } catch (eV) { } }
               if (root.document.activeElement !== el) {
                 try { el.focus({ preventScroll: true }); } catch (eF0) { try { el.focus(); } catch (eF1) { } }
               }
-              if (pos != null && el.setSelectionRange) {
-                try { el.setSelectionRange(pos, pos); } catch (eS2) { }
-              }
+              pos = (kp.pos != null) ? kp.pos : want.length;
+              if (el.setSelectionRange) { try { el.setSelectionRange(pos, pos); } catch (eS2) { } }
             } catch (eR0) { }
           };
           /* الشاشة بتتعاد رسمها بعد debounce (~150-200 مللي) — فبنرجّع تاني بعدها */
@@ -5677,7 +5686,11 @@
            التحذير بقى للحالة اللي فيها جلسة محفوظة بس Firebase ماردّش. */
         var __hadSession = false;
         try { __hadSession = !!(root.localStorage.getItem('hsx.auth.last.v1')); } catch (eHS) { __hadSession = false; }
-        HSXA.err = __hadSession ? 'محتاج تسجل دخول تاني — التحقق من الحساب ما ردّش في الوقت المتوقع. اضغط «جرّب تاني» أو سجّل دخول من جديد.' : '';
+        /* v811: مفيش رسالة فاضية أبدًا — الشاشة الصامتة بتخلي المالك مش عارف إذا
+           كان التطبيق بايظ ولا النت ولا الحساب. */
+        HSXA.err = __hadSession
+          ? 'محتاج تسجل دخول تاني — التحقق من الحساب ما ردّش في الوقت المتوقع. اضغط «جرّب تاني» أو سجّل دخول من جديد.'
+          : 'الدخول لسه ماردّش — النت بطيء أو خدمة الدخول مش جاهزة. اكتب بريدك وكلمة السر واضغط «دخول»، ولو مافيش استجابة اضغط تحديث الصفحة.';
         try { authLastClear(); } catch (eL) {}
         try { console.info('[HSX-AUTH] مفيش رد من Firebase بعد ' + AUTH_TIMEOUT_MS + 'ms — شاشة الدخول'); } catch (e1) {}
         renderAuthGate();
@@ -6114,10 +6127,18 @@
         /* v206: بنسجّل طلب تفعيل بدل ما نقفله على شاشة «الحساب مش مفعّل». */
         pendingDocCreate(u);
         HSXA.me = { status: 'pending', email: u.email || '', name: u.displayName || u.email || '', justRequested: true };
+        HSXA.err = 'طلب التفعيل اتبعت للمالك — استنى موافقته. بعد الموافقة اضغط «جرّب تاني» وهتفتح المنصة ببياناتها.';
         HSXA.ready = false; hsxAuthClockDone(true); renderAuthGate(); return;
       }
       if (!HSXA.me) { HSXA.ready = false; hsxAuthClockDone(true); renderAuthGate(); return; }
-      if (HSXA.me.status !== 'approved') { HSXA.ready = false; hsxWipeLocalAll(); gateLockDom(); hsxAuthClockDone(true); renderAuthGate(); return; }
+      if (HSXA.me.status !== 'approved') {
+        /* v811: حساب مسجّل بس مش معتمد — رسالة صريحة بدل شاشة ساكتة. */
+        var __st = String(HSXA.me.status || '');
+        HSXA.err = /reject|refus|block|denied/i.test(__st)
+          ? 'حسابك مرفوض على المنصة — كلّم المالك عشان يفعّله، وبعدها اضغط «جرّب تاني».'
+          : 'حسابك مسجّل بس لسه مستني موافقة المالك. البيانات مش هتظهر قبل التفعيل — اضغط «جرّب تاني» بعد ما المالك يوافق.';
+        HSXA.ready = false; hsxWipeLocalAll(); gateLockDom(); hsxAuthClockDone(true); renderAuthGate(); return;
+      }
       HSXA.ready = true;
       HSXA.fromCache = false;
       showReadNotice('');
@@ -15625,6 +15646,7 @@
                   try { __oms = Math.round((root.performance && performance.now) ? performance.now() : (Date.now() - (root.__hsxNavT0 || Date.now()))); } catch (eOM2) { __oms = 0; }
                   hsxTrace('open:total', Date.now(), __oms);
                   root.__hsxOpenMs = __oms;
+                  try { root.__logs = root.__logs || []; root.__logs.push({ n: 'open:total', at: Date.now(), ms: __oms }); root.__hsxOpenLog = { ms: __oms, at: Date.now(), via: 'lazy' }; } catch (eOL1) { }
                 } catch (eOT2) { }
                 try { hsxTrace('after-lazy:5', Date.now()); } catch (eA5) { }
               }, 0);
@@ -15696,6 +15718,8 @@
             try { __openMs = Math.round((root.performance && performance.now) ? performance.now() : (Date.now() - (root.__hsxNavT0 || Date.now()))); } catch (eOM0) { __openMs = 0; }
             hsxTrace('open:total', Date.now(), __openMs);
             try { root.__hsxOpenMs = __openMs; } catch (eOM1) { }
+            /* v811 (بلوكر 1/1: الرقم بيتقاس ومابيوصلش للسجل): بنكتبه في __logs صريح. */
+            try { root.__logs = root.__logs || []; root.__logs.push({ n: 'open:total', at: Date.now(), ms: __openMs }); root.__hsxOpenLog = { ms: __openMs, at: Date.now(), via: 'boot' }; } catch (eOL2) { }
           } catch (eOT) { }
           /* v750: تشخيص — بعد init-done الخيط بيتقفل. سلسلة مجسات كل واحد بيطبع
              علامة قبل ما يجدول اللي بعده، فآخر علامة بتقول فين التعليق بالظبط. */
@@ -27531,7 +27555,11 @@ function bakIngestAndApply(file, onProg) {
       el.setAttribute('autocomplete', 'off');
     }
     el.placeholder = ph;
-    var want = String(LED_Q[kind] || '');
+    /* v811: الخانة اللي المستخدم بيكتب فيها هي المصدر — ممنوع الرسم يكتب فوقها
+       بقيمة قديمة من LED_Q (كانت بتتمسح لو حصل رسم قبل الـdebounce). */
+    var __typing = !!(root.__hsxInputKeep && root.__hsxInputKeep.id === 'ledQ' && (Date.now() - (Number(root.__hsxInputKeep.at) || 0)) < 3000);
+    var want = __typing ? String(root.__hsxInputKeep.v == null ? '' : root.__hsxInputKeep.v) : String(LED_Q[kind] || '');
+    if (__typing) LED_Q[kind] = want;
     if (el.value !== want) el.value = want;
     /* الفوكس بيتم تتبعه بعلم على العنصر نفسه: وقت الرسم العنصر بيكون اتفصل خلاص،
        فمقارنة document.activeElement كانت بترجع false والفوكس كان بيضيع لو المستخدم
@@ -28550,7 +28578,7 @@ function bakIngestAndApply(file, onProg) {
   /* v625: تحميل ورقة الطباعة في الخلفية بعد إقلاع المحرك — أول ضغطة طباعة بتلاقيها جاهزة. */
   try { setTimeout(function () { try { printLoad(); } catch (ePL) { } }, 1800); } catch (ePLS) { }
   try { setTimeout(function () { try { diagLoad(); } catch (eDL) { } }, 2600); } catch (eDLS) { }
-  root.HSX = { _version: 'v810', _printRowsFor: printRowsFor, _printSelfCheck: function (kind, code) { return printSelfCheckOne(kind || 'cust', String(code)); }, _printSelfCheckAll: printSelfCheckAll, _printSelfCheckAllSync: printSelfCheckAllSync, _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v811', _printRowsFor: printRowsFor, _printSelfCheck: function (kind, code) { return printSelfCheckOne(kind || 'cust', String(code)); }, _printSelfCheckAll: printSelfCheckAll, _printSelfCheckAllSync: printSelfCheckAllSync, _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
