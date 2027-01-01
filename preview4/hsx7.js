@@ -824,10 +824,23 @@
      فكان الرقم الواحد بيظهر بشكلين على شاشتين. */
   /* v804 (طلب 1/1: «فواتير 7,413.00»): كل مُنسّق بيحط كسور ثابتة بقى يمر على هنا —
      رقم صحيح = من غير كسور، وكسر حقيقي = بيتعرض، والطباعة بتحتفظ بالقروش. */
+  /* v808 (بلوكر 1/1: «لهم 6,847.00» على الرئيسية بعد طباعة): علم الطباعة كان
+     بيترجع في آخر بناء الورقة، ولو البناء رمى استثناء بيفضل مرفوع للأبد، فكل
+     الأرقام على الشاشة تفضل بكسور. بقى العلم بيتقفل تلقائيًا لو عدّى 8 ثواني. */
+  function __hsxPm() {
+    try {
+      if (!root.__hsxPrintMoney) return false;
+      var t = Number(root.__hsxPrintAt) || 0;
+      /* لو العلم مرفوع من غير وقت (نداء مباشر) بنعتبره طباعة جارية ونسجّل الوقت. */
+      if (!t) { try { root.__hsxPrintAt = Date.now(); } catch (eT0) { } return true; }
+      if ((Date.now() - t) > 8000) { try { root.__hsxPrintMoney = false; } catch (eC) { } return false; }
+      return true;
+    } catch (e) { return false; }
+  }
   function fmtMoney2(v) {
     var n = Number(v);
     if (!isFinite(n)) return String(v == null ? '' : v);
-    if (!root.__hsxPrintMoney && Math.round(n * 100) % 100 === 0) return n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+    if (!__hsxPm() && Math.round(n * 100) % 100 === 0) return n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
     /* v807 (بلوكر 1/1: شاشة المخزون «غير متاح» والمدير الذكي بلا أرقام): السطر ده
        كان بينادي fmtMoney2 من جوّه نفسها = استدعاء لا نهائي = RangeError على أي رقم
        فيه قروش. الشاشات كانت بتموت في نص الرسم والخطأ بيتاكل في catch المسار. */
@@ -841,7 +854,7 @@
     if (n < 0) return '−' + money(-n);
     /* v801 (طلب المالك 1/1): على الشاشة أرقام صحيحة من غير «.00» — والقيمة نفسها
        بتحتفظ بالقروش. المطبوع بياخد القروش زي ما هي (العلم بيتحط في مسار الطباعة). */
-    var __whole = !root.__hsxPrintMoney && Math.round(n * 100) % 100 === 0;
+    var __whole = !__hsxPm() && Math.round(n * 100) % 100 === 0;
     if (__whole) return n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
     if (root.HSBI_FMT_MONEY) { try { return root.HSBI_FMT_MONEY(n); } catch (e) {} }
     return fmtMoney2(n);
@@ -11911,6 +11924,16 @@
       ? ('<div class="hint" style="white-space:normal;margin:0 0 8px">الرصيد من ملف الجرد حتى ' + esc(String(__today || '')) + ' · عمود «حركة الفترة (من الفواتير)» محسوب من فواتير البيع والشراء والمرتجعات في الفترة (' + esc(__perLabel) + ') — مش من الجرد.</div>')
       : '';
     var head = '<thead><tr><th>الصنف</th><th>الوحدة</th><th>وارد</th><th>صادر</th><th>الباقي</th><th>النهاردة</th><th>الشهر</th>' + (__perCol ? '<th>حركة الفترة (من الفواتير)</th>' : '') + '<th>التصنيف</th></tr></thead>';
+    var searchBar = '<div class="search"><input type="search" id="stkQ" value="' + esc(stockQ) + '" placeholder="ابحث باسم الصنف أو الكود..."></div>' +
+      '<div style="margin:8px 0">' +
+        '<select class="chip" id="stkFilter" aria-label="تصفية المخزون">' +
+          '<option value="all"' + (stockFilter === 'all' ? ' selected' : '') + '>الكل (' + all.length + ')</option>' +
+          '<option value="short"' + (stockFilter === 'short' ? ' selected' : '') + '>ناقص (' + fShort + ')</option>' +
+          '<option value="stale"' + (stockFilter === 'stale' ? ' selected' : '') + '>راكد (' + fStale + ')</option>' +
+          '<option value="neg"' + (stockFilter === 'neg' ? ' selected' : '') + '>رصيد سالب (' + fNeg + ')</option>' +
+          '<option value="zero"' + (stockFilter === 'zero' ? ' selected' : '') + '>صفر (' + fZero + ')</option>' +
+        '</select>' +
+      '</div>';
     var negHtml = neg.length
       ? '<div class="sec-head"><h2>أصناف رصيدها سالب في ملف الجرد (' + neg.length + ') · قيمتها بالسالب ومحسوبة داخل الرقم</h2></div>' +
         __moveNote + '<div class="hsx-tbl-wrap"><table class="hsx-tbl">' + head + '<tbody>' +
@@ -11925,16 +11948,6 @@
       ]) +
       (noBal.length ? '<div class="hint" style="white-space:normal">' + noBal.length + ' صنف من غير عمود «الباقي» — محسوب من وارد − صادر.</div>' : '') +
       periodBar(__perCol ? ('حركة الفترة من الفواتير: داخل (شراء ومرتجع) · خارج (بيع) — من ' + esc(PERIOD.from || 'البداية') + ' إلى ' + esc(PERIOD.to || __today) + '.') : 'اختار فترة تطلع عمود حركة الفترة من الفواتير.') +
-      '<div class="search"><input type="search" id="stkQ" value="' + esc(stockQ) + '" placeholder="ابحث باسم الصنف أو الكود..."></div>' +
-      '<div style="margin:8px 0">' +
-        '<select class="chip" id="stkFilter" aria-label="تصفية المخزون">' +
-          '<option value="all"' + (stockFilter === 'all' ? ' selected' : '') + '>الكل (' + all.length + ')</option>' +
-          '<option value="short"' + (stockFilter === 'short' ? ' selected' : '') + '>ناقص (' + fShort + ')</option>' +
-          '<option value="stale"' + (stockFilter === 'stale' ? ' selected' : '') + '>راكد (' + fStale + ')</option>' +
-          '<option value="neg"' + (stockFilter === 'neg' ? ' selected' : '') + '>رصيد سالب (' + fNeg + ')</option>' +
-          '<option value="zero"' + (stockFilter === 'zero' ? ' selected' : '') + '>صفر (' + fZero + ')</option>' +
-        '</select>' +
-      '</div>' +
       '<div class="chips" style="margin:0 0 8px">' +
         '<button type="button" class="chip' + (stockCat === 'all' ? ' active' : '') + '" data-stk-cat="all">كل التصنيفات (' + all.length + ')</button>' +
         catList.map(function (c) { return '<button type="button" class="chip' + (stockCat === c ? ' active' : '') + '" data-stk-cat="' + esc(c) + '">' + esc(c) + ' (' + cats[c] + ')</button>'; }).join('') +
@@ -11976,7 +11989,10 @@
         /* v426 (جرد 59 بند): تبويب «صفر» كان ناقص من الزراير. */
         '<button type="button" class="chip' + (stockDetailsOpen && stockFilter === 'zero' ? ' active' : '') + '" data-stk-jump="zero">صفر (' + fZero + ')</button>' +
       '</div>' +
-      detailBtn + (stockDetailsOpen ? details : '') + extraHtml;
+      /* v808 (بلوكر 1/1: «مفيش ولا خانة بحث على الشاشة»): خانة البحث والتصفية
+         كانوا جوه «تفاصيل» اللي مقفولة افتراضيًا، فمكانوش موجودين في الشاشة أصلاً.
+         بقوا ظاهرين دايمًا فوق، والجداول التفصيلية بس هي اللي ورا «تفاصيل». */
+      searchBar + detailBtn + (stockDetailsOpen ? details : '') + extraHtml;
     current = 'stock';
     activate('view-stock-x', 'المخزون', 'قيمة المخزون من ملف الجرد فقط');
     reapply();
@@ -17465,7 +17481,7 @@ var REPORTS = [
   function stDoc(kind, party, code, data, from, to) {
     /* v802: ورقة الكشف مطبوعة → القروش تفضل. */
     var __pmDoc = root.__hsxPrintMoney;
-    try { root.__hsxPrintMoney = true; } catch (ePMD) { }
+    try { root.__hsxPrintMoney = true; root.__hsxPrintAt = Date.now(); } catch (ePMD) { }
     /* v243: كشف ناقص المصدر بيتطبع بعلامة واضحة — ممنوع يطلع كأنه نهائي. */
     var __gapBanner = srcGaps().any ? ('<div style="border:2px solid #b45309;background:#fef3c7;color:#7c2d12;padding:8px 10px;border-radius:8px;margin:8px 0;font-weight:800;font-size:13px">⚠ كشف غير مكتمل — ' + esc(srcGapText()) + '</div>') : '';
     /* v206: الكشف للناس العادية — أربعة أعمدة بس: التاريخ · البيان · عليه · دفع.
@@ -23185,16 +23201,24 @@ function snapBoot() {
       })();
       /* v768 (عيب v766): الخانة لازم تقول عدد صفوف **الملف ده** مش عدد المستندات. */
       var __rowsTxt = (function () {
+        /* v808 (بلوكر 1/1 — تالت مرة «0 صف»): الباك مش بيتحفظ كصفوف خام، بيتحوّل
+           لمستندات، فـe.rows بيفضل صفر. وكمان الشرط القديم كان بيقرا e.id وهو مش
+           موجود أصلاً (المفتاح sl.id). الترتيب بقى: عدّاد الخانة، ميتا الرفعة،
+           صفوف الملف في الذاكرة، ولو باك: المستندات المعروضة ثم ميتا النشرة. */
         try { if (e.rows != null && Number(e.rows) > 0) return Number(e.rows); } catch (eR0) { }
-        try { if (e.meta && e.meta.rows != null) return Number(e.meta.rows); } catch (eR1) { }
-        try { if (e.id && root.HSX && root.HSX._srcGet) { var __g = root.HSX._srcGet(); var __rr = (__g && __g.rows && __g.rows[e.id]) || null; if (__rr) return __rr.length; } } catch (eR2) { }
+        try { if (e.meta && Number(e.meta.rows) > 0) return Number(e.meta.rows); } catch (eR1) { }
+        try { var __g = (root.HSX && root.HSX._srcGet) ? root.HSX._srcGet() : null; var __rr = (__g && __g.rows && __g.rows[sl.id]) || null; if (__rr && __rr.length) return __rr.length; } catch (eR2) { }
+        if (sl.id === 'bak') {
+          try { var __dN = Number(docsTotalShown()); if (__dN > 0) return __dN; } catch (eR3) { }
+          try { var __fm = (__snapMeta && __snapMeta.filesMap) || {}; if (__fm.bak && Number(__fm.bak.count) > 0) return Number(__fm.bak.count); } catch (eR4) { }
+        }
         return 0;
       })();
       var last = __atTxt
         ? ('آخر رفع: ' + esc(__atTxt) + ' · ' + __rowsTxt.toLocaleString('en-US') + ' صف · ' + esc(e.file || ''))
         : (e.live
           ? ('مرفوع · النسخة النشطة: ' + esc(e.file || '') + ' · ' + (function () { try { return docsTotalShown().toLocaleString('en-US'); } catch (eC) { return (e.rows || 0); } })() + ' مستند')
-          : (e.shared ? ('مرفوع ضمن النسخة المشتركة · ' + (e.rows || 0) + ' صف · ' + esc(e.file || '')) : 'لسه ما اترفعش على الجهاز ده'));
+          : (e.shared ? ('مرفوع ضمن النسخة المشتركة · ' + Number(__rowsTxt).toLocaleString('en-US') + ' صف · ' + esc(e.file || '')) : 'لسه ما اترفعش على الجهاز ده'));
       return '<div class="hsx-card" style="margin-bottom:10px;padding:12px" data-slot="' + sl.id + '">' +
         '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">' +
           '<div style="flex:1;min-width:200px">' +
@@ -28177,7 +28201,7 @@ function bakIngestAndApply(file, onProg) {
   /* v625: تحميل ورقة الطباعة في الخلفية بعد إقلاع المحرك — أول ضغطة طباعة بتلاقيها جاهزة. */
   try { setTimeout(function () { try { printLoad(); } catch (ePL) { } }, 1800); } catch (ePLS) { }
   try { setTimeout(function () { try { diagLoad(); } catch (eDL) { } }, 2600); } catch (eDLS) { }
-  root.HSX = { _version: 'v807', _printRowsFor: printRowsFor, _printSelfCheck: function (kind, code) { return printSelfCheckOne(kind || 'cust', String(code)); }, _printSelfCheckAll: printSelfCheckAll, _printSelfCheckAllSync: printSelfCheckAllSync, _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v808', _printRowsFor: printRowsFor, _printSelfCheck: function (kind, code) { return printSelfCheckOne(kind || 'cust', String(code)); }, _printSelfCheckAll: printSelfCheckAll, _printSelfCheckAllSync: printSelfCheckAllSync, _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
