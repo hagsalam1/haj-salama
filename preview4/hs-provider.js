@@ -88,8 +88,12 @@
     if (!o.key) return Promise.resolve({ ok: false, kind: 'no_key', error: 'المفتاح مش متسجل — سجله من الإعدادات.' });
     if (P.needsEndpoint && !o.endpoint) return Promise.resolve({ ok: false, kind: 'no_endpoint', error: 'المزوّد ده محتاج endpoint — اكتب عنوان الـAPI في الإعدادات.' });
     var url, init;
-    try { url = P.url(o); init = { method: 'POST', headers: P.headers(o), body: JSON.stringify(P.body(req.prompt, o)) }; }
+    try { url = P.url(o); init = { method: 'POST', headers: P.headers(o), body: JSON.stringify(P.body(__prompt, o)) }; }
     catch (e) { return Promise.resolve({ ok: false, kind: 'bad_config', error: 'إعدادات المزوّد غلط: ' + String(e && e.message || e) }); }
+    /* v784 (شرط المالك: جوجل ما تستقبلش بيانات شركة ولا أسماء عملاء): أي نص خارج
+       للـmodel بيتمر على ماسك الأسماء اللي المحرك بيركّبه (عميل 1 · مورد 2 …). */
+    var __prompt = String(req.prompt || '');
+    try { if (root.__hsxMaskNames) __prompt = String(root.__hsxMaskNames(__prompt)); } catch (eMk) { }
     var fetchFn = root.fetch;
     if (typeof fetchFn !== 'function') return Promise.resolve({ ok: false, kind: 'no_net', error: 'المتصفح مش بيدعم الاتصال — المساعد هيشتغل محليًا.' });
     return fetchFn(url, init).then(function (r) {
