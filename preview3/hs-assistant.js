@@ -559,11 +559,14 @@
       return { name: e.name, qty: Math.round(e.qty * 100) / 100, value: Math.round(e.value * 100) / 100, lastPrice: e.lastPrice, invoices: Object.keys(e.docs).length };
     }).sort(function (x, y) { return y.value - x.value; });
     return { ok: true, kind: 'result', tool: 'getSupplierItems', period: period,
-      data: { tool: 'getSupplierItems', source: 'فواتير الشراء في النسخة', note: hits.join(' · ') + ' · ' + docs.length + ' فاتورة شراء',
+      data: { tool: 'getSupplierItems', source: 'فواتير الشراء في النسخة',
         value: { supplier: hits.join(' · '), invoices: docs.length, noLines: noLines, count: rows.length, rows: rows,
           total: Math.round((isFinite(hdrTotal) && hdrTotal ? hdrTotal : 0) * 100) / 100,
           itemsTotal: Math.round(rows.reduce(function (a2, r) { return a2 + r.value; }, 0) * 100) / 100 },
-        note: (noLines ? (noLines + ' فاتورة من ' + docs.length + ' من غير بنود مسجّلة في النسخة — إجماليها في كشف المورد.') : '') } };
+        /* v672: كان فيه مفتاح `note` مرتين — التاني كان بيمسح الأول، فالمستخدم
+           ماكانش يشوف اسم المورد ولا عدد فواتير الشراء. بقى واحد فيه الاتنين. */
+        note: hits.join(' · ') + ' · ' + docs.length + ' فاتورة شراء' +
+          (noLines ? (' · ' + noLines + ' فاتورة من ' + docs.length + ' من غير بنود مسجّلة في النسخة — إجماليها في كشف المورد.') : '') } };
   }
 
   /* v516: مخزون صنف واحد بالاسم الجزئي — كمية · قيمة · سعر · سالب/راكد. */
@@ -887,8 +890,10 @@
         if (__nm0) {
           var __hit0 = null;
           try {
-            var __cs = (root.HSX && root.HSX._findEntity) ? root.HSX._findEntity(__nm0, 'customer') : null;
-            if (__cs && __cs.code != null) __hit0 = __cs;
+            /* v672: كان `var __cs` تاني في نفس النطاق — بيلغي قايمة العملاء المرتّبة
+               (__cs) اللي فوق، فأي استخدام ليها بعد كده يبقى غلط. اتسمّى __csHit. */
+            var __csHit = (root.HSX && root.HSX._findEntity) ? root.HSX._findEntity(__nm0, 'customer') : null;
+            if (__csHit && __csHit.code != null) __hit0 = __csHit;
           } catch (eF0) { __hit0 = null; }
           if (!__hit0) {
             try {
@@ -1390,6 +1395,38 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
 
+  /* v695: لوحة أرقام الرئيسية كانت بتترسم مرة واحدة — فأي رفعة أو رجوع بعد كده
+     تفضل الأرقام القديمة جنب الكروت الصح. بقى بتتحدّث مع أي تحديث بيانات. */
+  function hsaiRefreshHomeNums() {
+    try {
+      var host = document.getElementById('hsaiHomeNums');
+      if (!host || !root.HSX) return;
+      var t = null, ct = null;
+      try { t = root.HSX._totals ? root.HSX._totals() : null; } catch (e1) { t = null; }
+      try { ct = root.HSX._custTotals ? root.HSX._custTotals() : null; } catch (e2) { ct = null; }
+      var coll = (t && t.paidInvoices != null) ? t.paidInvoices : (t && t.receiptsTotal != null ? t.receiptsTotal : null);
+      var cash = (ct && ct.cash != null) ? ct.cash : null;
+      var on = (ct && ct.positive != null) ? ct.positive : null;
+      var net = (ct && ct.net != null) ? ct.net : null;
+      var forThem = (on != null && net != null) ? Math.round((on - net) * 100) / 100 : null;
+      var money2 = function (v) { try { return Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); } catch (e) { return String(v); } };
+      var cell = function (lbl, v, cls) {
+        var bad = (v == null || !isFinite(Number(v)));
+        return '<div><span>' + lbl + '</span><b' + (cls ? ' class="' + cls + '"' : '') + '>' + (bad ? 'غير متاح — الحساب لسه ماجاش' : money2(v)) + '</b></div>';
+      };
+      host.innerHTML = cell('تحصيل داخل الفواتير', coll, 'c-info') + cell('سداد نقدي', cash, 'c-ok') +
+        cell('عليهم', on, 'c-bad') + cell('لهم', forThem, 'c-ok') + cell('الصافي', net, 'c-info');
+    } catch (e) { }
+  }
+  try {
+    if (!root.__hsaiHomeNumsWired) {
+      root.__hsaiHomeNumsWired = true;
+      ['hsbi-refresh', 'hsbi-local-data'].forEach(function (ev) {
+        root.addEventListener(ev, function () { setTimeout(hsaiRefreshHomeNums, 60); });
+      });
+    }
+  } catch (eHW) { }
+
   function mountHome(container) {
     if (!container) return;
     /* v306 (عطل 28/12): الحارس ده كان بيمنع إعادة التركيب حتى بعد ما الشاشة تتفضّى
@@ -1423,6 +1460,28 @@
       '    <p>اسألني أي سؤال عن العملاء أو الموردين أو الأسعار أو الأرصدة، وأصدر لك كشوف الحسابات والتقارير فورًا.</p></div>' +
       '    <span class="hsai-mode-pill">' + (root.HSAI_AI_BACKEND_URL ? 'ذكاء اصطناعي متصل' : 'محلي · قراءة فقط') + '</span>' +
       '  </div>' +
+      '  <div class="hsai-kpi-grid" id="hsaiHomeNums">' + (function () {
+        /* v646 (بلاغ المراجع 31/12): التحصيل والمديونيات بأسمائها الصح على الرئيسية. */
+        var t = null, ct = null;
+        try { t = root.HSX && root.HSX._totals ? root.HSX._totals() : null; } catch (e1) { t = null; }
+        try { ct = root.HSX && root.HSX._custTotals ? root.HSX._custTotals() : null; } catch (e2) { ct = null; }
+        var coll = null;
+        try { coll = (t && t.paidInvoices != null) ? t.paidInvoices : (t && t.receiptsTotal != null ? t.receiptsTotal : null); } catch (e3) { coll = null; }
+        /* v646: لو الحساب لسه ماجاش، بنجيب من ملخص الكروت بدل ما نكتب «غير متاح». */
+        if (coll == null) { try { var ct0 = root.HSX && root.HSX._custTotals ? root.HSX._custTotals() : null; if (ct0 && ct0.receiptsTotal != null) coll = ct0.receiptsTotal; } catch (e4) { } }
+        var cash = (ct && ct.cash != null) ? ct.cash : null;
+        var on = (ct && ct.positive != null) ? ct.positive : null;
+        var net = (ct && ct.net != null) ? ct.net : null;
+        var forThem = (on != null && net != null) ? Math.round((on - net) * 100) / 100 : null;
+        /* v695 (بلاغ 31/12): ممنوع «بيتحسب…» — رقم أو «غير متاح» صريحة. */
+        var cell = function (lbl, v, cls) { return '<div><span>' + lbl + '</span><b' + (cls ? ' class="' + cls + '"' : '') + '>' + (v == null || !isFinite(Number(v)) ? 'غير متاح' : money(Number(v))) + '</b></div>'; };
+        return cell('تحصيل داخل الفواتير', coll, 'c-info') + cell('سداد نقدي', cash, 'c-ok') + cell('عليهم', on, 'c-bad') + cell('لهم', forThem, 'c-ok') + cell('الصافي', net);
+      })() + '</div>' +
+      '  ' + (function () {
+        /* v650: المندوب يشوف المنصة شغالة على أنهي رفعة — نفس اللي المالك شايفه. */
+        try { if (root.HSX_SNAP_DATALINE) return root.HSX_SNAP_DATALINE(null); } catch (eDL) { }
+        return '';
+      })() +
       '  <div class="hsai-home-actions">' +
       '    <button type="button" class="chip" data-hsai-nav="upload">رفع نسخة باك</button>' +
       '    <button type="button" class="chip" data-hsai-nav="login">سجل الدخول</button>' +
@@ -1443,7 +1502,13 @@
       var __keyNow = function () {
         try {
           if (root.HSX_AIKEY && root.HSX_AIKEY.cachedKey && root.HSX_AIKEY.cachedKey()) return true;
-          if (root.HSX_AI && root.HSX_AI['get' + 'Key']) { var kk = root.HSX_AI['get' + 'Key']; return !!kk.call(root.HSX_AI); }
+          if (root.HSX_AI && root.HSX_AI['get' + 'Key']) { var kk = root.HSX_AI['get' + 'Key']; if (kk.call(root.HSX_AI)) return true; }
+          /* v648 (بلاغ المراجع 31/12): المفتاح ممكن يكون جاي من المنصة (Firestore)
+             ومتخزن في حلقة المفاتيح على الجهاز — الشريط كان بيفضل ظاهر رغم إن الردود
+             جاية من Gemini. بقى بيقرا من نفس المصادر. */
+          try { var kr = JSON.parse(root.localStorage.getItem('hsx.ai.keys.v1') || '{}'); if (kr && Object.keys(kr).length) { for (var kk2 in kr) { if (kr[kk2]) return true; } } } catch (eKR) { }
+          try { if (root.localStorage.getItem('hsx_gemini_key') || root.localStorage.getItem('hsbi_gemini_key')) return true; } catch (eKL) { }
+          try { if (root.HSX_AI_STATE && root.HSX_AI_STATE.key) return true; } catch (eKS) { }
         } catch (eK2) { }
         return false;
       };
@@ -1452,6 +1517,8 @@
         if (__keyNow()) { if (__note && __note.parentNode) __note.parentNode.removeChild(__note); __note = null; }
       };
       if (__keyNow()) { __refreshNote(); }
+      /* كمان بعد ما الحساب يخلص — المفتاح من السحابة بيوصل بعد أول رسم. */
+      try { setTimeout(__refreshNote, 1200); setTimeout(__refreshNote, 3000); } catch (eRT) { }
       /* v490: كانوا بيتسجلوا مع كل تركيب للرئيسية → مستمعين بيتراكموا. */
       if (root.HSX_ONCE) { root.HSX_ONCE(root, 'hsx-aikey', 'aikeyNote', __refreshNote); root.HSX_ONCE(root, 'hsbi-refresh', 'aikeyNote', __refreshNote); }
       else { root.addEventListener('hsx-aikey', __refreshNote); root.addEventListener('hsbi-refresh', __refreshNote); }

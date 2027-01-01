@@ -955,7 +955,7 @@
     }
     /* أكبر صنف مبيعًا */
     if (/صنف|أصناف|اصناف/.test(__q) && /اكبر|أكبر|اكتر|أكثر|مبيع|بيتباع/.test(__q)) {
-      var __si = null;
+      __si = null;
       try { __si = (H() && H()._topSoldItem) ? H()._topSoldItem() : null; } catch (e2) { __si = null; }
       steps.push('topSoldItem()');
       if (__si && __si.name) return { text: 'أكبر صنف مبيعًا: **' + __si.name + '** — ' + m2(__si.qty) + ' وحدة' + (__si.amount ? ' بقيمة ' + m2(__si.amount) : '') + '.', steps: steps, data: __si };
@@ -1016,7 +1016,7 @@
     }
     /* v397 — «قارن مبيعات <اسم> و<اسم>»: مقارنة عميلين بالاسم. */
     if (/(قارن|مقارنة|الفرق بين|فرق بين)/.test(t)) {
-      var __two = namesInText(t, (D().customers || []));
+      __two = namesInText(t, (D().customers || []));
       if (__two.length >= 2) {
         var __cmp = compareCustomers(__two[0], __two[1]);
         if (__cmp) {
@@ -1061,8 +1061,8 @@
          فات» ويعرضهم كأنهم الإجابة. لو الشهر مطلوب بالنص، بنجاوب عليه هو؛ ولو مفيهوش
          فواتير بنقول «غير متاح» والسبب — ممنوع نقدّم أرقام فترة تانية كإجابة. */
       var __dm = t.match(/(\d{4})\s*[-/]\s*(\d{1,2})/);
-      var __mm = t.match(/شهر\s*(\d{1,2})/);
-      var __yy = t.match(/(?:سنة|سنه|عام)\s*(\d{4})/) || t.match(/\b(20\d{2})\b/);
+      __mm = t.match(/شهر\s*(\d{1,2})/);
+      __yy = t.match(/(?:سنة|سنه|عام)\s*(\d{4})/) || t.match(/\b(20\d{2})\b/);
       var __wantY = __dm ? Number(__dm[1]) : (__yy ? Number(__yy[1]) : null);
       var __wantM = __dm ? Number(__dm[2]) : (__mm ? Number(__mm[1]) : null);
       if (__wantM && __wantM >= 1 && __wantM <= 12 && !__wantY) {
@@ -1070,13 +1070,13 @@
         try { var __refD = day() || ''; if (__refD) __wantY = Number(__refD.slice(0, 4)); } catch (eWY) { }
       }
       if (__wantM && __wantM >= 1 && __wantM <= 12 && __wantY) {
-        var __from = __wantY + '-' + ('0' + __wantM).slice(-2) + '-01';
-        var __to = new Date(Date.UTC(__wantY, __wantM, 0)).toISOString().slice(0, 10);
+        __from = __wantY + '-' + ('0' + __wantM).slice(-2) + '-01';
+        __to = new Date(Date.UTC(__wantY, __wantM, 0)).toISOString().slice(0, 10);
         var __one = salesByPeriod(__from, __to);
         steps.push('salesByPeriod(' + __from + ',' + __to + ')');
         if (!__one || !(Number(__one.count) > 0)) {
           var __range = '';
-          try { var __dd0 = day() || ''; if (__dd0) __range = ' — البيانات المسجّلة لحد ' + __dd0; } catch (eR) { }
+          try { __dd0 = day() || ''; if (__dd0) __range = ' — البيانات المسجّلة لحد ' + __dd0; } catch (eR) { }
           return { text: 'مبيعات ' + __wantM + '/' + __wantY + ': **غير متاح** — مفيش فواتير بيع مسجّلة في الشهر ده' + __range + '.', steps: steps, data: { from: __from, to: __to, count: 0, total: null } };
         }
         return { text: 'مبيعات ' + __wantM + '/' + __wantY + ' (' + __from + ' → ' + __to + '): **' + m2(__one.total) + '** · ' + __one.count + ' فاتورة.', steps: steps, data: { from: __from, to: __to, count: __one.count, total: __one.total } };
@@ -1120,7 +1120,7 @@
     if (!__constrained && /مبيعات|بيع/.test(t) && /اجمالي|إجمالي|مجموع|كام/.test(t) && !/شهر/.test(t)) {
       var allS = salesByPeriod('', ''); steps.push('salesByPeriod()');
       var ts2 = totals();
-      var val = (ts2 && ts2.sales != null) ? Number(ts2.sales) : allS.total;
+      val = (ts2 && ts2.sales != null) ? Number(ts2.sales) : allS.total;
       return { text: 'إجمالي المبيعات: **' + m2(val) + '** (' + allS.count + ' صف في ملف المبيعات).', steps: steps, data: { total: val, count: allS.count } };
     }
     /* إجمالي مديونات العملاء */
