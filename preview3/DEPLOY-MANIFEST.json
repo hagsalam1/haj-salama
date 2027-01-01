@@ -1,7 +1,7 @@
 {
- "version": "842",
- "buildTag": "ac599985a2",
- "generated": "2027-01-01T20:18:42.029Z",
+ "version": "844",
+ "buildTag": "490cdca7e4",
+ "generated": "2027-01-01T20:31:38.214Z",
  "count": 45,
  "files": [
   {
@@ -11,8 +11,8 @@
   },
   {
    "path": "app-lazy.js",
-   "bytes": 272785,
-   "sha256": "e6b9cc60efd285b5449fae9228ceb4425e4b8223ec75a785a6e70ab47ffd50a3"
+   "bytes": 273421,
+   "sha256": "c47be56b3fdb957441cf30c1925385eed7fe9ae43792f7a6dfe49f48a7ba4e36"
   },
   {
    "path": "apple-touch-icon.png",
@@ -66,8 +66,8 @@
   },
   {
    "path": "hsx7.min.js",
-   "bytes": 1049152,
-   "sha256": "a90d530e7c37dde51e9391784bc99fd746ad22b16acc96b9d99be0a0e303fd4b"
+   "bytes": 1049584,
+   "sha256": "b24b460c14f723d51ee5a8ed7cfa2f34890aac86404e4d5fda0223dce5ce979c"
   },
   {
    "path": "icon-192.png",
@@ -102,7 +102,7 @@
   {
    "path": "index.html",
    "bytes": 67226,
-   "sha256": "fb138678d5843e465e08c78a5698dfd7133181678857e7042670725c899e43b2"
+   "sha256": "1716862ce47df3d72ba2311062149955a5526f84a2512b3ca3e29a1c5465c34a"
   },
   {
    "path": "logo.jpg",
@@ -132,7 +132,7 @@
   {
    "path": "sw.js",
    "bytes": 19912,
-   "sha256": "d67503276352fa11971ec1b2f169b7b9bc9d78a7dad6c4f60aa5543ad84a943e"
+   "sha256": "d3a46563b35d58d226681a805acb28dc1083fffdbedba31ab5a95b3602cf0c90"
   },
   {
    "path": "vendor/Cairo-Bold.woff2",
