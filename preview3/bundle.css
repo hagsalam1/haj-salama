@@ -2036,3 +2036,10 @@ html[data-theme="light"] .plr-cell b.bad { color: #b91c1c; }
 html[data-theme="light"] .plr-cell.profit b { color: #0369a1; }
 
 .plr-hint { font-size: 11.5px; color: var(--muted, #94a3b8); margin: 0 0 6px; line-height: 1.6; }
+
+/* v854 (بلاغ المراجع 2/1): طباعة الشاشة (Ctrl+P) كانت بتطلّع أعمدة التكلفة والربح
+   لأن قاعدة الإخفاء كانت inline في hsx7 ومش موجودة في الستايلشيت العام.
+   القاعدة هنا في bundle.css نفسه، فأي طباعة من المتصفح تخفيها. */
+@media print {
+  .hsx-noprint { display: none !important; }
+}
