@@ -2037,6 +2037,7 @@
     /* v468: أي شاشة فيها بيانات ناقصة — رسالة واضحة فوق، ومفيش أرقام من جزء ناقص. */
     var __miss = [];
     try { __miss = (window.HSX && window.HSX._missingSrc) ? window.HSX._missingSrc() : []; } catch (eMiss) { __miss = []; }
+    try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('busy:next', Date.now()); } catch (eBN0) { }
     if (state.view === 'home') { if (__miss.length) renderHomeIncomplete($('view-home'), __miss); else renderHome(s); }
     else if (state.view === 'sales') renderSales(s);
     else if (state.view === 'purchases') renderPurchases(s);
@@ -2045,6 +2046,8 @@
     else if (state.view === 'profit') renderProfit(s);
     else if (state.view === 'control') renderControl(s);
     else if (state.view === 'followup') { try { window.HSX_FOLLOWUP && window.HSX_FOLLOWUP.render(); } catch (e) { console.error('followup', e); } }
+    try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('busy:next2', Date.now()); } catch (eBN1) { }
+    try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('busy:next3', Date.now()); } catch (eBN2) { }
     if (__miss.length) {
       try {
         var __v = document.querySelector('.view.active') || $('view-' + state.view);
@@ -2056,6 +2059,7 @@
         }
       } catch (eB) { }
     }
+    try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('busy:next4', Date.now()); } catch (eBN3) { }
     /* v340: بعد أي رسم كامل، الشاشة دي بتسجّل كجاهزة لهذه النسخة من البيانات. */
     var __uiKey2 = '';
     try { __uiKey2 = (window.__hsxUiKey ? window.__hsxUiKey() : ''); } catch (eUk2) { __uiKey2 = ''; }
