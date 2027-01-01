@@ -406,8 +406,11 @@
     return txt;
   }
   /* v802: قياس التخزين — كام محتاج وكام متاح وهل الكتابة بتنجح فعلًا. */
+  var __stgProbe = { checked: true, need: '—', free: '—', write: null, quota: null };
   function hsxStorageProbe() {
-    var out = { checked: true, need: '—', free: '—', write: null, quota: null };
+    /* v807 (بلاغ 1/1: القياس بيرجع «—» وquota فاضي): كنا بنرجع كائن جديد فورًا قبل ما
+       المتصفح يرد، فالقراءة بعد كده كانت بتشوف «—». بقى كائن واحد بيتعبّى لما الرد يوصل. */
+    var out = __stgProbe;
     try {
       var mb = function (b) { return (Number(b) / 1048576).toFixed(1) + ' ميجا'; };
       try { out.need = mb((__snapMeta && __snapMeta.bytes) || 0); } catch (eN) { }
@@ -825,8 +828,12 @@
     var n = Number(v);
     if (!isFinite(n)) return String(v == null ? '' : v);
     if (!root.__hsxPrintMoney && Math.round(n * 100) % 100 === 0) return n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
-    return fmtMoney2(n);
+    /* v807 (بلوكر 1/1: شاشة المخزون «غير متاح» والمدير الذكي بلا أرقام): السطر ده
+       كان بينادي fmtMoney2 من جوّه نفسها = استدعاء لا نهائي = RangeError على أي رقم
+       فيه قروش. الشاشات كانت بتموت في نص الرسم والخطأ بيتاكل في catch المسار. */
+    return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
+  try { root.__hsxFmt2 = function (v) { return fmtMoney2(v); }; } catch (eF2) { }
   function money(v) {
     var n = num(v);
     if (n === null) return NA;
@@ -2433,10 +2440,16 @@
 
     function cardOf(m) {
       var isOpen = m.type === 'opening', isRet = m.type === 'return', isPay = m.type === 'payment';
+      /* v807 (بلاغ 1/1: مستند واحد باسمين): الاسم من نوع المستند نفسه مش من الكشف
+         اللي هو ظاهر فيه. مرتجع بيع فضل «مرتجع بيع» حتى لو ظهر في كشف مورد.
+         الأرقام والاتجاه زي ما هم — الاسم بس. */
+      var __mk = String(m.kind || '').toLowerCase();
+      var __isBuyDoc = (__mk === 'purchase' || __mk === 'purchaseback' || __mk === 'buy' || __mk === 'buyback') ? true
+        : (__mk === 'sale' || __mk === 'saleback') ? false : isSup;
       var title = isOpen ? 'رصيد أول المدة'
-        : isRet ? (isSup ? 'مرتجع شراء' : 'مرتجع بيع')
+        : isRet ? (__isBuyDoc ? 'مرتجع شراء' : 'مرتجع بيع')
           : isPay ? 'دفعة'
-            : (isSup ? 'فاتورة شراء' : 'فاتورة بيع');
+            : (__isBuyDoc ? 'فاتورة شراء' : 'فاتورة بيع');
       var numTxt = (m.number && m.number !== 'سداد نقدي') ? ('رقم ' + m.number) : '';
       if (isPay && !m.__mergedInto) numTxt = ((m.number && m.number !== 'سداد نقدي') ? ('رقم ' + m.number + ' · ') : '') + '(مش مربوطة بفاتورة)';
       /* نوع الحركة نصًا جنب الرقم — من غير أي تغيير في الشكل أو الأرقام */
@@ -3083,7 +3096,7 @@
       try { toast('بنجهّز ورقة الطباعة — جرّب تاني بعد لحظة', 'warn'); } catch (eO1) { }
       return false;
     }
-    try { return P.openPrintSheet(html, title, expectedScreenText); } catch (eO2) { return false; }
+    try { return P.openPrintSheet(html, title, expectedScreenText); } catch (eO2) { try { hsxLogErr('print:sheet', eO2); } catch (x) { } return false; }
   }
 
   /* ---------- 3) قوائم الأسعار من الفواتير ---------- */
@@ -8298,7 +8311,7 @@
         home: function () { try { hsxMountHome(ensureView('view-home-x')); } catch (e) { try { hsxLogErr('mountHome', e); } catch (x) { } } reapply(); },
         customers: showCustomers,
         suppliers: function () { try { cachedScreen('suppliers', showSuppliers, refSales); } catch (e) { try { showSuppliers(); } catch (e2) { } } },
-        prices: function () { try { cachedScreen('prices', showPrices, refSales); } catch (e) { try { showPrices(); } catch (e2) { } } }, match: function () { try { cachedScreen('match', renderMatch, refSales); } catch (e) { try { renderMatch(); } catch (e2) { } } }, stock: function () { try { cachedScreen('stock', renderStockFile, refSales); } catch (e) { reapply(); } },
+        prices: function () { try { cachedScreen('prices', showPrices, refSales); } catch (e) { try { showPrices(); } catch (e2) { } } }, match: function () { try { cachedScreen('match', renderMatch, refSales); } catch (e) { try { renderMatch(); } catch (e2) { } } }, stock: function () { try { cachedScreen('stock', renderStockFile, refSales); } catch (e) { try { hsxLogErr('route:stock', e); } catch (eL) { } try { var __sv = ensureView('view-stock-x'); if (__sv && !__sv.querySelector('#stkQ')) { __sv.innerHTML = toolbar('المخزون', 'حصل خطأ في رسم الشاشة') + '<div class="hsx-card" style="padding:14px;margin:10px 0"><div class="plr-big"><span>شاشة المخزون وقفت</span><b>خطأ في الرسم</b></div><div class="hint" style="white-space:normal;margin:8px 0">ده مش «مفيش بيانات» — البيانات موجودة والشاشة هي اللي وقفت. جرّب تحديث الصفحة، ولو اتكرر ابعت الرسالة دي: ' + esc(String((e && e.message) || e)) + '</div></div>'; } } catch (eR) { } reapply(); } },
         reports: function () { try { cachedScreen('reports', showReports, refSales); } catch (e) { reapply(); } },
         followup: function () { try { cachedScreen('followup', function () { try { root.HSX_FOLLOWUP && root.HSX_FOLLOWUP.render(); } catch (eF) { } reapply(); }, refSales); } catch (e) { try { root.HSX_FOLLOWUP && root.HSX_FOLLOWUP.render(); } catch (e2) { } } },
         late: function () { try { renderLate(); } catch (e) { reapply(); } },
@@ -8616,8 +8629,22 @@
       } catch (eT2) { }
     }
     if (!title) title = String(($('pageTitle') && $('pageTitle').textContent) || document.title || 'تقرير');
-    openPrintSheet(html, 'معاينة الطباعة · ' + title);
-    return Promise.resolve(true);
+    /* v807 (بلوكر 1/1: فاتورة + تقارير «مفيش أي أثر»): نفس مسار الكشف بالحرف —
+       المستند بيتبني في #hsxPrintArea وwindow.print بيتنادى، وبنفس وسوم القياس
+       (st:print-native) عشان السلسلة تتحقق بنفس الطريقة. ورقة المعاينة بقت احتياطي. */
+    var __doc = String(html || '');
+    try { hsxTrace('print:via', Date.now(), 'len=' + __doc.length); } catch (ePvA) { }
+    if (__doc.length >= 200) {
+      var __nat = false;
+      try { __nat = hsxPrintDoc(__doc); } catch (ePv1) { try { hsxLogErr('print:via-native', ePv1); } catch (x) { } __nat = false; }
+      if (__nat) { try { hsxTrace('print:via-ok', Date.now()); } catch (ePvB) { } return Promise.resolve(true); }
+    }
+    var __ok = false;
+    try { __ok = openPrintSheet(__doc, 'معاينة الطباعة · ' + title); } catch (ePv0) { try { hsxLogErr('print:via-sheet', ePv0); } catch (x) { } __ok = false; }
+    if (__ok) { try { hsxTrace('print:via-sheet-ok', Date.now()); } catch (ePvC) { } return Promise.resolve(true); }
+    try { toast('الطباعة مش راضية تشتغل على المتصفح ده — جرّب تحديث الصفحة أو افتحها من كمبيوتر.', 'warn'); } catch (ePv2) { }
+    try { hsxTrace('print:via-fail', Date.now()); } catch (ePvD) { }
+    return Promise.resolve(false);
   }
   /* v232: مسار مشاركة واحد لكل أزرار واتساب في المنصة.
      السلوك العادي زي ما هو (بيفتح واتساب)، والاستثناء الوحيد: لو النافذة اتبلوك
@@ -11822,7 +11849,7 @@
     }
     if (!all.length) {
       v.innerHTML = toolbar('المخزون', 'قيمة المخزون من ملف جرد حساباتي فقط') +
-        '<div class="hsx-card" style="padding:14px;margin:10px 0"><div class="plr-big"><span>قيمة المخزون حسب ملف الجرد</span><b>غير متاح</b></div>' +
+        '<div class="hsx-card" style="padding:14px;margin:10px 0"><div class="plr-big"><span>قيمة المخزون حسب ملف الجرد</span><b>مفيش ملف جرد مرفوع</b></div>' +
         '<div class="hint" style="white-space:normal;margin:8px 0">ارفع ملف جرد حساباتي لعرض الكمية والقيمة. حركة الباك لا تُستخدم كبديل لقيمة المخزون.</div>' +
         '<button type="button" class="chip" id="stkUpload">ارفع ملف الجرد</button></div>' + detailBtn;
       current = 'stock'; activate('view-stock-x', 'المخزون', 'قيمة المخزون من ملف الجرد فقط'); reapply(); wire(); return;
@@ -17185,8 +17212,11 @@ var REPORTS = [
         if (isSup) { credit = Math.max(0, m.amount || 0); debit = Math.max(0, m.paid || 0); lbl = 'فاتورة شراء'; }
         else { debit = Math.max(0, m.amount || 0); credit = Math.max(0, m.paid || 0); lbl = 'فاتورة بيع'; }
       } else if (m.type === 'return') {
-        if (isSup) { debit = Math.abs(m.amount || 0); credit = Math.max(0, m.retCredit || 0); lbl = 'مرتجع شراء'; }
-        else { credit = Math.abs(m.amount || 0); lbl = 'مرتجع بيع'; }
+        /* v807: الاسم من نوع المستند (مرتجع بيع/شراء) — الاتجاه والمبلغ زي ما هم. */
+        var __rb = (String(m.kind || '').toLowerCase() === 'purchaseback' || String(m.kind || '').toLowerCase() === 'buyback') ? true
+          : (String(m.kind || '').toLowerCase() === 'saleback' ? false : isSup);
+        if (isSup) { debit = Math.abs(m.amount || 0); credit = Math.max(0, m.retCredit || 0); lbl = __rb ? 'مرتجع شراء' : 'مرتجع بيع'; }
+        else { credit = Math.abs(m.amount || 0); lbl = __rb ? 'مرتجع شراء' : 'مرتجع بيع'; }
       } else if (m.type === 'payment') {
         if (isSup) { debit = Math.max(0, m.paid || 0); lbl = 'سداد نقدي'; }
         else { credit = Math.max(0, m.paid || 0); lbl = 'سداد نقدي'; }
@@ -18963,7 +18993,24 @@ var REPORTS = [
       var line = e.live
         ? ('✅ النسخة النشطة: «' + esc(e.file || '') + '» · ' + (function () { try { return docsTotalShown().toLocaleString('en-US'); } catch (eC) { return (e.rows || 0); } })() + ' مستند · يوم البيانات ' + esc(((function () { try { return (D() || {}).meta || {}; } catch (eM0) { return {}; } })().day) || '—'))
         : (e.shared
-          ? ('✅ ملف مرفوع ضمن النسخة المشتركة · ' + (e.rows || 0) + ' صف · ' + esc(e.file || sl.name))
+          ? ('✅ ملف مرفوع ضمن النسخة المشتركة · ' + (function () {
+            /* v807 (بلاغ 1/1: سطر الباك «0 صف» والميتا 10,056): الميتا القديمة ما فيهاش
+               عدّاد الباك — بناخده من ميتا الرفعة أو من عدد المستندات المعروضة. */
+            var n0 = Number(e.rows) || 0;
+            if (sl.id === 'bak') {
+              /* الباك مش بيتحفظ كصفوف خام — بيتحول لمستندات. فالعدّ الصحيح
+                 هو عدد المستندات المعروضة، وبعده ميتا الرفعة. */
+              try { var dN = Number(docsTotalShown()); if (dN > 0) return dN; } catch (eDt) { }
+              try { var fm0 = (__snapMeta && __snapMeta.filesMap) || {}; if (fm0.bak && Number(fm0.bak.count) > 0) return Number(fm0.bak.count); } catch (eFm0) { }
+              return n0;
+            }
+            if (n0) return n0;
+            try {
+              var fm = (__snapMeta && __snapMeta.filesMap) || {};
+              if (Number((fm[sl.id] || {}).count) > 0) return Number(fm[sl.id].count);
+            } catch (eFm) { }
+            return n0;
+          })() + ' صف · ' + esc(e.file || sl.name))
           : (e.at ? ('✅ مرفوع · ' + String(e.at).slice(0, 16).replace('T', ' ') + ' · ' + (e.rows || 0) + ' صف · ' + esc(e.file || '')) : '⬜ محتاج ترفعه'));
       return '<div class="hsx-card" style="margin-bottom:8px"><div class="hsx-card-h"><span>' + esc(sl.name) + ' <span class="tag ' + stt.cls + '">' + esc(stt.txt) + '</span></span>' +
         (opts.upload ? '<label class="chip" style="cursor:pointer">ارفع<input type="file" data-src="' + sl.id + '" accept="' + (sl.id === 'bak' ? '.bak,.json,.xlsx,.xls,.csv' : '.xlsx,.xls,.csv') + '" style="display:none"></label>' : '') +
@@ -28130,7 +28177,7 @@ function bakIngestAndApply(file, onProg) {
   /* v625: تحميل ورقة الطباعة في الخلفية بعد إقلاع المحرك — أول ضغطة طباعة بتلاقيها جاهزة. */
   try { setTimeout(function () { try { printLoad(); } catch (ePL) { } }, 1800); } catch (ePLS) { }
   try { setTimeout(function () { try { diagLoad(); } catch (eDL) { } }, 2600); } catch (eDLS) { }
-  root.HSX = { _version: 'v606', _printRowsFor: printRowsFor, _printSelfCheck: function (kind, code) { return printSelfCheckOne(kind || 'cust', String(code)); }, _printSelfCheckAll: printSelfCheckAll, _printSelfCheckAllSync: printSelfCheckAllSync, _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v807', _printRowsFor: printRowsFor, _printSelfCheck: function (kind, code) { return printSelfCheckOne(kind || 'cust', String(code)); }, _printSelfCheckAll: printSelfCheckAll, _printSelfCheckAllSync: printSelfCheckAllSync, _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
