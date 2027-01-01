@@ -159,7 +159,12 @@
     }
     var today = new Date(), dp = function (n) { return (n < 10 ? '0' : '') + n; };
     var todayTxt = dp(today.getDate()) + '/' + dp(today.getMonth() + 1) + '/' + today.getFullYear();
-    var rows = (pp.rows || []).slice();
+    /* v780 (تعليق الطباعة): حارس مصفوفة + سقف صفوف + علامات. لو الصفوف جاية كائن
+       مش مصفوفة، أو عددها ضخم، بنقطع ونقول للمستخدم بدل ما نقفل الخيط. */
+    var rows = Array.isArray(pp && pp.rows) ? pp.rows.slice() : [];
+    var __truncated = 0;
+    if (rows.length > 800) { __truncated = rows.length - 800; rows = rows.slice(0, 800); }
+    try { if (root.HSX && root.HSX._traceMark) root.HSX._traceMark('print:rows', Date.now()); } catch (ePR) { }
     var wordType = function (t) {
       if (t === 'opening') return 'رصيد افتتاحي';
       if (t === 'payment') return 'دفعة';
@@ -188,6 +193,8 @@
       '<thead><tr><th>التاريخ</th><th>النوع</th><th>رقم المستند</th><th>مدين</th><th>دائن</th><th>الرصيد قبل</th><th>الرصيد بعد</th></tr></thead>' +
       '<tbody>' + bodyRows + '</tbody></table>' +
       '<div style="margin-top:10px;font-size:14px;font-weight:800">الرصيد النهائي: ' + api.money(Math.abs(Number(pp.closing) || 0)) + '</div>' +
+      (__truncated ? ('<div style="margin-top:6px;font-size:11px;color:#b45309">اتعرض أول 800 حركة فقط — فيه ' + __truncated + ' حركة زيادة. ضيّق الفترة عشان تشوفها كلها.</div>') : '') +
+
       /* v584: المبلغ كتابة أسفل الرصيد النهائي — «— دائن» لو الرصيد سالب (لينا عنده). */
       (function () {
         var cl = Number(pp.closing) || 0;
