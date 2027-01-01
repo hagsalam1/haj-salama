@@ -19225,6 +19225,65 @@ var REPORTS = [
      الحقيقة هو أحدث رفعة موجودة على السحابة. بنقرا مستندات الرفعات (company/up_*)
      مرة واحدة صغيرة، وبنرتّبها بالوقت، وبنستخدم الأحدث. أي مؤشر أقدم بيتصلّح لو
      عندنا صلاحية، والجهاز بيعرض الأحدث في كل الأحوال. */
+  /* v792 (طلب 1/1 — الحقيقة على السحابة): Firestore بيمنع قراءة المجموعة (list)
+     على company، فالاكتشاف ما يقدرش يعتمد على استعلام. الحل: **مستند فهرس واحد**
+     صغير، أي حساب معتمد يقدر يقراه بالمعرّف (get مش list)، بيتكتب وقت النشر بعد ما
+     المؤشر ينشر. جواه آخر 10 رفعات: المعرّف والوقت واليوم وعدد المستندات والعملاء.
+     كل جهاز بيقرا الفهرس، ياخد الأحدث، ويصلّح المؤشر لو عنده صلاحية. */
+  var UPLOADS_INDEX_PATH = ['company', 'snapshot', 'uploads', 'index'];
+  var UPLOADS_INDEX_MAX = 10;
+  function snapUploadsIndexRef() {
+    var fb = snapFb();
+    if (!fb || !fb.F || !fb.F.doc) return null;
+    try { return fb.F.doc(fb.db, UPLOADS_INDEX_PATH[0], UPLOADS_INDEX_PATH[1], UPLOADS_INDEX_PATH[2], UPLOADS_INDEX_PATH[3]); } catch (e) { return null; }
+  }
+  function snapReadUploadsIndex() {
+    try {
+      var fb = snapFb();
+      if (!fb || !fb.F || !fb.F.getDoc) return Promise.resolve([]);
+      var ref = snapUploadsIndexRef();
+      if (!ref) return Promise.resolve([]);
+      return Promise.resolve(fb.F.getDoc(ref)).then(function (sn) {
+        var d = (sn && typeof sn.data === 'function') ? sn.data() : null;
+        var items = (d && Array.isArray(d.items)) ? d.items : [];
+        return items.filter(function (x) { return x && x.id; }).map(function (x) {
+          return {
+            uploadId: String(x.id), docId: 'up_' + String(x.id), at: Number(x.at) || 0, day: String(x.day || ''),
+            invoices: Number(x.documents) || 0, customers: Number(x.customers) || 0,
+            chunks: Number(x.chunks) || 0, bytes: Number(x.bytes) || 0, by: String(x.by || '')
+          };
+        }).sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+      }, function () { return []; });
+    } catch (e) { return Promise.resolve([]); }
+  }
+  function snapWriteUploadsIndex(meta) {
+    try {
+      var fb = snapFb();
+      if (!fb || !fb.F || !fb.F.setDoc || !fb.F.getDoc) return Promise.resolve(false);
+      var ref = snapUploadsIndexRef();
+      if (!ref) return Promise.resolve(false);
+      var id = String((meta && meta.uploadId) || '');
+      if (!id) return Promise.resolve(false);
+      var item = {
+        id: id, at: Number((meta && meta.at) || 0), day: String((meta && meta.day) || ''),
+        documents: Number((meta && meta.invoices) || 0), customers: Number((meta && meta.customers) || 0),
+        chunks: Number((meta && meta.chunks) || 0), bytes: Number((meta && meta.bytes) || 0),
+        by: String((meta && meta.by) || '')
+      };
+      return Promise.resolve(fb.F.getDoc(ref)).then(function (sn) {
+        var cur = (sn && typeof sn.data === 'function') ? sn.data() : null;
+        var items = (cur && Array.isArray(cur.items)) ? cur.items.slice() : [];
+        items = items.filter(function (x) { return x && String(x.id) !== id; });
+        items.push(item);
+        items.sort(function (a, b) { return (Number(b && b.at) || 0) - (Number(a && a.at) || 0); });
+        items = items.slice(0, UPLOADS_INDEX_MAX);
+        return Promise.resolve(fb.F.setDoc(ref, { items: items, at: Date.now() })).then(function () {
+          try { hsxTrace('uploads:index-write', Date.now(), 'n=' + items.length); } catch (eW0) { }
+          return true;
+        }, function (eW1) { try { root.__uploadsIdxErr = String((eW1 && (eW1.code || eW1.message)) || eW1); } catch (eW2) { } return false; });
+      }, function () { return false; });
+    } catch (e) { return Promise.resolve(false); }
+  }
   function snapListUploads(limitN) {
     var errs = [];
     var out = [];
@@ -19257,6 +19316,13 @@ var REPORTS = [
       return list;
     };
     var n = Math.max(5, Number(limitN) || 20);
+    /* 0) مستند الفهرس — مقروء بالمعرّف، فبيعدّي القواعد لأي حساب معتمد. */
+    var stepIdx = function () {
+      return snapReadUploadsIndex().then(function (items) {
+        if (items && items.length) { src = 'index'; return items; }
+        return [];
+      }, function () { return []; });
+    };
     /* 1) استعلام مرتّب على company (المستندات اللي اسمها up_*) */
     var stepA = function () {
       if (!F.collection || !F.query || !F.getDocs) { errs.push('A: مكتبة Firestore ناقصة (collection/query/getDocs)'); return Promise.resolve([]); }
@@ -19294,7 +19360,10 @@ var REPORTS = [
       });
       return Promise.all(jobs).then(function (rows) { src = 'pointer-chain'; return rows.filter(Boolean); });
     };
-    return stepA().then(function (list) {
+    return stepIdx().then(function (list0) {
+      if (list0 && list0.length) return list0;
+      return stepA();
+    }).then(function (list) {
       if (list && list.length) return list;
       return stepB().then(function (l2) {
         if (l2 && l2.length) return l2;
@@ -20682,6 +20751,12 @@ var REPORTS = [
               try { toast('الرفع ما كملش — الأجهزة لسه على النسخة القديمة', 'error'); } catch (eT) { }
               throw new Error('الرفع ما وصلش للسحابة' + (__why ? (' — ' + __why) : '') + ' · الأجهزة لسه بتقرا النسخة القديمة. اضغط «إعادة المحاولة» — مفيش حاجة اتلغت.');
             }
+            /* v792: فهرس الرفعات — بعد المؤشر، عشان أي جهاز يكتشف الأحدث بالقراءة
+               بالمعرّف (list ممنوع على company). */
+            return snapWriteUploadsIndex(meta).then(function (idxOk) {
+              try { (root.__upMarks = root.__upMarks || []).push({ n: 'uploads-index', ok: !!idxOk, t: Math.round(performance.now()) }); } catch (eUI) { }
+              return true;
+            }, function () { return true; }).then(function () {
             /* الملخص بعد ما المؤشر نشر — يعني ما بيتقدّمش غير لما الرفعة تبقى هي الحالية فعلًا. */
             try { (root.__upMarks = root.__upMarks || []).push({ n: 'pushsum-start', t: Math.round(performance.now()) }); } catch (eUM) { }
             return pushSummarySafe(meta).then(function () {
@@ -20690,6 +20765,7 @@ var REPORTS = [
                 try { (root.__upMarks = root.__upMarks || []).push({ n: 'sweep-old', cnt: n, t: Math.round(performance.now()) }); } catch (eUM2) { }
                 return meta;
               });
+            });
             });
           });
         });
@@ -20901,6 +20977,8 @@ var REPORTS = [
         return Promise.resolve(fb.F.getDoc(snapUploadRef('meta', act.pointer.uploadId))).then(function (snap2) {
           var m2 = (snap2 && snap2.exists && snap2.exists()) ? snap2.data() : null;
           if (m2) { try { m2.uploadId = m2.uploadId || act.pointer.uploadId; } catch (eM3) { } }
+          /* v792: المؤشر بيشاور على رفعة مش موجودة على السحابة — الحالة «الرفعة الوهمية». */
+          try { root.__snapPhantom = !m2; if (!m2) hsxTrace('uploads:phantom', Date.now(), String(act.pointer.uploadId)); } catch (ePh0) { }
           return { exists: function () { return !!m2; }, data: function () { return m2; } };
         }, function () { return fb.F.getDoc(snapMetaDoc()); });
       }
@@ -20964,6 +21042,9 @@ var REPORTS = [
       adoptPointer: snapAdoptPointerBg,
       resolveActive: snapResolveActive,
       listUploads: snapListUploads,
+      readIndex: snapReadUploadsIndex,
+      writeIndex: snapWriteUploadsIndex,
+      indexPath: UPLOADS_INDEX_PATH,
       meta: function () { return __snapMeta; },
       fromCache: function () { return !!__snapMetaFromCache; }
     };
@@ -23147,6 +23228,31 @@ function bakIngestAndApply(file, onProg) {
       return head + rows + '</div>';
     } catch (e) { return ''; }
   }
+  /* v792 (طلب 1/1): لو الرفعة اللي على الجهاز مش موجودة على السحابة، الجهاز بيقولها
+     صريحة بدل ما يفضل على رفعة وهمية للأبد. */
+  function snapPhantomBannerHtml() {
+    try {
+      if (!root.__snapPhantom) return '';
+      return '<div class="note note-warn" style="margin-top:8px;white-space:normal" role="alert"><b>النسخة اللي على الجهاز مش موجودة على السحابة</b> — ارفع تاني.</div>';
+    } catch (e) { return ''; }
+  }
+  var __phantomChecked = '';
+  function snapPhantomCheck() {
+    try {
+      var id = String((__snapMeta && __snapMeta.uploadId) || '');
+      if (!id || __phantomChecked === id) return;
+      __phantomChecked = id;
+      var fb = snapFb();
+      if (!fb || !fb.F || !fb.F.getDoc || !fb.F.doc) return;
+      Promise.resolve(fb.F.getDoc(fb.F.doc(fb.db, 'company', 'up_' + id))).then(function (sn) {
+        var m = (sn && typeof sn.data === 'function') ? sn.data() : null;
+        var ex = (sn && typeof sn.exists === 'function') ? sn.exists() : !!m;
+        root.__snapPhantom = !(ex && m);
+        if (root.__snapPhantom) { try { hsxTrace('uploads:phantom', Date.now(), id); } catch (eT0) { } }
+        try { renderUpload(); } catch (eR0) { }
+      }, function () { });
+    } catch (e) { }
+  }
   /* v787 (طلب 1/1): بانر الفشل بزرار الإعادة — بيتحط فوق قايمة الملفات عشان يبان
      من غير تمرير على الموبايل، وبكلام عادي: «الرفع ما وصلش للسحابة». */
   function snapFailBannerHtml() {
@@ -23186,6 +23292,7 @@ function bakIngestAndApply(file, onProg) {
   function snapUploadCard() {
     var m = __snapMeta;
     /* معلومات الملخص من السحابة — مرة واحدة كل فتحة، وبترسم الشاشة تاني لما توصل */
+    try { snapPhantomCheck(); } catch (ePC) { }
     if (!__cloudSumChecked) {
       __cloudSumChecked = true;
       try {
@@ -23240,7 +23347,7 @@ function bakIngestAndApply(file, onProg) {
     } catch (eA) { }
     return '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>مشاركة البيانات مع باقي الحسابات</h2></div>' +
       '<div class="hint" style="white-space:normal;margin-bottom:8px">المالك يرفع الملفات مرة واحدة → بتتجهّز حزمة مضغوطة وتترفع على Firestore، وكل حساب معتمد بيشوف نفس الأرقام من غير ما يرفع حاجة. القواعد ما بتتغيّرش.</div>' +
-      '<div class="item-sub" id="hsxSnapLine" style="white-space:normal">' + line + '</div>' + pushLine + snapFailBannerHtml() + sumLine + buildLine + auditLine +
+      '<div class="item-sub" id="hsxSnapLine" style="white-space:normal">' + line + '</div>' + pushLine + snapPhantomBannerHtml() + snapFailBannerHtml() + sumLine + buildLine + auditLine +
       /* v703 (عيب السيناريو 31/12): زرار الرفع للسحابة كان بيظهر للمندوب. الرفع للمالك/المدير بس. */
       (hsxIsManager() ? '<button type="button" class="chip" id="hsxSnapUp" style="margin-top:8px;font-weight:800">ارفع البيانات للسحابة</button>' : '') +
       '<button type="button" class="chip" id="hsxSnapDown" style="margin-top:8px">نزّل بيانات المنصة</button>' +
@@ -27613,7 +27720,7 @@ function bakIngestAndApply(file, onProg) {
   /* v625: تحميل ورقة الطباعة في الخلفية بعد إقلاع المحرك — أول ضغطة طباعة بتلاقيها جاهزة. */
   try { setTimeout(function () { try { printLoad(); } catch (ePL) { } }, 1800); } catch (ePLS) { }
   try { setTimeout(function () { try { diagLoad(); } catch (eDL) { } }, 2600); } catch (eDLS) { }
-  root.HSX = { _version: 'v591', _printRowsFor: printRowsFor, _printSelfCheck: function (kind, code) { return printSelfCheckOne(kind || 'cust', String(code)); }, _printSelfCheckAll: printSelfCheckAll, _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v592', _printRowsFor: printRowsFor, _printSelfCheck: function (kind, code) { return printSelfCheckOne(kind || 'cust', String(code)); }, _printSelfCheckAll: printSelfCheckAll, _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
