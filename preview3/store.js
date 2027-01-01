@@ -74,7 +74,8 @@
         var t, req;
         try { t = db.transaction(STORE, 'readonly'); } catch (e) { return res(null); }
         req = t.objectStore(STORE).get(key);
-        req.onsuccess = function () { decompress(req.result).then(res); };
+        /* v657 (ESLint type-aware): وعد مش منتظر — بنمسك الفشل صريح بدل ما يضيع. */
+        req.onsuccess = function () { decompress(req.result).then(res, function () { res(null); }); };
         req.onerror = function () { res(null); };
       });
     }).then(function (text) {

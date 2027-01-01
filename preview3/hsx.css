@@ -692,3 +692,77 @@ input[type="date"] { min-height: 40px; cursor: pointer; }
 html[data-theme=light] { --hsx-card-elev: #ffffff; }
 html[data-theme=light] .hsx-kpi span { color: #475569; }
 html[data-theme=light] thead th { color: #334155; }
+
+/* ===== v763: مراجعة الاتساق والوصولية (مراجع المالك الستة) =====
+   قاعدة حاكمة: مفيش تغيير في الهوية أو الألوان أو التخطيط. الإضافات دي بس:
+   (1) حركة أقصر وبتتحترم prefers-reduced-motion، (2) أحجام لمس ≥44px على الموبايل،
+   (3) حالات تعطيل/تحميل واضحة، (4) حلقة تركيز ظاهرة. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+@media (max-width: 600px) {
+  .chip, .icon-btn, .more-btn, .mnav-btn, .seg-btn, .bnav-btn, .snav-btn, .hsx-card, .hsx-row {
+    min-height: 44px;
+  }
+}
+button[disabled], .chip[disabled], .btn[disabled], [aria-disabled="true"] {
+  opacity: .55;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+.is-loading {
+  position: relative;
+  pointer-events: none;
+  opacity: .75;
+}
+.is-loading::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: 8px;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin-top: -7px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: hsx-spin .7s linear infinite;
+}
+@keyframes hsx-spin { to { transform: rotate(360deg); } }
+button:focus-visible, .chip:focus-visible, .icon-btn:focus-visible, a:focus-visible, [tabindex]:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
+/* v763: تباين الشيب الصغير + مقاس زرار «تحديث» على الموبايل */
+.chip, .chip-sm, .tag { color: inherit; }
+@media (max-width: 600px) {
+  #btnRefresh, #btnPrint, .toolbar .chip { min-width: 44px; min-height: 44px; }
+}
+
+/* v764: شريط التحديث مايغطّيش الهيدر — جوه التخطيط مش فوقه */
+.update-bar { position: sticky; top: 0; z-index: 40; }
+.topbar { position: relative; z-index: 41; }
+
+/* v765: شيب بخلفية خضراء — نص غامق وحجم مقروء (تباين ≥4.5:1) */
+.chip[style*="22c55e"], .chip[style*="10b981"], .chip[style*="16a34a"], .chip[style*="green"] {
+  color: #052e16 !important;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+/* v773: حركة الانتقالات — 160 مللي، منحنى طبيعي، بتحترم prefers-reduced-motion
+   (القاعدة العامة اللي بتوقف الحركة موجودة فوق من v763). مفيش أي تغيير في الشكل. */
+.drawer, .sheet { transition: transform .16s cubic-bezier(.2, .8, .2, 1), opacity .16s ease; }
+.view.active { animation-duration: .17s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+.pc-card { transition: border-color .16s ease, transform .12s ease, box-shadow .16s ease; }
+
+/* v774: الدرج نفسه لازم يتحرك — الحركة على العنصر اللي بيتغيّر عليه transform */
+#drawer.drawer, .drawer { transition: transform .16s cubic-bezier(.2,.8,.2,1), opacity .16s ease !important; }
+#drawerBackdrop.backdrop, .backdrop { transition: opacity .16s ease !important; }
+#moreSheet.sheet, .sheet { transition: transform .16s cubic-bezier(.2,.8,.2,1), opacity .16s ease !important; }
