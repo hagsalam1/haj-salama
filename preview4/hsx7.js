@@ -1355,6 +1355,8 @@
     if ($('drawerSub')) $('drawerSub').textContent = sub || '';
     var __bd0 = $('drawerBody') || $('hsxDrawerBody');
     if (__bd0) __bd0.innerHTML = html || '';
+    /* v774: الحركة بتتضبط inline على العنصر نفسه — عشان مفيش قاعدة CSS تكسبها. */
+    try { dr.style.transition = 'transform .16s cubic-bezier(.2,.8,.2,1), opacity .16s ease'; } catch (eTr) { }
     dr.hidden = false; if (bd) bd.hidden = false;
     dr.scrollTop = 0;
   }
@@ -10586,8 +10588,48 @@
       }, true);
     } catch (e) { }
   }
+  /* v774: تفويض واحد لكل الصفوف/الأزرار الحساسة — الفواتير والطباعة/PDF.
+     أي عنصر عليه data-inv / data-inv-open / data-hsx-inv بيفتح فاتورته،
+     وأي عنصر عليه #stPdf / data-hsx-pdf / data-hsx-print بيتنفذ. */
+  function wireActionDelegation() {
+    try {
+      if (root.__hsxActDeleg) return;
+      root.__hsxActDeleg = true;
+      document.addEventListener('click', function (e) {
+        try {
+          var tg = e.target;
+          if (!tg || !tg.closest) return;
+          var invEl = tg.closest('[data-inv-open],[data-hsx-inv],[data-inv]');
+          if (invEl) {
+            var no = invEl.getAttribute('data-inv-open') || invEl.getAttribute('data-hsx-inv') || invEl.getAttribute('data-inv');
+            var kd = invEl.getAttribute('data-inv-kind') || invEl.getAttribute('data-hsx-inv-kind') || '';
+            if (no != null && String(no) !== '') {
+              try { hsxTrace('inv:click', Date.now(), 'no=' + no); } catch (e0) { }
+              try { openInvoice(no, kd); } catch (err) { try { hsxTrace('inv:deleg-err', Date.now(), String((err && err.message) || err).slice(0, 50)); } catch (e1) { } }
+              return;
+            }
+          }
+          var pdfEl = tg.closest('#stPdf,[data-hsx-pdf]');
+          if (pdfEl) {
+            try { hsxTrace('st:pdf-click', Date.now()); } catch (e2) { }
+            var view = document.querySelector('.view.active') || document;
+            var node = view.querySelector ? view.querySelector('.bd') : null;
+            if (node && root.HSX && root.HSX._pdfPages) {
+              try { toast('بيجهّز الـPDF…'); } catch (e3) { }
+              root.HSX._pdfPages(node, 'statement.pdf').then(function () { try { hsxTrace('st:pdf-ok', Date.now()); } catch (e4b) { } try { toast('اتنزّل PDF'); } catch (e4) { } })
+                .catch(function (er) { try { hsxTrace('st:pdf-fail', Date.now(), String((er && er.message) || er).slice(0, 50)); } catch (e5) { } try { toast('مش قادر يعمل PDF', 'error'); } catch (e6) { } });
+              return;
+            }
+            try { hsxTrace('st:pdf-nonode', Date.now()); } catch (e7) { }
+            return;
+          }
+        } catch (eD) { }
+      }, true);
+    } catch (e) { }
+  }
   function watchMoreGrid() {
     try { wirePartyDelegation(); } catch (ePD) { }
+    try { wireActionDelegation(); } catch (eAD) { }
     try { wireMoreSheetClose(); } catch (eWC) { }
     try { watchAiHome(); } catch (eWH) { }
     try {
@@ -26892,7 +26934,7 @@ function bakIngestAndApply(file, onProg) {
   /* v625: تحميل ورقة الطباعة في الخلفية بعد إقلاع المحرك — أول ضغطة طباعة بتلاقيها جاهزة. */
   try { setTimeout(function () { try { printLoad(); } catch (ePL) { } }, 1800); } catch (ePLS) { }
   try { setTimeout(function () { try { diagLoad(); } catch (eDL) { } }, 2600); } catch (eDLS) { }
-  root.HSX = { _version: 'v566', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v567', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
