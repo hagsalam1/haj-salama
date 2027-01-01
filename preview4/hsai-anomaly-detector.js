@@ -5,7 +5,7 @@
   'use strict';
 
   function money(v) {
-    return Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return (window.__hsxFmt2 ? window.__hsxFmt2(v) : Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
   }
 
   function detect(ctx, analytics) {

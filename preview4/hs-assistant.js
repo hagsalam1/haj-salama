@@ -1076,7 +1076,12 @@
   'use strict';
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
-  function money(v) { return v == null || !isFinite(Number(v)) ? '—' : Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  /* v808: أرقام واجهة المدير الذكي (الكروت) بقت على المنسّق الموحّد — الرقم الصحيح
+     من غير «.00». ردود المساعد المكتوبة (money2/m2) زي ما هي عشان اختباراتها. */
+  function money(v) {
+    if (v == null || !isFinite(Number(v))) return '—';
+    return (window.__hsxFmt2 ? window.__hsxFmt2(v) : Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+  }
 
   var SUGGESTIONS = [
     'اعرض جميع العملاء',
