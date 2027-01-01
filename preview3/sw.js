@@ -8,13 +8,13 @@ const PREFIX = 'hsbi-shell:' + BASE.pathname + ':';
 /* v466: رقم نسخة الشل — **لازم يساوي** `?v=` في index.html (فيه اختبار آلي بيتأكد).
    الملفات اللي عليها ?v= متخزنة بالرابط الكامل، فأي نشر جديد بيسيب نسخة قديمة
    جنب الجديدة، والتنظيف هنا بيعتمد على الرقم ده. */
-const SHELL_V = '490';
+const SHELL_V = '587';
 /* v490 (ملاحظة النشر): الرقم لوحده مش كفاية — أكتر من حزمة بتطلع بنفس الرقم،
    فاسم الكاش يفضل زي ما هو والأصول القديمة تفضل. بقى اسم الكاش فيه بصمة بناء
    (BUILD_TAG) بتتحسب من الملفات نفسها وقت البناء، وأي تغيير في أي ملف = اسم كاش
    جديد = تثبيت جديد + مسح القديم. البوابة (version-gate) بترفض أي حزمة البصمة
    فيها مش مطابقة للملفات. */
-const BUILD_TAG = '7aa7eb8227';
+const BUILD_TAG = '6ff28ae1cf';
 const V_RE = /[?&]v=(\d+)/;
 const CACHE = PREFIX + 'shell-v' + SHELL_V + '-' + BUILD_TAG;
 const INDEX = new URL('index.html', BASE).href;
@@ -83,6 +83,9 @@ const shellKey = (u) => {
 /* الملف الأساسي يتكاش قبل التفعيل. حزمة المساعد الاختيارية تتكاش في الخلفية. */
 const CORE_FILES = ['index.html', 'bundle.css', 'styles.css', 'hsx.min.css', 'hsx-followup.css', 'hsx-prices.css', 'app-bundle.js', 'logo.jpg', 'manifest.webmanifest'];
 self.addEventListener('install', event => {
+  /* v703 (طلب المالك 31/12): النسخة الجديدة تاخد مكان القديمة فورًا. */
+  try { self.skipWaiting(); } catch (eSK) { }
+
   /* v491 (مراجعة): ممنوع skipWaiting هنا. الـSW الجديد كان بياخد الصفحة وهي شغالة،
      فصفحة مبنية على نسخة قديمة تطلب أصل من النسخة الجديدة في نص الشغل (وعامل
      البيانات/الحساب بروتوكولهم بيتغير). التبديل بقى على رسالة SKIP_WAITING من
@@ -144,6 +147,11 @@ self.addEventListener('install', event => {
 });
 
 self.addEventListener('message', event => {
+  /* v714 (CodeQL missing-origin-check): بنرفض أي رسالة من أوريجين مش بتاعنا */
+  try {
+    var __own = new URL(self.registration.scope).origin;
+    if (event.origin && event.origin !== 'null' && event.origin !== __own) return;
+  } catch (eOrg) { }
   if (event.data && event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
   }
@@ -155,7 +163,9 @@ self.addEventListener('activate', event => {
        ده اللي كان بيسيب نسخ قديمة متكاشة على جهاز صاحب المنصة. */
     /* بنمسح أي كاش مش بتاعنا بس (أسماء قديمة بنفس البادئة أو غيرها) —
        الكاش الحالي بيفضل زي ما هو. */
-    for (const k of await caches.keys()) if (k !== CACHE && k.indexOf(PREFIX) === 0) await caches.delete(k);
+    /* v721 (حلقة التحديث 31/12): كان بيمسح كاشات البادئة بس — كاشات بأسماء تانية كانت
+       بتفضل وتخدم كود قديم. بقى بيمسح **كل** كاش مش كاش البيلد الحالي. */
+    for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k);
     /* v466: نشيل نسخ ?v= القديمة — بس بعد ما نتأكد إن نسخة SHELL_V موجودة فعلاً. */
     try {
       const c = await caches.open(CACHE);
@@ -215,13 +225,32 @@ self.addEventListener('fetch', event => {
       }).catch(function () { return '__fail'; });
       /* v469: من الكاش بس لو النسخة اللي في الكاش كاملة (كل أصولها موجودة بنفس الرقم). */
       const cachedOk = await cachedIndexComplete(c);
+      /* v721 (حلقة التحديث 31/12): الصفحة كانت بتتسلّم من الكاش الأول لما تكون «كاملة»،
+         فالـSW القديم يفضل يخدم index.html قديم للأبد والحارس بيعيد التحميل في حلقة.
+         بقى الشبكة الأول بمهلة 1500ms، والكاش بديل بس لو الشبكة فشلت أو اتأخرت. */
+      const raced = await Promise.race([
+        netP,
+        new Promise(function (r) { setTimeout(function () { r('__slow'); }, 1500); })
+      ]);
+      if (raced && raced !== '__fail' && raced !== '__slow' && raced.ok) {
+        /* v721 (البلوكر 31/12): مفيش SW يخدم صفحة مش بتاعته. لو الصفحة الجاية من
+           الشبكة بيلد مختلف عن البيلد اللي الـSW ده متبني عليه، الـSW يشيل نفسه
+           والصفحة تجيب كل حاجة من الشبكة — بدل حلقة تحديث مابتنتهيش. */
+        try {
+          const cl = raced.clone();
+          const txt = await cl.text();
+          const mm = txt.match(/<meta name="hsx-build" content="([0-9a-f]+)"/);
+          if (mm && mm[1] && mm[1] !== BUILD_TAG) { try { await self.registration.unregister(); } catch (eU) { } }
+        } catch (eChk) { }
+        try { event.waitUntil(netP.then(function () { })); } catch (eBG) { }
+        return fa(raced);
+      }
       if (cachedOk) {
-        try { event.waitUntil(netP.then(function () { })); } catch (eBG) { }   /* تحديث في الخلفية من غير ما المتصفح يقفل الـSW */
+        try { event.waitUntil(netP.then(function () { })); } catch (eBG2) { }
         return fa(cachedOk);
       }
-      /* مش كاملة (أو مفيش) = نستنى الشبكة زي ما هي، من غير سباق 2000 مللي. */
-      const net = await netP;
-      if (net && net !== '__fail' && net.ok) return fa(net);
+      const net = (raced === '__slow') ? await netP : raced;
+      if (net && net !== '__fail' && net !== '__slow' && net.ok) return fa(net);
       const anyOld = (await c.match(INDEX, { ignoreSearch: true })) || (await c.match(INDEX_V, { ignoreSearch: false }));
       if (anyOld) return fa(anyOld);   /* آخر حل: نسخة قديمة أحسن من شاشة بيضا */
       return new Response('المنصة مش متاحة من غير اتصال لأن النسخة المحلية لسه ما اتحفظتش.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
