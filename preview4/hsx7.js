@@ -12904,7 +12904,7 @@
     try {
       /* مراقب خفيف: بيكتب بس لو النص مش مطابق — من غير كده الكتابة نفسها بتعمل mutation
          فبيرجع يكتب تاني في لوب لا نهائي (اتقفل على v716). */
-      root.__hsxCashEnsure = function () {
+      var __cashEnsureBody = function () {
         try { hsxTrace('cash:enter', Date.now()); } catch (eTMx) { }
         /* v740: في الوضع الكسول مفيش أرقام محسوبة — المؤقت (كل 2000 مللي) كان بيعمل
            29 محاولة قراءة/فتح للمخزن في الفتحة الواحدة. بقى يتوقف خالص. */
@@ -12938,6 +12938,16 @@
         if (cur.indexOf('غير متاح') === 0) return false;
         return hsxCashPaint();
       };
+      /* v760 (سبب تعليق الخيط 1/1): الدالة كانت بتتنادى كل 2000 مللي من غير أي حارس —
+         ولو حصلت لفّة جواها الخيط يقفل. بقى: حارس إعادة دخول + تبريد 400 مللي +
+         علامة خروج `cash:done` تثبت إنها رجعت. */
+      root.__hsxCashEnsure = function () {
+        try { if (root.__cashBusy) return false; } catch (eB0) { }
+        try { if (root.__cashLast && (Date.now() - root.__cashLast) < 400) return false; } catch (eB1) { }
+        try { root.__cashBusy = true; root.__cashLast = Date.now(); } catch (eB2) { }
+        try { return __cashEnsureBody.apply(this, arguments); }
+        finally { try { root.__cashBusy = false; } catch (eB3) { } try { hsxTrace('cash:done', Date.now()); } catch (eB4) { } }
+      };
       /* v720 (تقرير 31/12: تاب بيعلّق على جهاز بكاش قديم): المراقب على كل الـDOM كان
          بيشتغل مع كل دفعة تغييرات وقت الرسم الثقيل. بقى بيتجمّع في نداء واحد بعد 250ms
          وبيوقف خالص أول ما القيمة تتكتب — فمفيش حمل على الخيط الرئيسي. */
@@ -12949,7 +12959,8 @@
         } catch (eM) { }
       });
       __cashMo.observe(document.documentElement, { childList: true, subtree: true });
-      setInterval(function () { try { root.__hsxCashEnsure(); } catch (e1) { } }, 2000);
+      /* v760: مفيش مؤقت دوري خالص — نداء واحد بعد الرسم + الأحداث بتغطي أي تغيير بيانات. */
+      setTimeout(function () { try { root.__hsxCashEnsure(); } catch (e1) { } }, 1500);
     } catch (eMo) { }
   } catch (eCashEv) { }
 
@@ -26519,7 +26530,7 @@ function bakIngestAndApply(file, onProg) {
   /* v625: تحميل ورقة الطباعة في الخلفية بعد إقلاع المحرك — أول ضغطة طباعة بتلاقيها جاهزة. */
   try { setTimeout(function () { try { printLoad(); } catch (ePL) { } }, 1800); } catch (ePLS) { }
   try { setTimeout(function () { try { diagLoad(); } catch (eDL) { } }, 2600); } catch (eDLS) { }
-  root.HSX = { _version: 'v549', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v550', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
