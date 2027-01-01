@@ -1156,6 +1156,30 @@
   var MV_OK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5 9.5 18 20 6.5"/></svg>';
   function okHtml(cls, text) { return '<span class="mv-ok ' + (cls || '') + '" role="status">' + MV_OK + '<span>' + esc(text) + '</span></span>'; }
 
+  /* v740 (بلاغ 1/1 من المالك: علامة التاب السفلي على «المخزون» وهو في «العملاء»):
+     العلامة كانت بتتبع آخر تاب اتضغط، مش الشاشة المفتوحة. بنربطها بالشاشة الفعلية. */
+  var HSX_VIEW_TAB = {
+    'view-home-x': 'home', 'view-stock-x': 'inventory', 'view-customers-x': 'sales',
+    'view-sales-x': 'sales', 'view-purch-x': 'purchases', 'view-prices-x': 'prices',
+    'view-followup-x': 'followup', 'view-returns-x': 'sales', 'view-reps-x': 'sales',
+    'view-late-x': 'followup', 'view-debts-x': 'followup', 'view-aging-x': 'followup',
+    'view-suppliers': 'purchases', 'view-best-x': 'sales', 'view-pay-x': 'sales',
+    'view-reports-x': 'control', 'view-upload-x': 'control', 'view-backup-x': 'control',
+    'view-vault-x': 'control', 'view-users-x': 'control', 'view-diag-x': 'control',
+    'view-check-x': 'control', 'view-audit-x': 'control', 'view-schema-x': 'control',
+    'view-messages-x': 'control', 'view-visits-x': 'followup', 'view-recon-x': 'control',
+    'view-sheet-x': 'control', 'view-match-x': 'control'
+  };
+  function hsxSyncNav(viewId) {
+    try {
+      var tab = HSX_VIEW_TAB[String(viewId || '')] || '';
+      if (!tab) return;
+      Array.prototype.forEach.call(document.querySelectorAll('[data-shell-go]'), function (b) {
+        var k = String(b.getAttribute('data-shell-go') || '');
+        b.classList.toggle('active', k === tab);
+      });
+    } catch (e) { }
+  }
   function activate(id) {
     /* v556 (عيب 30/12): رسم قديم لشاشة تانية كان بيوصل متأخر وياخد الهيدر —
        «المناديب» كانت بتفتح بعنوان «قائمة الأسعار». الحماية على العنوان بس
@@ -9615,6 +9639,7 @@
       el.style.display = 'block';
       if (!String(el.innerHTML || '').trim()) el.innerHTML = '<div class="empty">لا توجد بيانات متاحة لهذه الشاشة في النسخة الحالية.</div>';
       try { root.__hsxActiveView = viewId; root.__hsxNavTarget = viewId; root.__hsxNavLockUntil = Date.now() + 1500; } catch (e) {}
+      try { hsxSyncNav(viewId); } catch (eNv) { }
       var t = $('pageTitle') || document.querySelector('.topbar h1');
       var sub = $('pageSub') || document.querySelector('.topbar p');
       if (t && label) t.textContent = label;
@@ -12830,6 +12855,9 @@
       /* مراقب خفيف: بيكتب بس لو النص مش مطابق — من غير كده الكتابة نفسها بتعمل mutation
          فبيرجع يكتب تاني في لوب لا نهائي (اتقفل على v716). */
       root.__hsxCashEnsure = function () {
+        /* v740: في الوضع الكسول مفيش أرقام محسوبة — المؤقت (كل 2000 مللي) كان بيعمل
+           29 محاولة قراءة/فتح للمخزن في الفتحة الواحدة. بقى يتوقف خالص. */
+        try { if (root.__hsxLazyData) return false; } catch (eLz0) { }
         var el = document.getElementById('hsxCashTag');
         if (!el) {
           /* v717 (بيانات DOM من اللايف 31/12): في الرئيسية التسمية «سداد نقدي» والقيمة
@@ -16809,14 +16837,11 @@ var REPORTS = [
       var __kill = setTimeout(function () {
         if (__settled) return;
         __settled = true;
-        try { root.__hsxSrcTries = (Number(root.__hsxSrcTries) || 0) + 1; } catch (eT9) { }
-        try { hsxTrace('timeout:open:' + SRC_DB, 0, 'try ' + String(root.__hsxSrcTries || 1)); } catch (eD3) { }
-        /* v737: محاولتين بالكتير × 1.5 ثانية — بعدها المخزن ميت للجلسة */
-        if ((Number(root.__hsxSrcTries) || 0) < 2) { no(new Error('إعادة محاولة فتح المخزن')); return; }
         try { root.__hsxSrcDead = true; } catch (eD1) { }
         try { openMark('boot:v3-dead'); } catch (eD2) { }
-        no(new Error('فتح مخزن الجهاز فشل مرتين — بنكمّل من المرآة'));
-      }, 1500);
+        try { hsxTrace('timeout:open:' + SRC_DB, 0, 'single try'); } catch (eD3) { }
+        no(new Error('فتح مخزن الجهاز خد أكتر من ثانيتين — بنكمّل من المرآة'));
+      }, 2000);
       try {
         if (!root.indexedDB) { clearTimeout(__kill); no(new Error('التخزين على الجهاز غير متاح')); return; }
         try { openMark('boot:src-touched'); } catch (eTch) { }
