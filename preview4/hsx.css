@@ -748,3 +748,10 @@ button:focus-visible, .chip:focus-visible, .icon-btn:focus-visible, a:focus-visi
 /* v764: شريط التحديث مايغطّيش الهيدر — جوه التخطيط مش فوقه */
 .update-bar { position: sticky; top: 0; z-index: 40; }
 .topbar { position: relative; z-index: 41; }
+
+/* v765: شيب بخلفية خضراء — نص غامق وحجم مقروء (تباين ≥4.5:1) */
+.chip[style*="22c55e"], .chip[style*="10b981"], .chip[style*="16a34a"], .chip[style*="green"] {
+  color: #052e16 !important;
+  font-size: 12.5px;
+  font-weight: 700;
+}
