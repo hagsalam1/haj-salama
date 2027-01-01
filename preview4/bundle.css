@@ -1837,6 +1837,11 @@ button:focus-visible, .chip:focus-visible, .icon-btn:focus-visible, a:focus-visi
 .view.active { animation-duration: .17s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
 .pc-card { transition: border-color .16s ease, transform .12s ease, box-shadow .16s ease; }
 
+/* v774: الدرج نفسه لازم يتحرك — الحركة على العنصر اللي بيتغيّر عليه transform */
+#drawer.drawer, .drawer { transition: transform .16s cubic-bezier(.2,.8,.2,1), opacity .16s ease !important; }
+#drawerBackdrop.backdrop, .backdrop { transition: opacity .16s ease !important; }
+#moreSheet.sheet, .sheet { transition: transform .16s cubic-bezier(.2,.8,.2,1), opacity .16s ease !important; }
+
 /* ==== hsx-followup.css ==== */
 /* hsx-followup.css — تبويب التقارير (موبايل أولًا) */
 .fu{padding:8px 0 24px}
