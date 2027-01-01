@@ -10323,6 +10323,15 @@
   var FIG_SYNC_ON = false;
   function hsxSyncFigures() {
     try { hsxTrace('fig:enter', Date.now()); } catch (eTMx) { }
+    /* v761: علامات المجاميع — تُقرأ من التريس من غير ما حد يبص على الشاشة. */
+    try {
+      var __sf = figAll();
+      var __srcName = (function () { try { return (srcFileRows('sales') || []).length ? 'file' : 'bak'; } catch (eS0) { return '?'; } })();
+      hsxTrace('sum:sales', Date.now(), 'sales=' + __sf.sales + ' inv=' + __sf.nSale + ' ret=' + __sf.returns + ' src=' + __srcName);
+      var __rr = __sf.repReturns || {}, __sumR = 0;
+      for (var __k in __rr) { if (Object.prototype.hasOwnProperty.call(__rr, __k)) __sumR += Number(__rr[__k]) || 0; }
+      hsxTrace('sum:rep-ret', Date.now(), 'sum=' + (Math.round(__sumR * 100) / 100) + ' reps=' + Object.keys(__rr).length);
+    } catch (eSum) { }
     if (!FIG_SYNC_ON) return 0;
     try {
       var f = figAll();
@@ -11663,8 +11672,14 @@
        — كلها، مش اللي ليها كود مندوب بس. 11 فاتورة في 29/12 كودها فاضي واسم البائع
        مكتوب، والعدّ بالكود كان بيستثنيهم (52,585 = الفرق بين 7,383 و7,372). */
     try {
+      /* v761 (قرار المالك): مبيعات المناديب من **صفوف ملف المبيعات** أولًا (نفس الصفوف
+         اللي بتطلع 7,281)، والباك بس لو الملف مش مرفوع. كان الباك هو الأول فمندوب واحد
+         طلع أكبر من إجمالي الشركة. */
+      var __fRows0 = (srcFileRows('sales') || []).map(fileRowNorm).filter(Boolean);
       var __invAll = (D() || {}).invoices || [];
-      if (__invAll.length) {
+      if (__fRows0.length) {
+        rows = __fRows0.filter(function (r) { return r && String(r.kind || 'sale') !== 'saleback'; });
+      } else if (__invAll.length) {
         rows = __invAll.filter(function (v) { return v && String(v.kind || 'sale') === 'sale'; }).map(function (v) {
           var dc = (v.delegate_code != null && String(v.delegate_code).trim() !== '') ? String(v.delegate_code).trim() : '';
           /* الكود الأول، ولو فاضي → اسم البائع من المستند، ولو مفيش → بدون مندوب */
@@ -11690,7 +11705,7 @@
         });
       }
     } catch (eInv0) { rows = []; }
-    if (!rows.length) rows = (srcFileRows('sales') || []).map(fileRowNorm).filter(Boolean);
+    if (!rows.length) rows = __fRows0;
     if (!rows.length) {
       /* v674: نفس المصفوفة اللي الشاشات بتعرضها — بدل مسار الباك اللي كان بيعدّ 58
          للمندوب. اسم المندوب من كود المندوب على الفاتورة. */
@@ -12227,7 +12242,9 @@
     });
     try { wireRepCardsOnce(); } catch (eWRC) { }
     wirePeriod(v, renderReps);
-    wireToolbar(v, 'تحليل المناديب', named.length + ' مندوب · ' + ((PERIOD.from || PERIOD.to) ? ('من ' + (isoToDmy(PERIOD.from) || 'البداية') + ' إلى ' + (isoToDmy(PERIOD.to) || 'آخر حركة')) : 'كل الفترة') + ' · إجمالي المبيعات ' + money(A.sales) + ' · صافي المبيعات بعد المرتجعات ' + (netFromFile == null ? NA : money(netFromFile)) + ' · قبض ' + money(A.paid) + ' · باقي ' + money(A.remaining));
+    /* v761: رقم واحد في الهيدر وسطر المعادلة — الاتنين من figAll() (مصدر واحد). */
+    var __hdrFig = null; try { __hdrFig = figAll(); } catch (eHF) { __hdrFig = null; }
+    wireToolbar(v, 'تحليل المناديب', named.length + ' مندوب · ' + ((PERIOD.from || PERIOD.to) ? ('من ' + (isoToDmy(PERIOD.from) || 'البداية') + ' إلى ' + (isoToDmy(PERIOD.to) || 'آخر حركة')) : 'كل الفترة') + ' · إجمالي المبيعات ' + money(__hdrFig ? __hdrFig.sales : A.sales) + ' · صافي المبيعات بعد المرتجعات ' + money(__hdrFig ? __hdrFig.net : (netFromFile == null ? NA : netFromFile)) + ' · قبض ' + money(A.paid) + ' · باقي ' + money(A.remaining));
     current = 'reps';
     activate('view-reps-x', 'تحليل المناديب', 'من ملف المبيعات: اسم البائع · فواتير · مدفوع · باقي');
     reapply();
@@ -15858,6 +15875,25 @@ var REPORTS = [
       var nm = dc ? repNameByCode(dc) : '';
       if (!nm) nm = String((v && (v.delegate_name || v.seller || v.seller_name)) || '').trim();
       if (!nm) { try { nm = String(repByNotes(v) || '').trim(); } catch (eN) { nm = ''; } }
+      /* v761: مستندات المرتجع في الباك مالهاش عمود بائع في أغلب النسخ — بنكمل بترتيب
+         واضح: كود/اسم المندوب على المستند → الملاحظات → **مندوب العميل** من جدول العملاء.
+         آخر إسناد متاح، وبيخلي مجموع مرتجعات المناديب = إجمالي المرتجعات. */
+      if (!nm) {
+        try {
+          var __cc = normCode(v && (v.customer_code || v.code || v.customer));
+          if (__cc) {
+            var __cs = (D() || {}).customers || [];
+            for (var __i = 0; __i < __cs.length; __i++) {
+              var __c = __cs[__i];
+              if (!__c || normCode(__c.code) !== __cc) continue;
+              var __d = __c.delegate != null ? String(__c.delegate).trim() : '';
+              if (__d) { nm = repNameByCode(__d) || __d; }
+              break;
+            }
+          }
+        } catch (eCD) { }
+      }
+      if (!nm) { try { var __dn = String((v && (v.delegate || v.rep || v.rep_name || v.employee || v.emp_name)) || '').trim(); if (__dn) nm = __dn; } catch (eDF) { } }
       return nm || 'بدون مندوب';
     } catch (e) { return 'بدون مندوب'; }
   }
@@ -15879,15 +15915,9 @@ var REPORTS = [
     /* v758 (قرار المالك المستقر): المبيعات من **ملف المبيعات بس** لما يكون مرفوع.
        الباك مش بيضيف أي فاتورة مبيعات. الباك بيكمّل الأصناف/الوحدات/المشتريات/الموردين بس.
        المرتجعات تفضل من مستندات الباك (سالب البيع) — الرقم المعتمد 128,452.00. */
-    var __fileRowsS = null;
-    try { __fileRowsS = (__srcRows && __srcRows.sales) || null; } catch (eFs0) { __fileRowsS = null; }
-    if (__fileRowsS && __fileRowsS.length) {
-      __fileRowsS.forEach(function (r) {
-        if (!r) return;
-        sales += (Number(r.total) || 0) - (Number(r.discount) || 0);
-        nSale++;
-      });
-    }
+    var __fst = null;
+    try { __fst = fileSalesTotals(); } catch (eFST) { __fst = null; }
+    if (__fst && __fst.n) { sales = Number(__fst.sales) || 0; nSale = Number(__fst.n) || 0; }
     inv.forEach(function (v) {
       if (!v) return;
       var k = String(v.kind || 'sale');
@@ -15900,7 +15930,7 @@ var REPORTS = [
         return;
       }
       if (k !== 'sale') return;
-      if (__fileRowsS && __fileRowsS.length) return;   /* v758: الملف هو المرجع */
+      if (__fst && __fst.n) return;   /* v758/v761: الملف هو المرجع — الباك مايضيفش مبيعات */
       sales += (Number(v.total) || 0) - (Number(v.discount) || 0); nSale++;
     });
     var r2 = function (x) { return Math.round((Number(x) || 0) * 100) / 100; };
@@ -16986,10 +17016,12 @@ var REPORTS = [
       try { hsxTrace('boot:engine-loaded', Date.now()); } catch (eEL) { }
       /* v752: العدّاد هنا — ده الإنترفال اللي بيشتغل فعلاً بعد تحميل المحرك. */
       setInterval(function () {
-        var __n2 = 0, __h2 = 0;
+        var __n2 = 0, __h2 = 0, __mb = 0;
         try { __n2 = document.getElementsByTagName('*').length; } catch (eWn2) { }
         try { __h2 = (document.body && document.body.innerHTML) ? document.body.innerHTML.length : 0; } catch (eWh2) { }
-        try { hsxTrace('watchdog-alive', Date.now(), 'nodes=' + __n2 + ' html=' + __h2); } catch (eWA) { }
+        /* v761: منحنى الذاكرة — لو العدد بيكبر بلا سقف يبقى المشكلة OOM مش لفّة. */
+        try { if (root.performance && root.performance.memory) __mb = Math.round(root.performance.memory.usedJSHeapSize / 1048576); } catch (eWm) { }
+        try { hsxTrace('watchdog-alive', Date.now(), 'nodes=' + __n2 + ' html=' + __h2 + ' mem=' + __mb + 'MB'); } catch (eWA) { }
       }, 1000);
     }
   } catch (eWB) { }
@@ -26530,7 +26562,7 @@ function bakIngestAndApply(file, onProg) {
   /* v625: تحميل ورقة الطباعة في الخلفية بعد إقلاع المحرك — أول ضغطة طباعة بتلاقيها جاهزة. */
   try { setTimeout(function () { try { printLoad(); } catch (ePL) { } }, 1800); } catch (ePLS) { }
   try { setTimeout(function () { try { diagLoad(); } catch (eDL) { } }, 2600); } catch (eDLS) { }
-  root.HSX = { _version: 'v550', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v552', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
