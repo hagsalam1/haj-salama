@@ -2119,6 +2119,7 @@
       var reqId = 'sv' + Date.now().toString(36);
       window.__hsxSeedState = { ok: null, why: '', reqId: reqId };
       w.postMessage({ type: 'setview', view: view, expectSig: sig, reqId: reqId });
+      try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('lt:worker-post', Date.now()); } catch (eTMx) { }
       return true;
     } catch (e) { return false; }
   };
@@ -2129,8 +2130,10 @@
       var __v = '';
       try { __v = String((window.HSX && window.HSX._version) || ''); } catch (eV) { }
       var w = new Worker('./data-worker.js' + (__v ? ('?v=' + encodeURIComponent(__v)) : ''));
+      try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('lt:worker-new', Date.now()); } catch (eTMx) { }
       w.onmessage = function (ev) {
         var m = (ev && ev.data) || {};
+        try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('worker:msg', Date.now()); } catch (eWM) { }
         if (m.type === 'viewskip') {
           try { window.__hsxSeedState = { ok: false, why: String(m.why || 'invalid'), reqId: m.reqId || null }; } catch (eSk) { }
           try { console.warn('[HSX-SEED] الـworker رفض الملخص — ' + String(m.why || '')); } catch (eSw) { }
@@ -2180,13 +2183,16 @@
   }
 
   function init() {
+    try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('init:enter', Date.now()); } catch (eTMx) { }
     /* v199: مفيش بناء شاشات قبل تأكيد الجلسة — نستنى إشارة الفتح. */
     if (window.__HSX_LOCKED) {
       try { window.addEventListener('hsx-unlock', function () { try { init(); } catch (e) {} }, { once: true }); } catch (eL) {}
       return;
     }
     renderNav();
+    try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('lt:g-done', Date.now()); } catch (eTMx) { }
     render();
+    try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('lt:at-done', Date.now()); } catch (eTMx) { }
     /* v479: الشريط بيقول تاريخ البيانات الفعلي (مش تاريخ اليوم) — طلب المالك. */
     /* v484: يوم البيانات من HSX._dataDay() (الباك/الميتا) — وممنوع «آخر تحديث»
        أو تاريخ اليوم كبديل. لو مش معروف: «غير معروف» صريح. */
@@ -2208,8 +2214,10 @@
         window.addEventListener(ev, function () { setTimeout(paintOfflineBar, 60); });
       });
     } catch (eEV) { }
+    try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('lt:listeners', Date.now()); } catch (eTMx) { }
     off(); window.addEventListener('online', off); window.addEventListener('offline', off);
     var refreshAll = function () {
+      try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('refresh:enter', Date.now()); } catch (eTMx) { }
       invalidateViews();
       if (window.HSAI_ENGINE && typeof window.HSAI_ENGINE.invalidate === 'function') window.HSAI_ENGINE.invalidate();
       var active = document.querySelector('.view.active');
@@ -2218,9 +2226,14 @@
         window.__hsxRefreshToken = token;
         active.innerHTML = '<div role="status" aria-live="polite" style="margin:12px 0;padding:24px 14px;text-align:center;border-radius:12px;background:var(--hsx-card,#111a2b);color:inherit;font-weight:700">بيحدّث البيانات…</div>';
         var finishRefresh = function () {
+          try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('refresh:raf', Date.now()); } catch (eTMx) { }
           if (window.__hsxRefreshToken !== token || !document.getElementById(viewId) || !document.getElementById(viewId).classList.contains('active')) return;
+          try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('refresh:force-start', Date.now()); } catch (eTMx) { }
           try { window.HSX._force(); } catch (e) { console.error('refresh compute', e); }
+          try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('refresh:force-done', Date.now()); } catch (eTMx) { }
+          try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('refresh:cur-start', Date.now()); } catch (eTMx) { }
           if (window.__hsxRefreshToken === token && document.getElementById(viewId).classList.contains('active')) window.HSX._refreshCurrent();
+          try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('refresh:cur-done', Date.now()); } catch (eTMx) { }
         };
         if (window.requestAnimationFrame) requestAnimationFrame(function () { requestAnimationFrame(finishRefresh); });
         else setTimeout(finishRefresh, 32);
@@ -2249,11 +2262,14 @@
       try { window.addEventListener(ev, function () { invalidateViews(); setTimeout(function () { try { updateSideMeta(); } catch (eSm) { } }, 80); }); } catch (eEv) { }
     });
     window.HSBI_UI = { go: go, refresh: refreshAll, openCustomer: openCustomer, openSupplier: openSupplier, openDrawer: openDrawer, closeDrawer: closeDrawer };
+    try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('lt:done', Date.now()); } catch (eTMx) { }
   }
 
   try { window.__hsxDataWorker = startDataWorker(); } catch (eW0) { }
+  try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('lt:persist-call', Date.now()); } catch (eTMx) { }
   try { if (window.HSX_STORE && window.HSX_STORE.persist) window.HSX_STORE.persist(); } catch (eP) { }
-  try { window.addEventListener('hsbi-core-ready', function () { try { saveViewToWorker(window.HSX_SHELL && window.HSX_SHELL._totals ? window.HSX_SHELL._totals() : null); } catch (eS) { } }); } catch (eL2) { }
+  try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('lt:persist-done', Date.now()); } catch (eTMx) { }
+  try { window.addEventListener('hsbi-core-ready', function () { try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('core-ready:enter', Date.now()); } catch (eTMx) { } try { saveViewToWorker(window.HSX_SHELL && window.HSX_SHELL._totals ? window.HSX_SHELL._totals() : null); } catch (eS) { } try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('core-ready:exit', Date.now()); } catch (eTMx) { } }); } catch (eL2) { }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();
