@@ -694,6 +694,43 @@
     });
   }
 
+  /* ---------- المساعد: الموديل فوق الإجابة المحلية ----------
+     v785 (قرار المالك: مفتاح واحد لكل الحسابات المعتمدة): لو فيه مفتاح محفوظ في
+     مستند المنصة، بنبعت **نص السؤال بس** (بعد ماسك الأسماء) للمزوّد — مفيش أي بيانات
+     شركة ولا أسماء عملاء في الطلب. ولو المفتاح مش موجود أو الطلب فشل، الإجابة
+     المحلية بتفضل زي ما هي: الموديل تحسين مش اعتماد. */
+  function assistantCfg() {
+    try {
+      var P = window.HSX_PROVIDER;
+      if (!P || !P.settings) return null;
+      var st = P.settings();
+      if (!st || !st.hasKey) return null;
+      return st;
+    } catch (e) { return null; }
+  }
+  function assistantRemote(q, s) {
+    var cfg = assistantCfg();
+    if (!cfg) { try { console.log('[HSX-AI] مفيش مفتاح محفوظ — إجابة محلية'); } catch (e0) { } return; }
+    var local = answerAssistant(q, s);
+    var qMasked = String(q || '');
+    try { if (window.__hsxMaskNames) qMasked = String(window.__hsxMaskNames(qMasked)); } catch (e1) { }
+    var prompt = 'أجب بإيجاز بالعربي المصري على السؤال التالي فقط. ممنوع تطلب أو تخترع أي أرقام شركة.\nالسؤال: ' + qMasked;
+    var key = '';
+    try { key = String((window.HSX_PROVIDER.remote && window.HSX_PROVIDER.remote().key) || ''); } catch (e2) { key = ''; }
+    try {
+      window.HSX_PROVIDER.send({ prompt: prompt, provider: cfg.provider, endpoint: cfg.endpoint, model: cfg.model, key: key })
+        .then(function (r) {
+          if (r && r.ok && r.text) {
+            state.askReply = String(r.text).trim() + (local ? ('\n\n— من بياناتك: ' + local) : '');
+            try { console.log('[HSX-AI] ok', r.provider, r.model); } catch (e4) { }
+            try { renderHome(snap()); } catch (e5) { }
+          } else {
+            try { console.log('[HSX-AI] fallback:', (r && r.error) || 'no text'); } catch (e6) { }
+          }
+        })
+        .catch(function (err) { try { console.log('[HSX-AI] fail:', String((err && err.message) || err)); } catch (e7) { } });
+    } catch (e8) { try { console.log('[HSX-AI] throw:', String((e8 && e8.message) || e8)); } catch (e9) { } }
+  }
   /* ---------- رسم الشاشات ---------- */
   /* مساعد شخصي سريع يقرأ من بيانات النسخة فقط — بدون أي أرقام مخترعة */
   function answerAssistant(q, s) {
@@ -942,12 +979,14 @@
       state.askText = inp ? inp.value : '';
       state.askReply = answerAssistant(state.askText, snap());
       renderHome(snap());
+      assistantRemote(state.askText, snap());
     };
     Array.prototype.forEach.call(el.querySelectorAll('[data-ask]'), function (b) {
       b.onclick = function () {
         state.askText = b.dataset.ask;
         state.askReply = answerAssistant(state.askText, snap());
         renderHome(snap());
+        assistantRemote(state.askText, snap());
       };
     });
     Array.prototype.forEach.call(el.querySelectorAll('[data-go]'), function (b) { b.onclick = function () { go(b.dataset.go); }; });
