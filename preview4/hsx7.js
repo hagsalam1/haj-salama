@@ -2480,8 +2480,8 @@
     if (_stpdf) _stpdf.onclick = function () {
       try { hsxTrace('st:pdf', Date.now(), String(party.name || '')); } catch (e1) { }
       try {
-        stOpenFor(isSup ? 'sup' : 'cust', String(party.name || ''));
-        setTimeout(function () {
+        (function () {
+          var __t0 = Date.now();
           try {
             var el = document.getElementById('drawer') || document.body;
             /* v775: النداء القديم كان بيمرّر rows بس — فـstatementPrintHtml كانت بترجع
@@ -2493,6 +2493,7 @@
             var __period = 'كل الفترة';
             try { if (root.HSX && root.HSX._stPeriod) { var __sp = root.HSX._stPeriod(); if (__sp && __sp.label) __period = String(__sp.label); } } catch (eSp) { }
             try { hsxTrace('st:pdf-input', Date.now(), 'rows=' + __rows.length + ' code=' + String(party.code || code) + ' period=' + __period); } catch (ePI) { }
+            try { hsxTrace('st:pdf-build-start', Date.now()); } catch (eBs) { }
             var __res = statementPrintHtml({
               rows: __rows,
               name: String(party.name || ''),
@@ -2513,12 +2514,21 @@
             var __h = String(html || '');
             var __okPdf = __h.length > 200 && __h.indexOf(String(party.name || '')) >= 0;
             if (!__okPdf) { try { hsxTrace('st:pdf-empty', Date.now(), 'len=' + __h.length); } catch (e0p) { } toast('تعذر إنشاء كشف PDF — الكشف لسه مش جاهز، جرّب تاني بعد لحظة', 'warn'); try { w.close(); } catch (eC) { } return; }
-            w.document.write(__h);
-            w.document.close();
-            setTimeout(function () { try { w.print(); } catch (eWp) { } }, 300);
-          } catch (ePdf) { toast('تعذر إنشاء ملف PDF — جرّب الطباعة', 'warn'); }
-        }, 400);
-      } catch (e2) { }
+            /* v777: Blob + createObjectURL بدل document.write — أخف وأأمن، ومفيش شغل
+               على الخيط الرئيسي بعد الفتح. */
+            var __blob = new Blob([__h], { type: 'text/html;charset=utf-8' });
+            var __url = URL.createObjectURL(__blob);
+            try { hsxTrace('st:pdf-win-open', Date.now()); } catch (eWo) { }
+            w.location.href = __url;
+            setTimeout(function () { try { URL.revokeObjectURL(__url); } catch (eRv) { } }, 60000);
+            try { hsxTrace('st:pdf-ok', Date.now(), 'ms=' + (Date.now() - __t0)); } catch (eOk) { }
+            setTimeout(function () { try { w.print(); } catch (eWp) { } }, 600);
+          } catch (ePdf) {
+            try { hsxTrace('st:pdf-fail', Date.now(), String((ePdf && ePdf.message) || ePdf).slice(0, 60)); } catch (eF) { }
+            toast('تعذر إنشاء ملف PDF — جرّب الطباعة', 'warn');
+          }
+        })();
+      } catch (e2) { try { hsxTrace('st:pdf-fail', Date.now(), 'outer'); } catch (e3) { } }
     };
     var body = $('hsxPartyBody');
     var map = { all: allHtml, inv: invHtml, pay: payHtml, ret: retHtml };
@@ -10648,7 +10658,7 @@
               return;
             }
           }
-          var pdfEl = tg.closest('#stPdf,[data-hsx-pdf]');
+          var pdfEl = tg.closest('[data-hsx-pdf]');   /* v777: #stPdf له معالجه الخاص — التفويض عليه كان بيشغّل التوليد مرتين */
           if (pdfEl) {
             try { hsxTrace('st:pdf-click', Date.now()); } catch (e2) { }
             var view = document.querySelector('.view.active') || document;
@@ -26974,7 +26984,7 @@ function bakIngestAndApply(file, onProg) {
   /* v625: تحميل ورقة الطباعة في الخلفية بعد إقلاع المحرك — أول ضغطة طباعة بتلاقيها جاهزة. */
   try { setTimeout(function () { try { printLoad(); } catch (ePL) { } }, 1800); } catch (ePLS) { }
   try { setTimeout(function () { try { diagLoad(); } catch (eDL) { } }, 2600); } catch (eDLS) { }
-  root.HSX = { _version: 'v570', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v571', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
