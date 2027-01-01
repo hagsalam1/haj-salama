@@ -1,0 +1,234 @@
+{
+ "version": "830",
+ "buildTag": "f49a723f42",
+ "generated": "2027-01-01T18:22:29.244Z",
+ "count": 45,
+ "files": [
+  {
+   "path": "app-bundle.js",
+   "bytes": 296400,
+   "sha256": "a609ba27bf456c3dd4e5f47912732328d0b214cc051061f3f842339ba4b51f1b"
+  },
+  {
+   "path": "app-lazy.js",
+   "bytes": 271565,
+   "sha256": "6d1f35edd8dc0a25302dcb335e4f47ffb2128babea266d17f7c85754e8f4f2e0"
+  },
+  {
+   "path": "apple-touch-icon.png",
+   "bytes": 88829,
+   "sha256": "131a667e42b5c7b0e31f2d92c78e34f668f8a251cb3f946d4f17398f4c7ab6c5"
+  },
+  {
+   "path": "assistant-bundle.js",
+   "bytes": 90132,
+   "sha256": "1d0e7708aea7de7089fa7f425a08596d42bb1a408121fdfd92fb4c544b5952f0"
+  },
+  {
+   "path": "bundle.css",
+   "bytes": 85578,
+   "sha256": "72ae4e44ebb67251156a62df0b4d14bd675dede4d73af4489d93a2658800c826"
+  },
+  {
+   "path": "calc.js",
+   "bytes": 5748,
+   "sha256": "7698290bbc1da112694efae0e2fc6f8060043cc05d7b4f8b9d030b82c0a03204"
+  },
+  {
+   "path": "data-worker.js",
+   "bytes": 5031,
+   "sha256": "a4f345b0247a406e641332ceddcce0bfb86fd94d49755789b831527e4ed9dc3d"
+  },
+  {
+   "path": "favicon.ico",
+   "bytes": 31763,
+   "sha256": "2caef4cfb324a26e6cf55c919d3df6d159bfa4d7c33ea4d205127494c532e497"
+  },
+  {
+   "path": "flags.js",
+   "bytes": 819,
+   "sha256": "222292b6f365a0f05cfc92e3335e7c0b376297720509c467c5c37f0e10d811dd"
+  },
+  {
+   "path": "hs-provider.js",
+   "bytes": 9239,
+   "sha256": "7382d7d62e9077d72c8b57bb42b6bec995eb779a7902972a98e7c5182f8bce12"
+  },
+  {
+   "path": "hsx-diag.min.js",
+   "bytes": 21451,
+   "sha256": "db86d14242199d8c23e130f0bfa46e39ad5c678ba38abb8362baff08eb4118b1"
+  },
+  {
+   "path": "hsx-print.min.js",
+   "bytes": 11869,
+   "sha256": "83a98eaee53e798aa05808ead0739b16dcbf765efd986c82623e49490b2aa38f"
+  },
+  {
+   "path": "hsx7.min.js",
+   "bytes": 1037818,
+   "sha256": "05cbaa0a55c3620c696befd48def6494fcdeb65d0d448a4579f9f3bcc7bf35de"
+  },
+  {
+   "path": "icon-192.png",
+   "bytes": 31741,
+   "sha256": "0150fd472020b6795b63715f14a0e76d2e88f1b595f94f7c5d827ac87388c2af"
+  },
+  {
+   "path": "icon-192.webp",
+   "bytes": 21274,
+   "sha256": "881bc90cca2acf78d975df1a97153018f908ab92f6a9f1b09aa1ead9cb95592e"
+  },
+  {
+   "path": "icon-512-maskable.png",
+   "bytes": 19503,
+   "sha256": "e2c4945591bb7f425975d87448369b9a39f47277e9444a1c3099b5fa3c55a559"
+  },
+  {
+   "path": "icon-512-maskable.webp",
+   "bytes": 52092,
+   "sha256": "67321461bb484a8c4fe8bccbb6961e78fe66ed1601d1656a418ed4b4297e972a"
+  },
+  {
+   "path": "icon-512.png",
+   "bytes": 157316,
+   "sha256": "12b7cbb0f1e6076baed3113aeed275e8fb6e80db650ab4fd1633a94bccc9e659"
+  },
+  {
+   "path": "icon-512.webp",
+   "bytes": 82502,
+   "sha256": "7a5d661dc5cbc40ab04fb304fd1cf13779f13262b909b1d529daa4656e7c7359"
+  },
+  {
+   "path": "index.html",
+   "bytes": 67155,
+   "sha256": "ed346115f80d7b5c40a19236b240010afbb54822d6bf4a63561e2506d918ec67"
+  },
+  {
+   "path": "logo.jpg",
+   "bytes": 27001,
+   "sha256": "c0e12477848b8f57be444ae960cf195014af5a14207185c2b8caf9d72e3a4f2b"
+  },
+  {
+   "path": "manifest.webmanifest",
+   "bytes": 1029,
+   "sha256": "42d11d74d0019f06065fdf57e0624520e749816fc20e919f8f482293ff751b16"
+  },
+  {
+   "path": "migrate.js",
+   "bytes": 6953,
+   "sha256": "4ab1912fa2457276a8d651594eeb40ef48459eadcef4fa720a5a643367c91b02"
+  },
+  {
+   "path": "store-cache.js",
+   "bytes": 3149,
+   "sha256": "0b377adbed6219a310d3735513fb27c8124c2801f4ec1206301997345fde6522"
+  },
+  {
+   "path": "store.js",
+   "bytes": 7165,
+   "sha256": "9076a0666d90f33bc44596eb6fe308f7816c426d7204bb420394c0430dcf97eb"
+  },
+  {
+   "path": "sw.js",
+   "bytes": 19912,
+   "sha256": "4391d0cb9b9348561a625f10076c674628d9bbf35ff3a60045862e5264c4e644"
+  },
+  {
+   "path": "vendor/Cairo-Bold.woff2",
+   "bytes": 13532,
+   "sha256": "6cc0e962645463edf84ab9f6d9bed760a6f1147202140f5b968191244994faf6"
+  },
+  {
+   "path": "vendor/Cairo-Regular.woff2",
+   "bytes": 12932,
+   "sha256": "7666026c012d93f7b86778be4f8240e812b3b22897552e3fdc0d75b635dc4912"
+  },
+  {
+   "path": "vendor/exceljs.min.js",
+   "bytes": 947702,
+   "sha256": "7e49da68588e250dbb8bba190d2caa8ab3787cc0284bda1d8b2f805c4df742c9"
+  },
+  {
+   "path": "vendor/fflate.min.js",
+   "bytes": 33044,
+   "sha256": "462ef8041fc970e3615a20a9dd2b2e3047a073b2da729ef4f02b634bba8b7b83"
+  },
+  {
+   "path": "vendor/fuse.min.js",
+   "bytes": 23850,
+   "sha256": "e3621b53cb77b4ec306dec41ed95511e6dd80d17fae5a04f3e346d214b9f8f92"
+  },
+  {
+   "path": "vendor/fuzzball.umd.min.js",
+   "bytes": 20932,
+   "sha256": "e2c7ec8c50fc74125cfc6418c883a15e2d73bd88e5d0ca4fb2b016e97891c35d"
+  },
+  {
+   "path": "vendor/html2canvas.min.js",
+   "bytes": 198689,
+   "sha256": "e87e550794322e574a1fda0c1549a3c70dae5a93d9113417a429016838eab8cb"
+  },
+  {
+   "path": "vendor/jspdf.umd.min.js",
+   "bytes": 420165,
+   "sha256": "e6551fcdc32f09d6853b2c5126d18d01d9447e0da618a41a11ebeee0f6c20d54"
+  },
+  {
+   "path": "vendor/lucide.min.js",
+   "bytes": 358106,
+   "sha256": "5de4fffddc1b41ad1226d5e986fcc552adb8ad9efd1566e71dfdcdb664f9a6c2"
+  },
+  {
+   "path": "vendor/minisearch.umd.js",
+   "bytes": 90622,
+   "sha256": "9a856e317c5178c0b626b15771064f8cbeb80cbc0a78204630a46827d4c31c44"
+  },
+  {
+   "path": "vendor/papaparse.min.js",
+   "bytes": 19025,
+   "sha256": "d2009fd09efaec312e3174c4b6c91ea9b6bf7896cab171de79794d535cb1910a"
+  },
+  {
+   "path": "vendor/pdf-lib.min.js",
+   "bytes": 525099,
+   "sha256": "0f9a5cad07941f0826586c94e089d89b918c46e5c17cf2d5a3c6f666e3bc694f"
+  },
+  {
+   "path": "vendor/sql-wasm.js",
+   "bytes": 49857,
+   "sha256": "558a72c3ab3415d0e6d243cfd23f9d61543600d59054b4b7b8da3cd65f6b9fd4"
+  },
+  {
+   "path": "vendor/sql-wasm.wasm",
+   "bytes": 655300,
+   "sha256": "d7e61b828523001f26ce0b3f88dabcf6c12e5e6edf80eb4f08b26ac7b946ff88"
+  },
+  {
+   "path": "vendor/tafqeet-NOTICE.txt",
+   "bytes": 451,
+   "sha256": "009c7b47eba9503ffa22e9b7ea978b4834c2a412c67195fbab727c90afc9e645"
+  },
+  {
+   "path": "vendor/tafqeet-wrapper.js",
+   "bytes": 6422,
+   "sha256": "ccc3b379b4a122b928a801e4a8a0d7cbb6ec7584075bd825d3411fc0ad0b752b"
+  },
+  {
+   "path": "vendor/tafqeet.min.js",
+   "bytes": 5959,
+   "sha256": "2d439509a9588ef2b3e51fb13be199e20d558aed7b98f362bb77017caafe0aaf"
+  },
+  {
+   "path": "vendor/xlsx.mini.min.js",
+   "bytes": 276801,
+   "sha256": "8405f4d763479b8e8a7b3d9a993e5d30d1ecfb20b85e03ebeb7a1e918b8618d1"
+  },
+  {
+   "path": "vendor/zod.umd.js",
+   "bytes": 176626,
+   "sha256": "2307cc6a9d956a0c53e2cf7f50c82e122162e16d8212991361201f316aff8cc3"
+  }
+ ],
+ "missing": []
+}
