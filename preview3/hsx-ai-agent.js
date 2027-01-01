@@ -84,8 +84,8 @@
         schema: { scale: { type: 'number', min: 0.85, max: 1.3 } } },
       { name: 'undo_theme', description: 'يرجّع آخر تغيير في الشكل.', params: { type: 'object', properties: {}, required: [] }, schema: {} },
       { name: 'scan_data', description: 'فحص جودة البيانات: فواتير مش مطابقة · من غير أصناف · تواريخ مستقبلية · أرقام مكررة.', params: { type: 'object', properties: {}, required: [] }, schema: {} },
-      /* v515 (عطل 30/12): «عندي مورد اسمه شركة رودي عاوز أعرف الأصناف اللي جت الشهر ده». */
-      { name: 'get_supplier_items', description: 'أصناف مورد معيّن في فترة من فواتير الشراء: الكمية · القيمة · آخر سعر · عدد الفواتير. بيقبل جزء من الاسم (مثال: رودي).',
+      /* v515 (عطل 30/12): «عندي مورد اسمه <اسم المورد> عاوز أعرف الأصناف اللي جت الشهر ده». */
+      { name: 'get_supplier_items', description: 'أصناف مورد معيّن في فترة من فواتير الشراء: الكمية · القيمة · آخر سعر · عدد الفواتير. بيقبل جزء من الاسم (مثل أول كلمة من اسم المورد).',
         params: { type: 'object', properties: {
           supplier: { type: 'string', description: 'اسم المورد أو جزء منه' },
           from: { type: 'string', description: 'من تاريخ yyyy-mm-dd (اختياري)' },
@@ -527,7 +527,7 @@
     }
     if (!AG || !TK) return Promise.resolve(localEngine(q));
     if (!AG._patched) { extraDefs().forEach(function (d) { AG.defs.push(d); }); AG._patched = true; }
-    /* الفلتر الأول (مناطق/مبالغ/فترات) — قبل التوكنة، عشان اسم منطقة زي «ميت رهينة»
+    /* الفلتر الأول (مناطق/مبالغ/فترات) — قبل التوكنة، عشان اسم منطقة (اسم قرية)
        مايتحوّلش لاسم عميل. */
     var FLT = root.HSXFILTER, flt = null;
     try {
