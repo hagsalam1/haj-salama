@@ -7043,6 +7043,22 @@
       return false;
     });
   }
+  /* v812: حفظ نسخة من البيانات الموجودة على الجهاز — من غير ما يدور على ملف. */
+  function archiveSaveCurrent() {
+    if (!hsxIsOwner()) { sayMsg('حفظ النسخة المحفوظة متاح للمالك فقط.', 'warn'); toast('للمالك فقط', 'error'); return Promise.resolve(false); }
+    sayMsg('بنجهّز نسخة من بيانات المنصة…', 'warn');
+    return hsxFullBackupObj().then(function (obj) {
+      if (!obj) { sayMsg('مفيش بيانات محمّلة على الجهاز بعد — نزّل النسخة أو ارفع ملف أول، وبعدها احفظ.', 'warn'); toast('مفيش بيانات', 'error'); return false; }
+      var json = '';
+      try { json = JSON.stringify(obj); } catch (eJ) { json = ''; }
+      if (!json || json.length < 100) { sayMsg('تعذر تجهيز نسخة من البيانات الحالية.', 'warn'); return false; }
+      var nm = 'نسخة-المنصة-' + String(refDay() || new Date().toISOString().slice(0, 10)) + '.json';
+      var f = null;
+      try { f = new File([json], nm, { type: 'application/json' }); } catch (eF) { f = null; }
+      if (!f) { sayMsg('المتصفح ده مش سامح بتجهيز الملف — استخدم «احفظ ملف من جهازي».', 'warn'); return false; }
+      return archiveSaveFile(f);
+    }, function (e) { sayMsg('تعذر تجهيز نسخة من البيانات: ' + String((e && e.message) || e), 'warn'); return false; });
+  }
   function archivePick() {
     var inp = document.createElement('input');
     inp.type = 'file';
@@ -7267,7 +7283,14 @@
       '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>النسخة المحفوظة (الأرشيف)</h2></div>' +
       '<div class="hint" style="margin-bottom:8px">نسخة واحدة، باختيارك انت، ومش بتتمسح مع أي رفع جديد.</div>' +
       '<div id="hsxArchBox"><div class="hint">بيقرأ…</div></div>' +
-      '<button type="button" class="chip" id="hsxArchSave" style="margin-top:8px">احفظ نسخة محفوظة</button></div>' +
+      /* v812 (طلب 1/1: «مش هروح أدور على ملف .bak عشان أحفظ نسخة من بيانات موجودة»):
+         جنب «اختار ملف من جهازي» بقى فيه زرار بيحفظ نسخة من بيانات المنصة الحالية
+         على الجهاز مباشرة، بنفس التشفير وبنفس عبارة السر. */
+      '<div class="chips" style="margin-top:8px">' +
+      '<button type="button" class="chip" id="hsxArchSave">احفظ نسخة من بيانات المنصة</button>' +
+      '<button type="button" class="chip chip-quiet" id="hsxArchPick">احفظ ملف من جهازي</button>' +
+      '</div>' +
+      '<div class="hint" style="margin-top:6px;white-space:normal">النسخة بتتشفّر على الجهاز بعبارة سر بتكتبها انت. العبارة مطلوبة وقت الاسترجاع بس، ولو نسيتها النسخة مش هتتفتح.</div></div>' +
       '<div class="card" style="margin-bottom:10px"><div class="sec-head"><h2>افتح نسخة من الجهاز</h2></div>' +
       '<div class="upload-box"><strong>ملف النسخة (.bak أو JSON)</strong>الملف اللي بيطلع من زر «نزّل نسخة» تحت، أو أي نسخة اتحفظت من نفس المنصة.' +
       '<label class="chip" style="display:inline-block;margin-top:10px;cursor:pointer">اختار ملف النسخة<input type="file" id="hsxUpInput" accept=".bak,.json,application/json,application/zip" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden"></label>' +
@@ -7659,7 +7682,9 @@
     });
     renderArchiveBox();
     var archBtn = $('hsxArchSave');
-    if (archBtn) archBtn.onclick = archivePick;
+    if (archBtn) archBtn.onclick = function () { void archiveSaveCurrent(); };
+    var archPickBtn = $('hsxArchPick');
+    if (archPickBtn) archPickBtn.onclick = archivePick;
     if (inp) inp.onchange = function () {
       var f = inp.files && inp.files[0];
       if (!f) return;
@@ -20289,6 +20314,7 @@ var REPORTS = [
   function savedCopyActor() {
     return String((HSXA.me && (HSXA.me.name || HSXA.me.displayName)) || (HSXA.user && HSXA.user.displayName) || 'المالك');
   }
+  var __savedCopyReason = '';
   var SAVED_COPY_META_KEY = 'hsx.savedcopy.meta.v1', SAVED_COPY_META_TTL = 24 * 60 * 60 * 1000;
   function savedCopyMeta(force) {
     var fb = snapFb(), stale = null;
@@ -20362,8 +20388,13 @@ var REPORTS = [
     if (!fb) return Promise.reject(new Error('محتاج تسجيل دخول واتصال بالإنترنت.'));
     return savedCopyMeta(true).then(function (old) {
       var ask = old ? 'استبدال النسخة المحفوظة الحالية بنسخة كاملة جديدة؟ النسخة اليومية ستظل منفصلة.' : 'حفظ نسخة كاملة مستقلة عن النسخة اليومية؟';
-      if (!root.confirm(ask)) return { cancelled: true };
-      return packSources().then(function (blob) { return blob.arrayBuffer(); }).then(function (buf) {
+      /* v812 (بلوكر 1/1: «الحفظ ماتمّش — شوف الرسالة فوق» والرسالة فاضية):
+         window.confirm ممنوع في التطبيق المثبّت، فكان بيرجع false ويتعامل كإلغاء
+         صامت. بقى النافذة الداخلية، والإلغاء بيقول سببه في نفس السطر. */
+      return hsxAskConfirm({ title: 'النسخة المحفوظة', body: ask, ok: 'احفظ', cancel: 'إلغاء' }).then(function (okGo) {
+        if (!okGo) { __savedCopyReason = 'اتلغى الحفظ — مفيش أي حاجة اتكتبت.'; return { cancelled: true }; }
+        if (!D()) { __savedCopyReason = 'مفيش بيانات محمّلة على الجهاز بعد — نزّل النسخة أو ارفع ملف أول، وبعدها احفظ.'; return false; }
+        return packSources().then(function (blob) { return blob.arrayBuffer(); }).then(function (buf) {
         var bytes = new Uint8Array(buf), chunks = Math.ceil(bytes.length / SNAP_CHUNK_BYTES);
         var prefix = 'saved_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
         var i = 0;
@@ -20386,13 +20417,15 @@ var REPORTS = [
           }).then(function () { return old ? savedCopyDeleteChunks(old) : true; }).then(function () { return nextMeta; });
         });
       });
+      });
     }).then(function (r) {
       if (r && r.cancelled) return false;
       refreshSavedCopyStatus();
       toast('اتحفظت النسخة المحفوظة الكاملة.', 'ok');
       return true;
     }).catch(function (e) {
-      toast('تعذر حفظ النسخة المحفوظة: ' + String(e && e.message || e), 'error');
+      __savedCopyReason = 'تعذر حفظ النسخة المحفوظة: ' + String(e && e.message || e);
+      toast(__savedCopyReason, 'error');
       throw e;
     });
   }
@@ -24248,7 +24281,8 @@ function bakIngestAndApply(file, onProg) {
     }
     if (savedSave) savedSave.onclick = function () {
       savedSave.disabled = true;
-      savedCopySave().then(function (r) { savedSave.disabled = false; if (r === false) savedCopyShowErr('الحفظ ماتمّش — شوف الرسالة فوق.'); })
+      __savedCopyReason = '';
+      savedCopySave().then(function (r) { savedSave.disabled = false; if (r === false) savedCopyShowErr(__savedCopyReason || 'الحفظ ماتمّش — السبب مش معروف. جرّب تاني، ولو اتكرر ابعتلي سطر التشخيص.'); })
         .catch(function (e) { savedSave.disabled = false; savedCopyShowErr(savedCopyErrText(e, 'حفظ النسخة')); });
     };
     var savedDelete = v.querySelector('#hsxSavedCopyDelete');
@@ -28578,7 +28612,7 @@ function bakIngestAndApply(file, onProg) {
   /* v625: تحميل ورقة الطباعة في الخلفية بعد إقلاع المحرك — أول ضغطة طباعة بتلاقيها جاهزة. */
   try { setTimeout(function () { try { printLoad(); } catch (ePL) { } }, 1800); } catch (ePLS) { }
   try { setTimeout(function () { try { diagLoad(); } catch (eDL) { } }, 2600); } catch (eDLS) { }
-  root.HSX = { _version: 'v811', _printRowsFor: printRowsFor, _printSelfCheck: function (kind, code) { return printSelfCheckOne(kind || 'cust', String(code)); }, _printSelfCheckAll: printSelfCheckAll, _printSelfCheckAllSync: printSelfCheckAllSync, _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v812', _printRowsFor: printRowsFor, _printSelfCheck: function (kind, code) { return printSelfCheckOne(kind || 'cust', String(code)); }, _printSelfCheckAll: printSelfCheckAll, _printSelfCheckAllSync: printSelfCheckAllSync, _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
