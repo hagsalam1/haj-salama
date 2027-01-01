@@ -153,6 +153,9 @@
   }
 
   function statementPrintHtml(pp) {
+    /* v801: المطبوع بياخد القروش — العلم بيرفع طول بناء الـHTML وبعدها بيترجع. */
+    var __prevPM = root.__hsxPrintMoney;
+    try { root.__hsxPrintMoney = true; } catch (ePM) { }
     /* v584: نفس الحكاية — السطر لازم يكون جاهز وقت بناء الورقة. */
     if (root.HSX_TFQ && !(root.HSX_TFQ.ready && root.HSX_TFQ.ready())) {
       try { root.HSX_TFQ.load && root.HSX_TFQ.load(); } catch (eSTL) { }
@@ -207,6 +210,7 @@
         } catch (eCL) { return ''; }
       })() +
       '</div>';
+    try { root.__hsxPrintMoney = __prevPM; } catch (ePM2) { }
     return { html: html, title: 'كشف حساب · ' + pp.name, body: pp.name + ' — ' + rows.length + ' حركة' };
   }
 
