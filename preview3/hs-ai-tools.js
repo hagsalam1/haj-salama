@@ -4,7 +4,20 @@
 (function (root) {
   'use strict';
   function H() { return root.HSX || null; }
-  function D() { try { return (root.HSBI_GET_DATA && root.HSBI_GET_DATA()) || {}; } catch (e) { return {}; } }
+  /* v815 (بلوكر 1/1: المساعد بيرد بصفر للمندوب والمنصة فيها 423 عميل):
+     المصدر هنا كان HSBI_GET_DATA بس. لو المحرك مرجّعش بيانات (جلسة مندوب مثلًا)
+     بنرجع للنسخة الخام اللي عدّت على المحرك HSBI_LAST_RAW قبل ما نقول صفر —
+     الرقم الغلط أسوأ من «غير متاح». */
+  function D() {
+    try {
+      var d = (root.HSBI_GET_DATA && root.HSBI_GET_DATA()) || {};
+      var ok = !!(d && ((d.customers && d.customers.length) || (d.invoices && d.invoices.length) || d.meta));
+      if (ok) return d;
+      var lr = root.HSBI_LAST_RAW;
+      if (lr && ((lr.customers && lr.customers.length) || (lr.invoices && lr.invoices.length) || lr.meta)) return lr;
+      return d || {};
+    } catch (e) { return {}; }
+  }
   function m2(x) { return (Math.round((Number(x) || 0) * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function rows(id) { try { var g = H() && H()._srcGet ? H()._srcGet() : null; return (g && g.rows && g.rows[id]) || []; } catch (e) { return []; } }
   function iso(v) { var s = String(v == null ? '' : v).trim(); var m = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/); if (m) return m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2); return ''; }

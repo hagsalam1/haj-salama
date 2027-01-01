@@ -1054,6 +1054,22 @@
   }
   function ask(q0) {
     var q = String(q0 == null ? '' : q0);
+    /* v815 (بلوكر 1/1: المساعد بيرد «العملاء (0)» والمنصة فيها 423):
+       ممنوع الصفر يطلع كإجابة. لو مفيش بيانات محمّلة في مصدر المساعد، بنقولها
+       بالحرف ونقول السبب — الرقم الغلط أسوأ من «مش قادر». */
+    var __noData = false;
+    try {
+      var __d = (root.HSBI_GET_DATA && root.HSBI_GET_DATA()) || {};
+      var __lr = root.HSBI_LAST_RAW || null;
+      var __has = function (x) { return !!(x && (((x.customers || []).length) || ((x.invoices || []).length) || (x.allInvoices || []).length)); };
+      __noData = !__has(__d) && !__has(__lr);
+    } catch (eND) { __noData = false; }
+    if (__noData) {
+      return Promise.resolve({
+        ok: false, kind: 'nodata',
+        text: 'مفيش بيانات محمّلة على الجهاز ده للمساعد، فمش هحسب لك رقم. نزّل النسخة من «رفع النسخة» أو استنى التنزيل يخلص، وبعدها اسأل تاني — مش هقولك صفر وأخلّيك تفتكره رقم.'
+      });
+    }
     var inner;
     try { inner = askInner(q0); } catch (e0) { inner = Promise.reject(e0); }
     return withAskTimeout(inner, ASK_TIMEOUT_MS).then(function (res) { return askGuard(q, res); },
@@ -1222,6 +1238,18 @@
         renderTable(['التاريخ', 'مرجع', 'عليه', 'دفع', 'الرصيد'], rows) + metaHtml + actionsHtml + '</div>';
     }
     if (res.tool === 'getCustomers') {
+      /* v816 (بلوكر 1/1: «العملاء (0)» والمنصة فيها 557): أداة العملاء لما ترجع
+         فاضية، الكارت كان بيعرض صفر كأنه إجابة. لو الجهاز فيه عملاء فعلًا، بنقول
+         إن مفيش نتائج مطابقة للبحث — ونكتب العدد الحقيقي. ممنوع صفر يكذب. */
+      if (!(v.rows && v.rows.length) && !Number(v.totalCustomers || 0)) {
+        var __all = 0;
+        try { var __dd = (root.HSBI_GET_DATA && root.HSBI_GET_DATA()) || {}; __all = (__dd.customers || []).length; } catch (eC0) { __all = 0; }
+        if (__all > 0) {
+          return '<div class="hsai-msg">' + aiLead +
+            '<div class="note note-warn" style="white-space:normal">مفيش نتائج مطابقة للسؤال ده، والجهاز فيه <b>' + __all + '</b> عميل محمّل. جرّب «اعرض جميع العملاء» أو اكتب اسم أو كود.</div>' +
+            metaHtml + actionsHtml + '</div>';
+        }
+      }
       var s = v.summary || {};
       var cRows = (v.rows || []).map(function (r) { return [r.code, r.name, r.balance, r.statusLabel]; });
       return '<div class="hsai-msg">' + aiLead + '<b>العملاء (' + (v.totalCustomers || 0) + ')</b>' +
