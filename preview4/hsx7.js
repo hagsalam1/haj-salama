@@ -16833,6 +16833,9 @@ var REPORTS = [
   /* v734 (تتبع 31/12: الـpack اتنقل جوّه v2 فبقى تقيل): قاعدة تالتة نضيفة، ومفيش أي
      قراءة لأي مفتاح فيه «pack». v1 وv2 بيتمسحوا في الخلفية بعد الرسم. */
   var SRC_DB = 'hsx-src-v3', SRC_STORE = 'rows';
+  /* v743 (تتبع 1/1: الوضع الآمن ماكانش بيشتغل): العلم بيتحط هنا عند تحميل المحرّك —
+     قبل أي مسار، مش جوه bootApp. أي فتح قاعدة بعد كده يترفض فورًا. */
+  try { if (root.document && !root.__hsxTestMode) root.__hsxSrcDead = true; } catch (eSafeLoad) { }
   function srcDbOpen() {
     /* v732 (37 محاولة فتح في حلقة): محاولة واحدة بمهلة 3 ثواني. لو عدّت المهلة أو اتبلوك
        → المخزن «ميت» للجلسة كلها، والبرنامج يكمّل من المرآة. ممنوع أي مسار يعلّق أكتر. */
@@ -17008,8 +17011,18 @@ var REPORTS = [
     /* v741 (تتبع 1/1: التجميد بعد end:cursor:rows مباشرة): كان بيعمل JSON.stringify
        لكل الداتا لحساب الحجم — على 72 ميجا ده بيقفل الخيط الرئيسي عشرات الثواني.
        في التشغيل الحقيقي مفيش كتابة بلوب خالص؛ الكاتب المحقون (اختبارات v636–v638) شغال. */
-    try { if (__srcDbPackWriter) { __srcPackWrites++; return Promise.resolve(__srcDbPackWriter(rows) !== false); } } catch (ePW) { }
-    return Promise.resolve(false);
+    try {
+      if (__srcDbPackWriter) { __srcPackWrites++; return Promise.resolve(__srcDbPackWriter(rows) !== false); }
+      if (!PERSIST_LOCAL) return Promise.resolve(false);
+      var body = srcPackShape(rows);
+      var n = Object.keys(body).length;
+      if (!n) return Promise.resolve(false);
+      /* v743: الحجم بيتقدّر بعدد الصفوف — مفيش JSON.stringify للداتا الكبيرة (كان بيجمّد) */
+      var __rowsN = 0;
+      Object.keys(body).forEach(function (k) { __rowsN += ((body[k] && body[k].rows) || []).length; });
+      if (__rowsN > 6000) return Promise.resolve(false);
+      return srcDbPutRaw(SRC_PACK_KEY, { v: 1, count: n, at: Date.now(), rows: body });
+    } catch (e) { return Promise.resolve(false); }
   }
   var SRC_PACK_DIRTY_KEY = 'hsx.src.pack.dirty';
   function srcPackMarkDirty() { try { root.localStorage.setItem(SRC_PACK_DIRTY_KEY, '1'); } catch (e) { } }
@@ -17078,7 +17091,7 @@ var REPORTS = [
   var __srcDbPackReader = null, __srcDbLegacyReader = null, __srcDbPackWriter = null;
   function srcDbAll() {
     /* v731: علم «الداتا كبيرة» = مفيش أي فتح للمخزن في الإقلاع */
-    try { if (root.__hsxSrcDead || root.__hsxSkipSrc) { __srcDbHits++; return Promise.resolve({}); } } catch (eSk2) { }
+    /* v743: مسار الاختبارات المحقون الأول — بعد كده بوابة الوضع الآمن */
     var __key = __lsGen + '|' + __srcDbWriteSeq;
     if (__srcDbCache && __srcDbCache.key === __key) { __srcDbHits++; return Promise.resolve(__srcDbCache.data); }
     __srcDbReads++;
@@ -17086,6 +17099,7 @@ var REPORTS = [
       return __srcDbReader().then(function (out) { __srcDbCache = { key: __key, data: out }; return out; });
     }
     /* 1) blob واحد — إلا لو فيه كتابة لسه ما اتحفظتش (العلامة موجودة) */
+    try { if (root.__hsxSkipSrc && !root.__hsxTestMode) { __srcDbHits++; return Promise.resolve({}); } } catch (eSk2) { }
     var __dirtyNow = false;
     try { __dirtyNow = srcPackIsDirty(); } catch (eD) { }
     /* v724 (علوق الإقلاع 31/12): البلوب الواحد لما يكبر بيتفكّ في مهمة واحدة ويجمّد
@@ -26344,7 +26358,7 @@ function bakIngestAndApply(file, onProg) {
   /* v625: تحميل ورقة الطباعة في الخلفية بعد إقلاع المحرك — أول ضغطة طباعة بتلاقيها جاهزة. */
   try { setTimeout(function () { try { printLoad(); } catch (ePL) { } }, 1800); } catch (ePLS) { }
   try { setTimeout(function () { try { diagLoad(); } catch (eDL) { } }, 2600); } catch (eDLS) { }
-  root.HSX = { _version: 'v531', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v532', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
