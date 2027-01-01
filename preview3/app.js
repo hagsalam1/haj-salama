@@ -56,7 +56,8 @@
   function money(v) {
     if (v == null || !isFinite(Number(v))) return 'غير متاح';
     if (window.HSBI_FMT_MONEY) { try { return window.HSBI_FMT_MONEY(v); } catch (e) {} }
-    return Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    var __whole = !window.__hsxPrintMoney && Math.round(Number(v) * 100) % 100 === 0;
+    return Number(v).toLocaleString('en-US', { minimumFractionDigits: __whole ? 0 : 2, maximumFractionDigits: 2 });
   }
   function count(v) {
     if (v == null || !isFinite(Number(v))) return 'غير متاح';
