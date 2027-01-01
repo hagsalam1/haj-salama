@@ -181,15 +181,15 @@
     if (has && window.HSBI_CUSTOMERS && typeof window.HSBI_CUSTOMERS.list === 'function') {
       try {
         customers = window.HSBI_CUSTOMERS.list() || [];
-        if (window.HSX && window.HSX._custBal) customers = customers.map(function (c) { var b = window.HSX._custBal(c); return Object.assign({}, c, { balance: b, balance_current: b }); });
+        if (window.HSX && window.HSX._custBal) customers = customers.map(function (c) { var b = window.HSX._custBal(c); return Object.assign({}, c, { balance: b }); });
       } catch (e) { customers = []; }
       return customers;
     }
     if (has && Array.isArray(D.customers)) {
       return D.customers.map(function (c) {
         /* v491: `balance` (ملف المديونات) هو الصح — بيخصم السدادات المستقلة.
-           `balance_current` بيسيبها بره الحساب (فرق 5,439,933.02 على كل العملاء). */
-        return { code: String(c.code || ''), name: c.name || '', balance: (c.balance != null ? Number(c.balance) : (c.balance_current != null ? Number(c.balance_current) : null)), balance_opening: c.balance_opening != null ? Number(c.balance_opening) : null, sales: null, count: null, last: '' };
+           حقل الرصيد المحسوب القديم بيسيبها بره الحساب (فرق 5,439,933.02 على كل العملاء). */
+        return { code: String(c.code || ''), name: c.name || '', balance: (c.balance != null ? Number(c.balance) : null), balance_opening: c.balance_opening != null ? Number(c.balance_opening) : null, sales: null, count: null, last: '' };
       });
     }
     return customers;
@@ -559,7 +559,7 @@
       var __shown = null;
       try { if (window.HSX && window.HSX._custBal) __shown = window.HSX._custBal(c); } catch (eB) { __shown = null; }
       if (__shown != null && isFinite(Number(__shown))) c.balance = Number(__shown);
-      else if (c.balance == null && c.balance_current != null) c.balance = Number(c.balance_current);
+      /* v658: مفيش رجوع لـbalance_current في العرض */
     }
     var rows = [];
     if (window.HSBI_CUSTOMERS && typeof window.HSBI_CUSTOMERS.statement === 'function') {
@@ -694,6 +694,43 @@
     });
   }
 
+  /* ---------- المساعد: الموديل فوق الإجابة المحلية ----------
+     v785 (قرار المالك: مفتاح واحد لكل الحسابات المعتمدة): لو فيه مفتاح محفوظ في
+     مستند المنصة، بنبعت **نص السؤال بس** (بعد ماسك الأسماء) للمزوّد — مفيش أي بيانات
+     شركة ولا أسماء عملاء في الطلب. ولو المفتاح مش موجود أو الطلب فشل، الإجابة
+     المحلية بتفضل زي ما هي: الموديل تحسين مش اعتماد. */
+  function assistantCfg() {
+    try {
+      var P = window.HSX_PROVIDER;
+      if (!P || !P.settings) return null;
+      var st = P.settings();
+      if (!st || !st.hasKey) return null;
+      return st;
+    } catch (e) { return null; }
+  }
+  function assistantRemote(q, s) {
+    var cfg = assistantCfg();
+    if (!cfg) { try { console.log('[HSX-AI] مفيش مفتاح محفوظ — إجابة محلية'); } catch (e0) { } return; }
+    var local = answerAssistant(q, s);
+    var qMasked = String(q || '');
+    try { if (window.__hsxMaskNames) qMasked = String(window.__hsxMaskNames(qMasked)); } catch (e1) { }
+    var prompt = 'أجب بإيجاز بالعربي المصري على السؤال التالي فقط. ممنوع تطلب أو تخترع أي أرقام شركة.\nالسؤال: ' + qMasked;
+    var key = '';
+    try { key = String((window.HSX_PROVIDER.remote && window.HSX_PROVIDER.remote().key) || ''); } catch (e2) { key = ''; }
+    try {
+      window.HSX_PROVIDER.send({ prompt: prompt, provider: cfg.provider, endpoint: cfg.endpoint, model: cfg.model, key: key })
+        .then(function (r) {
+          if (r && r.ok && r.text) {
+            state.askReply = String(r.text).trim() + (local ? ('\n\n— من بياناتك: ' + local) : '');
+            try { console.log('[HSX-AI] ok', r.provider, r.model); } catch (e4) { }
+            try { renderHome(snap()); } catch (e5) { }
+          } else {
+            try { console.log('[HSX-AI] fallback:', (r && r.error) || 'no text'); } catch (e6) { }
+          }
+        })
+        .catch(function (err) { try { console.log('[HSX-AI] fail:', String((err && err.message) || err)); } catch (e7) { } });
+    } catch (e8) { try { console.log('[HSX-AI] throw:', String((e8 && e8.message) || e8)); } catch (e9) { } }
+  }
   /* ---------- رسم الشاشات ---------- */
   /* مساعد شخصي سريع يقرأ من بيانات النسخة فقط — بدون أي أرقام مخترعة */
   function answerAssistant(q, s) {
@@ -942,12 +979,14 @@
       state.askText = inp ? inp.value : '';
       state.askReply = answerAssistant(state.askText, snap());
       renderHome(snap());
+      assistantRemote(state.askText, snap());
     };
     Array.prototype.forEach.call(el.querySelectorAll('[data-ask]'), function (b) {
       b.onclick = function () {
         state.askText = b.dataset.ask;
         state.askReply = answerAssistant(state.askText, snap());
         renderHome(snap());
+        assistantRemote(state.askText, snap());
       };
     });
     Array.prototype.forEach.call(el.querySelectorAll('[data-go]'), function (b) { b.onclick = function () { go(b.dataset.go); }; });
@@ -992,7 +1031,7 @@
         o.customers++;
         var b = null;
         try { if (window.HSX && window.HSX._custBal) b = window.HSX._custBal(c); } catch (eB) { b = null; }
-        if (b == null) b = Number(c.balance != null ? c.balance : c.balance_current);
+        if (b == null) b = (c.balance != null ? Number(c.balance) : null);
         if (isFinite(b)) o.balance += b; else o.unknown++;
       });
       var arr = Object.keys(by).map(function (k) {
@@ -2037,6 +2076,7 @@
     /* v468: أي شاشة فيها بيانات ناقصة — رسالة واضحة فوق، ومفيش أرقام من جزء ناقص. */
     var __miss = [];
     try { __miss = (window.HSX && window.HSX._missingSrc) ? window.HSX._missingSrc() : []; } catch (eMiss) { __miss = []; }
+    try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('busy:next', Date.now()); } catch (eBN0) { }
     if (state.view === 'home') { if (__miss.length) renderHomeIncomplete($('view-home'), __miss); else renderHome(s); }
     else if (state.view === 'sales') renderSales(s);
     else if (state.view === 'purchases') renderPurchases(s);
@@ -2045,6 +2085,8 @@
     else if (state.view === 'profit') renderProfit(s);
     else if (state.view === 'control') renderControl(s);
     else if (state.view === 'followup') { try { window.HSX_FOLLOWUP && window.HSX_FOLLOWUP.render(); } catch (e) { console.error('followup', e); } }
+    try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('busy:next2', Date.now()); } catch (eBN1) { }
+    try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('busy:next3', Date.now()); } catch (eBN2) { }
     if (__miss.length) {
       try {
         var __v = document.querySelector('.view.active') || $('view-' + state.view);
@@ -2056,6 +2098,12 @@
         }
       } catch (eB) { }
     }
+    try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('busy:next4', Date.now()); } catch (eBN3) { }
+    /* v751 (تقسيم كبير — طلب صاحب المنصة): الرجوع هنا فورًا، مفيش أي تسجيل «جاهزة»
+       ومفيش أي شغل بعد الرسم. لو التاب رد يبقى التعليق كان في الـDOM، ولو علّق يبقى بعده. */
+    try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('render:cut', Date.now()); } catch (eRC) { }
+    var __renderCut = true;
+    if (__renderCut) return;
     /* v340: بعد أي رسم كامل، الشاشة دي بتسجّل كجاهزة لهذه النسخة من البيانات. */
     var __uiKey2 = '';
     try { __uiKey2 = (window.__hsxUiKey ? window.__hsxUiKey() : ''); } catch (eUk2) { __uiKey2 = ''; }
@@ -2110,6 +2158,7 @@
       var reqId = 'sv' + Date.now().toString(36);
       window.__hsxSeedState = { ok: null, why: '', reqId: reqId };
       w.postMessage({ type: 'setview', view: view, expectSig: sig, reqId: reqId });
+      try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('lt:worker-post', Date.now()); } catch (eTMx) { }
       return true;
     } catch (e) { return false; }
   };
@@ -2120,8 +2169,10 @@
       var __v = '';
       try { __v = String((window.HSX && window.HSX._version) || ''); } catch (eV) { }
       var w = new Worker('./data-worker.js' + (__v ? ('?v=' + encodeURIComponent(__v)) : ''));
+      try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('lt:worker-new', Date.now()); } catch (eTMx) { }
       w.onmessage = function (ev) {
         var m = (ev && ev.data) || {};
+        try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('worker:msg', Date.now()); } catch (eWM) { }
         if (m.type === 'viewskip') {
           try { window.__hsxSeedState = { ok: false, why: String(m.why || 'invalid'), reqId: m.reqId || null }; } catch (eSk) { }
           try { console.warn('[HSX-SEED] الـworker رفض الملخص — ' + String(m.why || '')); } catch (eSw) { }
@@ -2171,13 +2222,16 @@
   }
 
   function init() {
+    try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('init:enter', Date.now()); } catch (eTMx) { }
     /* v199: مفيش بناء شاشات قبل تأكيد الجلسة — نستنى إشارة الفتح. */
     if (window.__HSX_LOCKED) {
       try { window.addEventListener('hsx-unlock', function () { try { init(); } catch (e) {} }, { once: true }); } catch (eL) {}
       return;
     }
     renderNav();
+    try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('lt:g-done', Date.now()); } catch (eTMx) { }
     render();
+    try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('lt:at-done', Date.now()); } catch (eTMx) { }
     /* v479: الشريط بيقول تاريخ البيانات الفعلي (مش تاريخ اليوم) — طلب المالك. */
     /* v484: يوم البيانات من HSX._dataDay() (الباك/الميتا) — وممنوع «آخر تحديث»
        أو تاريخ اليوم كبديل. لو مش معروف: «غير معروف» صريح. */
@@ -2199,8 +2253,10 @@
         window.addEventListener(ev, function () { setTimeout(paintOfflineBar, 60); });
       });
     } catch (eEV) { }
+    try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('lt:listeners', Date.now()); } catch (eTMx) { }
     off(); window.addEventListener('online', off); window.addEventListener('offline', off);
     var refreshAll = function () {
+      try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('refresh:enter', Date.now()); } catch (eTMx) { }
       invalidateViews();
       if (window.HSAI_ENGINE && typeof window.HSAI_ENGINE.invalidate === 'function') window.HSAI_ENGINE.invalidate();
       var active = document.querySelector('.view.active');
@@ -2209,12 +2265,18 @@
         window.__hsxRefreshToken = token;
         active.innerHTML = '<div role="status" aria-live="polite" style="margin:12px 0;padding:24px 14px;text-align:center;border-radius:12px;background:var(--hsx-card,#111a2b);color:inherit;font-weight:700">بيحدّث البيانات…</div>';
         var finishRefresh = function () {
+          try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('refresh:raf', Date.now()); } catch (eTMx) { }
           if (window.__hsxRefreshToken !== token || !document.getElementById(viewId) || !document.getElementById(viewId).classList.contains('active')) return;
+          try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('refresh:force-start', Date.now()); } catch (eTMx) { }
           try { window.HSX._force(); } catch (e) { console.error('refresh compute', e); }
+          try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('refresh:force-done', Date.now()); } catch (eTMx) { }
+          try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('refresh:cur-start', Date.now()); } catch (eTMx) { }
           if (window.__hsxRefreshToken === token && document.getElementById(viewId).classList.contains('active')) window.HSX._refreshCurrent();
+          try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('refresh:cur-done', Date.now()); } catch (eTMx) { }
         };
+        /* v756: rAF بيتوقف في التاب المخفي — شبكة أمان setTimeout كمان. */
         if (window.requestAnimationFrame) requestAnimationFrame(function () { requestAnimationFrame(finishRefresh); });
-        else setTimeout(finishRefresh, 32);
+        setTimeout(finishRefresh, 120);
         return;
       }
       if (window.HSX && typeof window.HSX._refreshCurrent === 'function' && window.__hsxActiveView) {
@@ -2224,7 +2286,7 @@
       if (active) active.innerHTML = '<div role="status" aria-live="polite" style="margin:12px 0;padding:24px 14px;text-align:center;border-radius:12px;background:var(--hsx-card,#111a2b);color:inherit;font-weight:700">بيحمّل…</div>';
       var finish = function () { render(); };
       if (window.requestAnimationFrame) requestAnimationFrame(function () { requestAnimationFrame(finish); });
-      else setTimeout(finish, 32);
+      setTimeout(finish, 120);
     };
     if ($('btnRefresh')) $('btnRefresh').onclick = refreshAll;
     if ($('btnPrint')) $('btnPrint').onclick = function () { window.print(); };
@@ -2240,11 +2302,14 @@
       try { window.addEventListener(ev, function () { invalidateViews(); setTimeout(function () { try { updateSideMeta(); } catch (eSm) { } }, 80); }); } catch (eEv) { }
     });
     window.HSBI_UI = { go: go, refresh: refreshAll, openCustomer: openCustomer, openSupplier: openSupplier, openDrawer: openDrawer, closeDrawer: closeDrawer };
+    try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('lt:done', Date.now()); } catch (eTMx) { }
   }
 
   try { window.__hsxDataWorker = startDataWorker(); } catch (eW0) { }
+  try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('lt:persist-call', Date.now()); } catch (eTMx) { }
   try { if (window.HSX_STORE && window.HSX_STORE.persist) window.HSX_STORE.persist(); } catch (eP) { }
-  try { window.addEventListener('hsbi-core-ready', function () { try { saveViewToWorker(window.HSX_SHELL && window.HSX_SHELL._totals ? window.HSX_SHELL._totals() : null); } catch (eS) { } }); } catch (eL2) { }
+  try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('lt:persist-done', Date.now()); } catch (eTMx) { }
+  try { window.addEventListener('hsbi-core-ready', function () { try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('core-ready:enter', Date.now()); } catch (eTMx) { } try { saveViewToWorker(window.HSX_SHELL && window.HSX_SHELL._totals ? window.HSX_SHELL._totals() : null); } catch (eS) { } try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('core-ready:exit', Date.now()); } catch (eTMx) { } }); } catch (eL2) { }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();

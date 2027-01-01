@@ -9,6 +9,25 @@
 
   var state = { from: '', to: '', source: 'auto' };   /* auto = كل الفترة المسجلة في النسخة */
 
+  /* v647: قاعدة تصنيف سطر المورد — بتستخدمها شاشة الموردين والتيست.
+     «فاتورة مرتجع شراء» بتتخزن بمبلغ في المدين (creditor = 0)، فالمبلغ بيتقرا من
+     المدين، ومايتحسبش في «مدفوع» كمان. */
+  function supplierRowKind(b) {
+    var n0 = function (v) { var x = Number(v); return (v == null || v === '' || !isFinite(x)) ? null : x; };
+    var ts = [b && b.kind, b && b.type_label, b && b.type, b && b.statement].map(function (x) { return String(x || '').trim().toLowerCase(); });
+    var isRet = ts.some(function (t) { return /^(?:purchaseback|buyback|return|back)$/.test(t) || /^(?:فاتورة\s+)?(?:مرتجع|رد)\s+شراء(?:\s+رقم\s+\d+)?$/.test(t); });
+    var cred = n0(b && b.creditor != null ? b.creditor : (b && b.total));
+    var deb = n0(b && b.debtor != null ? b.debtor : (b && b.paid));
+    if (isRet) {
+      /* مبلغ المرتجع = المدين (القيمة الكاملة للمرتجع). الدائن في نفس الصف = دفعة
+         على المرتجع، فبتتحسب في «مدفوع» — مش جزء من قيمة المرتجع. */
+      var amt = deb || cred || 0;
+      return { ret: true, amount: amt, paidPart: n0(b && b.creditor != null ? b.creditor : 0) || 0, fromDebit: !(n0(b && b.creditor != null ? b.creditor : 0)) };
+    }
+    return { ret: false, credit: cred || 0, debit: deb || 0 };
+  }
+  try { root.HSBI_SUP_ROW_RULE = supplierRowKind; } catch (eSRR) { }
+
   function iso(d) {
     if (d == null || d === '') return '';
     var t = String(d).trim().replace(/\//g, '-');
@@ -128,12 +147,12 @@
     if (Dec) {
       try { r = new Dec(v).toDecimalPlaces(2, Dec.ROUND_HALF_UP).toNumber(); } catch (e) { r = Math.round(v * 100) / 100; }
     } else { r = Math.round(v * 100) / 100; }
-    if (r === 0) return '0';
     var parts = r.toFixed(2).split('.');
     var whole = Number(parts[0]).toLocaleString('en-US');
-    /* مبلغ فيه كسور بيتعرض بقرشين، والمبلغ الصحيح
-       بيتعرض من غير كسور. */
-    return (parts[1] === '00') ? whole : whole + '.' + parts[1];
+    /* v700 (قرار المالك 31/12): كل الأرقام المالية بخانتين عشريتين ثابتين في كل مكان.
+       قبل كده الأصفار الزايدة كانت بتتشال، فكان الرقم يظهر «3,192,531.3» في مكان
+       و«3,192,531.30» في مكان تاني — نفس الرقم بشكلين. */
+    return whole + '.' + parts[1];
   }
 
   /* شكل مختصر للأرقام الكبيرة: 35.0 مليون / 540 ألف */
@@ -1802,6 +1821,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
         });
         if (__foundK) k = __foundK;
       }
+
       var it = map.get(k);
       if (!it) { it = { code: code == null ? '' : String(code).trim(), name: name || ('مورد ' + (code || '')), opening: null, purchases: 0, paid: 0, discount: 0, rows: 0, purchaseDocs: 0, sources: {} }; map.set(k, it); }
       if (!it.name && name) it.name = name;
@@ -1876,8 +1896,20 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       var isRet = retTexts.some(function (retText) { return /^(?:purchaseback|buyback|return|back)$/.test(retText) || /^(?:فاتورة\s+)?(?:مرتجع|رد)\s+شراء(?:\s+رقم\s+\d+)?$/.test(retText); });
       var isPayRow = /^(?:سداد نقدي|دفعة|تحصيل)(?:\s|$)/.test(String(b.type || b.statement || '').trim());
       if (isRet) {
-        it.returns = (it.returns || 0) + num(b.creditor != null ? b.creditor : b.total);
+        /* v647 (تدقيق المالك 31/12 على المورد 7): «فاتورة مرتجع شراء» بتتخزن في الباك
+           بمبلغ في خانة **المدين** (creditor = 0 · debtor = 4,914.95)، فالكود كان
+           بيحسبها 0 في «مرتجعات» وبيضيفها في «مدفوع». بقى بياخد المبلغ من المدين
+           لما الدائن صفر. الرصيد ما بيتغيّرش: نفس المبلغ بيتنقل من عمود لعمود. */
+        var __credR = num(b.creditor != null ? b.creditor : 0);
+        var __debR = num(b.debtor != null ? b.debtor : b.paid);
+        var __retAmt = __debR || __credR || num(b.total) || 0;
+        /* v656: «المشتريات += الدائن» على صف المرتجع كمان — الدائن 62.10 في صف
+           المرتجع جزء من قيمة المستند، ولازم يظهر في المشتريات عشان المعادلة تقفل. */
+        it.purchases += (__credR || 0);
+        it.returns = (it.returns || 0) + __retAmt;
+        it.retPaid = (it.retPaid || 0) + (__credR || 0);
         it.returnRows = (it.returnRows || 0) + 1;
+        it.returnFromDebit = (it.returnFromDebit || 0) + (num(b.creditor != null ? b.creditor : 0) ? 0 : __retAmt);
       } else if (!isPayRow) {
         it.purchases += num(b.creditor != null ? b.creditor : b.total);
         it.purchaseDocs += 1;
@@ -1887,7 +1919,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
          (مشتريات − مرتجعات − مدفوع)، فكنا بنطلع فرق 1,815.06 على الملف الحقيقي. */
       it.creditWin = (it.creditWin || 0) + num(b.creditor != null ? b.creditor : b.total);
       it.debitWin = (it.debitWin || 0) + num(b.debtor != null ? b.debtor : b.paid);
-      it.paid += num(b.debtor != null ? b.debtor : b.paid);
+      /* v647: مبلغ المرتجع ميتحسبش في «مدفوع» كمان — كان بيتحسب مرتين في العمودين. */
+      /* v656 (أمر صاحب المنصة 31/12، نصًا): «المشتريات += الدائن · المرتجعات += المدين
+         · المدفوع += 0» على صف المرتجع. الدائن في صف المرتجع مش دفعة على المرتجع،
+         ده جزء من قيمة المستند نفسه — كان بيتحسب في «مدفوع» كمان فالمعادلة تطلع
+         بفرق 62.10 على المورد 7. */
+      if (!isRet) it.paid += num(b.debtor != null ? b.debtor : b.paid);
       it.discount += num(b.discount);
       it.rows += 1;
     });
@@ -1986,6 +2023,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
            على كل التاريخ، فبيبقى هو المرجع لما النافذة تبقى فاضية تمامًا.
            الاستبعاد بيخرج من القاعدة دي (له حساباته الخاصة). */
         var __winMoves = Math.abs(num(v.creditWin)) + Math.abs(num(v.debitWin));
+        /* v655 (جولة 31): محاولة تمديد الرجوع لرصيد الجدول لما النافذة صافية صفر
+           **مترجّعة** — بتخالف قاعدة v375 وقاعدة v593 (المورد 44: الملف 55,551.33
+           والنافذة 66,401.33). الفرق للموردين اللي عندهم حركة قبل 2026 بيتفسّر
+           بس، ومحتاج قرار صاحب المنصة. الحالة الأصلية زي ما هي. */
         if (!v.openingKnown && __winMoves < 0.005 && !__rebuilt315
             && Math.abs(num(__exclAdj)) < 0.005 && Math.abs(num(__exclAdjTotals)) < 0.005
             && v.tableBalance != null && isFinite(Number(v.tableBalance))) {
@@ -3697,7 +3738,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
   }
   wrapApply();
   document.addEventListener('DOMContentLoaded', wrapApply);
-  document.addEventListener('hsbi-local-data', async () => {
+  /* v664 (ESLint type-aware): مستمع الحدث مايرجّعش Promise — بنمسك الفشل صريح
+     بدل ما يضيع (كانت 2 findings: no-misused-promises). */
+  document.addEventListener('hsbi-local-data', () => { void (async () => {
     if (!WORKING_COPY_ENABLED) return;
     try {
       const D = root.HSBI_GET_DATA && root.HSBI_GET_DATA();
@@ -3712,11 +3755,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
         if (line) line.textContent = 'النسخة محفوظة على الجهاز، وهتفتح لوحدها المرة الجاية. مسح بيانات المتصفح بيمسحها.';
       }
     } catch (e) { }
-  });
+  })(); });
 
   root.HSBI_DATASET_CACHE = api;
 
-  document.addEventListener('DOMContentLoaded', async () => {
+  document.addEventListener('DOMContentLoaded', () => { void (async () => {
     if (!WORKING_COPY_ENABLED || root.HSBI_HAS_DATA) return;
     const payload = await api.load();
     if (!payload) return;
@@ -3743,7 +3786,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = (typeof wi
       const line = document.getElementById('cacheNote');
       if (line) line.textContent = 'النسخة المحفوظة على الجهاز: ' + api.describe(payload);
     } catch (e) { }
-  });
+  })(); });
 })(window);
 
 /* ===== نواة البيانات: مالك البيانات + الإقلاع =====
