@@ -10212,7 +10212,9 @@
         ib.onclick = hsxInstall;
         g.appendChild(ib);
       }
-      if (!document.getElementById('hsxDiagMore')) {
+      /* v754 (سبب التعليق 1/1): «تشخيص الاتصال» للمدير بس — كان بيتضاف للمندوب
+         وhsxPruneTech بيشيله بنفس النص، فالمراقب كان بيلفّ لفّة microtask لانهائية. */
+      if (hsxIsManager() && !document.getElementById('hsxDiagMore')) {
         var db2 = document.createElement('button');
         db2.type = 'button'; db2.id = 'hsxDiagMore'; db2.className = 'mnav-btn';
         db2.textContent = 'تشخيص الاتصال';
@@ -10249,7 +10251,7 @@
   /* v703 (عيب السيناريو 31/12): أزرار فنية كانت بتظهر للمندوب في «المزيد».
      الرفع والإعدادات والأدوات الفنية للمالك/المدير بس — بنشيلها من الشبكة للمندوب
      (والشاشات نفسها بترفض من أي مسار تاني). */
-  var TECH_LABELS = ['فحص البيانات', 'التشخيص', 'تشخيص الاتصال', 'تشخيص النسخة', 'فحص الشاشات', 'فحص النسخة', 'المستخدمين', 'إعادة تنزيل النسخة', 'سجل الدخول', 'إعدادات المساعد', 'إعدادات متقدمة'];
+  var TECH_LABELS = ['فحص البيانات', 'التشخيص', 'تشخيص الاتصال', 'تشخيص النسخة', 'فحص الشاشات', 'فحص النسخة', 'المستخدمين', 'إعادة تنزيل النسخة', 'سجل الدخول', 'إعدادات متقدمة'];
   /* v703 (عيب 31/12): صفوف فواتير المبيعات (data-inv / data-inv-open) كانت بتعتمد على
      تفويض بيتركّب مع الرسم، فلو الشاشة اتعادت الضغط يضيع. تفويض واحد على المستند
      كله (capture) بيلقط أي صف فاتورة في أي شاشة. */
@@ -10445,6 +10447,9 @@
       var g = document.getElementById('moreGrid');
       if (!g) return;
       Array.prototype.forEach.call(g.querySelectorAll('button'), function (b) {
+        /* v754: ممنوع نلمس أي زرار moreExtras بيضيفه — كان ده سبب اللفّة اللانهائية. */
+        var __bid = String(b.id || '');
+        if (__bid === 'hsxAiBtn' || __bid === 'hsxDiagMore' || __bid === 'hsxVerLine' || __bid === 'hsxInstallMore') return;
         var t = String(b.textContent || '').trim();
         for (var i = 0; i < TECH_LABELS.length; i++) { if (t === TECH_LABELS[i]) { try { b.remove(); } catch (eR) { } return; } }
       });
@@ -10468,7 +10473,16 @@
       var g = document.getElementById('moreGrid');
       if (!g || g.__hsxExtraWatch) return;
       g.__hsxExtraWatch = true;
-      var mo = new MutationObserver(function () { rebuildMoreGrid(g); moreExtras(g); try { hsxPruneTech(); } catch (eP) { } });
+      /* v754: حارس ضد اللفّة — أي نداء جوه الكولباك بيعمل mutation بيفجّر الكولباك تاني.
+         الحارس بيمنع إعادة الدخول، والعلامة بتخلّي اللفّة تبان في التتبع. */
+      var mo = new MutationObserver(function () {
+        try { hsxTrace('watch:more-fired', Date.now()); } catch (eWF) { }
+        if (g.__hsxInWatch) return;
+        g.__hsxInWatch = true;
+        try { rebuildMoreGrid(g); moreExtras(g); } catch (eRM) { }
+        finally { g.__hsxInWatch = false; }
+        try { hsxPruneTech(); } catch (eP) { }
+      });
       mo.observe(g, { childList: true });
       rebuildMoreGrid(g); moreExtras(g); try { hsxPruneTech(); } catch (eP2) { }
     } catch (e) {}
@@ -26453,7 +26467,7 @@ function bakIngestAndApply(file, onProg) {
   /* v625: تحميل ورقة الطباعة في الخلفية بعد إقلاع المحرك — أول ضغطة طباعة بتلاقيها جاهزة. */
   try { setTimeout(function () { try { printLoad(); } catch (ePL) { } }, 1800); } catch (ePLS) { }
   try { setTimeout(function () { try { diagLoad(); } catch (eDL) { } }, 2600); } catch (eDLS) { }
-  root.HSX = { _version: 'v543', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v544', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
