@@ -90,6 +90,8 @@
       if (!arr) { arr = []; root.__hsxTrace = arr; }
       if (arr.length > 400) arr.splice(0, arr.length - 200);
       var row = { n: String(name), at: (at == null ? 0 : at) };
+      /* v798 (طلب 1/1): رقم مقيس في نفس السطر — `open:total` كان بيتسجل من غير قيمة. */
+      if (typeof extra === 'number' && isFinite(extra)) { row.ms = Math.round(extra); }
       if (extra != null) { try { row.x = String(extra).slice(0, 120); } catch (eX) { } }
       arr.push(row);
       __traceDirty = true;
@@ -15264,7 +15266,13 @@
              الميتا بتعلن ملفات والجهاز مش لاقيها، بننزّل النسخة تلقائيًا مرة واحدة
              في الجلسة بدل ما الشاشة تفضل متوقفة. */
           try { setTimeout(function () { try { hsxSelfHealSources(); } catch (eSh0) { } }, 600); } catch (eSh1) { }
-          try { hsxTrace('open:total', Date.now()); } catch (eOT) { }
+          try {
+            /* v798: زمن أول فتح مقيس من بداية التنقّل لحد جاهزية الأرقام. */
+            var __openMs = 0;
+            try { __openMs = Math.round((root.performance && performance.now) ? performance.now() : (Date.now() - (root.__hsxNavT0 || Date.now()))); } catch (eOM0) { __openMs = 0; }
+            hsxTrace('open:total', Date.now(), __openMs);
+            try { root.__hsxOpenMs = __openMs; } catch (eOM1) { }
+          } catch (eOT) { }
           /* v750: تشخيص — بعد init-done الخيط بيتقفل. سلسلة مجسات كل واحد بيطبع
              علامة قبل ما يجدول اللي بعده، فآخر علامة بتقول فين التعليق بالظبط. */
           try {
@@ -16906,7 +16914,11 @@ var REPORTS = [
       return { rows: (r.rows || []).length, closing: r.closing, card: card, match: (card == null ? null : Math.abs(Number(card) - Number(r.closing)) < 0.01) };
     } catch (e) { return { err: String((e && e.message) || e) }; }
   }
-  function printSelfCheckAll() {
+  /* v799 (طلب 1/1 — «الفحص الشامل بيجمّد التاب 21-28 ثانية»): الفحص كان بيلف على
+     كل العملاء في مهمة واحدة على الخيط الرئيسي. بقى بشرائح (25 عميل) مع إطار رسم
+     بين كل شريحة، وبيبلّغ بالتقدّم، وبيرجّع Promise — الخيط مايتقفلش خالص.
+     عشان التوافق: printSelfCheckAllSync لسه موجودة لمن يحتاج النتيجة فورًا. */
+  function printSelfCheckAllSync() {
     var out = { customers: { total: 0, matched: 0, mismatched: [] }, suppliers: { total: 0, matched: 0, mismatched: [] } };
     function run(kind, list, bucket) {
       (list || []).forEach(function (c) {
@@ -16924,6 +16936,50 @@ var REPORTS = [
     try { var __d = D() || {}; var sup = __d.suppliers || (__d.ext && __d.ext.suppliers) || []; run('sup', sup, out.suppliers); } catch (eS) { out.suppliers.err = String((eS && eS.message) || eS); }
     try { hsxTrace('print:check-all', Date.now(), 'cust=' + out.customers.matched + '/' + out.customers.total + ' sup=' + out.suppliers.matched + '/' + out.suppliers.total); } catch (eT) { }
     return out;
+  }
+  function printSelfCheckAll() {
+    var out = { customers: { total: 0, matched: 0, mismatched: [] }, suppliers: { total: 0, matched: 0, mismatched: [] }, async: true, progress: 0 };
+    var __d = D() || {};
+    var cust = (__d.customers || []).slice();
+    var sup = (__d.suppliers || (__d.ext && __d.ext.suppliers) || []).slice();
+    var jobs = [];
+    cust.forEach(function (c) { jobs.push(['cust', c]); });
+    sup.forEach(function (c) { jobs.push(['sup', c]); });
+    var total = jobs.length;
+    var i = 0;
+    var CHUNK = 25;
+    try { hsxTrace('print:check-start', Date.now(), 'n=' + total); } catch (e0) { }
+    function step() {
+      return new Promise(function (res) {
+        setTimeout(function () {
+          var end = Math.min(i + CHUNK, total);
+          try {
+            for (; i < end; i++) {
+              var job = jobs[i];
+              var kind = job[0], c = job[1];
+              if (!c) continue;
+              var code = String(c.code == null ? '' : c.code);
+              if (!code) continue;
+              var bucket = kind === 'cust' ? out.customers : out.suppliers;
+              var r = null;
+              try { r = printSelfCheckOne(kind, code); } catch (eOne) { r = { match: false, err: String((eOne && eOne.message) || eOne) }; }
+              bucket.total++;
+              if (r && r.match === true) { bucket.matched++; continue; }
+              if (r && r.match == null) continue;
+              bucket.mismatched.push({ code: code, name: String(c.name || ''), rows: r && r.rows, closing: r && r.closing, card: r && r.card, err: r && r.err });
+            }
+          } catch (eChunk) { out.err = String((eChunk && eChunk.message) || eChunk); i = total; }
+          out.progress = total ? Math.round((i / total) * 100) : 100;
+          try { hsxTrace('print:check-progress', Date.now(), out.progress + '% (' + i + '/' + total + ')'); } catch (e1) { }
+          if (i < total) { res(step()); return; }
+          try { hsxTrace('print:check-all', Date.now(), 'cust=' + out.customers.matched + '/' + out.customers.total + ' sup=' + out.suppliers.matched + '/' + out.suppliers.total); } catch (e2) { }
+          out.done = true;
+          res(out);
+        }, 0);
+      });
+    }
+    if (!total) { out.done = true; out.progress = 100; return Promise.resolve(out); }
+    return step();
   }
 
   function stRows(kind, code, from, to) {
@@ -21079,6 +21135,11 @@ var REPORTS = [
       __snapErr = null;
       try { __snapMetaFromCache = false; } catch (eFC2) { }
       var m = snap.exists() ? snap.data() : null;
+      /* v798 (طلب 1/1): مستند غايب ميعنيش «امسح الميتا» — كان بيصفّرها فتطلع قايمة
+         مصادر فاضية على جهاز كان شايل ميتا صح. لو القراءة رجعت فاضية، بنسيب اللي عندنا. */
+      if (!m) {
+        try { m = __snapMeta || null; if (m) hsxTrace('manifest:keep-local', Date.now(), String(m.uploadId || '')); } catch (eKM) { m = null; }
+      }
       try { root.localStorage.setItem(SNAP_META_KEY, JSON.stringify({ at: Date.now(), m: m })); } catch (eW) { }
       try { applyManifestSummary(m); } catch (eM2) { }
       try { srcNamesFromMeta(m); } catch (eNM1) { }
@@ -27901,7 +27962,7 @@ function bakIngestAndApply(file, onProg) {
   /* v625: تحميل ورقة الطباعة في الخلفية بعد إقلاع المحرك — أول ضغطة طباعة بتلاقيها جاهزة. */
   try { setTimeout(function () { try { printLoad(); } catch (ePL) { } }, 1800); } catch (ePLS) { }
   try { setTimeout(function () { try { diagLoad(); } catch (eDL) { } }, 2600); } catch (eDLS) { }
-  root.HSX = { _version: 'v597', _printRowsFor: printRowsFor, _printSelfCheck: function (kind, code) { return printSelfCheckOne(kind || 'cust', String(code)); }, _printSelfCheckAll: printSelfCheckAll, _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v599', _printRowsFor: printRowsFor, _printSelfCheck: function (kind, code) { return printSelfCheckOne(kind || 'cust', String(code)); }, _printSelfCheckAll: printSelfCheckAll, _printSelfCheckAllSync: printSelfCheckAllSync, _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
