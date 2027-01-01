@@ -12125,6 +12125,9 @@
       });
       A.returns = Number(figAll().returns) || 0;
     } catch (eRg2) { }
+    /* v769 (سبب اختفاء صف «بدون مندوب»): `named` كان بيتحسب قبل إضافة الصفوف، فالـDOM
+       كان بيتبني من قائمة قديمة. بقى بيتحسب تاني بعد الاتحاد. */
+    named = agg.list.filter(function (o) { return o.name !== 'بدون مندوب' || Number(o.returns) || Number(o.sales); });
 
     var emps = (function () { var d = D() || {}; return (Array.isArray(d.employees) && d.employees.length) ? d.employees : ((d.ext && d.ext.employees) || []); })();
     var haveRep = {};
@@ -12209,8 +12212,9 @@
             return '<div><span>مرتجعات</span><b class="c-bad">' + money(__rv) + '</b></div>';
           })() +
           (function () {
-            /* v765: صافي سالب (مرتجع أكتر من المبيعات) بيتعرض صفر مع تنبيه واضح. */
-            if (Number(o.net) < -0.009) return '<div><span>صافي المبيعات</span><b>' + money(0) + '</b><i style="display:block;font-size:11px;color:#b45309;font-style:normal">مرتجع أكتر من المبيعات (' + money(Math.abs(Number(o.net))) + ')</i></div>';
+            /* v769 (طلب المالك): الصافي السالب بيتعرض بقيمته الحقيقية + تنبيه، عشان
+               مجموع الصافي المعروض يساوي الصافي العام بالحرف. */
+            if (Number(o.net) < -0.009) return '<div><span>صافي المبيعات</span><b class="c-bad">' + money(o.net) + '</b><i style="display:block;font-size:11px;color:#b45309;font-style:normal">مرتجع أكتر من المبيعات بـ' + money(Math.abs(Number(o.net))) + '</i></div>';
             return '<div><span>صافي المبيعات</span><b>' + money(o.net) + '</b></div>';
           })() +
           '<div><span>متبقي على العملاء</span><b class="c-bad">' + money(o.remaining) + '</b>' +
@@ -15878,6 +15882,8 @@ var REPORTS = [
   }
   function docCountsText() {
     var c = docCounts();
+    /* v769: عدد «بيع» في السطر لازم يطابق شاشة المبيعات (ملف المبيعات) — مش الباك. */
+    try { var __f = figAll(); if (__f && __f.nSale != null) c.sale = Number(__f.nSale) || c.sale; } catch (eFs) { }
     return 'بيع ' + c.sale.toLocaleString('en-US') + ' · شراء ' + c.buy.toLocaleString('en-US') +
       ' · مرتجع بيع ' + c.retSale.toLocaleString('en-US') + ' · مرتجع شراء ' + c.retBuy.toLocaleString('en-US') +
       ' · سداد نقدي ' + c.cash.toLocaleString('en-US');
@@ -21050,8 +21056,8 @@ var REPORTS = [
             return { m: (v[0] && v[0].m) || null, buf: new Uint8Array(v[1]) };
           });
         });
-      }).catch(function () { return null; });
-    } catch (eL0) { return Promise.resolve(null); }
+      }).catch(function (eC1) { try { hsxTrace('cache:err', Date.now(), String((eC1 && eC1.name) || eC1).slice(0, 40)); } catch (eC2) { } return null; });
+    } catch (eL0) { try { hsxTrace('cache:err', Date.now(), 'no-caches'); } catch (eC3) { } return Promise.resolve(null); }
   }
   function downloadAndApply(m, sig0) {
     try { hsxTrace('init:dl-begin', Date.now()); } catch (eDlb) { }
@@ -26782,7 +26788,7 @@ function bakIngestAndApply(file, onProg) {
   /* v625: تحميل ورقة الطباعة في الخلفية بعد إقلاع المحرك — أول ضغطة طباعة بتلاقيها جاهزة. */
   try { setTimeout(function () { try { printLoad(); } catch (ePL) { } }, 1800); } catch (ePLS) { }
   try { setTimeout(function () { try { diagLoad(); } catch (eDL) { } }, 2600); } catch (eDLS) { }
-  root.HSX = { _version: 'v560', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v561', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
