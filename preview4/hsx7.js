@@ -2485,7 +2485,12 @@
             var html = statementPrintHtml({ rows: (partyMoves(isSup ? 'supplier' : 'customer', String(party.code || code)).rows || []) });
             var w = root.open('', '_blank');
             if (!w) { toast('المتصفح منع نافذة الطباعة — اسمح بالنوافذ المنبثقة', 'warn'); return; }
-            w.document.write(html || '');
+            /* v773: تحقق داخلي — لو الـHTML رجع فاضي أو ناقص بيانات أساسية، رسالة خطأ
+               بدل ما الزرار يفضل ساكت. */
+            var __h = String(html || '');
+            var __okPdf = __h.length > 200 && __h.indexOf(String(party.name || '')) >= 0;
+            if (!__okPdf) { try { hsxTrace('st:pdf-empty', Date.now(), 'len=' + __h.length); } catch (e0p) { } toast('تعذر إنشاء كشف PDF — الكشف لسه مش جاهز، جرّب تاني بعد لحظة', 'warn'); try { w.close(); } catch (eC) { } return; }
+            w.document.write(__h);
             w.document.close();
             setTimeout(function () { try { w.print(); } catch (eWp) { } }, 300);
           } catch (ePdf) { toast('تعذر إنشاء ملف PDF — جرّب الطباعة', 'warn'); }
@@ -2653,7 +2658,18 @@
     var lines = v.lines || [];
     try { root.__invTrace.stage = 'found'; root.__invTrace.lines = lines.length; root.__invTrace.isRet = !!docKind(v).isRet; } catch (eT2) { }
     /* المرتجع بيفتح في نفس نافذة الفاتورة بنفس الترتيب حتى لو سطوره مش متاحة. */
-    if (lines.length || docKind(v).isRet) { try { root.__invTrace.stage = 'big'; } catch (eT3) { } openInvoiceBig(v); return; }
+    if (lines.length || docKind(v).isRet) {
+      try { root.__invTrace.stage = 'big'; } catch (eT3) { }
+      try { hsxTrace('inv:open', Date.now(), 'no=' + number + ' lines=' + lines.length); } catch (eIO) { }
+      try { openInvoiceBig(v); }
+      catch (eBig) {
+        /* v773: فاتورة بترمي في الرسم = درج فاضي. بقى رسالة واضحة بدل درج أبيض. */
+        try { hsxTrace('inv:miss', Date.now(), 'no=' + number + ' err=' + String((eBig && eBig.message) || eBig).slice(0, 50)); } catch (eIM) { }
+        openDrawer('فاتورة رقم ' + number, '',
+          '<div class="empty">الفاتورة مش موجودة في النسخة الحالية — مفيش سطور أو بيانات كافية لعرضها.</div>');
+      }
+      return;
+    }
     /* المرتجعات بتفتح بنفس الدرج والطباعة، بس بشارة نوع مختلفة وواضحة عشان
        ماتتلخبطش مع فاتورة عادية: بيع · شراء · مرتجع بيع · مرتجع شراء. */
     var __kind = String(v.kind || 'sale');
@@ -26876,7 +26892,7 @@ function bakIngestAndApply(file, onProg) {
   /* v625: تحميل ورقة الطباعة في الخلفية بعد إقلاع المحرك — أول ضغطة طباعة بتلاقيها جاهزة. */
   try { setTimeout(function () { try { printLoad(); } catch (ePL) { } }, 1800); } catch (ePLS) { }
   try { setTimeout(function () { try { diagLoad(); } catch (eDL) { } }, 2600); } catch (eDLS) { }
-  root.HSX = { _version: 'v565', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v566', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
