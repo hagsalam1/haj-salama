@@ -8,13 +8,13 @@ const PREFIX = 'hsbi-shell:' + BASE.pathname + ':';
 /* v466: رقم نسخة الشل — **لازم يساوي** `?v=` في index.html (فيه اختبار آلي بيتأكد).
    الملفات اللي عليها ?v= متخزنة بالرابط الكامل، فأي نشر جديد بيسيب نسخة قديمة
    جنب الجديدة، والتنظيف هنا بيعتمد على الرقم ده. */
-const SHELL_V = '824';
+const SHELL_V = '830';
 /* v490 (ملاحظة النشر): الرقم لوحده مش كفاية — أكتر من حزمة بتطلع بنفس الرقم،
    فاسم الكاش يفضل زي ما هو والأصول القديمة تفضل. بقى اسم الكاش فيه بصمة بناء
    (BUILD_TAG) بتتحسب من الملفات نفسها وقت البناء، وأي تغيير في أي ملف = اسم كاش
    جديد = تثبيت جديد + مسح القديم. البوابة (version-gate) بترفض أي حزمة البصمة
    فيها مش مطابقة للملفات. */
-const BUILD_TAG = '98c9a286c4';
+const BUILD_TAG = 'f49a723f42';
 const V_RE = /[?&]v=(\d+)/;
 const CACHE = PREFIX + 'shell-v' + SHELL_V + '-' + BUILD_TAG;
 const INDEX = new URL('index.html', BASE).href;
@@ -57,7 +57,9 @@ async function cachedIndexComplete(c) {
    مابتنزلش في الخلفية خالص؛ بتتكاش أول مرة حد يستخدمها فعلًا (cache-on-demand)
    في معالج fetch تحت. السبب: 3.5MB كانت بتنافس الإقلاع على شبكة الموبايل. */
 const SHELL_FILES = [
-  'index.html', 'bundle.css', 'styles.css', 'hsx.min.css', 'hsx-followup.css', 'hsx-prices.css',
+  /* v828 (طلب 1/1): الصفحة بتحمّل bundle.css بس — الأربعة التانيين كانوا بيتكاشوا
+     في كل تركيب (~75KB) ومحدش بيطلبهم. bundle.css مبني منهم أصلًا. */
+  'index.html', 'bundle.css',
   'app-bundle.js', 'logo.jpg', 'manifest.webmanifest',
   'hsx7.min.js',
   /* v639 (طلب المراجع 31/12): موديول الطباعة كان بيتحمّل في الخلفية بعد الإقلاع
@@ -81,15 +83,15 @@ const shellKey = (u) => {
 };
 
 /* الملف الأساسي يتكاش قبل التفعيل. حزمة المساعد الاختيارية تتكاش في الخلفية. */
-const CORE_FILES = ['index.html', 'bundle.css', 'styles.css', 'hsx.min.css', 'hsx-followup.css', 'hsx-prices.css', 'app-bundle.js', 'logo.jpg', 'manifest.webmanifest'];
+const CORE_FILES = ['index.html', 'bundle.css', 'app-bundle.js', 'logo.jpg', 'manifest.webmanifest'];
 self.addEventListener('install', event => {
   /* v703 (طلب المالك 31/12): النسخة الجديدة تاخد مكان القديمة فورًا. */
   try { self.skipWaiting(); } catch (eSK) { }
 
-  /* v491 (مراجعة): ممنوع skipWaiting هنا. الـSW الجديد كان بياخد الصفحة وهي شغالة،
-     فصفحة مبنية على نسخة قديمة تطلب أصل من النسخة الجديدة في نص الشغل (وعامل
-     البيانات/الحساب بروتوكولهم بيتغير). التبديل بقى على رسالة SKIP_WAITING من
-     الصفحة بس، والصفحة بتعمل reload واحد بعدها. */
+  /* v825: التعليق القديم بتاع v491 («ممنوع skipWaiting هنا») كان لسه موجود تحت
+     السطر اللي بينادي skipWaiting، فبقى الملف بيقول حاجتين متضادتين. القرار
+     الساري هو قرار المالك 31/12 (v703): النسخة الجديدة تاخد مكان القديمة فورًا
+     جوه install، والاختبارات v703 بتقفله. التعليق القديم بيتشال — الكود مااتغيّرش. */
   event.waitUntil((async () => {
     const c = await caches.open(CACHE);
     /* v470/v473: كل ملف عليه ?v= في index.html بيتكاش بنفس الرابط (حتى الكسول:
