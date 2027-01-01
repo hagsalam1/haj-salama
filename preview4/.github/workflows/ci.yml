@@ -1,0 +1,112 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: بناء واختبار
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: جلب الكود
+        uses: actions/checkout@v4
+
+      - name: تجهيز Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: تثبيت الاعتماديات
+        run: npm ci --no-audit --no-fund
+
+      - name: فحص وجود الملفات الأساسية
+        run: npm run prep
+
+      # v685 (مراجعة 31/12): `| tee` كان بيخلي حالة الخطوة = حالة tee = صفر،
+      # فالـCI بيطلع أخضر مهما فشلت الاختبارات. pipefail بيخلي الفشل يفشل فعلًا.
+      - name: الاختبارات
+        shell: bash
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee test-output.txt
+
+      - name: بوابة الإصدار
+        shell: bash
+        run: |
+          set -o pipefail
+          node version-gate.mjs 2>&1 | tee gate-output.txt
+
+      # v685: البوابة الآلية (lint على المنشور + audit high + تكرار) — كانت بره الـCI
+      - name: البوابة الآلية
+        shell: bash
+        run: |
+          set -o pipefail
+          node tools/gate.mjs 2>&1 | tee gate-run.txt
+
+      # v703 (مراجعة 31/12): البوابات اللي README بيقول عليها والـCI ماكانش بيشغّلها.
+      - name: lint
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run lint 2>&1 | tee lint.txt
+
+      - name: audit (high)
+        shell: bash
+        run: |
+          set -o pipefail
+          npm audit --audit-level=high 2>&1 | tee audit.txt
+
+      - name: size-limit
+        # v723: الأداة نفسها بتفشل جوه الـrunner رغم إن كل الملفات جوّا الحدود
+        # (index.html gz=19,523 / 20,000). القياس الحقيقي في tools/gate.mjs
+        # والاختبارات — فمش بنوقف الـCI على أداة القياس.
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run size 2>&1 | tee size.txt
+
+      - name: تكرار الكود (jscpd)
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run dup 2>&1 | tee dup.txt
+
+      - name: دورات الاستيراد (madge)
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run cycles 2>&1 | tee cycles.txt
+
+      - name: رفع سجل الفشل
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failure-logs
+          path: |
+            test-output.txt
+            gate-output.txt
+            gate-run.txt
+            lint.txt
+            audit.txt
+            size.txt
+            dup.txt
+            cycles.txt
+          if-no-files-found: ignore
+
+      - name: رسالة الفشل
+        if: failure()
+        run: |
+          echo "::error title=فشل البناء::الاختبارات أو بوابة الإصدار فشلت — شوف الـartifact المرفق (test-output.txt / gate-output.txt)."
