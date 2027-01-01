@@ -2235,8 +2235,9 @@
           if (window.__hsxRefreshToken === token && document.getElementById(viewId).classList.contains('active')) window.HSX._refreshCurrent();
           try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('refresh:cur-done', Date.now()); } catch (eTMx) { }
         };
+        /* v756: rAF بيتوقف في التاب المخفي — شبكة أمان setTimeout كمان. */
         if (window.requestAnimationFrame) requestAnimationFrame(function () { requestAnimationFrame(finishRefresh); });
-        else setTimeout(finishRefresh, 32);
+        setTimeout(finishRefresh, 120);
         return;
       }
       if (window.HSX && typeof window.HSX._refreshCurrent === 'function' && window.__hsxActiveView) {
@@ -2246,7 +2247,7 @@
       if (active) active.innerHTML = '<div role="status" aria-live="polite" style="margin:12px 0;padding:24px 14px;text-align:center;border-radius:12px;background:var(--hsx-card,#111a2b);color:inherit;font-weight:700">بيحمّل…</div>';
       var finish = function () { render(); };
       if (window.requestAnimationFrame) requestAnimationFrame(function () { requestAnimationFrame(finish); });
-      else setTimeout(finish, 32);
+      setTimeout(finish, 120);
     };
     if ($('btnRefresh')) $('btnRefresh').onclick = refreshAll;
     if ($('btnPrint')) $('btnPrint').onclick = function () { window.print(); };
