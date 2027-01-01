@@ -84,6 +84,37 @@
       return true;
     } catch (e) { return false; }
   }
+  /* v801 (بلاغ 1/1: «بيهنج باجي اكتب الاسم بيروح يخرج ويخش»): الشاشة كانت بتتعاد
+     رسمها مع كل حرف، فحقل البحث بيتشال ويتعاد بناؤه والكيبورد بيقفل ويفتح. الحل
+     الأعم: بعد أي إدخال، بنرجّع التركيز والموضع للحقل اللي بنفس المعرّف — من غير
+     ما نلمس منطق أي شاشة. */
+  try {
+    if (root.document && root.document.addEventListener) {
+      root.document.addEventListener('input', function (ev) {
+        try {
+          var t = ev && ev.target;
+          if (!t || !t.id) return;
+          var ty = String(t.type || '');
+          if (!/^(search|text|tel|number|email)$/i.test(ty)) return;
+          var id = String(t.id);
+          var pos = null;
+          try { pos = (typeof t.selectionStart === 'number') ? t.selectionStart : null; } catch (eSel) { pos = null; }
+          setTimeout(function () {
+            try {
+              var el = root.document.getElementById(id);
+              if (!el) return;
+              if (root.document.activeElement !== el) {
+                try { el.focus({ preventScroll: true }); } catch (eF0) { try { el.focus(); } catch (eF1) { } }
+              }
+              if (pos != null && el.setSelectionRange) {
+                try { el.setSelectionRange(pos, pos); } catch (eS2) { }
+              }
+            } catch (eR0) { }
+          }, 0);
+        } catch (eIn) { }
+      }, true);
+    }
+  } catch (eFocus) { }
   function hsxTrace(name, at, extra) {
     try {
       var arr = root.__hsxTrace;
@@ -337,18 +368,63 @@
   }
   /* v243: المصادر الحرجة للأرصدة — من غيرها الأرقام ناقصة ولازم تنبيه ظاهر. */
   function srcGaps() {
-    var g = { sales: false, pay: false, any: false };
+    /* v802 (طلب 1/1): البوابة بقت تشمل الأربعة — المديونات والمخزون كانوا بره البانر. */
+    var g = { sales: false, pay: false, debts: false, stock: false, any: false };
     try { g.sales = !(srcFileRows('sales') || []).length; } catch (e) { g.sales = true; }
     try { g.pay = !(srcFileRows('pay') || []).length; } catch (e) { g.pay = true; }
-    g.any = g.sales || g.pay;
+    try { g.debts = !(srcFileRows('debts') || []).length; } catch (e2) { g.debts = true; }
+    try { g.stock = !(srcFileRows('stock') || []).length; } catch (e3) { g.stock = true; }
+    g.any = g.sales || g.pay || g.debts || g.stock;
     return g;
   }
+  /* v802: سطر واحد على الداشبورد بيقول المصدر وسببه — المالك بيبعت سكرين شوت واحد. */
   function srcGapText() {
     var g = srcGaps(), miss = [];
-    if (g.sales) miss.push('ملف المبيعات');
-    if (g.pay) miss.push('ملف الدفعات');
+    var rep = [];
+    try { rep = srcMissingReport() || []; } catch (eR) { rep = []; }
+    var why = function (id) {
+      for (var i = 0; i < rep.length; i++) { if (rep[i] && rep[i].id === id) return String(rep[i].reason || ''); }
+      return '';
+    };
+    if (g.sales) miss.push('ملف المبيعات' + (why('sales') ? (' (' + why('sales') + ')') : ''));
+    if (g.pay) miss.push('ملف الدفعات' + (why('pay') ? (' (' + why('pay') + ')') : ''));
+    if (g.debts) miss.push('ملف المديونات' + (why('debts') ? (' (' + why('debts') + ')') : ''));
+    if (g.stock) miss.push('ملف المخزون' + (why('stock') ? (' (' + why('stock') + ')') : ''));
     if (!miss.length) return '';
-    return 'الأرصدة غير مكتملة: ' + miss.join(' و') + ' مش مرفوع' + (miss.length > 1 ? 'ين' : '') + ' — الفواتير/السدادات الممسوحة مش بتتستبعد، والأرقام مش نهائية.';
+    var txt = 'الأرصدة غير مكتملة: ' + miss.join(' · ') + ' — الأرقام مش نهائية.';
+    try {
+      var st = root.__hsxStorage || null;
+      if (st && st.checked) txt += ' · التخزين: محتاج ' + st.need + ' · متاح ' + st.free + (st.write === false ? ' · الكتابة على الجهاز مرفوضة' : '');
+    } catch (eS) { }
+    return txt;
+  }
+  /* v802: قياس التخزين — كام محتاج وكام متاح وهل الكتابة بتنجح فعلًا. */
+  function hsxStorageProbe() {
+    var out = { checked: true, need: '—', free: '—', write: null, quota: null };
+    try {
+      var mb = function (b) { return (Number(b) / 1048576).toFixed(1) + ' ميجا'; };
+      try { out.need = mb((__snapMeta && __snapMeta.bytes) || 0); } catch (eN) { }
+      var nav = root.navigator;
+      if (nav && nav.storage && nav.storage.estimate) {
+        nav.storage.estimate().then(function (est) {
+          try {
+            var q = Number(est && est.quota) || 0, u = Number(est && est.usage) || 0;
+            root.__hsxStorage = { checked: true, need: out.need, free: mb(Math.max(0, q - u)), quota: mb(q), write: root.__hsxStorage ? root.__hsxStorage.write : null };
+            try { hsxTrace('storage:estimate', Date.now(), 'free=' + mb(Math.max(0, q - u))); } catch (eT) { }
+          } catch (e2) { }
+        }, function () { });
+      }
+      out.write = null;
+      try {
+        var k = '__hsx_probe_' + Date.now();
+        root.localStorage.setItem(k, 'x');
+        root.localStorage.removeItem(k);
+        out.write = true;
+      } catch (eW) { out.write = false; }
+      root.__hsxStorage = { checked: true, need: out.need, free: (root.__hsxStorage && root.__hsxStorage.free) || '—', write: out.write };
+      try { hsxTrace('storage:probe', Date.now(), 'write=' + out.write); } catch (eT2) { }
+    } catch (e) { }
+    return out;
   }
   /* v333 (قرار المالك 28/12): الاستبعاد بنافذة تاريخ — ملف المبيعات أقدم من الباك،
      فأي فاتورة في الباك **بعد آخر تاريخ في الملف** دي جديدة مش واصلة للملف، مش ممسوحة.
@@ -741,6 +817,10 @@
     if (n === null) return NA;
     /* السالب قبل الرقم («−1,234») مش في آخره («1,234-») — على كل شاشة وطباعة */
     if (n < 0) return '−' + money(-n);
+    /* v801 (طلب المالك 1/1): على الشاشة أرقام صحيحة من غير «.00» — والقيمة نفسها
+       بتحتفظ بالقروش. المطبوع بياخد القروش زي ما هي (العلم بيتحط في مسار الطباعة). */
+    var __whole = !root.__hsxPrintMoney && Math.round(n * 100) % 100 === 0;
+    if (__whole) return n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
     if (root.HSBI_FMT_MONEY) { try { return root.HSBI_FMT_MONEY(n); } catch (e) {} }
     return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
@@ -2545,36 +2625,50 @@
         try { root.__lastPrintHtml = __h2; root.__lastPrintKind = typeof __h2; root.__lastPrintLen = __h2.length; root.__lastPrintBranch = __branch2; } catch (eGl) { }
         try { hsxTrace('st:print-out', Date.now(), 'len=' + __h2.length + ' branch=' + __branch2 + ' head=' + __h2.slice(0, 40)); } catch (ePo) { }
         if (__h2.length < 200) { toast('تعذر تجهيز كشف الطباعة — جرّب تاني بعد لحظة', 'warn'); return; }
+        /* v802 (بلوكر 1/1 — «طباعة الكشف» بتجمّد التاب): مفيش استدعاء طباعة متزامن
+           ومفيش كتابة في مستند نافذة. بنبني نفس الـHTML، بنحطه في Blob، وبنفتحه في تاب
+           بعنوان blob: — المستخدم بيطبع أو بيشارك من متصفحه. لو التاب اتمنع،
+           بننزّل الملف ونقول له. كده مستحيل نعلّق الخيط. */
         var __printed = false;
+        var __tip = '<div class="hsx-print-tip" style="position:sticky;top:0;z-index:9999;background:#16324f;color:#fff;font:600 13px/1.7 system-ui;padding:10px 14px;text-align:center">للطباعة أو المشاركة استخدم زرار الطباعة أو المشاركة في المتصفح (أو «مشاركة» على الموبايل) — الورقة نفسها من غير السطر ده.</div>' +
+          '<style>@media print{.hsx-print-tip{display:none!important}}</style>';
+        var __html2 = __h2;
         try {
-          var __w2 = root.open('', '_blank');
-          if (__w2) {
-            try {
-              __w2.document.open();
-              __w2.document.write(__h2);
-              __w2.document.close();
-              __printed = true;
-              try { hsxTrace('st:print-write', Date.now(), 'doc.write ok'); } catch (eW1) { }
-            } catch (eDw) { try { hsxTrace('st:print-write', Date.now(), 'doc.write fail'); } catch (eW2) { } }
-          } else { try { hsxTrace('st:print-win-blocked', Date.now()); } catch (eW3) { } }
-        } catch (eWo2) { }
-        if (!__printed) {
-          /* v780: لو النافذة اتمنعت أو ماقبلتش HTML — iframe مخفي، نكتب فيه، ونطبع الإطار. */
+          if (/<body[^>]*>/i.test(__html2)) __html2 = __html2.replace(/<body([^>]*)>/i, '<body$1>' + __tip);
+          else __html2 = __tip + __html2;
+        } catch (eTip) { __html2 = __tip + __h2; }
+        var __url2 = '';
+        try {
+          var __blob2 = new Blob([__html2], { type: 'text/html;charset=utf-8' });
+          __url2 = root.URL.createObjectURL(__blob2);
+        } catch (eBlob) { __url2 = ''; }
+        if (__url2) {
           try {
-            var __ifr = document.createElement('iframe');
-            __ifr.setAttribute('aria-hidden', 'true');
-            __ifr.style.cssText = 'position:fixed;left:-10000px;top:0;width:800px;height:1000px;border:0';
-            document.body.appendChild(__ifr);
-            var __idoc = __ifr.contentWindow.document;
-            __idoc.open(); __idoc.write(__h2); __idoc.close();
-            setTimeout(function () { try { __ifr.contentWindow.focus(); __ifr.contentWindow.print(); } catch (eIp) { } }, 400);
-            setTimeout(function () { try { __ifr.remove(); } catch (eIr) { } }, 30000);
+            var __tab2 = root.open(__url2, '_blank');
+            if (__tab2) {
+              __printed = true;
+              try { hsxTrace('st:print-tab', Date.now(), 'url=' + __url2); } catch (eTb) { }
+            } else { try { hsxTrace('st:print-tab-blocked', Date.now()); } catch (eTb2) { } }
+          } catch (eOpen) { try { hsxTrace('st:print-tab-fail', Date.now(), String((eOpen && eOpen.message) || eOpen).slice(0, 60)); } catch (eTb3) { } }
+        }
+        if (!__printed) {
+          /* احتياطي: تنزيل الملف — نفس مسار «تنزيل الكشف» اللي شغال. */
+          try {
+            var __a2 = document.createElement('a');
+            __a2.href = __url2 || ('data:text/html;charset=utf-8,' + encodeURIComponent(__html2));
+            __a2.download = 'كشف-' + String((__per2 && __per2.name) || '') .replace(/[\\/:*?"<>|]/g, '') + '.html';
+            document.body.appendChild(__a2);
+            __a2.click();
+            setTimeout(function () { try { __a2.remove(); } catch (eRm2) { } }, 1500);
             __printed = true;
-            try { hsxTrace('st:print-iframe', Date.now()); } catch (eW4) { }
-          } catch (eIf) { try { hsxTrace('st:print-iframe-fail', Date.now(), String((eIf && eIf.message) || eIf).slice(0, 40)); } catch (eW5) { } }
+            try { hsxTrace('st:print-download', Date.now()); } catch (eDl2) { }
+            try { toast('اتفتحش تاب جديد — نزّلنا الكشف كملف، افتحه واطبعه من المتصفح.', 'warn'); } catch (eT3) { }
+          } catch (eDl) {
+            try { hsxTrace('st:print-fail', Date.now(), String((eDl && eDl.message) || eDl).slice(0, 60)); } catch (ePf2) { }
+            try { toast('تعذر تجهيز الطباعة — جرّب «تنزيل الكشف».', 'warn'); } catch (eT4) { }
+          }
         }
         if (__printed) { try { hsxTrace('st:print-ok', Date.now()); } catch (ePk) { } }
-        else { try { toast('تعذر فتح نافذة الطباعة — اسمح بالنوافذ المنبثقة', 'warn'); } catch (eT2) { } }
       } catch (ePr) { try { hsxTrace('st:print-fail', Date.now(), String((ePr && ePr.message) || ePr).slice(0, 50)); } catch (ePf) { } toast('تعذرت الطباعة', 'warn'); }
     };
     var _std = $('hsxStDownload');
@@ -15202,6 +15296,14 @@
                 try { hsxTrace('pre:go', Date.now()); go(); hsxTrace('post:go', Date.now()); } catch (eG) { try { hsxTrace('err:go', Date.now(), String(eG && eG.message || eG)); } catch (eGe) { } }
                 try { hsxTrace('after-lazy:4', Date.now()); } catch (eA4) { }
                 try { openMark('boot:lazy-done'); } catch (eLD2) { }
+                /* v802: المسار السريع (مرآة مطابقة) كان بيرجع قبل ما يكتب open:total —
+                   فالقياس كان بيضيع على أجهزة كتير. بقى بيتكتب هنا كمان برقم. */
+                try {
+                  var __oms = 0;
+                  try { __oms = Math.round((root.performance && performance.now) ? performance.now() : (Date.now() - (root.__hsxNavT0 || Date.now()))); } catch (eOM2) { __oms = 0; }
+                  hsxTrace('open:total', Date.now(), __oms);
+                  root.__hsxOpenMs = __oms;
+                } catch (eOT2) { }
                 try { hsxTrace('after-lazy:5', Date.now()); } catch (eA5) { }
               }, 0);
             } catch (eGS) { try { go(); } catch (eG2) { } }
@@ -17276,6 +17378,9 @@ var REPORTS = [
   }
 
   function stDoc(kind, party, code, data, from, to) {
+    /* v802: ورقة الكشف مطبوعة → القروش تفضل. */
+    var __pmDoc = root.__hsxPrintMoney;
+    try { root.__hsxPrintMoney = true; } catch (ePMD) { }
     /* v243: كشف ناقص المصدر بيتطبع بعلامة واضحة — ممنوع يطلع كأنه نهائي. */
     var __gapBanner = srcGaps().any ? ('<div style="border:2px solid #b45309;background:#fef3c7;color:#7c2d12;padding:8px 10px;border-radius:8px;margin:8px 0;font-weight:800;font-size:13px">⚠ كشف غير مكتمل — ' + esc(srcGapText()) + '</div>') : '';
     /* v206: الكشف للناس العادية — أربعة أعمدة بس: التاريخ · البيان · عليه · دفع.
@@ -17454,6 +17559,7 @@ var REPORTS = [
         '</div>';
       __fromNo = __toNo;
     }
+    try { root.__hsxPrintMoney = __pmDoc; } catch (ePMR) { }
     return __out;
   }
   function renderStatement(kind) {
@@ -27962,7 +28068,7 @@ function bakIngestAndApply(file, onProg) {
   /* v625: تحميل ورقة الطباعة في الخلفية بعد إقلاع المحرك — أول ضغطة طباعة بتلاقيها جاهزة. */
   try { setTimeout(function () { try { printLoad(); } catch (ePL) { } }, 1800); } catch (ePLS) { }
   try { setTimeout(function () { try { diagLoad(); } catch (eDL) { } }, 2600); } catch (eDLS) { }
-  root.HSX = { _version: 'v599', _printRowsFor: printRowsFor, _printSelfCheck: function (kind, code) { return printSelfCheckOne(kind || 'cust', String(code)); }, _printSelfCheckAll: printSelfCheckAll, _printSelfCheckAllSync: printSelfCheckAllSync, _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v603', _printRowsFor: printRowsFor, _printSelfCheck: function (kind, code) { return printSelfCheckOne(kind || 'cust', String(code)); }, _printSelfCheckAll: printSelfCheckAll, _printSelfCheckAllSync: printSelfCheckAllSync, _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
@@ -28212,7 +28318,7 @@ function bakIngestAndApply(file, onProg) {
           errors: (root.__uploadsErr || []).slice()
         };
       });
-    }, _snapCard: snapUploadCard, _applySummary: applySummary, _buildSummary: buildSummary, _sumVerify: snapVerifySummary, _deadWindow: deadWindowReport, _periodBar: function (extra) { return periodBar(extra); }, _wirePeriod: function (host, cb) { return wirePeriod(host, cb); }, _period: function () { return { from: PERIOD.from, to: PERIOD.to, preset: PERIOD.preset }; }, _presetRange: function (id) { return presetRange(id); }, _adminUid: function () { return ADMIN_UID; }, _role: function () { try { return authRole(); } catch (e) { return ''; } }, _ledger: renderLedger, _best: renderBest, _salePrices: function () { return salePrices(); }, _normDate: normDate, _salesFileMap: function () { return salesFileMap(); }, _docNoKey: docNoKey, _buyPrices: function () { return buyPrices(); }, _saleRawMax: function () { var m = {}; invoices().forEach(function (v) { if (!v || (v.kind && v.kind !== 'sale')) return; (v.lines || []).forEach(function (l) { var c = normCode(l.item_code), p = num(l.price); if (!c || p == null || p <= 0) return; if (!m[c] || p > m[c].p) m[c] = { p: p, unit: String(l.unit || ''), no: String(v.number || '') }; }); }); return m; }, _srcNorm: srcNormalize, _missing: srcMissingCols, _blockingMissing: srcBlockingMissingCols, _headerRow: srcHeaderRowIndex, _srcApplyRows: srcApplyRows, _srcStatus: srcStatus, _salesNet: salesNetVerified, _bakStockTotal: bakStockTotal, _stockFileTotals: stockFileTotals, _priceUnavail: priceUnavailableStats, _stockNormalize: stockNormalize, _stockRows: stockRowsAll, _salesItemLines: salesItemLines, _repFileAgg: repFileAgg, _custBench: function (n) { try { return root.__custBenchFn ? root.__custBenchFn(n) : { err: 'شاشة العملاء لسه ماترسمتش' }; } catch (e) { return { err: String(e && e.message || e) }; } }, _dlWatchdog: function () { return { slow: DL_WATCHDOG.slow, hard: DL_WATCHDOG.hard }; }, _dlTrace: function () { try { return __dlTrace.slice(); } catch (e) { return []; } }, _dlLimits: function () { return { token: DL_T.token, meta: DL_T.meta, chunk: DL_T.chunk }; }, _rollbackBtn: function (m) { try { return rollbackBtnHtml(m); } catch (e) { return ''; } }, _chunkRefs: function (uploadId, i) { try { return snapChunkRefs({ uploadId: uploadId }, i).map(function (r) { try { return r.path || String(r); } catch (e) { return ''; } }); } catch (e) { return []; } }, _chunkWriteRef: function (uploadId, i) { try { var r = snapChunkRefV2(uploadId, i); return r.path || String(r); } catch (e) { return ''; } }, _cashVal: function () { try { return hsxCashVal(); } catch (e) { return null; } }, _setSnapMeta: function (m) { try { __snapMeta = m || null; return true; } catch (e) { return false; } }, _sumFormulaV: SUM_FORMULA_V, _srcLabel: function () { try { return snapSourceLabel(); } catch (e) { return ''; } }, _plSrcInfo: function () { return __plSrc; }, _srcSet: function (id, rows, lines) { if (rows) __srcRows[id] = rows; if (lines) __srcLines[id] = lines; }, _srcGet: function () { return { rows: __srcRows, lines: __srcLines }; }, _homeMissing: function () { try { return homeMissingSources(); } catch (e) { return []; } }, _num: function (v) { try { return num(v); } catch (e) { return null; } }, _themePref: function () { try { return themePref(); } catch (e) { return 'auto'; } }, _themeNow: function () { try { return themeNow(); } catch (e) { return ''; } }, _themeAuto: themeAuto, _srcDiffLog: srcDiffLog, _logSourceDiff: logSourceDiff, _num2: num2, _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _figSync: function () { try { return hsxSyncFigures(); } catch (e) { return 0; } }, _openInvRow: hsxOpenInvRow, fig: { returnsField: function () { return RETURNS_FIELD; }, returns: function () { return figAll().returns; }, sales: function () { return figAll().sales; }, net: function () { return figAll().net; }, repReturns: function () { return figAll().repReturns; }, cash: function () { return figCash(); }, all: function () { return figAll(); } }, _openInv: function (n, k) { try { return openInvoice(n, k || ''); } catch (e) { try { toast('مش قادر أفتح الفاتورة ' + String(n), 'error'); } catch (e2) { } return null; } }, _repDetail: function (n, f, t) { try { return openRepDetail(n, f, t); } catch (e) { return null; } }, _priceListRows: priceListRows, _purchSplit: purchLineSplit, _bakIngest: bakIngestAndApply, _autoPush: snapAutoPush, _pushState: snapPushState, _prePeriod: prePeriodScan, _snapUp: snapUpload, _computeMirror: { save: computeMirrorSave, read: computeMirrorRead, drop: computeMirrorDrop, key: COMPUTE_MIRROR_KEY }, _packPath: function () { try { return root.__packPath || null; } catch (e) { return null; } }, _upMarks: function () { try { return root.__upMarks || []; } catch (e) { return []; } }, _snapWErr: function () { try { return String(root.__snapWErr || '') + ' || ' + String(root.__snapWErr2 || ''); } catch (e) { return ''; } }, _packWorker: function () { var t0 = performance.now(); var tH = 0, tB = 0, tS = 0, tE = 0; return srcHydrate().catch(function () { return false; }).then(function () { tH = Math.round(performance.now() - t0); var t1 = performance.now(); var pl = buildPackPayload(); tB = Math.round(performance.now() - t1); var t2 = performance.now(); var js = JSON.stringify(pl); tS = Math.round(performance.now() - t2); var t3 = performance.now(); var buf = new TextEncoder().encode(js).buffer; tE = Math.round(performance.now() - t3); var t4 = performance.now(); return snapWorkerPack(buf).then(function (r) { r.tHyd = tH; r.tBuild = tB; r.tStr = tS; r.tEnc = tE; r.tWorker = Math.round(performance.now() - t4); r.ok = true; r.nchunks = (r.chunks || []).length; delete r.chunks; r.sha = String(r.sha || '').slice(0, 10); r.psha = String(r.payloadSha || '').slice(0, 10); return r; }); }, function (e) { return { ok: false, err: String((e && e.message) || e).slice(0, 160) }; }); }, _snapDown: snapDownload, _snapLocalSave: snapLocalSave, _snapLocalLoad: snapLocalLoad, _snapAudit: snapPathAudit, _snapDropRaw: snapDropRaw, _snapRepair: snapRepair, _selfHealSources: hsxSelfHealSources, _missingReport: srcMissingReport, _buildPack: buildPackPayload, _packPayload: function () { try { return buildPackPayload(); } catch (e) { return { err: String((e && e.message) || e), code: String((e && e.code) || '') }; } }, _netDiag: netDiag, _showNetDiag: showNetDiag, _install: hsxInstall, _standalone: hsxStandalone, _navTimes: navTimes, _dataDay: dataDayText, _dataVersion: dataVersion, _bumpData: bumpDataVersion, _select: select, _setText: setText, _cacheStats: cacheStats, _cachedScreen: cachedScreen, _patchRows: patchRows, _screenCache: function () { return Object.keys(__screenCache); }, _derivedInfo: derivedBalInfo, _supDiff: supDiffReport, _supDocs: supDocs, _supBalDebug: function (code) {
+    }, _snapCard: snapUploadCard, _applySummary: applySummary, _buildSummary: buildSummary, _sumVerify: snapVerifySummary, _deadWindow: deadWindowReport, _periodBar: function (extra) { return periodBar(extra); }, _wirePeriod: function (host, cb) { return wirePeriod(host, cb); }, _period: function () { return { from: PERIOD.from, to: PERIOD.to, preset: PERIOD.preset }; }, _presetRange: function (id) { return presetRange(id); }, _adminUid: function () { return ADMIN_UID; }, _role: function () { try { return authRole(); } catch (e) { return ''; } }, _ledger: renderLedger, _best: renderBest, _salePrices: function () { return salePrices(); }, _normDate: normDate, _salesFileMap: function () { return salesFileMap(); }, _docNoKey: docNoKey, _buyPrices: function () { return buyPrices(); }, _saleRawMax: function () { var m = {}; invoices().forEach(function (v) { if (!v || (v.kind && v.kind !== 'sale')) return; (v.lines || []).forEach(function (l) { var c = normCode(l.item_code), p = num(l.price); if (!c || p == null || p <= 0) return; if (!m[c] || p > m[c].p) m[c] = { p: p, unit: String(l.unit || ''), no: String(v.number || '') }; }); }); return m; }, _srcNorm: srcNormalize, _missing: srcMissingCols, _blockingMissing: srcBlockingMissingCols, _headerRow: srcHeaderRowIndex, _srcApplyRows: srcApplyRows, _srcStatus: srcStatus, _salesNet: salesNetVerified, _bakStockTotal: bakStockTotal, _stockFileTotals: stockFileTotals, _priceUnavail: priceUnavailableStats, _stockNormalize: stockNormalize, _stockRows: stockRowsAll, _salesItemLines: salesItemLines, _repFileAgg: repFileAgg, _custBench: function (n) { try { return root.__custBenchFn ? root.__custBenchFn(n) : { err: 'شاشة العملاء لسه ماترسمتش' }; } catch (e) { return { err: String(e && e.message || e) }; } }, _dlWatchdog: function () { return { slow: DL_WATCHDOG.slow, hard: DL_WATCHDOG.hard }; }, _dlTrace: function () { try { return __dlTrace.slice(); } catch (e) { return []; } }, _dlLimits: function () { return { token: DL_T.token, meta: DL_T.meta, chunk: DL_T.chunk }; }, _rollbackBtn: function (m) { try { return rollbackBtnHtml(m); } catch (e) { return ''; } }, _chunkRefs: function (uploadId, i) { try { return snapChunkRefs({ uploadId: uploadId }, i).map(function (r) { try { return r.path || String(r); } catch (e) { return ''; } }); } catch (e) { return []; } }, _chunkWriteRef: function (uploadId, i) { try { var r = snapChunkRefV2(uploadId, i); return r.path || String(r); } catch (e) { return ''; } }, _cashVal: function () { try { return hsxCashVal(); } catch (e) { return null; } }, _setSnapMeta: function (m) { try { __snapMeta = m || null; return true; } catch (e) { return false; } }, _sumFormulaV: SUM_FORMULA_V, _srcLabel: function () { try { return snapSourceLabel(); } catch (e) { return ''; } }, _plSrcInfo: function () { return __plSrc; }, _srcSet: function (id, rows, lines) { if (rows) __srcRows[id] = rows; if (lines) __srcLines[id] = lines; }, _srcGet: function () { return { rows: __srcRows, lines: __srcLines }; }, _homeMissing: function () { try { return homeMissingSources(); } catch (e) { return []; } }, _num: function (v) { try { return num(v); } catch (e) { return null; } }, _themePref: function () { try { return themePref(); } catch (e) { return 'auto'; } }, _themeNow: function () { try { return themeNow(); } catch (e) { return ''; } }, _themeAuto: themeAuto, _srcDiffLog: srcDiffLog, _logSourceDiff: logSourceDiff, _num2: num2, _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _figSync: function () { try { return hsxSyncFigures(); } catch (e) { return 0; } }, _openInvRow: hsxOpenInvRow, fig: { returnsField: function () { return RETURNS_FIELD; }, returns: function () { return figAll().returns; }, sales: function () { return figAll().sales; }, net: function () { return figAll().net; }, repReturns: function () { return figAll().repReturns; }, cash: function () { return figCash(); }, all: function () { return figAll(); } }, _openInv: function (n, k) { try { return openInvoice(n, k || ''); } catch (e) { try { toast('مش قادر أفتح الفاتورة ' + String(n), 'error'); } catch (e2) { } return null; } }, _repDetail: function (n, f, t) { try { return openRepDetail(n, f, t); } catch (e) { return null; } }, _priceListRows: priceListRows, _purchSplit: purchLineSplit, _bakIngest: bakIngestAndApply, _autoPush: snapAutoPush, _pushState: snapPushState, _prePeriod: prePeriodScan, _snapUp: snapUpload, _computeMirror: { save: computeMirrorSave, read: computeMirrorRead, drop: computeMirrorDrop, key: COMPUTE_MIRROR_KEY }, _packPath: function () { try { return root.__packPath || null; } catch (e) { return null; } }, _upMarks: function () { try { return root.__upMarks || []; } catch (e) { return []; } }, _snapWErr: function () { try { return String(root.__snapWErr || '') + ' || ' + String(root.__snapWErr2 || ''); } catch (e) { return ''; } }, _packWorker: function () { var t0 = performance.now(); var tH = 0, tB = 0, tS = 0, tE = 0; return srcHydrate().catch(function () { return false; }).then(function () { tH = Math.round(performance.now() - t0); var t1 = performance.now(); var pl = buildPackPayload(); tB = Math.round(performance.now() - t1); var t2 = performance.now(); var js = JSON.stringify(pl); tS = Math.round(performance.now() - t2); var t3 = performance.now(); var buf = new TextEncoder().encode(js).buffer; tE = Math.round(performance.now() - t3); var t4 = performance.now(); return snapWorkerPack(buf).then(function (r) { r.tHyd = tH; r.tBuild = tB; r.tStr = tS; r.tEnc = tE; r.tWorker = Math.round(performance.now() - t4); r.ok = true; r.nchunks = (r.chunks || []).length; delete r.chunks; r.sha = String(r.sha || '').slice(0, 10); r.psha = String(r.payloadSha || '').slice(0, 10); return r; }); }, function (e) { return { ok: false, err: String((e && e.message) || e).slice(0, 160) }; }); }, _snapDown: snapDownload, _snapLocalSave: snapLocalSave, _snapLocalLoad: snapLocalLoad, _snapAudit: snapPathAudit, _snapDropRaw: snapDropRaw, _snapRepair: snapRepair, _selfHealSources: hsxSelfHealSources, _missingReport: srcMissingReport, _storageProbe: hsxStorageProbe, _money: function (v) { return money(v); }, _buildPack: buildPackPayload, _packPayload: function () { try { return buildPackPayload(); } catch (e) { return { err: String((e && e.message) || e), code: String((e && e.code) || '') }; } }, _netDiag: netDiag, _showNetDiag: showNetDiag, _install: hsxInstall, _standalone: hsxStandalone, _navTimes: navTimes, _dataDay: dataDayText, _dataVersion: dataVersion, _bumpData: bumpDataVersion, _select: select, _setText: setText, _cacheStats: cacheStats, _cachedScreen: cachedScreen, _patchRows: patchRows, _screenCache: function () { return Object.keys(__screenCache); }, _derivedInfo: derivedBalInfo, _supDiff: supDiffReport, _supDocs: supDocs, _supBalDebug: function (code) {
       try {
         var k = normCode(code);
         var rows = supplierRows() || [];
