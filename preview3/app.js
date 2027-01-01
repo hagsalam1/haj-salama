@@ -1803,11 +1803,25 @@
   /* v468: بوابة البيانات الناقصة — مفيش أي رقم مجمّع بيتعرض لو مصدر أساسي
      معلن عنه وما وصلش. بدلها رسالة واحدة + زرار إصلاح. */
   var SRC_NAMES = { bak: 'النسخة (الباك)', sales: 'ملف المبيعات', pay: 'ملف الدفعات', debts: 'ملف المديونات', stock: 'ملف المخزون' };
+  /* v795 (طلب 1/1): سبب لكل مصدر — سطر قصير بالعربي، عشان المالك يعرف يعمل إيه. */
+  function missingReasons(list) {
+    try {
+      var rep = (window.HSX && window.HSX._missingReport) ? (window.HSX._missingReport() || []) : [];
+      if (!rep.length) return '';
+      var want = {};
+      (list || []).forEach(function (k) { want[k] = 1; });
+      var rows = rep.filter(function (x) { return want[x.id] || true; }).map(function (x) {
+        return '<div style="font-size:12.5px;line-height:1.8">• <b>' + esc(x.name) + '</b>: ' + esc(x.reason) + '</div>';
+      });
+      return rows.length ? ('<div style="margin-top:6px">' + rows.join('') + '</div>') : '';
+    } catch (e) { return ''; }
+  }
   function missingBanner(list, withButton) {
     var names = (list || []).map(function (k) { return SRC_NAMES[k] || k; }).join(' · ');
     return '<div class="note note-warn" id="hsxMissingBanner" style="white-space:normal;margin:10px 0">' +
       '<b>البيانات ناقصة — الأرقام متوقفة.</b><br>' +
       'مصادر معلن عنها وما وصلتش على الجهاز: <b>' + esc(names) + '</b>.<br>' +
+      missingReasons(list) +
       'الأرقام المجمّعة مش هتتعرض لحد ما النسخة تكتمل.' +
       (withButton ? '<div style="margin-top:8px"><button type="button" class="chip" id="hsxRepairBtn">إعادة تنزيل النسخة</button></div>' +
         '<div id="hsxRepairMsg" role="status" aria-live="polite" style="margin-top:8px;font-size:12.5px;white-space:normal" hidden></div>' : '') +
