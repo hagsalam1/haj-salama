@@ -10786,8 +10786,9 @@
       }
       /* v491: مدخل إعدادات المساعد — للمالك/المدير بس (فيه مفتاح) */
       try {
-        /* v491 (طلب صاحب المنصة): المدخل ظاهر لكل المستخدمين — مش للمدير بس */
-        if (!document.getElementById('hsxAiBtn')) {
+        /* v814 (R7 — قرار المالك 1/1): إعدادات المساعد للمالك والمدير بس.
+           المساعد نفسه متاح للمندوب، لكن شاشته فيها مزوّد ومفتاح — مالهاش لازمة عنده. */
+        if (hsxIsManager() && !document.getElementById('hsxAiBtn')) {
           var ab = document.createElement('button');
           ab.type = 'button'; ab.id = 'hsxAiBtn'; ab.className = 'mnav-btn';
           ab.textContent = 'إعدادات المساعد';
@@ -22504,6 +22505,9 @@ var REPORTS = [
       try { openMark('boot:debts-done'); } catch (eM7) { }
       try { openMark('boot:prune-done'); } catch (eM8) { }
       try { __snapApplied = { at: rec.at || 0, chunks: rec.chunks || 0, bytes: rec.bytes || 0, sig: rec.sig }; __appliedSig = rec.sig; } catch (e6) {}
+      /* v814: بصمة النسخة المحلية بتتحفظ كمان عشان المزامنة الصامتة تقدر تقارن
+         بها بعد أي إعادة تحميل من غير ما تنزّل نفس الحجم تاني. */
+      try { root.__hsxLocalSig = String((rec && (rec.sig || snapSignature(rec))) || ''); } catch (eSL) { }
       try { __noteMap = null; __noteFor = null; __bakAgg = null; } catch (e7) {}
       try { renderBadge(); } catch (e8) {}
       try { openMark('boot:badge-done'); } catch (eM9) { }
@@ -23164,6 +23168,16 @@ function snapSilentSync() {
     return snapMeta().then(function (m) {
       if (!m || !m.chunks) { __syncBusy = false; return null; }
       var sig = snapSignature(m);
+      /* v814 (بلوكر 1/1: «بينزّل نفس النسخة في كل فتحة»): المقارنة بقت على بصمة
+         النسخة المحفوظة على الجهاز كمان، مش على حالة في الذاكرة بتتصفّر مع كل فتحة. */
+      var __localSig = String((__snapApplied && __snapApplied.sig) || root.__hsxLocalSig || '');
+      if (__localSig && __localSig === String(sig) && hasDataInMemory()) {
+        try { __snapApplied = { at: Number(m.at) || 0, chunks: Number(m.chunks) || 0, bytes: Number(m.bytes) || 0, sig: sig }; __appliedSig = sig; } catch (eS0) { }
+        try { hsxTrace('dl:skip-same-sig', Date.now(), String(sig).slice(0, 14)); } catch (eS1) { }
+        __syncBusy = false;
+        if (__updateAvail) hideUpdateBar();
+        return 'same';
+      }
       if (__snapApplied && __snapApplied.sig === sig) { __syncBusy = false; if (__updateAvail) hideUpdateBar(); return 'same'; }
       /* v266 (قرار المالك): مفيش تحديث صامت بيغيّر الرقم تحت إيده. لو في نسخة أحدث
          بنعرض شريط «فيه تحديث جديد بتاريخ … — اضغط للتحديث» والضغط هو اللي بينزّل. */
@@ -28634,7 +28648,7 @@ function bakIngestAndApply(file, onProg) {
   /* v625: تحميل ورقة الطباعة في الخلفية بعد إقلاع المحرك — أول ضغطة طباعة بتلاقيها جاهزة. */
   try { setTimeout(function () { try { printLoad(); } catch (ePL) { } }, 1800); } catch (ePLS) { }
   try { setTimeout(function () { try { diagLoad(); } catch (eDL) { } }, 2600); } catch (eDLS) { }
-  root.HSX = { _version: 'v813', _printRowsFor: printRowsFor, _printSelfCheck: function (kind, code) { return printSelfCheckOne(kind || 'cust', String(code)); }, _printSelfCheckAll: printSelfCheckAll, _printSelfCheckAllSync: printSelfCheckAllSync, _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v814', _printRowsFor: printRowsFor, _printSelfCheck: function (kind, code) { return printSelfCheckOne(kind || 'cust', String(code)); }, _printSelfCheckAll: printSelfCheckAll, _printSelfCheckAllSync: printSelfCheckAllSync, _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
