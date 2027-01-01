@@ -14462,8 +14462,13 @@
     if (__hsxInited) return;
     /* v737 (تتبع 31/12: فتح hsx-src-v3 اتكرر 29 مرة و~77 ثانية بسبب وجود v1 الـ72 ميجا
        في نفس الأصل): بنطلب مسح v1 وv2 فورًا من غير انتظار، قبل أي فتح لأي قاعدة. */
+    /* v742 (قرار 1/1): الوضع الآمن — مفيش أي فتح لأي قاعدة بيانات محلية في أي مسار.
+       البيانات تيجي من السحابة كل جلسة (مقيسة 109 مللي)، والأرقام من المرآة فورًا. */
+    try { root.__hsxSrcDead = true; } catch (eSafe0) { }
+    try { openMark('boot:safe-mode'); } catch (eSafe1) { }
+    try { hsxTrace('boot:safe-mode', 0); } catch (eSafe2) { }
     try {
-      ['hsx-src-v1', 'hsx-src-v2'].forEach(function (nm) {
+      ['hsx-src-v1', 'hsx-src-v2', 'hsx-src-v3'].forEach(function (nm) {
         try {
           var __rq = root.indexedDB.deleteDatabase(nm);
           __rq.onblocked = function () { };
@@ -17073,7 +17078,7 @@ var REPORTS = [
   var __srcDbPackReader = null, __srcDbLegacyReader = null, __srcDbPackWriter = null;
   function srcDbAll() {
     /* v731: علم «الداتا كبيرة» = مفيش أي فتح للمخزن في الإقلاع */
-    try { if (root.__hsxSkipSrc) { __srcDbHits++; return Promise.resolve({}); } } catch (eSk2) { }
+    try { if (root.__hsxSrcDead || root.__hsxSkipSrc) { __srcDbHits++; return Promise.resolve({}); } } catch (eSk2) { }
     var __key = __lsGen + '|' + __srcDbWriteSeq;
     if (__srcDbCache && __srcDbCache.key === __key) { __srcDbHits++; return Promise.resolve(__srcDbCache.data); }
     __srcDbReads++;
@@ -17158,7 +17163,8 @@ var REPORTS = [
   /* استرجاع صفوف الملفات بعد إعادة التحميل — والصفوف بترجع للذاكرة قبل أي رسم. */
   var __srcHydrateP = null;
   function srcHydrate() {
-    try { if (root.__hsxSkipSrc) { __srcHydrateP = Promise.resolve(false); return __srcHydrateP; } } catch (eSk3) { }
+    /* v742: الوضع الآمن — مفيش قراءة محلية خالص */
+    try { if (root.__hsxSrcDead || root.__hsxSkipSrc) { __srcHydrateP = Promise.resolve(false); return __srcHydrateP; } } catch (eSk3) { }
     /* v297: كل النداءات بتستنى نفس الوعد. قبل كده أي نداء تاني كان بيرجع false فورًا
        وهو لسه بيقرا، فـbootApp وsnapUpload كانوا يكمّلوا و__srcRows فاضي. */
     if (__srcHydrateP) return __srcHydrateP;
@@ -17177,6 +17183,7 @@ var REPORTS = [
       var __counts = {};
       keys.forEach(function (k) {
         __seq = __seq.then(function () {
+          try { if (String(k).indexOf('pack') >= 0) { hsxTrace('skip:apply:' + k, 0); return null; } } catch (ePk) { }
           try { hsxTrace('pre:apply:' + k, 0); } catch (ePA) { }
           var v = all[k];
           if (!v) { try { hsxTrace('post:apply:' + k + ':empty', 0); } catch (ePB2) { } return null; }
@@ -26337,7 +26344,7 @@ function bakIngestAndApply(file, onProg) {
   /* v625: تحميل ورقة الطباعة في الخلفية بعد إقلاع المحرك — أول ضغطة طباعة بتلاقيها جاهزة. */
   try { setTimeout(function () { try { printLoad(); } catch (ePL) { } }, 1800); } catch (ePLS) { }
   try { setTimeout(function () { try { diagLoad(); } catch (eDL) { } }, 2600); } catch (eDLS) { }
-  root.HSX = { _version: 'v530', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v531', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
