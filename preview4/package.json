@@ -18,7 +18,7 @@
     "check": "npm run prep && npm run lint && npm test && npm run audit",
     "test:all": "node --test test/*.test.js",
     "min": "terser core.js -c -m -o core.min.js && terser hsx7.js -c -m -o hsx7.min.js && terser app.js -c -m -o app.min.js && terser hsx-print.js -c -m -o hsx-print.min.js && terser hsx-diag.js -c -m -o hsx-diag.min.js",
-    "build": "npm run min && node build-css.mjs && node build-bundles.mjs && node build-shell.mjs && node build-sw.mjs && node make-sums.mjs && node version-gate.mjs"
+    "build": "npm run min && node build-css.mjs && node build-bundles.mjs && node build-shell.mjs && node build-sw.mjs && node make-sums.mjs && node version-gate.mjs && node tools/version-md.mjs"
   },
   "size-limit": [
     {
