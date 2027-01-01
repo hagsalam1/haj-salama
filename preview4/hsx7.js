@@ -12830,6 +12830,9 @@
       /* مراقب خفيف: بيكتب بس لو النص مش مطابق — من غير كده الكتابة نفسها بتعمل mutation
          فبيرجع يكتب تاني في لوب لا نهائي (اتقفل على v716). */
       root.__hsxCashEnsure = function () {
+        /* v738 (تتبع 31/12: start:open كل 2000 مللي = نفس مؤقت كارت السداد): في الوضع
+           الكسول مفيش بيانات محسوبة، فمفيش رقم — وممنوع نشغّل أي فتح قاعدة من هنا. */
+        try { if (root.__hsxLazyData) return false; } catch (eLz0) { }
         var el = document.getElementById('hsxCashTag');
         if (!el) {
           /* v717 (بيانات DOM من اللايف 31/12): في الرئيسية التسمية «سداد نقدي» والقيمة
@@ -16804,6 +16807,11 @@ var REPORTS = [
     /* v732 (37 محاولة فتح في حلقة): محاولة واحدة بمهلة 3 ثواني. لو عدّت المهلة أو اتبلوك
        → المخزن «ميت» للجلسة كلها، والبرنامج يكمّل من المرآة. ممنوع أي مسار يعلّق أكتر. */
     try { if (root.__hsxSrcDead) return Promise.reject(new Error('مخزن الجهاز اتقفل في الجلسة دي')); } catch (eDead0) { }
+    /* v738: فتح واحد في المرة — أي فتح تاني والمعلّق لسه شغال يترفض فورًا (مفيش طابور) */
+    try {
+      if (root.__hsxSrcOpening) return Promise.reject(new Error('فيه فتح للمخزن شغال بالفعل'));
+      root.__hsxSrcOpening = true;
+    } catch (eOp0) { }
     return new Promise(function (ok, no) {
       var __settled = false;
       var __kill = setTimeout(function () {
@@ -16813,7 +16821,7 @@ var REPORTS = [
         try { hsxTrace('timeout:open:' + SRC_DB, 0, 'try ' + String(root.__hsxSrcTries || 1)); } catch (eD3) { }
         /* v737: محاولتين بالكتير × 1.5 ثانية — بعدها المخزن ميت للجلسة */
         if ((Number(root.__hsxSrcTries) || 0) < 2) { no(new Error('إعادة محاولة فتح المخزن')); return; }
-        try { root.__hsxSrcDead = true; } catch (eD1) { }
+        try { root.__hsxSrcDead = true; root.__hsxSrcOpening = false; } catch (eD1) { }
         try { openMark('boot:v3-dead'); } catch (eD2) { }
         no(new Error('فتح مخزن الجهاز فشل مرتين — بنكمّل من المرآة'));
       }, 1500);
@@ -16823,8 +16831,8 @@ var REPORTS = [
         try { hsxTrace('start:open:' + SRC_DB, (root.performance && performance.now) ? Math.round(performance.now()) : Date.now()); } catch (eT0) { }
         var r = root.indexedDB.open(SRC_DB, 1);
         r.onupgradeneeded = function () { try { if (!r.result.objectStoreNames.contains(SRC_STORE)) r.result.createObjectStore(SRC_STORE); } catch (e) { } };
-        r.onsuccess = function () { clearTimeout(__kill); if (__settled) { try { r.result.close(); } catch (eC) { } return; } __settled = true; ok(r.result); };
-        r.onerror = function () { clearTimeout(__kill); __settled = true; try { root.__hsxSrcDead = true; } catch (eD4) { } no(r.error || new Error('التخزين على الجهاز غير متاح')); };
+        r.onsuccess = function () { clearTimeout(__kill); try { root.__hsxSrcOpening = false; } catch (eOp1) { } if (__settled) { try { r.result.close(); } catch (eC) { } return; } __settled = true; ok(r.result); };
+        r.onerror = function () { clearTimeout(__kill); try { root.__hsxSrcOpening = false; } catch (eOp2) { } __settled = true; try { root.__hsxSrcDead = true; } catch (eD4) { } no(r.error || new Error('التخزين على الجهاز غير متاح')); };
         r.onblocked = function () { clearTimeout(__kill); __settled = true; try { root.__hsxSrcDead = true; } catch (eD5) { } try { openMark('boot:src-dead'); } catch (eD6) { } no(new Error('المخزن مبلوك')); };
       } catch (e) { clearTimeout(__kill); no(e); }
     });
@@ -26316,7 +26324,7 @@ function bakIngestAndApply(file, onProg) {
   /* v625: تحميل ورقة الطباعة في الخلفية بعد إقلاع المحرك — أول ضغطة طباعة بتلاقيها جاهزة. */
   try { setTimeout(function () { try { printLoad(); } catch (ePL) { } }, 1800); } catch (ePLS) { }
   try { setTimeout(function () { try { diagLoad(); } catch (eDL) { } }, 2600); } catch (eDLS) { }
-  root.HSX = { _version: 'v526', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v527', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
