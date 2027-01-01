@@ -10493,7 +10493,23 @@
       mo.observe(document.documentElement, { childList: true, subtree: true });
     } catch (e) { }
   }
+  /* v770: ربط زرار إغلاق الشيت + الضغط على الخلفية — مرة واحدة بس. */
+  function wireMoreSheetClose() {
+    try {
+      if (root.__hsxMoreCloseWired) return;
+      root.__hsxMoreCloseWired = true;
+      var close = function () {
+        try { var sh = document.getElementById('moreSheet'); if (sh) sh.hidden = true; } catch (e1) { }
+        try { var bd = document.getElementById('moreBackdrop'); if (bd) bd.hidden = true; } catch (e2) { }
+      };
+      var btn = document.getElementById('moreSheetClose');
+      if (btn) btn.onclick = close;
+      var bd2 = document.getElementById('moreBackdrop');
+      if (bd2) bd2.onclick = close;
+    } catch (e) { }
+  }
   function watchMoreGrid() {
+    try { wireMoreSheetClose(); } catch (eWC) { }
     try { watchAiHome(); } catch (eWH) { }
     try {
       var g = document.getElementById('moreGrid');
@@ -12187,8 +12203,13 @@
       return '<button type="button" class="hsx-card hsx-rep-summary" data-rep-index="' + i + '" aria-pressed="false">' +
         '<div class="hsx-card-h"><span>' + esc(o.name) + badge + '</span><b class="hsx-num">' + money(o.sales) + '</b></div>' +
         '<div class="hsx-kpis">' +
-          '<div><span>فواتير</span><b>' + o.invoices + '</b></div>' +
-          '<div><span>عملاء</span><b>' + o.customersN + '</b></div>' +
+          '<div><span>فواتير</span><b>' + (Number(o.invoices) || 0) + '</b></div>' +
+          /* v770: صفوف مرتجعات مالهاش customersN — لازم 0 مش undefined. */
+          '<div><span>عملاء</span><b>' + (function () {
+            if (o.customersN != null && isFinite(Number(o.customersN))) return Number(o.customersN);
+            if (o.customers && typeof o.customers === 'object') return Object.keys(o.customers).length;
+            return Number(o.customers) || 0;
+          })() + '</b></div>' +
           '<div><span>إجمالي المبيعات</span><b>' + money(o.sales) + '</b></div>' +
 
           '<div><span>قبض</span><b class="c-ok">' + money(o.paid) + '</b></div>' +
@@ -12380,7 +12401,7 @@
         (noSales ? ' <span class="tag tag-mute">مفيش مبيعات</span>' : '') + '</span>' +
         '<b class="hsx-num">' + money(o.sales) + '</b></div>' +
         '<div class="hsx-kpis">' +
-          '<div><span>فواتير</span><b>' + o.invoices + '</b></div>' +
+          '<div><span>فواتير</span><b>' + (Number(o.invoices) || 0) + '</b></div>' +
           '<div><span>عملاء</span><b>' + __custN + '</b></div>' +
           '<div><span>مرتجعات</span><b>' + (__ret ? money(__ret) : '—') + '</b></div>' +
           '<div><span>صافي المبيعات</span><b>' + money(__net) + '</b></div>' +
@@ -21044,6 +21065,8 @@ var REPORTS = [
     } catch (eS3) { return Promise.resolve(false); }
   }
   function hsxDataCacheLoad() {
+    /* v770: علامة الدخول قبل أي شرط — عشان نعرف هل الدالة بتتنادى أصلًا. */
+    try { hsxTrace('cache:enter', Date.now(), 'caches=' + !!(root.caches)); } catch (eCE0) { }
     try {
       if (!root.caches) return Promise.resolve(null);
       try { hsxTrace('cache:read-start', Date.now()); } catch (eRS0) { }
@@ -26788,7 +26811,7 @@ function bakIngestAndApply(file, onProg) {
   /* v625: تحميل ورقة الطباعة في الخلفية بعد إقلاع المحرك — أول ضغطة طباعة بتلاقيها جاهزة. */
   try { setTimeout(function () { try { printLoad(); } catch (ePL) { } }, 1800); } catch (ePLS) { }
   try { setTimeout(function () { try { diagLoad(); } catch (eDL) { } }, 2600); } catch (eDLS) { }
-  root.HSX = { _version: 'v561', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v563', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
