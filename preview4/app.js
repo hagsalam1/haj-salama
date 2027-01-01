@@ -2060,6 +2060,11 @@
       } catch (eB) { }
     }
     try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('busy:next4', Date.now()); } catch (eBN3) { }
+    /* v751 (تقسيم كبير — طلب صاحب المنصة): الرجوع هنا فورًا، مفيش أي تسجيل «جاهزة»
+       ومفيش أي شغل بعد الرسم. لو التاب رد يبقى التعليق كان في الـDOM، ولو علّق يبقى بعده. */
+    try { if (window.HSX && window.HSX._traceMark) window.HSX._traceMark('render:cut', Date.now()); } catch (eRC) { }
+    var __renderCut = true;
+    if (__renderCut) return;
     /* v340: بعد أي رسم كامل، الشاشة دي بتسجّل كجاهزة لهذه النسخة من البيانات. */
     var __uiKey2 = '';
     try { __uiKey2 = (window.__hsxUiKey ? window.__hsxUiKey() : ''); } catch (eUk2) { __uiKey2 = ''; }
