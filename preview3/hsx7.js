@@ -19176,6 +19176,7 @@ var REPORTS = [
      بينزّلها ويحمّلها قراءة فقط. مفيش تغيير على القواعد ومفيش كتابة لغير المالك. */
   var SNAP_CHUNK_BYTES = 500000;   /* raw bytes → base64 ≈ 667KB < حد المستند 1MB */
   var __snapMeta = null;
+  var __snapMetaFromCache = false;   /* v788: هل السطر المعروض من كاش الجهاز؟ */
   var __snapErr = null;   /* v185: سبب فشل قراءة/تنزيل الحزمة — عشان نطلع رسالة مش شاشة فاضية */
 
   function snapFb() { return (HSXA.fb && HSXA.fb.F && HSXA.fb.db) ? HSXA.fb : null; }
@@ -19220,8 +19221,96 @@ var REPORTS = [
     var fb = snapFb(); if (!fb) throw new Error('محتاج تسجيل دخول حقيقي الأول');
     return fb.F.doc.apply(null, [fb.db].concat(SNAP_POINTER_PATH));
   }
+  /* v789 (طلب 1/1 — الحل الجذري): المؤشر بقى **كاش** مش مصدر الحقيقة. مصدر
+     الحقيقة هو أحدث رفعة موجودة على السحابة. بنقرا مستندات الرفعات (company/up_*)
+     مرة واحدة صغيرة، وبنرتّبها بالوقت، وبنستخدم الأحدث. أي مؤشر أقدم بيتصلّح لو
+     عندنا صلاحية، والجهاز بيعرض الأحدث في كل الأحوال. */
+  function snapListUploads(limitN) {
+    try {
+      var fb = snapFb();
+      if (!fb || !fb.F || !fb.F.getDocs || !fb.F.collection) return Promise.resolve([]);
+      var F = fb.F;
+      var __pick = function (snap) {
+        var out = [];
+        try {
+          snap.forEach(function (d) {
+            var id = String((d && d.id) || '');
+            if (id.indexOf('up_') !== 0) return;
+            var m = (typeof d.data === 'function') ? (d.data() || {}) : {};
+            var uid = String(m.uploadId || id.slice(3));
+            out.push({
+              uploadId: uid, docId: id, at: Number(m.at) || 0, day: String(m.day || ''),
+              invoices: Number(m.invoices) || 0, customers: Number(m.customers) || 0,
+              chunks: Number(m.chunks) || 0, bytes: Number(m.bytes) || 0, by: String(m.by || '')
+            });
+          });
+        } catch (ePk) { }
+        out.sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+        return out;
+      };
+      var n = Math.max(5, Number(limitN) || 20);
+      return Promise.resolve(F.getDocs(F.query(F.collection(fb.db, 'company'), F.orderBy('at', 'desc'), F.limit(n))))
+        .then(function (snap) { return __pick(snap); }, function () {
+          return Promise.resolve(F.getDocs(F.collection(fb.db, 'company'))).then(function (snap2) { return __pick(snap2); }, function () { return []; });
+        });
+    } catch (e) { return Promise.resolve([]); }
+  }
+  function snapResolveActive() {
+    var __fallback = function () {
+      return snapReadPointer().then(function (ptr) {
+        if (ptr && ptr.uploadId) return { meta: null, source: 'pointer', pointer: ptr, list: [], fixPointer: false };
+        return { meta: null, source: 'legacy', pointer: null, list: [], fixPointer: false };
+      }, function () { return { meta: null, source: 'legacy', pointer: null, list: [], fixPointer: false }; });
+    };
+    return snapListUploads(20).then(function (list) {
+      if (!list || !list.length) return __fallback();
+      var best = list[0];
+      try { root.__snapNewestAt = Number(best.at) || 0; } catch (eN0) { }
+      return snapReadPointer().then(function (ptr) {
+        var ptrAt = ptr ? (Number(ptr.at) || 0) : 0;
+        var stale = !!(ptr && String(ptr.uploadId || '') !== String(best.uploadId) && ptrAt < (Number(best.at) || 0));
+        if (stale) { try { hsxTrace('pointer:stale', Date.now(), 'ptr=' + ptrAt + ' newest=' + Number(best.at)); } catch (eS0) { } }
+        return { meta: best, source: 'newest', pointer: ptr, list: list, fixPointer: stale };
+      }, function () { return { meta: best, source: 'newest', pointer: null, list: list, fixPointer: false }; });
+    }, function () { return __fallback(); });
+  }
+  /* v788 (طلب 1/1): جهاز عنده مؤشر/حزمة قديمة لازم **يتبنّى** مؤشر السحابة لما
+     يفتح، مش العكس. الفحص ده قراءة واحدة صغيرة في الخلفية: لو مؤشر السحابة أحدث
+     من اللي على الجهاز، بناخده ونحدّث السطر. مفيش أي كتابة على السحابة هنا. */
+  function snapAdoptPointerBg() {
+    try {
+      if (!snapFb()) return;
+      snapReadPointer().then(function (ptr) {
+        if (!ptr || !ptr.uploadId) return;
+        var cur = __snapMeta || {};
+        var curAt = Number(cur.at) || 0;
+        var ptrAt = Number(ptr.at) || 0;
+        if (!ptrAt || ptrAt <= curAt) return;
+        if (String(cur.uploadId || '') === String(ptr.uploadId)) return;
+        __snapMeta = {
+          uploadId: String(ptr.uploadId), at: ptrAt, day: String(ptr.day || ''),
+          invoices: Number(ptr.invoices) || 0, chunks: Number(ptr.chunks) || 0,
+          bytes: Number(ptr.bytes) || 0, sha256: String(ptr.sha256 || '')
+        };
+        __snapMetaFromCache = false;
+        try { root.localStorage.setItem(SNAP_META_KEY, JSON.stringify({ at: Date.now(), m: __snapMeta })); } catch (eW0) { }
+        try { hsxTrace('pointer:adopted', Date.now(), 'at=' + ptrAt); } catch (eT0) { }
+        try { renderUpload(); } catch (eR0) { }
+      }, function () { });
+    } catch (eAdB) { }
+  }
   /* نشر المؤشر بمعاملة ذرية — الحاجة الوحيدة اللي القراء بيشوفوها تتغير. */
-  function snapPublishPointer(meta) {
+  function snapPublishPointer(meta, opts) {
+    var __allowOlder = !!(opts && opts.allowOlder);
+    /* v789 (قاعدة 3): ممنوع أي جهاز يكتب مؤشر أقدم من أحدث رفعة على السحابة — لأي دور. */
+    try {
+      var __newestAt = Number((opts && opts.newestAt) || root.__snapNewestAt || 0);
+      if (!__allowOlder && __newestAt && (Number((meta && meta.at) || 0) < __newestAt)) {
+        root.__snapPubErr = 'فيه رفعة أحدث على السحابة — ممنوع نكتب مؤشر أقدم';
+        try { hsxTrace('pointer:refuse-older', Date.now()); } catch (eRO) { }
+        return Promise.resolve(false);
+      }
+    } catch (eNG) { }
     var fb = snapFb(); if (!fb) return Promise.resolve(false);
     var F = fb.F;
     if (!F.runTransaction || !F.getDoc) {
@@ -19244,6 +19333,7 @@ var REPORTS = [
        وبعدين اضغط «ارفع البيانات للسحابة» (أو HSX._autoPush('retry')).
        الفشل بيغطي كل محاولات النداء الواحد، والعلم بيتصفّر لوحده — فالضغطة اللي
        بعدها بتمشي طبيعي. */
+    try { root.__snapPubFinal = false; } catch (ePF0) { }
     var __forcePtrFail = false;
     try {
       if (root.__hsxForcePointerFail) {
@@ -19259,9 +19349,23 @@ var REPORTS = [
       }
       return F.runTransaction(fb.db, function (tx) {
         var ref = snapPointerRef();
-        return Promise.resolve(tx.get(ref)).then(function () { tx.set(ref, payload); return true; });
+        return Promise.resolve(tx.get(ref)).then(function (cur) {
+          /* v788 (بلاغ 1/1): المؤشر اتجاه واحد — ما بيرجعش لورا أبدًا. لو المؤشر
+             الحالي أحدث من الرفعة اللي بنحاول ننشرها، بنرفض. الاستثناء الوحيد هو
+             زرار «رجوع للرفعة السابقة» (قرار مدير صريح) وبيعدّي بـallowOlder. */
+          var cd = (cur && typeof cur.data === 'function') ? cur.data() : null;
+          var curAt = cd ? (Number(cd.at) || 0) : 0;
+          if (!__allowOlder && curAt && (Number(payload.at) || 0) < curAt) {
+            var em = new Error('المؤشر على السحابة أحدث من الرفعة دي — مش هنرجّعه لورا');
+            em.code = 'pointer-newer';
+            throw em;
+          }
+          tx.set(ref, payload); return true;
+        });
       }).then(function () { return true; }, function (e1) {
         try { root.__snapPubErr = String((e1 && (e1.message || e1.code)) || e1 || 'سبب غير معروف'); } catch (eP1) { }
+        /* رفض «المؤشر أحدث» قرار نهائي مش عطل شبكة — مفيش فايدة من إعادة المحاولة. */
+        try { if (e1 && e1.code === 'pointer-newer') root.__snapPubFinal = true; } catch (eP1b) { }
         return false;
       });
     };
@@ -19273,6 +19377,9 @@ var REPORTS = [
       }
       return Promise.resolve(pr).then(function (ok) {
         if (ok) return true;
+        var __final = false;
+        try { __final = !!root.__snapPubFinal; } catch (ePF) { __final = false; }
+        if (__final) return false;
         if (attempt >= 3) return false;
         try { hsxTrace('pointer:retry', Date.now(), 'attempt=' + attempt); } catch (eP3) { }
         return hsxPause(500 * attempt).then(function () { return __pubTry(attempt + 1); });
@@ -20676,7 +20783,17 @@ var REPORTS = [
       try {
         var c = JSON.parse(root.localStorage.getItem(SNAP_META_KEY) || 'null');
         var __ttl = __fast ? SNAP_META_TTL_FAST : SNAP_META_TTL;
-        if (c && (Date.now() - (Number(c.at) || 0)) < __ttl) { __snapMeta = c.m || null; try { applyManifestSummary(c.m); } catch (eM) { } try { srcNamesFromMeta(c.m); } catch (eNM0) { } return Promise.resolve(c.m || null); }
+        if (c && (Date.now() - (Number(c.at) || 0)) < __ttl) {
+          __snapMeta = c.m || null;
+          /* v788: السطر اللي بيقول «آخر حزمة على السحابة» كان بيترسم من نسخة محفوظة
+             على الجهاز، فجهاز قديم كان بيعرض حزمة قديمة كأنها اللي على السحابة.
+             بنعلّم إنها من الكاش، وبنعمل فحص مؤشر في الخلفية ياخد الأحدث. */
+          try { __snapMetaFromCache = true; } catch (eFC) { }
+          try { applyManifestSummary(c.m); } catch (eM) { }
+          try { srcNamesFromMeta(c.m); } catch (eNM0) { }
+          try { snapAdoptPointerBg(); } catch (eAd0) { }
+          return Promise.resolve(c.m || null);
+        }
       } catch (eC) { }
     }
     /* v491: مفيش قراءة قبل تأكيد الدخول (الزائر كان بياخد 403 في الكونسول) */
@@ -20692,20 +20809,30 @@ var REPORTS = [
     if (__canKnow && !HSXA.user) return Promise.resolve(null);
     /* v654: القراءة بتبدأ من المؤشر — لو موجود، كل حاجة بتتقرا من مسار الرفعة دي بس.
        لو مفيش مؤشر (نشر قديم) بنرجع لمسار الميتا القديم للتوافق. */
-    return snapReadPointer().then(function (ptr) {
-      if (ptr && ptr.uploadId) {
-        return Promise.resolve(fb.F.getDoc(snapUploadRef('meta', ptr.uploadId))).then(function (snap2) {
-          var m2 = (snap2 && snap2.exists && snap2.exists()) ? snap2.data() : null;
-          if (m2) { try { m2.uploadId = m2.uploadId || ptr.uploadId; } catch (eM3) { } }
-          return m2;
-        }, function () { return null; });
+    /* v789: القرار بقى من أحدث رفعة على السحابة، مش من المؤشر. */
+    return snapResolveActive().then(function (act) {
+      try { root.__snapActiveSource = act.source; } catch (eAS) { }
+      if (act.meta) {
+        if (act.fixPointer) {
+          try {
+            snapPublishPointer(act.meta, { newestAt: Number(act.meta.at) || 0 }).then(function (okFix) {
+              try { hsxTrace('pointer:fixed', Date.now(), 'ok=' + !!okFix); } catch (eF1) { }
+            }, function () { });
+          } catch (eFix) { }
+        }
+        return { exists: function () { return true; }, data: function () { return act.meta; } };
       }
-      return null;
-    }).then(function (mFromPointer) {
-      if (mFromPointer) return { exists: function () { return true; }, data: function () { return mFromPointer; } };
+      if (act.pointer && act.pointer.uploadId) {
+        return Promise.resolve(fb.F.getDoc(snapUploadRef('meta', act.pointer.uploadId))).then(function (snap2) {
+          var m2 = (snap2 && snap2.exists && snap2.exists()) ? snap2.data() : null;
+          if (m2) { try { m2.uploadId = m2.uploadId || act.pointer.uploadId; } catch (eM3) { } }
+          return { exists: function () { return !!m2; }, data: function () { return m2; } };
+        }, function () { return fb.F.getDoc(snapMetaDoc()); });
+      }
       return fb.F.getDoc(snapMetaDoc());
     }).then(function (snap) {
       __snapErr = null;
+      try { __snapMetaFromCache = false; } catch (eFC2) { }
       var m = snap.exists() ? snap.data() : null;
       try { root.localStorage.setItem(SNAP_META_KEY, JSON.stringify({ at: Date.now(), m: m })); } catch (eW) { }
       try { applyManifestSummary(m); } catch (eM2) { }
@@ -20746,6 +20873,7 @@ var REPORTS = [
     } catch (e) { return Promise.resolve(false); }
   }
   try { root.HSX_SNAP_DROP_STALE = snapDropStaleLocal; } catch (eDS) { }
+  try { root.HSX_SNAP_ADOPT_POINTER = snapAdoptPointerBg; } catch (eAP) { }
   /* v652: مقابض اختبار لمسار الرفع — بتتنفّذ على الدوال الحقيقية مش على نص. */
   try {
     root.HSX_SNAP_UPLOAD_TEST = {
@@ -20757,7 +20885,12 @@ var REPORTS = [
       pathFor: snapUploadPath,
       pointerPath: SNAP_POINTER_PATH,
       publishPointer: snapPublishPointer,
-      readPointer: snapReadPointer
+      readPointer: snapReadPointer,
+      adoptPointer: snapAdoptPointerBg,
+      resolveActive: snapResolveActive,
+      listUploads: snapListUploads,
+      meta: function () { return __snapMeta; },
+      fromCache: function () { return !!__snapMetaFromCache; }
     };
   } catch (eUT2) { }
   function snapSignature(m) {
@@ -22948,7 +23081,7 @@ function bakIngestAndApply(file, onProg) {
       } catch (eSI) { }
     }
     var line = m
-      ? ('آخر حزمة على السحابة: نسخة ' + esc(m.day || '—') + ' · ' + esc(new Date(Number(m.at) || 0).toISOString().slice(0, 16).replace('T', ' ')) + ' · ' + (m.invoices || 0) + ' فاتورة · ' + ((m.bytes || 0) / 1048576).toFixed(1) + ' ميجا في ' + (m.chunks || 0) + ' جزء')
+      ? ((__snapMetaFromCache ? 'آخر حزمة محفوظة على الجهاز (لسه ما اتأكدتش من السحابة): نسخة ' : 'آخر حزمة على السحابة: نسخة ') + esc(m.day || '—') + ' · ' + esc(new Date(Number(m.at) || 0).toISOString().slice(0, 16).replace('T', ' ')) + ' · ' + (m.invoices || 0) + ' فاتورة · ' + ((m.bytes || 0) / 1048576).toFixed(1) + ' ميجا في ' + (m.chunks || 0) + ' جزء')
       : 'لسه مفيش حزمة مرفوعة على السحابة.';
     /* v205: حالة آخر محاولة رفع — عشان المالك يعرف إن الرفع نجح أو فشل. */
     var pushLine = '';
@@ -23090,7 +23223,7 @@ function bakIngestAndApply(file, onProg) {
       if (!kp || !kp.id) { if (msg) msg.textContent = 'مفيش رفعة سابقة محفوظة للرجوع.'; return; }
       if (!root.confirm('نرجّع كل الأجهزة للرفعة السابقة (' + String(kp.id) + ')؟ الرفعة الحالية تفضل على السحابة لكن مش هي اللي بتتقرا.')) return;
       rb.disabled = true; if (msg) msg.textContent = 'بنرجّع للرفعة السابقة…';
-      snapPublishPointer({ uploadId: kp.id, at: kp.at, day: (__snapMeta && __snapMeta.day) || '', chunks: Number(kp.chunks || 0) })
+      snapPublishPointer({ uploadId: kp.id, at: kp.at, day: (__snapMeta && __snapMeta.day) || '', chunks: Number(kp.chunks || 0) }, { allowOlder: true })
         .then(function (ok) {
           rb.disabled = false;
           if (!ok) { if (msg) msg.textContent = '❌ الرجوع ماتمّش — مفيش صلاحية أو اتصال.'; return; }
@@ -27368,7 +27501,7 @@ function bakIngestAndApply(file, onProg) {
   /* v625: تحميل ورقة الطباعة في الخلفية بعد إقلاع المحرك — أول ضغطة طباعة بتلاقيها جاهزة. */
   try { setTimeout(function () { try { printLoad(); } catch (ePL) { } }, 1800); } catch (ePLS) { }
   try { setTimeout(function () { try { diagLoad(); } catch (eDL) { } }, 2600); } catch (eDLS) { }
-  root.HSX = { _version: 'v587', _printRowsFor: printRowsFor, _printSelfCheck: function (kind, code) { return printSelfCheckOne(kind || 'cust', String(code)); }, _printSelfCheckAll: printSelfCheckAll, _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v589', _printRowsFor: printRowsFor, _printSelfCheck: function (kind, code) { return printSelfCheckOne(kind || 'cust', String(code)); }, _printSelfCheckAll: printSelfCheckAll, _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
@@ -27555,7 +27688,26 @@ function bakIngestAndApply(file, onProg) {
         })
         .map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; });
     } catch (eBM) { return []; }
-  }, _custExcl: { list: custExclList, set: custExclSet, has: custExclHas, report: custExclReport }, _paidAudit: invoicePaidAudit, _balCompare: balSourceCompare, _orphanPays: orphanPays, _mergeFileSales: remergeFileSales, _exclStale: exclStaleReport, _sumPushSafe: pushSummarySafe, _snapCard: snapUploadCard, _applySummary: applySummary, _buildSummary: buildSummary, _sumVerify: snapVerifySummary, _deadWindow: deadWindowReport, _periodBar: function (extra) { return periodBar(extra); }, _wirePeriod: function (host, cb) { return wirePeriod(host, cb); }, _period: function () { return { from: PERIOD.from, to: PERIOD.to, preset: PERIOD.preset }; }, _presetRange: function (id) { return presetRange(id); }, _adminUid: function () { return ADMIN_UID; }, _role: function () { try { return authRole(); } catch (e) { return ''; } }, _ledger: renderLedger, _best: renderBest, _salePrices: function () { return salePrices(); }, _normDate: normDate, _salesFileMap: function () { return salesFileMap(); }, _docNoKey: docNoKey, _buyPrices: function () { return buyPrices(); }, _saleRawMax: function () { var m = {}; invoices().forEach(function (v) { if (!v || (v.kind && v.kind !== 'sale')) return; (v.lines || []).forEach(function (l) { var c = normCode(l.item_code), p = num(l.price); if (!c || p == null || p <= 0) return; if (!m[c] || p > m[c].p) m[c] = { p: p, unit: String(l.unit || ''), no: String(v.number || '') }; }); }); return m; }, _srcNorm: srcNormalize, _missing: srcMissingCols, _blockingMissing: srcBlockingMissingCols, _headerRow: srcHeaderRowIndex, _srcApplyRows: srcApplyRows, _srcStatus: srcStatus, _salesNet: salesNetVerified, _bakStockTotal: bakStockTotal, _stockFileTotals: stockFileTotals, _priceUnavail: priceUnavailableStats, _stockNormalize: stockNormalize, _stockRows: stockRowsAll, _salesItemLines: salesItemLines, _repFileAgg: repFileAgg, _custBench: function (n) { try { return root.__custBenchFn ? root.__custBenchFn(n) : { err: 'شاشة العملاء لسه ماترسمتش' }; } catch (e) { return { err: String(e && e.message || e) }; } }, _dlWatchdog: function () { return { slow: DL_WATCHDOG.slow, hard: DL_WATCHDOG.hard }; }, _dlTrace: function () { try { return __dlTrace.slice(); } catch (e) { return []; } }, _dlLimits: function () { return { token: DL_T.token, meta: DL_T.meta, chunk: DL_T.chunk }; }, _rollbackBtn: function (m) { try { return rollbackBtnHtml(m); } catch (e) { return ''; } }, _chunkRefs: function (uploadId, i) { try { return snapChunkRefs({ uploadId: uploadId }, i).map(function (r) { try { return r.path || String(r); } catch (e) { return ''; } }); } catch (e) { return []; } }, _chunkWriteRef: function (uploadId, i) { try { var r = snapChunkRefV2(uploadId, i); return r.path || String(r); } catch (e) { return ''; } }, _cashVal: function () { try { return hsxCashVal(); } catch (e) { return null; } }, _setSnapMeta: function (m) { try { __snapMeta = m || null; return true; } catch (e) { return false; } }, _sumFormulaV: SUM_FORMULA_V, _srcLabel: function () { try { return snapSourceLabel(); } catch (e) { return ''; } }, _plSrcInfo: function () { return __plSrc; }, _srcSet: function (id, rows, lines) { if (rows) __srcRows[id] = rows; if (lines) __srcLines[id] = lines; }, _srcGet: function () { return { rows: __srcRows, lines: __srcLines }; }, _homeMissing: function () { try { return homeMissingSources(); } catch (e) { return []; } }, _num: function (v) { try { return num(v); } catch (e) { return null; } }, _themePref: function () { try { return themePref(); } catch (e) { return 'auto'; } }, _themeNow: function () { try { return themeNow(); } catch (e) { return ''; } }, _themeAuto: themeAuto, _srcDiffLog: srcDiffLog, _logSourceDiff: logSourceDiff, _num2: num2, _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _figSync: function () { try { return hsxSyncFigures(); } catch (e) { return 0; } }, _openInvRow: hsxOpenInvRow, fig: { returnsField: function () { return RETURNS_FIELD; }, returns: function () { return figAll().returns; }, sales: function () { return figAll().sales; }, net: function () { return figAll().net; }, repReturns: function () { return figAll().repReturns; }, cash: function () { return figCash(); }, all: function () { return figAll(); } }, _openInv: function (n, k) { try { return openInvoice(n, k || ''); } catch (e) { try { toast('مش قادر أفتح الفاتورة ' + String(n), 'error'); } catch (e2) { } return null; } }, _repDetail: function (n, f, t) { try { return openRepDetail(n, f, t); } catch (e) { return null; } }, _priceListRows: priceListRows, _purchSplit: purchLineSplit, _bakIngest: bakIngestAndApply, _autoPush: snapAutoPush, _pushState: snapPushState, _prePeriod: prePeriodScan, _snapUp: snapUpload, _computeMirror: { save: computeMirrorSave, read: computeMirrorRead, drop: computeMirrorDrop, key: COMPUTE_MIRROR_KEY }, _packPath: function () { try { return root.__packPath || null; } catch (e) { return null; } }, _upMarks: function () { try { return root.__upMarks || []; } catch (e) { return []; } }, _snapWErr: function () { try { return String(root.__snapWErr || '') + ' || ' + String(root.__snapWErr2 || ''); } catch (e) { return ''; } }, _packWorker: function () { var t0 = performance.now(); var tH = 0, tB = 0, tS = 0, tE = 0; return srcHydrate().catch(function () { return false; }).then(function () { tH = Math.round(performance.now() - t0); var t1 = performance.now(); var pl = buildPackPayload(); tB = Math.round(performance.now() - t1); var t2 = performance.now(); var js = JSON.stringify(pl); tS = Math.round(performance.now() - t2); var t3 = performance.now(); var buf = new TextEncoder().encode(js).buffer; tE = Math.round(performance.now() - t3); var t4 = performance.now(); return snapWorkerPack(buf).then(function (r) { r.tHyd = tH; r.tBuild = tB; r.tStr = tS; r.tEnc = tE; r.tWorker = Math.round(performance.now() - t4); r.ok = true; r.nchunks = (r.chunks || []).length; delete r.chunks; r.sha = String(r.sha || '').slice(0, 10); r.psha = String(r.payloadSha || '').slice(0, 10); return r; }); }, function (e) { return { ok: false, err: String((e && e.message) || e).slice(0, 160) }; }); }, _snapDown: snapDownload, _snapLocalSave: snapLocalSave, _snapLocalLoad: snapLocalLoad, _snapAudit: snapPathAudit, _snapDropRaw: snapDropRaw, _snapRepair: snapRepair, _netDiag: netDiag, _showNetDiag: showNetDiag, _install: hsxInstall, _standalone: hsxStandalone, _navTimes: navTimes, _dataDay: dataDayText, _dataVersion: dataVersion, _bumpData: bumpDataVersion, _select: select, _setText: setText, _cacheStats: cacheStats, _cachedScreen: cachedScreen, _patchRows: patchRows, _screenCache: function () { return Object.keys(__screenCache); }, _derivedInfo: derivedBalInfo, _supDiff: supDiffReport, _supDocs: supDocs, _supBalDebug: function (code) {
+  }, _custExcl: { list: custExclList, set: custExclSet, has: custExclHas, report: custExclReport }, _paidAudit: invoicePaidAudit, _balCompare: balSourceCompare, _orphanPays: orphanPays, _mergeFileSales: remergeFileSales, _exclStale: exclStaleReport, _sumPushSafe: pushSummarySafe, _uploads: function () {
+      return snapListUploads(30).then(function (list) {
+        var using = null;
+        try {
+          using = __snapMeta ? {
+            id: String(__snapMeta.uploadId || ''), at: Number(__snapMeta.at) || 0,
+            when: __snapMeta.at ? new Date(Number(__snapMeta.at)).toISOString() : '',
+            source: (__snapMetaFromCache ? 'device-cache' : 'cloud')
+          } : null;
+        } catch (eU0) { }
+        return {
+          newestFirst: (list || []).map(function (x) {
+            return { id: x.uploadId, at: x.at, when: x.at ? new Date(x.at).toISOString() : '', day: x.day, documents: x.invoices, customers: x.customers, chunks: x.chunks, bytes: x.bytes, by: x.by };
+          }),
+          using: using,
+          activeSource: String(root.__snapActiveSource || ''),
+          newestAt: Number(root.__snapNewestAt || 0)
+        };
+      });
+    }, _snapCard: snapUploadCard, _applySummary: applySummary, _buildSummary: buildSummary, _sumVerify: snapVerifySummary, _deadWindow: deadWindowReport, _periodBar: function (extra) { return periodBar(extra); }, _wirePeriod: function (host, cb) { return wirePeriod(host, cb); }, _period: function () { return { from: PERIOD.from, to: PERIOD.to, preset: PERIOD.preset }; }, _presetRange: function (id) { return presetRange(id); }, _adminUid: function () { return ADMIN_UID; }, _role: function () { try { return authRole(); } catch (e) { return ''; } }, _ledger: renderLedger, _best: renderBest, _salePrices: function () { return salePrices(); }, _normDate: normDate, _salesFileMap: function () { return salesFileMap(); }, _docNoKey: docNoKey, _buyPrices: function () { return buyPrices(); }, _saleRawMax: function () { var m = {}; invoices().forEach(function (v) { if (!v || (v.kind && v.kind !== 'sale')) return; (v.lines || []).forEach(function (l) { var c = normCode(l.item_code), p = num(l.price); if (!c || p == null || p <= 0) return; if (!m[c] || p > m[c].p) m[c] = { p: p, unit: String(l.unit || ''), no: String(v.number || '') }; }); }); return m; }, _srcNorm: srcNormalize, _missing: srcMissingCols, _blockingMissing: srcBlockingMissingCols, _headerRow: srcHeaderRowIndex, _srcApplyRows: srcApplyRows, _srcStatus: srcStatus, _salesNet: salesNetVerified, _bakStockTotal: bakStockTotal, _stockFileTotals: stockFileTotals, _priceUnavail: priceUnavailableStats, _stockNormalize: stockNormalize, _stockRows: stockRowsAll, _salesItemLines: salesItemLines, _repFileAgg: repFileAgg, _custBench: function (n) { try { return root.__custBenchFn ? root.__custBenchFn(n) : { err: 'شاشة العملاء لسه ماترسمتش' }; } catch (e) { return { err: String(e && e.message || e) }; } }, _dlWatchdog: function () { return { slow: DL_WATCHDOG.slow, hard: DL_WATCHDOG.hard }; }, _dlTrace: function () { try { return __dlTrace.slice(); } catch (e) { return []; } }, _dlLimits: function () { return { token: DL_T.token, meta: DL_T.meta, chunk: DL_T.chunk }; }, _rollbackBtn: function (m) { try { return rollbackBtnHtml(m); } catch (e) { return ''; } }, _chunkRefs: function (uploadId, i) { try { return snapChunkRefs({ uploadId: uploadId }, i).map(function (r) { try { return r.path || String(r); } catch (e) { return ''; } }); } catch (e) { return []; } }, _chunkWriteRef: function (uploadId, i) { try { var r = snapChunkRefV2(uploadId, i); return r.path || String(r); } catch (e) { return ''; } }, _cashVal: function () { try { return hsxCashVal(); } catch (e) { return null; } }, _setSnapMeta: function (m) { try { __snapMeta = m || null; return true; } catch (e) { return false; } }, _sumFormulaV: SUM_FORMULA_V, _srcLabel: function () { try { return snapSourceLabel(); } catch (e) { return ''; } }, _plSrcInfo: function () { return __plSrc; }, _srcSet: function (id, rows, lines) { if (rows) __srcRows[id] = rows; if (lines) __srcLines[id] = lines; }, _srcGet: function () { return { rows: __srcRows, lines: __srcLines }; }, _homeMissing: function () { try { return homeMissingSources(); } catch (e) { return []; } }, _num: function (v) { try { return num(v); } catch (e) { return null; } }, _themePref: function () { try { return themePref(); } catch (e) { return 'auto'; } }, _themeNow: function () { try { return themeNow(); } catch (e) { return ''; } }, _themeAuto: themeAuto, _srcDiffLog: srcDiffLog, _logSourceDiff: logSourceDiff, _num2: num2, _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _figSync: function () { try { return hsxSyncFigures(); } catch (e) { return 0; } }, _openInvRow: hsxOpenInvRow, fig: { returnsField: function () { return RETURNS_FIELD; }, returns: function () { return figAll().returns; }, sales: function () { return figAll().sales; }, net: function () { return figAll().net; }, repReturns: function () { return figAll().repReturns; }, cash: function () { return figCash(); }, all: function () { return figAll(); } }, _openInv: function (n, k) { try { return openInvoice(n, k || ''); } catch (e) { try { toast('مش قادر أفتح الفاتورة ' + String(n), 'error'); } catch (e2) { } return null; } }, _repDetail: function (n, f, t) { try { return openRepDetail(n, f, t); } catch (e) { return null; } }, _priceListRows: priceListRows, _purchSplit: purchLineSplit, _bakIngest: bakIngestAndApply, _autoPush: snapAutoPush, _pushState: snapPushState, _prePeriod: prePeriodScan, _snapUp: snapUpload, _computeMirror: { save: computeMirrorSave, read: computeMirrorRead, drop: computeMirrorDrop, key: COMPUTE_MIRROR_KEY }, _packPath: function () { try { return root.__packPath || null; } catch (e) { return null; } }, _upMarks: function () { try { return root.__upMarks || []; } catch (e) { return []; } }, _snapWErr: function () { try { return String(root.__snapWErr || '') + ' || ' + String(root.__snapWErr2 || ''); } catch (e) { return ''; } }, _packWorker: function () { var t0 = performance.now(); var tH = 0, tB = 0, tS = 0, tE = 0; return srcHydrate().catch(function () { return false; }).then(function () { tH = Math.round(performance.now() - t0); var t1 = performance.now(); var pl = buildPackPayload(); tB = Math.round(performance.now() - t1); var t2 = performance.now(); var js = JSON.stringify(pl); tS = Math.round(performance.now() - t2); var t3 = performance.now(); var buf = new TextEncoder().encode(js).buffer; tE = Math.round(performance.now() - t3); var t4 = performance.now(); return snapWorkerPack(buf).then(function (r) { r.tHyd = tH; r.tBuild = tB; r.tStr = tS; r.tEnc = tE; r.tWorker = Math.round(performance.now() - t4); r.ok = true; r.nchunks = (r.chunks || []).length; delete r.chunks; r.sha = String(r.sha || '').slice(0, 10); r.psha = String(r.payloadSha || '').slice(0, 10); return r; }); }, function (e) { return { ok: false, err: String((e && e.message) || e).slice(0, 160) }; }); }, _snapDown: snapDownload, _snapLocalSave: snapLocalSave, _snapLocalLoad: snapLocalLoad, _snapAudit: snapPathAudit, _snapDropRaw: snapDropRaw, _snapRepair: snapRepair, _netDiag: netDiag, _showNetDiag: showNetDiag, _install: hsxInstall, _standalone: hsxStandalone, _navTimes: navTimes, _dataDay: dataDayText, _dataVersion: dataVersion, _bumpData: bumpDataVersion, _select: select, _setText: setText, _cacheStats: cacheStats, _cachedScreen: cachedScreen, _patchRows: patchRows, _screenCache: function () { return Object.keys(__screenCache); }, _derivedInfo: derivedBalInfo, _supDiff: supDiffReport, _supDocs: supDocs, _supBalDebug: function (code) {
       try {
         var k = normCode(code);
         var rows = supplierRows() || [];
