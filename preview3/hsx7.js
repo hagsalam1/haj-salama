@@ -6813,6 +6813,94 @@
     } catch (_ignored) {}
   }
 
+  /* ===== v809 (قرار المالك 1/1): النسخة المحفوظة بقت مشفّرة على الجهاز =====
+     AES-GCM 256، مفتاح مشتق من عبارة سر بعبارة PBKDF2-SHA256 بعدد تكرارات عالي،
+     وملح وعشوائي لكل ملف وIV في هيدر الملف. العبارة بتتطلب وقت الحفظ ووقت
+     الاسترجاع بس — مش عند فتح المنصة ولا مع النسخة اليومية.
+     الصيغة: "HSXENC1\n" + طول الهيدر (4 بايت) + هيدر JSON + النص المشفّر.
+     أي ملف قديم (من غير الهيدر) بيتقرا زي ما هو — مفيش كسر للنسخ القديمة. */
+  var ARCH_ENC_MAGIC = 'HSXENC1', ARCH_ENC_ITER = 210000, ARCH_ENC_V = 1;
+  function hsxUtf8(s) { try { return new TextEncoder().encode(String(s)); } catch (e) { return null; } }
+  function hsxB64(u8) {
+    var s = '';
+    for (var i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
+    try { return root.btoa(s); } catch (e) { return ''; }
+  }
+  function hsxB64d(str) {
+    try {
+      var bin = root.atob(String(str || '')), out = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    } catch (e) { return null; }
+  }
+  function archEncAvailable() {
+    try { return !!(root.crypto && root.crypto.subtle && root.crypto.subtle.importKey && root.crypto.getRandomValues); } catch (e) { return false; }
+  }
+  function archAskPass(msg) {
+    try { var v = root.prompt(msg); return v == null ? null : String(v); } catch (e) { return null; }
+  }
+  function archDeriveKey(pass, salt, iter) {
+    var enc = hsxUtf8(pass);
+    if (!enc) return Promise.reject(new Error('no-textencoder'));
+    return root.crypto.subtle.importKey('raw', enc, 'PBKDF2', false, ['deriveKey']).then(function (k) {
+      return root.crypto.subtle.deriveKey(
+        { name: 'PBKDF2', salt: salt, iterations: iter, hash: 'SHA-256' },
+        k, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    });
+  }
+  /* بترجّع بلوب فيه الهيدر + المشفّر، والهيدر لوحده للعرض والتشخيص. */
+  function archEncryptBuf(buf, pass) {
+    var salt = new Uint8Array(16), iv = new Uint8Array(12);
+    root.crypto.getRandomValues(salt); root.crypto.getRandomValues(iv);
+    var iter = ARCH_ENC_ITER;
+    return archDeriveKey(pass, salt, iter).then(function (key) {
+      return root.crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv, tagLength: 128 }, key, buf);
+    }).then(function (cipher) {
+      var header = { v: ARCH_ENC_V, alg: 'AES-GCM', kdf: 'PBKDF2-SHA256', iter: iter, salt: hsxB64(salt), iv: hsxB64(iv) };
+      var hj = hsxUtf8(JSON.stringify(header));
+      var head = hsxUtf8(ARCH_ENC_MAGIC + '\n');
+      var out = new Uint8Array(head.length + 4 + hj.length + cipher.byteLength);
+      out.set(head, 0);
+      var n = hj.length;
+      out[head.length] = (n >>> 24) & 255; out[head.length + 1] = (n >>> 16) & 255;
+      out[head.length + 2] = (n >>> 8) & 255; out[head.length + 3] = n & 255;
+      out.set(hj, head.length + 4);
+      out.set(new Uint8Array(cipher), head.length + 4 + hj.length);
+      return { blob: new Blob([out], { type: 'application/octet-stream' }), header: header, bytes: out.length };
+    });
+  }
+  /* بيقرا الحاوية: هيدر + مشفّر، أو null لو ده ملف قديم من غير تشفير. */
+  function archUnpack(buf) {
+    try {
+      var u8 = new Uint8Array(buf);
+      var magic = ARCH_ENC_MAGIC + '\n';
+      if (u8.length < magic.length + 4) return null;
+      var head = '';
+      for (var i = 0; i < magic.length; i++) head += String.fromCharCode(u8[i]);
+      if (head !== magic) return null;
+      var o = magic.length;
+      var n = (u8[o] << 24) | (u8[o + 1] << 16) | (u8[o + 2] << 8) | u8[o + 3];
+      if (!(n > 0) || n > 4096 || (o + 4 + n) > u8.length) return null;
+      var hj = '';
+      for (var j = 0; j < n; j++) hj += String.fromCharCode(u8[o + 4 + j]);
+      var header = JSON.parse(decodeURIComponent(escape(hj)));
+      var cipher = u8.slice(o + 4 + n);
+      return { header: header, cipher: cipher };
+    } catch (e) { return null; }
+  }
+  function archDecryptBuf(buf, pass) {
+    var pack = archUnpack(buf);
+    if (!pack) return Promise.resolve({ plain: buf, old: true });
+    var h = pack.header || {};
+    var salt = hsxB64d(h.salt), iv = hsxB64d(h.iv);
+    if (!salt || !iv) return Promise.reject(new Error('bad-header'));
+    var iter = Number(h.iter) || ARCH_ENC_ITER;
+    return archDeriveKey(pass, salt, iter).then(function (key) {
+      return root.crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv, tagLength: 128 }, key, pack.cipher);
+    }).then(function (plain) {
+      return { plain: plain, old: false };
+    });
+  }
   function archiveSaveFile(f) {
     if (!hsxIsOwner()) {
       try { loginRecord(whoAmI(), 'رفض صلاحية', 'محاولة حفظ/استبدال النسخة الدائمة بدون صلاحية مالك'); } catch (e) { hsxLogErr('archiveSaveFile', e); }
@@ -6826,6 +6914,15 @@
           ? ('فيه نسخة محفوظة بتاريخ ' + archStamp(cur.at) + ' بحجم ' + fmtSize(cur.size) + ' — هتستبدلها بالملف «' + f.name + '» (' + fmtSize(f.size) + ')؟')
           : ('هنحفظ «' + f.name + '» (' + fmtSize(f.size) + ') كنسخة محفوظة مش بتتمسح مع أي رفع؟');
         if (!root.confirm(q)) return;
+        /* v809: عبارة السر — وقت الحفظ بس. لو اتلغت، مفيش أي حاجة بتتكتب. */
+        if (!archEncAvailable()) { sayMsg('المتصفح ده مش بيدعم التشفير (WebCrypto) — الحفظ متوقف، ومفيش أي حاجة اتكتبت.', 'warn'); toast('التشفير غير متاح', 'error'); return; }
+        var __pass = archAskPass('عبارة سر لحماية النسخة المحفوظة.\nهتتطلب منك وقت الاسترجاع بس، ومش هتتطلب عند فتح المنصة.\nلو نسيتها النسخة مش هتتفتح تاني — مفيش استرجاع.');
+        if (__pass == null) { sayMsg('اتلغى الحفظ — مفيش أي حاجة اتكتبت.', 'warn'); return; }
+        __pass = String(__pass);
+        if (__pass.length < 8) { sayMsg('العبارة قصيرة — لازم 8 حروف على الأقل. الحفظ اتلغى ومفيش أي حاجة اتكتبت.', 'warn'); toast('العبارة قصيرة', 'error'); return; }
+        var __pass2 = archAskPass('اكتب العبارة تاني للتأكيد:');
+        if (__pass2 == null || String(__pass2) !== __pass) { sayMsg('العبارتين مش زي بعض — الحفظ اتلغى ومفيش أي حاجة اتكتبت.', 'warn'); toast('التأكيد مش مطابق', 'error'); return; }
+        if (!root.confirm('متأكد إنك فاكر العبارة؟ لو نسيتها مفيش طريقة تفتح النسخة المحفوظة — مفيش مفتاح استرجاع.')) { sayMsg('اتلغى الحفظ — مفيش أي حاجة اتكتبت.', 'warn'); return; }
         sayMsg('بيتحقق من الملف قبل الحفظ…', 'warn');
         archValidate(f).then(function (raw) {
           var counts = {
@@ -6833,20 +6930,26 @@
             invoices: (raw.invoices || []).length,
             items: (raw.items || []).length
           };
-          var rec = { name: f.name, size: f.size, at: new Date().toISOString(), counts: counts, blob: null };
+          var rec = { name: f.name, size: f.size, at: new Date().toISOString(), counts: counts, blob: null, encrypted: true };
           return f.arrayBuffer().then(function (buf) {
-            rec.blob = new Blob([buf], { type: 'application/octet-stream' });
-            return hsxSha256Hex(buf).then(function (hex) {
-              if (hex) rec.sha256 = hex;
-              return archPut(rec);
+            sayMsg('بيشفّر النسخة على الجهاز…', 'warn');
+            return archEncryptBuf(buf, __pass).then(function (enc) {
+              rec.blob = enc.blob;
+              rec.enc = enc.header;
+              rec.encSize = enc.bytes;
+              /* البصمة على النص المشفّر — زي ما هي للتحقق، ومابتكشفش أي حاجة عن المحتوى. */
+              return rec.blob.arrayBuffer().then(hsxSha256Hex);
             });
+          }).then(function (hex) {
+            if (hex) rec.sha256 = hex;
+            return archPut(rec);
           }).then(function () {
             __archRec = rec;
             try { loginRecord(whoAmI(), 'حفظ نسخة دائمة', f.name + (rec.sha256 ? ' · sha256:' + rec.sha256.slice(0, 12) : '')); } catch (e) { hsxLogErr('archiveSaveFile', e); }
             return counts;
           });
         }).then(function (c) {
-          sayMsg('اتحفظت النسخة المحفوظة: ' + f.name + ' · ' + fmtSize(f.size) + ' · ' + c.customers + ' عميل · ' + c.invoices + ' فاتورة · ' + c.items + ' صنف', 'ok');
+          sayMsg('اتحفظت النسخة المحفوظة مشفّرة (AES-GCM): ' + f.name + ' · ' + fmtSize(f.size) + ' · ' + c.customers + ' عميل · ' + c.invoices + ' فاتورة · ' + c.items + ' صنف', 'ok');
           toast('اتحفظت النسخة المحفوظة');
           renderArchiveBox();
         }).catch(function (e) {
@@ -6881,6 +6984,24 @@
     void archGet().then(function (rec) {
       if (!rec) return;
       if (!root.confirm('استرجاع النسخة المحفوظة بتاريخ ' + archStamp(rec.at) + ' كنسخة نشطة؟ النسخة المحفوظة هتفضل زي ما هي.')) return;
+      var __doRestoreWith = function (plainBuf) {
+        try {
+          var fp = new File([plainBuf], rec.name, { type: 'application/octet-stream' });
+          showUpload();
+          setTimeout(function () {
+            var inpp = $('hsxUpInput');
+            if (!inpp) return;
+            try {
+              var dtp = new DataTransfer();
+              dtp.items.add(fp);
+              inpp.files = dtp.files;
+              inpp.dispatchEvent(new Event('change'));
+            } catch (ep) { sayMsg('المتصفح مش سامح بالاسترجاع المباشر — حمّل النسخة وارفعها من الشاشة.', 'warn'); }
+          }, 80);
+        } catch (ep2) {
+          sayMsg('الاسترجاع مش ممكن في المتصفح ده — استخدم «تحميل» وارفع الملف.', 'warn');
+        }
+      };
       var __doRestore = function () {
       try {
         var f = new File([rec.blob], rec.name, { type: 'application/octet-stream' });
@@ -6900,13 +7021,32 @@
       }
       };
       if (rec.sha256 && rec.blob && rec.blob.arrayBuffer) {
-        rec.blob.arrayBuffer().then(hsxSha256Hex).then(function (hex) {
-          if (hex && hex !== rec.sha256) {
-            sayMsg('تعذر الاسترجاع: بصمة النسخة المحفوظة الدائمة غير مطابقة (احتمال تلف الملف).', 'warn');
-            toast('تلف في النسخة المحفوظة', 'error');
-            return;
-          }
+        rec.blob.arrayBuffer().then(function (ab) {
+          return hsxSha256Hex(ab).then(function (hex) {
+            if (hex && hex !== rec.sha256) {
+              sayMsg('تعذر الاسترجاع: بصمة النسخة المحفوظة الدائمة غير مطابقة (احتمال تلف الملف).', 'warn');
+              toast('تلف في النسخة المحفوظة', 'error');
+              return null;
+            }
+            if (!rec.encrypted) return { ok: true };
+            /* v809: النسخة مشفّرة — العبارة بتتطلب هنا بس. */
+            var __p = archAskPass('عبارة السر لفتح النسخة المحفوظة:');
+            if (__p == null) { sayMsg('اتلغى الاسترجاع — النسخة المحفوظة زي ما هي.', 'warn'); return null; }
+            sayMsg('بيفك تشفير النسخة…', 'warn');
+            return archDecryptBuf(ab, String(__p)).then(function (out) {
+              if (out.old) return { ok: true, plain: ab };
+              return { ok: true, plain: out.plain };
+            }, function () {
+              /* GCM بيرفض أي عبارة غلط أو ملف متلاعب فيه — النسخة نفسها مابتتغيرش. */
+              sayMsg('العبارة غلط — النسخة المحفوظة زي ما هي وماحصلش أي تغيير. جرّب تاني.', 'warn');
+              toast('العبارة غلط', 'error');
+              return null;
+            });
+          });
+        }).then(function (res2) {
+          if (!res2) return;
           try { loginRecord(whoAmI(), 'استرجاع نسخة دائمة', (rec.name || '') + ' · تم التحقق من SHA-256'); } catch (e) { hsxLogErr('archiveRestore', e); }
+          if (res2.plain) { __doRestoreWith(res2.plain); return; }
           __doRestore();
         }).catch(function () {
           /* v331 (بلاغ المراجع): لو حساب البصمة نفسه فشل، ده مش تصريح — ده منع.
@@ -6974,6 +7114,7 @@
         '<div class="pc-b pc-rest"><span>فواتير</span><b>' + (c.invoices == null ? NA : c.invoices) + '</b></div>' +
         '</div>' +
         '<div class="pc-eq">أصناف: ' + (c.items == null ? NA : c.items) + ' · مستقلة عن الرفع اليومي · حماية: المالك فقط' +
+        ' · ' + (rec.encrypted ? ('مشفّرة على الجهاز (AES-GCM ' + (rec.enc && rec.enc.iter ? (Number(rec.enc.iter) / 1000) + 'k PBKDF2' : 'v1') + ') — العبارة مطلوبة عند الاسترجاع بس') : 'نسخة قديمة من غير تشفير — احفظ نسخة جديدة عشان تتشفّر') +
         (rec.sha256 ? ' · بصمة SHA-256: <code style="direction:ltr">' + esc(String(rec.sha256).slice(0, 12)) + '…</code>' : '') + '</div>' +
         '</div>' +
         '<div class="chips">' +
@@ -28201,7 +28342,7 @@ function bakIngestAndApply(file, onProg) {
   /* v625: تحميل ورقة الطباعة في الخلفية بعد إقلاع المحرك — أول ضغطة طباعة بتلاقيها جاهزة. */
   try { setTimeout(function () { try { printLoad(); } catch (ePL) { } }, 1800); } catch (ePLS) { }
   try { setTimeout(function () { try { diagLoad(); } catch (eDL) { } }, 2600); } catch (eDLS) { }
-  root.HSX = { _version: 'v808', _printRowsFor: printRowsFor, _printSelfCheck: function (kind, code) { return printSelfCheckOne(kind || 'cust', String(code)); }, _printSelfCheckAll: printSelfCheckAll, _printSelfCheckAllSync: printSelfCheckAllSync, _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v809', _printRowsFor: printRowsFor, _printSelfCheck: function (kind, code) { return printSelfCheckOne(kind || 'cust', String(code)); }, _printSelfCheckAll: printSelfCheckAll, _printSelfCheckAllSync: printSelfCheckAllSync, _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
@@ -28451,7 +28592,7 @@ function bakIngestAndApply(file, onProg) {
           errors: (root.__uploadsErr || []).slice()
         };
       });
-    }, _snapCard: snapUploadCard, _applySummary: applySummary, _buildSummary: buildSummary, _sumVerify: snapVerifySummary, _deadWindow: deadWindowReport, _periodBar: function (extra) { return periodBar(extra); }, _wirePeriod: function (host, cb) { return wirePeriod(host, cb); }, _period: function () { return { from: PERIOD.from, to: PERIOD.to, preset: PERIOD.preset }; }, _presetRange: function (id) { return presetRange(id); }, _adminUid: function () { return ADMIN_UID; }, _role: function () { try { return authRole(); } catch (e) { return ''; } }, _ledger: renderLedger, _best: renderBest, _salePrices: function () { return salePrices(); }, _normDate: normDate, _salesFileMap: function () { return salesFileMap(); }, _docNoKey: docNoKey, _buyPrices: function () { return buyPrices(); }, _saleRawMax: function () { var m = {}; invoices().forEach(function (v) { if (!v || (v.kind && v.kind !== 'sale')) return; (v.lines || []).forEach(function (l) { var c = normCode(l.item_code), p = num(l.price); if (!c || p == null || p <= 0) return; if (!m[c] || p > m[c].p) m[c] = { p: p, unit: String(l.unit || ''), no: String(v.number || '') }; }); }); return m; }, _srcNorm: srcNormalize, _missing: srcMissingCols, _blockingMissing: srcBlockingMissingCols, _headerRow: srcHeaderRowIndex, _srcApplyRows: srcApplyRows, _srcStatus: srcStatus, _salesNet: salesNetVerified, _bakStockTotal: bakStockTotal, _stockFileTotals: stockFileTotals, _priceUnavail: priceUnavailableStats, _stockNormalize: stockNormalize, _stockRows: stockRowsAll, _salesItemLines: salesItemLines, _repFileAgg: repFileAgg, _custBench: function (n) { try { return root.__custBenchFn ? root.__custBenchFn(n) : { err: 'شاشة العملاء لسه ماترسمتش' }; } catch (e) { return { err: String(e && e.message || e) }; } }, _dlWatchdog: function () { return { slow: DL_WATCHDOG.slow, hard: DL_WATCHDOG.hard }; }, _dlTrace: function () { try { return __dlTrace.slice(); } catch (e) { return []; } }, _dlLimits: function () { return { token: DL_T.token, meta: DL_T.meta, chunk: DL_T.chunk }; }, _rollbackBtn: function (m) { try { return rollbackBtnHtml(m); } catch (e) { return ''; } }, _chunkRefs: function (uploadId, i) { try { return snapChunkRefs({ uploadId: uploadId }, i).map(function (r) { try { return r.path || String(r); } catch (e) { return ''; } }); } catch (e) { return []; } }, _chunkWriteRef: function (uploadId, i) { try { var r = snapChunkRefV2(uploadId, i); return r.path || String(r); } catch (e) { return ''; } }, _cashVal: function () { try { return hsxCashVal(); } catch (e) { return null; } }, _setSnapMeta: function (m) { try { __snapMeta = m || null; return true; } catch (e) { return false; } }, _sumFormulaV: SUM_FORMULA_V, _srcLabel: function () { try { return snapSourceLabel(); } catch (e) { return ''; } }, _plSrcInfo: function () { return __plSrc; }, _srcSet: function (id, rows, lines) { if (rows) __srcRows[id] = rows; if (lines) __srcLines[id] = lines; }, _srcGet: function () { return { rows: __srcRows, lines: __srcLines }; }, _homeMissing: function () { try { return homeMissingSources(); } catch (e) { return []; } }, _num: function (v) { try { return num(v); } catch (e) { return null; } }, _themePref: function () { try { return themePref(); } catch (e) { return 'auto'; } }, _themeNow: function () { try { return themeNow(); } catch (e) { return ''; } }, _themeAuto: themeAuto, _srcDiffLog: srcDiffLog, _logSourceDiff: logSourceDiff, _num2: num2, _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _figSync: function () { try { return hsxSyncFigures(); } catch (e) { return 0; } }, _openInvRow: hsxOpenInvRow, fig: { returnsField: function () { return RETURNS_FIELD; }, returns: function () { return figAll().returns; }, sales: function () { return figAll().sales; }, net: function () { return figAll().net; }, repReturns: function () { return figAll().repReturns; }, cash: function () { return figCash(); }, all: function () { return figAll(); } }, _openInv: function (n, k) { try { return openInvoice(n, k || ''); } catch (e) { try { toast('مش قادر أفتح الفاتورة ' + String(n), 'error'); } catch (e2) { } return null; } }, _repDetail: function (n, f, t) { try { return openRepDetail(n, f, t); } catch (e) { return null; } }, _priceListRows: priceListRows, _purchSplit: purchLineSplit, _bakIngest: bakIngestAndApply, _autoPush: snapAutoPush, _pushState: snapPushState, _prePeriod: prePeriodScan, _snapUp: snapUpload, _computeMirror: { save: computeMirrorSave, read: computeMirrorRead, drop: computeMirrorDrop, key: COMPUTE_MIRROR_KEY }, _packPath: function () { try { return root.__packPath || null; } catch (e) { return null; } }, _upMarks: function () { try { return root.__upMarks || []; } catch (e) { return []; } }, _snapWErr: function () { try { return String(root.__snapWErr || '') + ' || ' + String(root.__snapWErr2 || ''); } catch (e) { return ''; } }, _packWorker: function () { var t0 = performance.now(); var tH = 0, tB = 0, tS = 0, tE = 0; return srcHydrate().catch(function () { return false; }).then(function () { tH = Math.round(performance.now() - t0); var t1 = performance.now(); var pl = buildPackPayload(); tB = Math.round(performance.now() - t1); var t2 = performance.now(); var js = JSON.stringify(pl); tS = Math.round(performance.now() - t2); var t3 = performance.now(); var buf = new TextEncoder().encode(js).buffer; tE = Math.round(performance.now() - t3); var t4 = performance.now(); return snapWorkerPack(buf).then(function (r) { r.tHyd = tH; r.tBuild = tB; r.tStr = tS; r.tEnc = tE; r.tWorker = Math.round(performance.now() - t4); r.ok = true; r.nchunks = (r.chunks || []).length; delete r.chunks; r.sha = String(r.sha || '').slice(0, 10); r.psha = String(r.payloadSha || '').slice(0, 10); return r; }); }, function (e) { return { ok: false, err: String((e && e.message) || e).slice(0, 160) }; }); }, _snapDown: snapDownload, _snapLocalSave: snapLocalSave, _snapLocalLoad: snapLocalLoad, _snapAudit: snapPathAudit, _snapDropRaw: snapDropRaw, _snapRepair: snapRepair, _selfHealSources: hsxSelfHealSources, _missingReport: srcMissingReport, _storageProbe: hsxStorageProbe, _money: function (v) { return money(v); }, _buildPack: buildPackPayload, _packPayload: function () { try { return buildPackPayload(); } catch (e) { return { err: String((e && e.message) || e), code: String((e && e.code) || '') }; } }, _netDiag: netDiag, _showNetDiag: showNetDiag, _install: hsxInstall, _standalone: hsxStandalone, _navTimes: navTimes, _dataDay: dataDayText, _dataVersion: dataVersion, _bumpData: bumpDataVersion, _select: select, _setText: setText, _cacheStats: cacheStats, _cachedScreen: cachedScreen, _patchRows: patchRows, _screenCache: function () { return Object.keys(__screenCache); }, _derivedInfo: derivedBalInfo, _supDiff: supDiffReport, _supDocs: supDocs, _supBalDebug: function (code) {
+    }, _archEnc: { encrypt: archEncryptBuf, decrypt: archDecryptBuf, unpack: archUnpack, available: archEncAvailable, iter: ARCH_ENC_ITER, magic: ARCH_ENC_MAGIC }, _snapCard: snapUploadCard, _applySummary: applySummary, _buildSummary: buildSummary, _sumVerify: snapVerifySummary, _deadWindow: deadWindowReport, _periodBar: function (extra) { return periodBar(extra); }, _wirePeriod: function (host, cb) { return wirePeriod(host, cb); }, _period: function () { return { from: PERIOD.from, to: PERIOD.to, preset: PERIOD.preset }; }, _presetRange: function (id) { return presetRange(id); }, _adminUid: function () { return ADMIN_UID; }, _role: function () { try { return authRole(); } catch (e) { return ''; } }, _ledger: renderLedger, _best: renderBest, _salePrices: function () { return salePrices(); }, _normDate: normDate, _salesFileMap: function () { return salesFileMap(); }, _docNoKey: docNoKey, _buyPrices: function () { return buyPrices(); }, _saleRawMax: function () { var m = {}; invoices().forEach(function (v) { if (!v || (v.kind && v.kind !== 'sale')) return; (v.lines || []).forEach(function (l) { var c = normCode(l.item_code), p = num(l.price); if (!c || p == null || p <= 0) return; if (!m[c] || p > m[c].p) m[c] = { p: p, unit: String(l.unit || ''), no: String(v.number || '') }; }); }); return m; }, _srcNorm: srcNormalize, _missing: srcMissingCols, _blockingMissing: srcBlockingMissingCols, _headerRow: srcHeaderRowIndex, _srcApplyRows: srcApplyRows, _srcStatus: srcStatus, _salesNet: salesNetVerified, _bakStockTotal: bakStockTotal, _stockFileTotals: stockFileTotals, _priceUnavail: priceUnavailableStats, _stockNormalize: stockNormalize, _stockRows: stockRowsAll, _salesItemLines: salesItemLines, _repFileAgg: repFileAgg, _custBench: function (n) { try { return root.__custBenchFn ? root.__custBenchFn(n) : { err: 'شاشة العملاء لسه ماترسمتش' }; } catch (e) { return { err: String(e && e.message || e) }; } }, _dlWatchdog: function () { return { slow: DL_WATCHDOG.slow, hard: DL_WATCHDOG.hard }; }, _dlTrace: function () { try { return __dlTrace.slice(); } catch (e) { return []; } }, _dlLimits: function () { return { token: DL_T.token, meta: DL_T.meta, chunk: DL_T.chunk }; }, _rollbackBtn: function (m) { try { return rollbackBtnHtml(m); } catch (e) { return ''; } }, _chunkRefs: function (uploadId, i) { try { return snapChunkRefs({ uploadId: uploadId }, i).map(function (r) { try { return r.path || String(r); } catch (e) { return ''; } }); } catch (e) { return []; } }, _chunkWriteRef: function (uploadId, i) { try { var r = snapChunkRefV2(uploadId, i); return r.path || String(r); } catch (e) { return ''; } }, _cashVal: function () { try { return hsxCashVal(); } catch (e) { return null; } }, _setSnapMeta: function (m) { try { __snapMeta = m || null; return true; } catch (e) { return false; } }, _sumFormulaV: SUM_FORMULA_V, _srcLabel: function () { try { return snapSourceLabel(); } catch (e) { return ''; } }, _plSrcInfo: function () { return __plSrc; }, _srcSet: function (id, rows, lines) { if (rows) __srcRows[id] = rows; if (lines) __srcLines[id] = lines; }, _srcGet: function () { return { rows: __srcRows, lines: __srcLines }; }, _homeMissing: function () { try { return homeMissingSources(); } catch (e) { return []; } }, _num: function (v) { try { return num(v); } catch (e) { return null; } }, _themePref: function () { try { return themePref(); } catch (e) { return 'auto'; } }, _themeNow: function () { try { return themeNow(); } catch (e) { return ''; } }, _themeAuto: themeAuto, _srcDiffLog: srcDiffLog, _logSourceDiff: logSourceDiff, _num2: num2, _xlsx: xlsxDownload, _day: function () { return refDay(); }, printVia: printVia, _validateRaw: validateRaw, _custBalOf: function (c) { return custBalAsOf({ code: c }, ''); }, _custBal: custBal, _repNotes: function () { return REP_NOTES; }, _lateRows: lateRows, _repTable: repTable, _figSync: function () { try { return hsxSyncFigures(); } catch (e) { return 0; } }, _openInvRow: hsxOpenInvRow, fig: { returnsField: function () { return RETURNS_FIELD; }, returns: function () { return figAll().returns; }, sales: function () { return figAll().sales; }, net: function () { return figAll().net; }, repReturns: function () { return figAll().repReturns; }, cash: function () { return figCash(); }, all: function () { return figAll(); } }, _openInv: function (n, k) { try { return openInvoice(n, k || ''); } catch (e) { try { toast('مش قادر أفتح الفاتورة ' + String(n), 'error'); } catch (e2) { } return null; } }, _repDetail: function (n, f, t) { try { return openRepDetail(n, f, t); } catch (e) { return null; } }, _priceListRows: priceListRows, _purchSplit: purchLineSplit, _bakIngest: bakIngestAndApply, _autoPush: snapAutoPush, _pushState: snapPushState, _prePeriod: prePeriodScan, _snapUp: snapUpload, _computeMirror: { save: computeMirrorSave, read: computeMirrorRead, drop: computeMirrorDrop, key: COMPUTE_MIRROR_KEY }, _packPath: function () { try { return root.__packPath || null; } catch (e) { return null; } }, _upMarks: function () { try { return root.__upMarks || []; } catch (e) { return []; } }, _snapWErr: function () { try { return String(root.__snapWErr || '') + ' || ' + String(root.__snapWErr2 || ''); } catch (e) { return ''; } }, _packWorker: function () { var t0 = performance.now(); var tH = 0, tB = 0, tS = 0, tE = 0; return srcHydrate().catch(function () { return false; }).then(function () { tH = Math.round(performance.now() - t0); var t1 = performance.now(); var pl = buildPackPayload(); tB = Math.round(performance.now() - t1); var t2 = performance.now(); var js = JSON.stringify(pl); tS = Math.round(performance.now() - t2); var t3 = performance.now(); var buf = new TextEncoder().encode(js).buffer; tE = Math.round(performance.now() - t3); var t4 = performance.now(); return snapWorkerPack(buf).then(function (r) { r.tHyd = tH; r.tBuild = tB; r.tStr = tS; r.tEnc = tE; r.tWorker = Math.round(performance.now() - t4); r.ok = true; r.nchunks = (r.chunks || []).length; delete r.chunks; r.sha = String(r.sha || '').slice(0, 10); r.psha = String(r.payloadSha || '').slice(0, 10); return r; }); }, function (e) { return { ok: false, err: String((e && e.message) || e).slice(0, 160) }; }); }, _snapDown: snapDownload, _snapLocalSave: snapLocalSave, _snapLocalLoad: snapLocalLoad, _snapAudit: snapPathAudit, _snapDropRaw: snapDropRaw, _snapRepair: snapRepair, _selfHealSources: hsxSelfHealSources, _missingReport: srcMissingReport, _storageProbe: hsxStorageProbe, _money: function (v) { return money(v); }, _buildPack: buildPackPayload, _packPayload: function () { try { return buildPackPayload(); } catch (e) { return { err: String((e && e.message) || e), code: String((e && e.code) || '') }; } }, _netDiag: netDiag, _showNetDiag: showNetDiag, _install: hsxInstall, _standalone: hsxStandalone, _navTimes: navTimes, _dataDay: dataDayText, _dataVersion: dataVersion, _bumpData: bumpDataVersion, _select: select, _setText: setText, _cacheStats: cacheStats, _cachedScreen: cachedScreen, _patchRows: patchRows, _screenCache: function () { return Object.keys(__screenCache); }, _derivedInfo: derivedBalInfo, _supDiff: supDiffReport, _supDocs: supDocs, _supBalDebug: function (code) {
       try {
         var k = normCode(code);
         var rows = supplierRows() || [];
