@@ -13448,10 +13448,14 @@
           return t.getFullYear() + '-' + p2(t.getMonth() + 1) + '-' + p2(t.getDate());
         } catch (e) { return ''; }
       })();
-    var custs = ((D() || {}).customers || []);
+    /* v764 (لف لا نهائي مثبت): لو customers رجع كائن مش مصفوفة، length = undefined
+       → Math.min(undefined,…) = NaN → الحلقة الداخلية مابتلفش → i يفضل 0 → لف أبدي.
+       الحارس هنا بيمنع اللفّة من أصلها. */
+    var custsRaw = ((D() || {}).customers || []);
+    var custs = Array.isArray(custsRaw) ? custsRaw : [];
     return {
       today: today, d30: d30, custs: custs, i: 0, up: 0,
-      ok: !!(custs.length && (invs.length || ((D() && D().openings || []).length)))
+      ok: !!(custs.length && (Array.isArray(invs) && invs.length || ((D() && Array.isArray(D().openings) && D().openings.length) || 0)))
     };
   }
   function hsDebtUpStep(st0, n) {
@@ -13486,8 +13490,10 @@
         out.debtUpReason = out.debtUp == null ? 'السبب: بيانات العملاء والحركات اللازمة لمقارنة آخر 30 يوم غير متاحة.'
           : (partial ? 'لسه بيتحسب — الرقم اللي فوق جزئي.' : '');
       };
+      var __guard = 0;
       var __step = function () {
         try {
+          if (++__guard > 500) { try { hsxTrace('debt:guard', Date.now(), 'i=' + st0.i); } catch (eDg) { } __setOut(true); return; }
           var __end = __nowMs() + 300, __n = 0;
           while (st0.i < st0.custs.length) {
             var c = st0.custs[st0.i];
@@ -13504,7 +13510,9 @@
           else { try { hsxTrace('debt:done', Date.now(), 'up=' + st0.up + ' n=' + st0.custs.length); } catch (eDd) { } }
         } catch (eStep) { try { hsxTrace('debt:err', Date.now()); } catch (eDz) { } }
       };
-      try { hsxTrace('debt:enter', Date.now(), 'n=' + (st0.custs || []).length); } catch (eDe) { }
+      try { hsxTrace('debt:enter', Date.now(), 'n=' + (st0.custs || []).length + ' ok=' + st0.ok); } catch (eDe) { }
+      /* v764: لو البيانات مش صالحة أصلًا، مفيش أي لف — «غير متاح» وخلاص. */
+      if (!st0.ok || !Array.isArray(st0.custs) || !st0.custs.length) { __setOut(false); out.debtUp = null; try { hsxTrace('debt:skip', Date.now()); } catch (eDs) { } return; }
       __step();
     } catch (e) { }
   }
@@ -14582,6 +14590,26 @@
     if (root.requestAnimationFrame) root.requestAnimationFrame(function () { setTimeout(__paintEarly, 0); });
     else setTimeout(__paintEarly, 0);
   } catch (ePaint) { }
+  /* v764: شريط «المنصة مفتوحة في تاب تاني» — بيقفل أي شغل تلقائي في التاب التاني. */
+  function hsxFollowerBanner() {
+    try {
+      if (document.getElementById('hsxFollowerBar')) return;
+      var d = document.createElement('div');
+      d.id = 'hsxFollowerBar';
+      d.setAttribute('role', 'status');
+      d.setAttribute('dir', 'rtl');
+      d.style.cssText = 'position:sticky;top:0;z-index:60;background:#7c2d12;color:#fff;font:700 13px/1.6 Cairo,system-ui;padding:10px 12px;text-align:center';
+      d.textContent = 'المنصة مفتوحة في تاب تاني — الشغل هنا متوقف. ';
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = 'افتح هنا';
+      b.style.cssText = 'margin-inline-start:8px;min-height:36px;padding:6px 12px;border-radius:8px;border:0;background:#fff;color:#7c2d12;font-weight:800;cursor:pointer';
+      b.onclick = function () { try { location.reload(); } catch (eR) { } };
+      d.appendChild(b);
+      var host = document.querySelector('main.container') || document.body;
+      host.insertBefore(d, host.firstChild);
+    } catch (e) { }
+  }
   function bootApp() {
     try { hsxTrace('bootApp:enter', Date.now()); } catch (eTMx) { }
     if (__hsxInited) return;
@@ -17052,6 +17080,23 @@ var REPORTS = [
   try {
     if (root.document && !root.__hsxTestMode) {
       try { hsxTrace('boot:engine-loaded', Date.now()); } catch (eEL) { }
+      /* v764 (تعارض التابات — سبب القفل الحقيقي على الليف): تاب واحد بس بيشتغل.
+         التاني بياخد دور «مشاهد» — يتوقف عن المزامنة والحساب ويعرض شريط. */
+      try {
+        if (root.navigator && root.navigator.locks && root.navigator.locks.request) {
+          root.navigator.locks.request('hsx-app', { mode: 'exclusive', ifAvailable: true }, function (lock) {
+            if (!lock) {
+              root.__hsxFollower = true;
+              try { hsxTrace('tab:follower', Date.now()); } catch (eF1) { }
+              try { hsxFollowerBanner(); } catch (eF2) { }
+              return;
+            }
+            root.__hsxLeader = true;
+            try { hsxTrace('tab:leader', Date.now()); } catch (eF3) { }
+            return new Promise(function () { });
+          });
+        }
+      } catch (eLk) { }
       /* v752: العدّاد هنا — ده الإنترفال اللي بيشتغل فعلاً بعد تحميل المحرك. */
       setInterval(function () {
         var __n2 = 0, __h2 = 0, __mb = 0;
@@ -21721,7 +21766,9 @@ function snapBoot() {
     try {
       /* الشاشة نفسها محكومة بدور المالك/المدير (HSX_OWNER_ONLY.upload) —
          فالزرار بيظهر جواها من غير فحص تاني. */
-      if (true) {
+      /* v764 (مراجعة أمنية): الشرط كان `if (true)` — أي مندوب كان بيشوف زرار يمسح نسخته.
+         رجع الفحص الصريح على الدور. */
+      if (hsxIsManager()) {
         __repairBtn = '<div class="hsx-card" style="margin-bottom:10px;padding:12px;border:1px solid #7f1d1d">' +
           '<div style="font-weight:800;margin-bottom:4px">إصلاح النسخة</div>' +
           '<div class="item-sub" style="white-space:normal;margin-bottom:8px">بيمسح النسخة المحفوظة على الجهاز وينزّل نسخة جديدة من السحابة. استخدمه لو الشاشات بتقول «غير متاح» أو أرقامها صفر.</div>' +
@@ -26605,7 +26652,7 @@ function bakIngestAndApply(file, onProg) {
   /* v625: تحميل ورقة الطباعة في الخلفية بعد إقلاع المحرك — أول ضغطة طباعة بتلاقيها جاهزة. */
   try { setTimeout(function () { try { printLoad(); } catch (ePL) { } }, 1800); } catch (ePLS) { }
   try { setTimeout(function () { try { diagLoad(); } catch (eDL) { } }, 2600); } catch (eDLS) { }
-  root.HSX = { _version: 'v555', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v556', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
