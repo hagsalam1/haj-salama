@@ -13,7 +13,7 @@
   }
   function m(v) {
     if (v == null || !isFinite(Number(v))) return 'غير متاح';
-    return Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return (window.__hsxFmt2 ? window.__hsxFmt2(v) : Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
   }
   function c(v) {
     if (v == null || !isFinite(Number(v))) return 'غير متاح';
