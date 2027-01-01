@@ -16,7 +16,16 @@ for (const f of SOURCES) {
   } catch (e) { }
 }
 import path from 'node:path';
-import { minify } from 'terser';
+/* v687 (بلاغ المراجع 31/12): الاستيراد الثابت لـterser كان بيكسر أي تشغيل من غير
+   `npm ci` (زي تشغيل السويت من الزيب). بقى تحميل كسول — الحارس `--check` مايحتاجوش. */
+let __minify = null;
+async function minify(code, opts) {
+  if (!__minify) {
+    const m = await import('terser');
+    __minify = m.minify;
+  }
+  return __minify(code, opts);
+}
 
 /* v292: الأصول الأساسية بس في الإقلاع. محركات الذكاء/الأدوات/المساعد بقت في
    app-lazy.js اللي بيتحمّل بعد أول رسم (أو عند أول استخدام) — مش في المسار الحرج. */
