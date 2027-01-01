@@ -5161,6 +5161,7 @@
     } catch (e) { return false; }
   }
   function hsxLockDom() {
+    try { hsxTrace('lock:enter', Date.now()); } catch (eTMx) { }
     if (hsxOfflineOk()) {
       try { window.__HSX_LOCKED = false; } catch (eOL) { }
       try { root.__hsxOfflineOpen = true; } catch (eOL2) { }
@@ -5207,9 +5208,11 @@
     try { root.localStorage.removeItem('hsx.owner.device'); } catch (e2) { }
   }
   function hsxUnlockDom() {
+    try { hsxTrace('auth:unlock-start', Date.now()); } catch (eTMx) { }
     try { window.__HSX_LOCKED = false; } catch (e) {}
     try { hsxDeviceMark(); } catch (eM) { }
     try { root.dispatchEvent(new Event('hsx-unlock')); } catch (e1) {}
+    try { hsxTrace('auth:unlock-done', Date.now()); } catch (eTMx) { }
   }
   /* v281 (قرار المستخدم 28/12): كل منصة بقاعدة فايربيز منفصلة، ومفيش أي migration
      بينهم. عشان كده التخزين المحلي معزول بمعرّف المشروع: لو المتصفح فيه بيانات
@@ -5739,10 +5742,13 @@
       try { hsxProjectGuard(); } catch (ePG2) { }
       HSXA.busy = false;
       mods[1].onAuthStateChanged(auth, function (u) {
+        try { hsxTrace('auth:enter', Date.now()); } catch (eTMx) { }
         HSXA.authResolved = true;   /* v491: الحالة اتأكدت — القراءة مسموحة من هنا */
         HSXA.fromCache = false;
-        if (!u) { authLastClear(); HSXA.ready = false; HSXA.guest = true; HSXA.err = ''; HSXA.lastErr = null; HSXA.slow = false; HSXA.user = null; HSXA.me = null; HSXA.checking = false; HSXA.loadingMe = false; HSXA.authStalled = false; gateLockDom(); renderAuthGate(); return; }
+        if (!u) { authLastClear(); HSXA.ready = false; HSXA.guest = true; HSXA.err = ''; HSXA.lastErr = null; HSXA.slow = false; HSXA.user = null; HSXA.me = null; HSXA.checking = false; HSXA.loadingMe = false; HSXA.authStalled = false; gateLockDom(); renderAuthGate(); try { hsxTrace('auth:nouser', Date.now()); } catch (eTMx) { } return; }
+        try { hsxTrace('auth:user', Date.now()); } catch (eTMx) { }
         hsxAuthUser(u);
+        try { hsxTrace('auth:exit', Date.now()); } catch (eTMx) { }
       });
       /* مهلة انتظار الخلفية لا تغيّر حالة الدخول المحلية ولا تمسح الجلسة المحفوظة. */
       setTimeout(function () { HSXA.busy = false; }, AUTH_TIMEOUT_MS);
@@ -5763,7 +5769,9 @@
       }
     } catch (eC) { }
     var once = function () {
+      try { hsxTrace('auth:userdoc-start', Date.now()); } catch (eTMx) { }
       return Fapi.getDoc(Fapi.doc(db, 'users', uid)).then(function (snap) {
+        try { hsxTrace('auth:userdoc-done', Date.now()); } catch (eTMx) { }
         try { __userDocCache = { uid: String(uid), at: Date.now(), snap: snap }; } catch (eW) { }
         return snap;
       });
@@ -6311,14 +6319,16 @@
     return false;
   }
   function applyAuthUI() {
+    try { hsxTrace('authui:enter', Date.now()); } catch (eTMx) { }
     try { hsxUnlockDom(); } catch (eU) {}
     /* v208: مفيش تخزين دائم → أول فتح (أو أي فتح) بيجيب البيانات من السحابة قبل الرسم،
        وبعدها المنصة بتفتح عادي. الشاشة بتقول «بينزّل بيانات المنصة…» بدل أصفار. */
-    var __boot = function () { try { if (typeof bootApp === 'function') bootApp(); } catch (e) { } };
+    var __boot = function () { try { hsxTrace('boot:call', Date.now()); } catch (eTMx) { } try { if (typeof bootApp === 'function') bootApp(); } catch (e) { } };
     var __need = false;
     /* v266: الشرط مابقاش بيتطلب snapFb — الكاش المحفوظ على الجهاز موجود حتى قبل
        ما موديولات Firebase تتحمّل، فالفتح بيعتمد عليه من غير شبكة. */
     try { __need = !hasDataInMemory(); } catch (eN) { __need = false; }
+    try { hsxTrace('authui:need', Date.now(), 'need=' + __need); } catch (eNeed) { }
     /* الهجرة بتشتغل بعد التحميل من المحلي (شوف maybeMigrateLocal). */
     if (__need) {
       /* v266 (شكوى المالك: كل فتح بيستنى 15-20 ثانية): بنفتح فورًا من الحزمة المحفوظة
@@ -6326,8 +6336,12 @@
          لو مفيش حزمة محفوظة، بنرجع لمسار التنزيل زي الأول. */
       try {
         snapLocalLoad().then(function (rec) {
+          try { hsxTrace('apply:local-enter', Date.now()); } catch (eTMx) { }
+          try { hsxTrace('apply:rec', Date.now(), 'bak=' + !!(rec && rec.bak)); } catch (eRec) { }
           if (rec && rec.bak) {
+            try { hsxTrace('apply:start', Date.now()); } catch (eTMx) { }
             return snapLocalApply(rec).then(function (ok) {
+              try { hsxTrace('apply:done', Date.now()); } catch (eTMx) { }
               if (!ok) throw new Error('local-apply-failed');
               __boot();
               try { if (typeof rerenderCurrent === 'function') setTimeout(function () { try { rerenderCurrent(); } catch (e) { } }, 40); } catch (e) { }
@@ -6370,6 +6384,7 @@
     } else {
       __boot();
     }
+    try { hsxTrace('authui:exit', Date.now()); } catch (eTMx) { }
     var g = $('hsxAuthGate');
     if (g && g.parentNode) g.parentNode.removeChild(g);
     try {
@@ -7515,7 +7530,7 @@
         try { root.localStorage.setItem('hsx.visits.v1', JSON.stringify({ at: Date.now(), map: map })); } catch (e) { }
         showReadNotice('');
         return map;
-      }).catch(function (e) { showReadNotice(authReadNotice((e && e.code) || snapErrText(e))); throw e; });
+      }).catch(function (e) { try { logStep('visits read: ' + String((e && e.code) || (e && e.message) || e)); } catch (eLg) { } throw e; });
   }
   function seenText(u) {
     var vN = Number(u.visits) || 0, seen = Number(u.lastSeen) || 0;
@@ -7622,7 +7637,7 @@
     }).catch(function (e) {
       __usersBusy = false;
       var old = usersCacheGet(true);
-      if (old) { __usersRows = old; showReadNotice(authReadNotice((e && e.code) || snapErrText(e))); usersRender(boxEl); return; }
+      if (old) { __usersRows = old; try { logStep('users read: ' + String((e && e.code) || (e && e.message) || e)); } catch (eLg2) { } usersRender(boxEl); return; }
       if (boxEl) boxEl.innerHTML = '<div class="note note-warn">' + esc(authReadNotice((e && e.code) || snapErrText(e))) + '</div>';
       hsxLogErr('showUsers', e);
     });
@@ -10307,6 +10322,7 @@
      نهائيًا لحد ما كل حقل يبقى له data-fig صريح. */
   var FIG_SYNC_ON = false;
   function hsxSyncFigures() {
+    try { hsxTrace('fig:enter', Date.now()); } catch (eTMx) { }
     if (!FIG_SYNC_ON) return 0;
     try {
       var f = figAll();
@@ -10388,6 +10404,7 @@
     } catch (e) { }
   }
   function hsxEnforceRoleUi() {
+    try { hsxTrace('role:enter', Date.now()); } catch (eTMx) { }
     try {
       var mgr = hsxIsManager();
       /* v725 (بند متكرر 31/12): زرار «رفع نسخة باك» في الرئيسية كان بيرجع يظهر للمندوب
@@ -12888,6 +12905,7 @@
       /* مراقب خفيف: بيكتب بس لو النص مش مطابق — من غير كده الكتابة نفسها بتعمل mutation
          فبيرجع يكتب تاني في لوب لا نهائي (اتقفل على v716). */
       root.__hsxCashEnsure = function () {
+        try { hsxTrace('cash:enter', Date.now()); } catch (eTMx) { }
         /* v740: في الوضع الكسول مفيش أرقام محسوبة — المؤقت (كل 2000 مللي) كان بيعمل
            29 محاولة قراءة/فتح للمخزن في الفتحة الواحدة. بقى يتوقف خالص. */
         try { if (root.__hsxLazyData) return false; } catch (eLz0) { }
@@ -13871,6 +13889,7 @@
      نفس markup اللي lucide كان بيرسمه بالحرف، وأي اسم مش موجود بيكمّل بالمكتبة. */
   var __libNeeded = false;
   function paintIcons() {
+    try { hsxTrace('icons:enter', Date.now()); } catch (eTMx) { }
     var list = document.querySelectorAll('i[data-lucide]');
     if (!list.length) return;
     for (var i = 0; i < list.length; i++) {
@@ -14500,6 +14519,7 @@
     else setTimeout(__paintEarly, 0);
   } catch (ePaint) { }
   function bootApp() {
+    try { hsxTrace('bootApp:enter', Date.now()); } catch (eTMx) { }
     if (__hsxInited) return;
     /* v737 (تتبع 31/12: فتح hsx-src-v3 اتكرر 29 مرة و~77 ثانية بسبب وجود v1 الـ72 ميجا
        في نفس الأصل): بنطلب مسح v1 وv2 فورًا من غير انتظار، قبل أي فتح لأي قاعدة. */
@@ -15833,7 +15853,16 @@ var REPORTS = [
   function figAll() {
     var inv = [];
     try { inv = invoices() || []; } catch (e0) { inv = []; }
-    var sig = inv.length + '|' + String((__snapMeta && __snapMeta.uploadId) || '') + '|' + String(SUM_FORMULA_V || '');
+    /* v757: بصمة الكاش كانت على عدد الفواتير بس — فلو صفوف ملفات المبيعات اتضافت بعد
+       أول رسم، الرقم القديم كان بيفضل معروض. بقت تشمل عدد صفوف كل مصدر ملف. */
+    var __srcSig = '';
+    try {
+      __srcSig = ['sales', 'pay', 'debts', 'stock', 'bak'].map(function (k) {
+        var a = (__srcRows && __srcRows[k]) || [];
+        return k + ':' + (a && a.length ? a.length : 0);
+      }).join(',');
+    } catch (eSS) { __srcSig = ''; }
+    var sig = inv.length + '|' + __srcSig + '|' + String((__snapMeta && __snapMeta.uploadId) || '') + '|' + String(SUM_FORMULA_V || '');
     if (__figCache && __figSig === sig) return __figCache;
     var sales = 0, returns = 0, repRet = Object.create(null), nSale = 0, nRet = 0;
     inv.forEach(function (v) {
@@ -19151,6 +19180,7 @@ var REPORTS = [
     return '';
   }
   function renderBadge() {
+    try { hsxTrace('badge:enter', Date.now()); } catch (eTMx) { }
     try {
       badgeCss();
       var host = badgeHost(); if (!host) return;
@@ -19214,6 +19244,7 @@ var REPORTS = [
     return out.slice(0, 12);
   }
   function renderQuickSearch() {
+    try { hsxTrace('qsearch:enter', Date.now()); } catch (eTMx) { }
     try {
       var host = document.getElementById('view-home');
       if (!host) return;
@@ -20346,12 +20377,16 @@ var REPORTS = [
   /* v342: بيناء الإقلاع بقى على مراحل — بنسيب المتصفح يرسم بين كل مرحلة
      والتانية بدل ما الـmain thread يتقفل 11 ثانية. ونسبة التقدم حقيقية
      (من مراحل التنفيذ نفسها) مش تقدير. */
+  /* v756 (سبب التعليق 1/1): rAF بيتوقف في التاب المخفي، فالإقلاع كان بيعلّق للأبد
+     عند أول bootYield. بقت race بين rAF وsetTimeout — أيهما جه الأول يكمل. */
   function bootYield() {
     return new Promise(function (res) {
+      var done = false;
+      var fin = function () { if (done) return; done = true; res(); };
       try {
-        if (root.requestAnimationFrame) { root.requestAnimationFrame(function () { setTimeout(res, 0); }); return; }
+        if (root.requestAnimationFrame) root.requestAnimationFrame(function () { setTimeout(fin, 0); });
       } catch (e) { }
-      setTimeout(res, 16);
+      setTimeout(fin, 50);
     });
   }
   function bootProgress(pct, label) {
@@ -20571,7 +20606,9 @@ var REPORTS = [
             if (__rowsFS.length) {
               var __haveFS = Object.create(null);
               bak.invoices.forEach(function (v) { if (!v) return; var k = String(v.kind || 'sale').toLowerCase(); if (k !== 'sale' && k !== '') return; var n0 = String(v.number == null ? '' : v.number).trim(); if (n0) __haveFS[n0] = 1; });
+              var __tkLast = 0, __tkN = 0;
               __rowsFS.forEach(function (r) {
+                try { __tkN++; var __tn = (root.performance && performance.now) ? performance.now() : Date.now(); if (__tn - __tkLast >= 50) { __tkLast = __tn; hsxTrace('apply:tick', Math.round(__tn), 'i=' + __tkN + '/' + __rowsFS.length); } } catch (eTk) { }
                 var no = String(r && r.number == null ? '' : r.number).trim();
                 if (!no || __haveFS[no]) return;
                 var t = Number(r.total) || 0, p = Number(r.paid) || 0;
@@ -20662,6 +20699,7 @@ var REPORTS = [
 
   var __snapDlP = null;
   function snapDownload(opts) {
+    try { hsxTrace('dl:start', Date.now()); } catch (eTMx) { }
     /* v433 (حصة القراءات): تنزيل واحد في المرة — قبل كده أكتر من مسار (الإقلاع +
        المزامنة + فتح الشاشة) كانوا بيبدأوا تنزيل ورا بعض، وكل واحد بيقرا
        الميتا والأجزاء من جديد (الفاتح البارد كان 27 قراءة). */
@@ -20675,7 +20713,7 @@ var REPORTS = [
       /* v655 (أمر صاحب المنصة 31/12): مفيش أي تنظيف لنسخ قديمة في مسار الفتح.
          التنظيف بيحصل بعد الرفع بس (snapUpload بيفورس المسح) — مش على جهاز المندوب
          اللي بيفتح. النداء القديم هنا كان بيلف على أجزاء النسخة القديمة. */
-      __snapDlP.then(function (m) { __snapDlP = null; try { root.__dlReal = false; } catch (eR1) { } hsxDlDone(); try { hsxRollbackMount(); } catch (eRb2) { } return m; },
+      __snapDlP.then(function (m) { try { hsxTrace('dl:done', Date.now()); } catch (eTMx) { } __snapDlP = null; try { root.__dlReal = false; } catch (eR1) { } hsxDlDone(); try { hsxRollbackMount(); } catch (eRb2) { } return m; },
         function (e) { __snapDlP = null; try { root.__dlReal = false; } catch (eR2) { } hsxDlFailUi(e && e.message); return null; });
     } catch (eGP) { __snapDlP = null; }
     return __snapDlP;
@@ -20702,6 +20740,7 @@ var REPORTS = [
     } catch (eT0) { }
     var F = fb.F;
     try { __dlTrace.length = 0; } catch (eTr) { }
+    try { hsxTrace('dl:meta-start', Date.now()); } catch (eTMx) { }
     dlStep('بنجيب بيانات النسخة من السحابة…', 12);
     return dlTimeout(snapMeta(opts && opts.force), DL_T.meta, 'المانيفست').then(function (m) {
       if (!m || !m.chunks) { if (__snapErr) throw __snapErr; throw new Error('مفيش حزمة مرفوعة على السحابة'); }
@@ -26467,7 +26506,7 @@ function bakIngestAndApply(file, onProg) {
   /* v625: تحميل ورقة الطباعة في الخلفية بعد إقلاع المحرك — أول ضغطة طباعة بتلاقيها جاهزة. */
   try { setTimeout(function () { try { printLoad(); } catch (ePL) { } }, 1800); } catch (ePLS) { }
   try { setTimeout(function () { try { diagLoad(); } catch (eDL) { } }, 2600); } catch (eDLS) { }
-  root.HSX = { _version: 'v544', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
+  root.HSX = { _version: 'v547', _fullBackup: hsxFullBackupObj, _downloadBackup: hsxDownloadBackup, _invoiceDocHtml: invoiceDocHtml, _statementPrintHtml: statementPrintHtml, _loadJs: loadJs, _vendorForgetFailed: hsxVendorForgetFailed, _profile: function () { var out = { marks: [], open: null, fromStorage: null }; try { if (root.performance && performance.getEntriesByType) out.marks = performance.getEntriesByType('mark').map(function (m) { return { mark: m.name, at: Math.round(m.startTime) }; }); } catch (e) { } try { out.open = (root.__hsxOpen && root.__hsxOpen.marks) ? root.__hsxOpen.marks : null; } catch (e2) { } try { out.fromStorage = JSON.parse(root.localStorage.getItem('hsx.open.last.v1') || 'null'); } catch (e3) { } return out; }, _exclDocs: { list: exclDocsGet, save: exclDocsSave, has: docExcluded, canSync: function () { try { return hsxIsManager(); } catch (e) { return false; } }, localOnlyNote: 'الاستبعاد اتحفظ على الجهاز بس — المزامنة للمالك أو المدير.' }, _exclImpact: function () { return __exclImpact; }, _cutoff: { get: cutoffGet, set: cutoffSet, skip: cutoffSkip }, _errLog: function () { return _hsxErrBuf.slice(); }, /* v454: أرقام أول شاشة من ملخص الـmanifest — بترجع بس لو الملخص جاي من السحابة
      ومفيش حساب محلي بعد (جهاز جديد). بتستخدمها الرئيسية قبل وصول الأجزاء. */
     /* v455: خطافات للتشخيص والاختبار — قراءة بس (مفيش أي كتابة على السحابة). */
     _packBak: function () { try { return packBak(); } catch (e) { return null; } },
@@ -27118,4 +27157,12 @@ function bakIngestAndApply(file, onProg) {
     })();
   } catch (eCt) { }
 
+
+  /* v755 (تشخيص الدخول): علامات على كل حدث وكل دالة بتشتغل بعد الدخول — الدخول
+     بعلامة، والخروج بعلامة في finally، فالدالة اللي تعلّق يبان اسمها فورًا. */
+  try {
+    ['hsbi-refresh', 'hsbi-local-data', 'hsbi-core-ready'].forEach(function (ev) {
+      try { root.addEventListener(ev, function () { try { hsxTrace('ev:' + ev, Date.now()); } catch (eEv) { } }); } catch (eEv2) { }
+    });
+  } catch (eEv3) { }
 })(window);
