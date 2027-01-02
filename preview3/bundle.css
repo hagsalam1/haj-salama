@@ -1819,9 +1819,32 @@ html[data-theme=light] thead th { color: #334155; }
     scroll-behavior: auto !important;
   }
 }
+/* v862 (قياس المالك 2/1 — «إعدادات متقدمة»: 12 زرار بتباين 2.98:1): الأزرار كانت
+   مالهاش خلفية في الـCSS، فالمتصفح بيرسم خلفية الزرار الافتراضية (رمادي 6b6b6b في
+   الوضع الغامق) والنص بيتبع الثيم → رمادي على داكن. القاعدة: سطح الزرار ونصه من
+   متغيرات الثيم، في الوضعين. */
+.mnav-btn {
+  background: var(--hsx-card-elev, #172b40);
+  color: var(--text, #e2e8f0);
+  border: 1px solid var(--hsx-border-subtle, rgba(255, 255, 255, .12));
+  border-radius: 10px;
+  padding: 10px 12px;
+  font: inherit;
+  text-align: center;
+  line-height: 1.3;
+}
+html[data-theme="light"] .mnav-btn { background: #f4f8fd; color: #10233a; border-color: rgba(22, 50, 79, .18); }
+.mnav-btn:active { filter: brightness(.96); }
 @media (max-width: 600px) {
-  .chip, .icon-btn, .more-btn, .mnav-btn, .seg-btn, .bnav-btn, .snav-btn, .hsx-card, .hsx-row {
+  /* v862 (قياس المالك 2/1 — 165 من 191 هدف لمس أصغر من 44px): القاعدة بقت على كل
+     عنصر بيتلمس (زرار · رابط بشكل زرار · قائمة · مربع اختيار)، مش على قايمة أسماء. */
+  .chip, .icon-btn, .more-btn, .mnav-btn, .seg-btn, .bnav-btn, .snav-btn, .hsx-card, .hsx-row,
+  button, [role="button"], select, input[type="checkbox"], input[type="radio"],
+  .bd-link, .plr-pen, .hsx-period-btn, .hsx-period-sel, a.btn, a.chip, a.icon-btn {
     min-height: 44px;
+  }
+  button, [role="button"], .icon-btn, .mnav-btn, .seg-btn, .plr-pen, .bd-link, a.btn, a.icon-btn {
+    min-width: 44px;
   }
 }
 button[disabled], .chip[disabled], .btn[disabled], [aria-disabled="true"] {
