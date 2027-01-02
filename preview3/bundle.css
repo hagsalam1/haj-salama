@@ -1226,7 +1226,10 @@ html[data-theme="light"] .c-mute, html[data-theme="light"] .item-val.c-mute { co
 
 @media (width <= 980px) { .kpi-big { grid-template-columns: repeat(2, 1fr); } .kpi-v { font-size: 22px; } .kpi-v-big { font-size: clamp(19px, 6vw, 26px); white-space: nowrap; } }
 
-@media (width <= 430px) { .kpi-big { gap: 8px; } .kpi-big-c { padding: 11px 12px; } .kpi-v { font-size: 19px; } .kpi-v-big { font-size: clamp(18px, 5.6vw, 23px); white-space: nowrap; } }
+/* v863 (قياس المالك 2/1 — الرئيسية: الرقمين الكبار بيطلعوا 2px بره الكارت وبيلامسوا
+   بعض في النص): الرقم كان nowrap على 5.6vw — أطول رقم (36,423,922.27) كان بيساوي
+   عرض الكارت بالظبط. الخط نزل درجة، والمسافة بين الكارتين رجعت 10px. */
+@media (width <= 430px) { .kpi-big { gap: 10px; } .kpi-big-c { padding: 11px 10px; min-width: 0; } .kpi-v { font-size: 19px; } .kpi-v-big { font-size: clamp(15px, 4.6vw, 20px); letter-spacing: -0.8px; white-space: nowrap; } }
 
 @media print { .kpi-big-c { break-inside: avoid; background: #fff !important; color: #111 !important; border-color: #d1d5db !important; } .kpi-v, .kpi-l, .kpi-s { color: #111 !important; } }
 
@@ -1543,7 +1546,7 @@ html[data-theme="light"] .segmented .seg-btn.active { background: #16324f !impor
   .kpi-big { grid-template-columns: repeat(2, 1fr) !important; gap: 8px; }
   .kpi-big-c { padding: 10px 12px; }
   .kpi-v { font-size: 21px; }
-  .kpi-v-big { font-size: clamp(18px, 5.6vw, 24px); white-space: nowrap; }
+  .kpi-v-big { font-size: clamp(15px, 4.6vw, 22px); letter-spacing: -0.8px; white-space: nowrap; }
   .toolbar { flex-wrap: wrap; gap: 6px; }
   .period-bar { flex-wrap: wrap; gap: 6px; }
 }
@@ -1845,6 +1848,22 @@ html[data-theme="light"] .mnav-btn { background: #f4f8fd; color: #10233a; border
   }
   button, [role="button"], .icon-btn, .mnav-btn, .seg-btn, .plr-pen, .bd-link, a.btn, a.icon-btn {
     min-width: 44px;
+  }
+  /* v863 (قياس المالك 2/1 — الموردين: 58 عنصر بره الشمال ومش قابلين للوصول):
+     سطر تفاصيل الكارت كان `nowrap + overflow:hidden`، فطرفه الشمال (شارة
+     «الحساب مقفول») كان بيتقص ومش بيتوصل له بالسحب. بقى بيلفّ سطرين. */
+  .item-sub {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+  }
+  /* v863 (العملاء: شريحتين مقصوصتين): الشريحة الطويلة تتقص بنصها — تتلف سطرين
+     بدل ما تخرج عن الشاشة. */
+  .tag {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }
 button[disabled], .chip[disabled], .btn[disabled], [aria-disabled="true"] {
