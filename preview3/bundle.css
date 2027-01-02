@@ -1842,6 +1842,18 @@ button:focus-visible, .chip:focus-visible, .icon-btn:focus-visible, a:focus-visi
 #drawerBackdrop.backdrop, .backdrop { transition: opacity .16s ease !important; }
 #moreSheet.sheet, .sheet { transition: transform .16s cubic-bezier(.2,.8,.2,1), opacity .16s ease !important; }
 
+/* v858 (بلاغ 2/1 — «زر ✕ المرسوم جوه الكارت مقاسه صفر»): زر إغلاق البانل بقى
+   هدف لمس حقيقي 44×44 ومرئي، والـSVG جواه متوسّط. الزر نفسه <button> باسم
+   aria-label="إغلاق" وبينادي closeDrawer. */
+.drawer .drawer-head .icon-btn,
+.drawer-head .icon-btn,
+.icon-btn-light {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; min-width: 44px; min-height: 44px;
+  padding: 0; border-radius: 12px; flex: 0 0 auto;
+}
+.drawer-head .icon-btn svg, .icon-btn-light svg { display: block; width: 18px; height: 18px; }
+
 /* ==== hsx-followup.css ==== */
 /* hsx-followup.css — تبويب التقارير (موبايل أولًا) */
 .fu{padding:8px 0 24px}
