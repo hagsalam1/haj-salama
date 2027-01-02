@@ -1,3 +1,14 @@
+/* preview4 اتشال: أي تنقل على /preview4/ يتحول على preview3 من أول فتحة
+   (الحارس على الـscope — أي تشغيل تاني للـSW ما بيتحوّلش) */
+self.addEventListener('fetch', function (event) {
+  try {
+    var req = event.request;
+    if (req && req.mode === 'navigate' && self.registration.scope.indexOf('/preview4/') >= 0) {
+      event.respondWith(Response.redirect(new URL('../preview3/', self.registration.scope).href, 302));
+    }
+  } catch (e) {}
+});
+
 /* Only deploy-manifest shell files are cached. Not accounts, data, uploads or reports.
    Uses safe update lifecycle (SKIP_WAITING message) so old and new assets are never mixed. */
 const BASE = new URL(self.registration.scope);
@@ -321,4 +332,19 @@ self.addEventListener('fetch', event => {
   if (SHELL_PATHS.has(url.pathname)) {
     event.respondWith((async () => (await (await caches.open(CACHE)).match(req, { ignoreSearch: true })) || fetch(req))());
   }
+});
+
+
+/* preview4 اتشال: امسح كاشات preview4 القديمة بس (كاش preview3 ما يتلمسش) وبعدها الغِ التسجيل */
+self.addEventListener('activate', function (event) {
+  event.waitUntil((async function () {
+    try {
+      var keys = await caches.keys();
+      var doomed = keys.filter(function (k) {
+        return k.indexOf('hsbi-shell:') === 0 && k.indexOf('/preview3/') < 0;
+      });
+      await Promise.all(doomed.map(function (k) { return caches.delete(k); }));
+    } catch (e) {}
+    try { await self.registration.unregister(); } catch (e) {}
+  })());
 });
