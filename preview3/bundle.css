@@ -1231,18 +1231,6 @@ html[data-theme="light"] .c-mute, html[data-theme="light"] .item-val.c-mute { co
    عرض الكارت بالظبط. الخط نزل درجة، والمسافة بين الكارتين رجعت 10px. */
 @media (width <= 430px) { .kpi-big { gap: 10px; } .kpi-big-c { padding: 11px 10px; min-width: 0; } .kpi-v { font-size: 19px; } .kpi-v-big { font-size: clamp(15px, 4.6vw, 20px); letter-spacing: -0.8px; white-space: nowrap; } }
 
-/* v865 (قياس المالك 2/1 — الرئيسية: الرقمين الكبار لسه 2px برة الكارت في الوضعين):
-   كارتين جنب بعض على 360px مش بيستحملوا ١١ رقم (36,423,922.27). تحت 420px بقوا
-   **كارتين في سطرين**، كل واحد بعرض الشاشة — الرقم كامل ومفيش تجاوز. */
-@media (width <= 420px) {
-  .kpi-big { grid-template-columns: 1fr !important; gap: 10px; }
-  .hs-dash { grid-template-columns: 1fr; gap: 10px; }
-  .hs-dash-card { padding: 12px 10px; }
-  .hs-dash-card b { font-size: 26px; }
-  .kpi-v-big { font-size: clamp(18px, 5.4vw, 24px); letter-spacing: -0.4px; white-space: nowrap; }
-  .kpi-big-c, .hs-dash-card { min-width: 0; }
-}
-
 @media print { .kpi-big-c { break-inside: avoid; background: #fff !important; color: #111 !important; border-color: #d1d5db !important; } .kpi-v, .kpi-l, .kpi-s { color: #111 !important; } }
 
 /* ===== شريط الفترة: اختيارات سريعة + من/إلى ===== */
@@ -1946,6 +1934,20 @@ button:focus-visible, .chip:focus-visible, .icon-btn:focus-visible, a:focus-visi
   padding: 0; border-radius: 12px; flex: 0 0 auto;
 }
 .drawer-head .icon-btn svg, .icon-btn-light svg { display: block; width: 18px; height: 18px; }
+
+/* v868: الكتلة دي لازم تكون **بعد** كتلة 640px اللي فيها `!important` — وإلا
+   قاعدة العمودين بتكسب وتفضل الكارتين جنب بعض على 360. */
+/* v865 (قياس المالك 2/1 — الرئيسية: الرقمين الكبار لسه 2px برة الكارت في الوضعين):
+   كارتين جنب بعض على 360px مش بيستحملوا ١١ رقم (36,423,922.27). تحت 420px بقوا
+   **كارتين في سطرين**، كل واحد بعرض الشاشة — الرقم كامل ومفيش تجاوز. */
+@media (width <= 420px) {
+  .kpi-big { grid-template-columns: 1fr !important; gap: 10px; }
+  .hs-dash { grid-template-columns: 1fr; gap: 10px; }
+  .hs-dash-card { padding: 12px 10px; }
+  .hs-dash-card b { font-size: 26px; }
+  .kpi-v-big { font-size: clamp(18px, 5.4vw, 24px); letter-spacing: -0.4px; white-space: nowrap; }
+  .kpi-big-c, .hs-dash-card { min-width: 0; }
+}
 
 /* ==== hsx-followup.css ==== */
 /* hsx-followup.css — تبويب التقارير (موبايل أولًا) */
