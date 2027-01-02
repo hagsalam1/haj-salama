@@ -1987,7 +1987,8 @@ html[data-theme="light"] .plr-tile.on b { color: #0369a1; }
 html[data-theme="light"] .plr-tile.on { border-color: #0369a1; box-shadow: inset 0 0 0 1px #0369a1; }
 
 .plr-pen {
-  flex: 0 0 auto; width: 40px; height: 40px; border-radius: 10px; cursor: pointer;
+  /* v861 (قياس المراجع): 165 من 191 هدف لمس أصغر من 44px — الزر بقى 44×44. */
+  flex: 0 0 auto; width: 44px; height: 44px; min-width: 44px; min-height: 44px; border-radius: 10px; cursor: pointer;
   font-size: 17px; color: var(--text, #f1f5f9); background: transparent;
   border: 1px solid var(--line, rgba(148,163,184,.16));
 }
