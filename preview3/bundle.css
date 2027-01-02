@@ -1307,6 +1307,45 @@ html[data-theme="light"] {
 }
 html[data-theme="light"] body { background: var(--bg); color: var(--text); }
 
+/* v860 (قياس المراجع 2/1 — تباين الطبقات في الوضع الفاتح): الطبقات (drawer · sheet ·
+   panel · modal) كان سطحها داكن ثابت في الوضعين، والنص بيتبع الثيم → داكن على داكن
+   (1.21:1). القاعدة بقت واحدة: سطح الطبقة يتبع الثيم، والنص يتبعها. الوضع الداكن
+   ما اتلمسش خالص. */
+html[data-theme="light"] {
+  --hsx-bg-deep: #eef3f9;
+  --hsx-card: #ffffff;
+  --hsx-card-elev: #f4f8fd;
+  --hsx-border-subtle: rgba(22, 50, 79, 0.16);
+  --hsx-panel: #ffffff;
+  --hsx-on-dark: #10233a;
+}
+html[data-theme="light"] .drawer,
+html[data-theme="light"] .sheet,
+html[data-theme="light"] .modal,
+html[data-theme="light"] .panel,
+html[data-theme="light"] [role="dialog"] { background: #ffffff !important; color: var(--text) !important; }
+html[data-theme="light"] .drawer-head { background: #f4f8fd !important; border-bottom-color: var(--line) !important; }
+html[data-theme="light"] .drawer-head h2 { color: #10233a !important; }
+html[data-theme="light"] .drawer-head p { color: #55677c !important; }
+/* نصوص رأس كارت الطرف: كانت فاتحة بـ!important للوضع الداكن — بقت تتبع الثيم. */
+html[data-theme="light"] .pc-head,
+html[data-theme="light"] .pc-head .pc-name,
+html[data-theme="light"] .pc-head .pc-due { color: #10233a !important; }
+html[data-theme="light"] .pc-head .pc-name span,
+html[data-theme="light"] .pc-head .pc-due-l,
+html[data-theme="light"] .pc-head .pc-last,
+html[data-theme="light"] .pc-head .pc-meta,
+html[data-theme="light"] .pc-head .pc-meta span,
+html[data-theme="light"] .pc-head .pc-due.c-mute { color: #55677c !important; }
+html[data-theme="light"] .pc-head .pc-due.c-bad { color: #b91c1c !important; }
+html[data-theme="light"] .pc-head .pc-due.c-ok { color: #047857 !important; }
+html[data-theme="light"] .pc-card,
+html[data-theme="light"] .pc-card .pc-mid b,
+html[data-theme="light"] .pc-card .pc-note { color: var(--text); }
+html[data-theme="light"] .pc-card .pc-who,
+html[data-theme="light"] .pc-card .pc-date { color: #55677c; }
+
+
 html[data-theme="light"] .topbar,
 html[data-theme="light"] .sidebar,
 html[data-theme="light"] .bottom-nav { background: #fff; border-color: var(--line); }
